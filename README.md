@@ -30,6 +30,11 @@ PPTX e HTML. As gravações mostram o Reading Notes 1.1.0 criando um caderno de
 leitura com cinco slides e, em um projeto separado, a edição e exportação de um
 exemplo editorial com duas imagens ilustrativas geradas.
 
+A [apresentação final do TCC](docs/apresentacao-tcc/index.html) resume o trabalho
+anterior e demonstra a evolução do Agente, dos workflows e da distribuição do
+aplicativo. O [guia](docs/apresentacao-tcc/README.md) explica como abrir os
+slides e os vídeos offline.
+
 ### Adicionar, ativar, desativar e remover
 
 | Ação | Como fazer na interface |

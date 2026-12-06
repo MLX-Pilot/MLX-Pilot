@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Apresentação final do TCC sobre o MLX Pilot, com demonstrações e evidências de validação.">
+  <title>MLX Pilot | Apresentação final do TCC</title>
+  <link rel="icon" href="assets/mlxpilot-icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="assets/fonts/fonts.css">
+  <link rel="stylesheet" href="slides.css">
+  <script src="slides.js" defer></script>
+</head>
+<body>
+  <main id="deck" aria-label="Apresentação final do TCC" tabindex="-1">
+    <section class="slide cover" id="slide-1" aria-labelledby="title-1" data-section="Abertura">
+      <div class="cover-content">
+        <p class="brand"><img src="assets/mlxpilot-icon.svg" width="42" height="42" alt=""> MLX Pilot</p>
+        <div>
+          <p class="eyebrow">Trabalho de Conclusão de Curso</p>
+          <h1 id="title-1">IA local<br>no desktop</h1>
+          <p class="intro">Da arquitetura de plugins à distribuição em macOS, Linux e Windows</p>
+        </div>
+        <p class="cover-date">Apresentação final <span>Dezembro de 2026</span></p>
+      </div>
+      <figure class="cover-art">
+        <img src="assets/studio.png" alt="Projeto Jardins urbanos aberto no Presentation Studio do MLX Pilot">
+      </figure>
+      <template class="notes"><p>Em outubro, demonstramos como acrescentar funções a um aplicativo de IA local com plugins. Agora a pergunta é como essa base virou um aplicativo que pode ser instalado, usado e testado em outros computadores.</p></template>
+    </section>
+
+    <section class="slide" id="slide-2" aria-labelledby="title-2" data-section="Retrospectiva">
+      <header class="slide-heading"><p class="eyebrow">Retrospectiva</p><h2 id="title-2">O aplicativo cresce com plugins</h2></header>
+      <div class="split">
+        <div class="copy">
+          <p class="intro">O MLX Pilot reúne inferência local, chat e agentes em um aplicativo desktop.</p>
+          <dl class="points">
+            <div><dt>Pacote instalável</dt><dd>O manifesto declara ferramentas, interface e permissões. A lógica roda em WASM e a interface usa a ponte do SDK.</dd></div>
+            <div><dt>Controle no daemon</dt><dd>O host aplica as permissões a serviços e documentos e injeta as credenciais guardadas no cofre.</dd></div>
+          </dl>
+        </div>
+        <figure class="evidence">
+          <button class="image-button" type="button" data-enlarge aria-label="Ampliar a configuração do plugin"><img src="assets/plugin-configuracao.png" alt="Tela de configuração do Reading Notes com permissões, serviços e documentos"></button>
+          <figcaption>Configuração do Reading Notes na Central de Plugins</figcaption>
+        </figure>
+      </div>
+      <template class="notes"><p>A arquitetura original usa frontend desktop, daemon local e runtimes como MLX, llama.cpp e Ollama. O plugin pode expor a mesma ferramenta para seus botões ou para um agente, conforme seus perfis. A Central permite instalar, configurar, ativar, desativar e remover. O frontend do plugin roda em iframe isolado, separado do daemon.</p><p>Consulte os slides 2 a 7 e 10 a 11 da apresentação de outubro. O SDK 2.0.0, os limites de execução do host e a verificação das permissões estão documentados no repositório.</p></template>
+    </section>
+
+    <section class="slide" id="slide-3" aria-labelledby="title-3" data-section="Retrospectiva">
+      <header class="slide-heading"><p class="eyebrow">Retrospectiva</p><h2 id="title-3">Da pesquisa ao slide editável</h2></header>
+      <div class="split reverse">
+        <figure class="evidence">
+          <button class="image-button" type="button" data-enlarge aria-label="Ampliar o caderno de leitura"><img src="assets/caderno-leitura.png" alt="Capa e miniaturas do caderno de leitura gerado pelo Reading Notes"></button>
+          <figcaption>Caderno demonstrado em outubro</figcaption>
+        </figure>
+        <div class="copy">
+          <dl class="points">
+            <div><dt>Reading Notes</dt><dd>Consulta metadados na Open Library e cria um caderno de leitura com referências.</dd></div>
+            <div><dt>Presentation Studio</dt><dd>Abre o projeto para edição e exporta PDF, PPTX editável, HTML animado e JSON.</dd></div>
+          </dl>
+          <button type="button" class="action" data-video="assets/03-studio-exportar.mp4" data-poster="assets/studio.png" data-captions="studio-outubro" data-label="Edição e exportação no Studio">Ver a demonstração de outubro <span>34 s</span></button>
+        </div>
+      </div>
+      <template class="notes"><p>Na apresentação anterior, o Reading Notes produziu um caderno real com cinco slides, sem inferência. A gravação de edição e exportação usa Jardins urbanos, um projeto editorial separado. O HTML preserva animações suportadas e o JSON permite continuar a edição. A pesquisa na Open Library depende de conexão.</p><p>A apresentação anterior também registrou testes do SDK, do Studio e do Reading Notes. Os resultados de novembro têm escopo e revisão próprios.</p></template>
+    </section>
+
+    <section class="slide" id="slide-4" aria-labelledby="title-4" data-section="Novas funcionalidades">
+      <header class="slide-heading"><p class="eyebrow">Novas funcionalidades</p><h2 id="title-4">Workflows executam no daemon</h2></header>
+      <div class="split">
+        <div class="copy">
+          <p class="intro">O editor visual conecta etapas. O motor em Rust executa o fluxo e guarda o resultado.</p>
+          <dl class="points">
+            <div><dt>Triagem de chamados</dt><dd>Um modelo local classifica a entrada. A condição escolhe a saída e o histórico mostra o caminho executado.</dd></div>
+          </dl>
+        </div>
+        <figure class="evidence">
+          <button class="image-button video-button" type="button" data-video="assets/workflow-demo.mp4" data-captions="workflows" data-label="Workflow de triagem de chamados" aria-label="Reproduzir o workflow de triagem de chamados"><img src="assets/workflow-demo.png" alt="Editor de workflows com o fluxo de triagem e o resultado da execução"><span class="play-icon" aria-hidden="true"></span></button>
+          <figcaption>Fluxo real com Qwen 2.5 7B via Ollama <span>36 s</span></figcaption>
+        </figure>
+      </div>
+      <template class="notes"><p>Mostre o gatilho manual, a etapa que chama o agente, a condição e os ramos. O motor valida o grafo, persiste fluxos e execuções e roda dentro do daemon. A gravação documenta uma triagem que escolhe URGENTE e deixa o outro ramo sem executar. O motor foi integrado à main após a apresentação de plugins.</p><p>Consulte docs/workflows.md, seção Demonstração gravada, e PR #67.</p></template>
+    </section>
+
+    <section class="slide" id="slide-5" aria-labelledby="title-5" data-section="Novas funcionalidades">
+      <header class="slide-heading"><p class="eyebrow">Novas funcionalidades</p><h2 id="title-5">Simulador de Macs Apple Silicon</h2></header>
+      <div class="split">
+        <div class="copy">
+          <p class="intro">Compare a adequação de um modelo ao Mac antes de baixar seus arquivos.</p>
+          <dl class="points">
+            <div><dt>Memória unificada</dt><dd>A simulação usa a geração do chip e a memória do aparelho. A recomendação considera o modelo de IA e seu contexto.</dd></div>
+            <div><dt>Decisão de instalação</dt><dd>O resultado é uma estimativa de compatibilidade e uso de memória.</dd></div>
+          </dl>
+        </div>
+        <figure class="evidence">
+          <button class="image-button video-button" type="button" data-video="assets/simulador-mac.mp4" data-captions="simulador" data-label="Simulação de um Mac Studio M4 Max" aria-label="Reproduzir a simulação de um Mac Studio M4 Max"><img src="assets/simulador-mac.png" alt="Simulador de hardware do MLX Pilot com um Mac Studio M4 Max de 64 GB"><span class="play-icon" aria-hidden="true"></span></button>
+          <figcaption>Mac Studio M4 Max, 64 GB de memória unificada <span>12 s</span></figcaption>
+        </figure>
+      </div>
+      <template class="notes"><p>O simulador permite comparar perfis de Macs com memória unificada. É uma estimativa baseada na configuração escolhida. Para inferência real, importam também os arquivos do modelo e a memória disponível durante a execução.</p><p>Consulte PR #69 e commits dd9b476 e 2b915b2.</p></template>
+    </section>
+
+    <section class="slide" id="slide-6" aria-labelledby="title-6" data-section="Novas funcionalidades">
+      <header class="slide-heading"><p class="eyebrow">Novas funcionalidades</p><h2 id="title-6">Quatro atalhos e um menu Mais</h2></header>
+      <div class="split reverse">
+        <figure class="evidence">
+          <button class="image-button video-button" type="button" data-video="assets/navegacao-960.mp4" data-captions="navegacao" data-label="Navegação na janela de 960 × 600" aria-label="Reproduzir a navegação na janela de 960 por 600"><img src="assets/navegacao-960.png" alt="Menu Mais aberto na janela compacta, com as demais seções do aplicativo"><span class="play-icon" aria-hidden="true"></span></button>
+          <figcaption>Navegação em 960 × 600 com dados controlados <span>11 s</span></figcaption>
+        </figure>
+        <div class="copy">
+          <p class="intro">A barra mantém as áreas principais à vista. O menu Mais dá acesso às outras dez seções.</p>
+          <p class="body-text">O teste percorreu as 14 seções e verificou os atalhos de teclado e o seletor de modelos.</p>
+        </div>
+      </div>
+      <template class="notes"><p>A navegação foi verificada em 960 × 600 e 1280 × 800. O clipe usa dados de demonstração para percorrer o frontend rapidamente. O escopo aqui é visibilidade, foco e navegação. Algumas telas dependem dos serviços do aplicativo.</p><p>Consulte resultados/navegacao.json e vídeos navegacao-960.mp4 e navegacao-1280.mp4, evidência de 22 de novembro.</p></template>
+    </section>
+
+    <section class="slide" id="slide-7" aria-labelledby="title-7" data-section="Novas funcionalidades">
+      <header class="slide-heading"><p class="eyebrow">Novas funcionalidades</p><h2 id="title-7">O Agente guarda a conversa</h2></header>
+      <div class="split">
+        <div class="copy">
+          <p class="intro">Histórico, conversa e configuração têm espaços próprios. O seletor de modelo fica na área de envio.</p>
+          <dl class="points">
+            <div><dt>Resposta local</dt><dd>O modelo Qwen 3 0.6B devolveu 12 no teste. A resposta permaneceu disponível ao reabrir a sessão.</dd></div>
+            <div><dt>Políticas da sessão</dt><dd>O modo de execução e as regras de aprovação persistem entre as telas.</dd></div>
+          </dl>
+        </div>
+        <figure class="evidence">
+          <button class="image-button video-button" type="button" data-video="assets/agente-1280.mp4" data-captions="agente" data-label="Conversa e sessão persistida no Agente" aria-label="Reproduzir o teste de conversa e persistência do Agente"><img src="assets/agente-1280.png" alt="Resposta do modelo local no painel de conversa do Agente"><span class="play-icon" aria-hidden="true"></span></button>
+          <figcaption>Teste do Agente em 1280 × 900 <span>19 s</span></figcaption>
+        </figure>
+      </div>
+      <template class="notes"><p>A configuração foi conferida no início do teste e após a troca entre o histórico, as políticas e a conversa. O teste foi repetido em 960 × 600, com o mesmo resultado persistido. A pergunta de aritmética verifica a conexão do compositor com a inferência e o armazenamento da sessão.</p><p>Consulte resultados/agente.json e vídeos agente-960.mp4 e agente-1280.mp4, evidência de 22 de novembro.</p></template>
+    </section>
+
+    <section class="slide" id="slide-8" aria-labelledby="title-8" data-section="Novas funcionalidades">
+      <header class="slide-heading"><p class="eyebrow">Novas funcionalidades</p><h2 id="title-8">Contas de canais sob controle</h2></header>
+      <div class="split reverse">
+        <figure class="evidence">
+          <button class="image-button video-button" type="button" data-video="assets/contas-de-canais.mp4" data-captions="canais" data-label="Cadastro e entrega a um receptor local" aria-label="Reproduzir o cadastro de conta e a entrega ao receptor local"><img src="assets/contas-de-canais.png" alt="Painel de contas de canais do MLX Pilot em ambiente de teste"><span class="play-icon" aria-hidden="true"></span></button>
+          <figcaption>Teste com receptor Mattermost local <span>13 s</span></figcaption>
+        </figure>
+        <div class="copy">
+          <p class="intro">Cadastre, edite ou renomeie contas de canais preservando a credencial.</p>
+          <dl class="points">
+            <div><dt>Desativar e reativar</dt><dd>O envio ficou bloqueado enquanto a conta estava desativada. Após reativá-la, o receptor de teste recebeu uma mensagem.</dd></div>
+          </dl>
+        </div>
+      </div>
+      <template class="notes"><p>O gate validou os contratos de Telegram, Discord e Slack com respostas HTTP controladas. O vídeo usa uma conta Mattermost e um receptor local. A conta é criada como padrão, tem a credencial preservada na edição, bloqueia o envio enquanto desativada e recebe uma entrega após a reativação e a renomeação. Para validar uma entrega em uma conta real, é preciso repetir com credenciais daquele serviço.</p><p>Consulte resultados/contas-de-canais.json e docs/channel-transports.md.</p></template>
+    </section>
+
+    <section class="slide" id="slide-9" aria-labelledby="title-9" data-section="Novas funcionalidades">
+      <header class="slide-heading"><p class="eyebrow">Novas funcionalidades</p><h2 id="title-9">Teste integrado de revisão e exportação</h2></header>
+      <div class="split">
+        <div class="copy">
+          <p class="intro">Quando duas edições divergem, o teste verifica que a revisão salva é preservada e que o editor consegue retomar o trabalho.</p>
+          <dl class="points">
+            <div><dt>Arquivos saídos da interface</dt><dd>O teste do Reading Notes criou um caderno e exportou o projeto em três formatos.</dd></div>
+          </dl>
+          <nav class="file-links" aria-label="Arquivos do caderno">
+            <a href="assets/docs/caderno.html" target="_blank" rel="noopener">HTML</a>
+            <a href="assets/docs/caderno.pdf" target="_blank" rel="noopener">PDF</a>
+            <a href="assets/docs/caderno.pptx" download>PowerPoint</a>
+          </nav>
+        </div>
+        <figure class="evidence">
+          <button class="image-button video-button" type="button" data-video="assets/plugins-trecho.mp4" data-captions="plugins" data-label="Conflito e recuperação de revisão" aria-label="Reproduzir o conflito e a recuperação de revisão"><img src="assets/plugins.png" alt="Tela do Presentation Studio durante o teste do caderno de leitura"><span class="play-icon" aria-hidden="true"></span></button>
+          <figcaption>Trecho do teste com daemon e plugin WASM reais <span>11 s</span></figcaption>
+        </figure>
+      </div>
+      <template class="notes"><p>A proteção contra conflitos já fazia parte do Studio em outubro. Em novembro, o teste de navegador instalou e configurou o Reading Notes 1.1.0, consultou um catálogo controlado, gravou o projeto, provocou um conflito de revisão e retomou o editor. Depois verificou os três arquivos de exportação e o ciclo de desativação e remoção. Em uma checagem distinta, uma consulta à Open Library retornou Dom Casmurro. Os arquivos deste slide vieram do teste com catálogo controlado.</p><p>Consulte resultados/reading-notes.json, resultados/catalogo-publico.json e exportacoes/ da evidência de 22 de novembro.</p></template>
+    </section>
+
+    <section class="slide development" id="slide-10" aria-labelledby="title-10" data-section="Em desenvolvimento">
+      <header class="slide-heading"><p class="eyebrow">Em desenvolvimento · Teste local</p><h2 id="title-10">Galeria de modelos do Studio</h2></header>
+      <div class="split">
+        <div class="copy">
+          <p class="intro">A galeria oferece um ponto de partida para o layout. O usuário escolhe um modelo e descreve a apresentação.</p>
+          <dl class="points">
+            <div><dt>Da galeria ao editor</dt><dd>Em um teste com Qwen 2.5 7B local, o modelo Revista de Campo produziu um slide editável e preservou a paleta.</dd></div>
+          </dl>
+          <button type="button" class="text-action" data-still="assets/studio-projeto-local.png" data-label="Projeto gerado no editor do Studio">Ver o slide no Studio</button>
+        </div>
+        <figure class="evidence">
+          <button class="image-button video-button" type="button" data-video="assets/galeria-templates.mp4" data-captions="galeria" data-label="Galeria de modelos e prévias" aria-label="Reproduzir a galeria de modelos e as prévias"><img src="assets/galeria-templates.png" alt="Tela da Galeria de Modelos com opções editoriais de layout"><span class="play-icon" aria-hidden="true"></span></button>
+          <figcaption>Seleção de um modelo e prévia do layout <span>13 s</span></figcaption>
+        </figure>
+      </div>
+      <template class="notes"><p>A galeria é um plugin da versão de desenvolvimento. Seus modelos definem estrutura e estilo. No teste integrado de um slide, a geração usou Ollama com Qwen 2.5 7B e gerou arquivos HTML, PPTX, PDF e JSON. A gravação percorre os modelos e suas prévias. A geração foi exercitada em uma execução de teste separada.</p><p>Consulte o registro local em relatório e capturas em output/playwright/slide-model-qa/templates-editorial/qwen2.5-7b-instruct/.</p></template>
+    </section>
+
+    <section class="slide development" id="slide-11" aria-labelledby="title-11" data-section="Em desenvolvimento">
+      <header class="slide-heading"><p class="eyebrow">Em desenvolvimento · Teste local</p><h2 id="title-11">O Studio ajusta layout e reprodução</h2></header>
+      <div class="split reverse">
+        <figure class="evidence">
+          <button class="image-button" type="button" data-enlarge aria-label="Ampliar a composição de comparação"><img src="assets/studio-comparacao.png" alt="Slide renderizado no Studio com duas alternativas lado a lado"></button>
+          <figcaption>Novo layout de comparação em um teste de composição</figcaption>
+        </figure>
+        <div class="copy">
+          <dl class="points">
+            <div><dt>Composição por slide</dt><dd>O modelo recebe instruções de layout e movimento para cada slide. A densidade se ajusta à fala ao vivo ou à leitura individual.</dd></div>
+            <div><dt>Player HTML</dt><dd>O slide de 1280 × 720 mantém suas proporções. As notas podem ser abertas durante a reprodução.</dd></div>
+          </dl>
+          <nav class="file-links" aria-label="Exemplo do player">
+            <a href="assets/docs/studio-player.html" target="_blank" rel="noopener">Abrir exemplo do player</a>
+          </nav>
+        </div>
+      </div>
+      <template class="notes"><p>O Studio local passou a oferecer oito composições editáveis, incluindo a comparação lado a lado. O renderizador controla a escala e carrega o slide ativo. O exemplo de HTML é uma exportação de QA, com dimensões e notas verificáveis. A captura da comparação foi produzida em outro ensaio de renderização da mesma árvore.</p><p>Consulte os registros locais em slide-guidance.js, player.js, output/playwright/viewport-check/ e output/playwright/viewport-editorial-review/.</p></template>
+    </section>
+
+    <section class="slide development" id="slide-12" aria-labelledby="title-12" data-section="Em desenvolvimento">
+      <header class="slide-heading"><p class="eyebrow">Em desenvolvimento · Teste local</p><h2 id="title-12">O caderno ganha um layout editorial</h2></header>
+      <div class="split reverse">
+        <figure class="evidence">
+          <button class="image-button" type="button" data-enlarge aria-label="Ampliar o caderno com layout editorial"><img src="assets/caderno-editorial-referencias.png" alt="Captura do caderno editorial produzido pela versão de desenvolvimento do Reading Notes"></button>
+          <figcaption>Referências de um caderno gerado com dados da Open Library</figcaption>
+        </figure>
+        <div class="copy">
+          <p class="intro">O Reading Notes aplica composições diferentes à capa, às obras e aos próximos passos.</p>
+          <p class="body-text">Cada obra mantém seus metadados e sua referência. O caderno continua editável no Studio.</p>
+          <button type="button" class="text-action" data-still="assets/caderno-editorial-notas.png" data-label="Notas e fontes bibliográficas no caderno exportado">Ver notas e links das obras</button>
+        </div>
+      </div>
+      <template class="notes"><p>A geração do Reading Notes é determinística. O plugin adapta a composição à quantidade de obras encontrada e preserva as fontes bibliográficas. As capturas desta versão local mostram o resultado do novo layout, posterior às gravações do candidato 0.1.0.</p><p>Consulte o registro local em plugins/reading-notes/src/brief.ts, testes do plugin e evidências em output/playwright/reading-notes-layout/.</p></template>
+    </section>
+
+    <section class="slide platforms" id="slide-13" aria-labelledby="title-13" data-section="Distribuição e testes">
+      <header class="slide-heading"><p class="eyebrow">Distribuição e testes · 0.1.0</p><h2 id="title-13">Quatro instaladores publicados</h2></header>
+      <div class="platform-grid">
+        <figure class="evidence">
+          <button class="image-button video-button" type="button" data-video="assets/macos-arm64.mp4" data-captions="macos" data-label="Conversa no macOS Apple Silicon" aria-label="Reproduzir a conversa nativa no macOS"><img src="assets/macos-arm64.png" alt="Janela nativa do MLX Pilot em um Mac Mini"><span class="play-icon" aria-hidden="true"></span></button>
+          <figcaption><strong>macOS ARM64</strong><span>12 s</span></figcaption>
+          <p>Resposta persistida em um Mac Mini.</p>
+        </figure>
+        <figure class="evidence">
+          <button class="image-button video-button" type="button" data-video="assets/linux-arm64-trecho.mp4" data-captions="linux" data-label="Conversa no Ubuntu ARM64" aria-label="Reproduzir a conversa nativa no Ubuntu ARM64"><img src="assets/linux-arm64.png" alt="Janela nativa do MLX Pilot instalado no Ubuntu ARM64"><span class="play-icon" aria-hidden="true"></span></button>
+          <figcaption><strong>Linux ARM64</strong><span>8 s</span></figcaption>
+          <p>Resposta persistida em VM Ubuntu.</p>
+        </figure>
+        <div class="platform-copy">
+          <dl class="points">
+            <div><dt>Linux x86_64</dt><dd>Instalação, sessão e rascunho em CI, sem modelo.</dd></div>
+            <div><dt>Windows x64</dt><dd>Instalação e conexão entre a WebView e o daemon em CI.</dd></div>
+          </dl>
+          <button type="button" class="text-action" data-still="assets/linux-amd64.png" data-label="Ubuntu x86_64 em CI">Ver captura de Linux x86_64</button>
+        </div>
+      </div>
+      <template class="notes"><p>A primeira distribuição ofereceu DMG para Apple Silicon, pacotes Debian para ARM64 e x86_64 e um instalador Windows x64. O Mac rodou no Mac Mini. O Ubuntu ARM64 rodou numa VM no mesmo computador, com resposta via Ollama. O Ubuntu x86_64 usou o GitHub Actions sem modelo naquela execução. O Windows foi validado em um runner separado. Os instaladores para macOS e Windows foram publicados sem assinatura de distribuição.</p><p>Consulte release v0.1.0 e relatório de entrega de 22 de novembro.</p></template>
+    </section>
+
+    <section class="slide release" id="slide-14" aria-labelledby="title-14" data-section="Distribuição e testes">
+      <header class="slide-heading"><p class="eyebrow">Distribuição e testes · 0.1.1</p><h2 id="title-14">O aplicativo abre durante o preparo</h2></header>
+      <div class="split">
+        <div class="copy">
+          <dl class="points">
+            <div><dt>Preparo em segundo plano</dt><dd>A interface indica o progresso e oferece nova tentativa. O chat sinaliza quando o runtime ainda está indisponível.</dd></div>
+            <div><dt>Download e reabertura</dt><dd>O download pode ser retomado. O aplicativo reutiliza o runtime validado nas próximas aberturas.</dd></div>
+            <div><dt>Recuperação no Linux</dt><dd>O runtime tenta se recuperar de uma falha conhecida do backend AMX no Linux x64.</dd></div>
+          </dl>
+        </div>
+        <figure class="evidence">
+          <button class="image-button video-button" type="button" data-video="assets/windows-011.mp4" data-captions="windows" data-label="Primeira abertura e reabertura no Windows" aria-label="Reproduzir a primeira abertura e a reabertura no Windows"><img src="assets/windows-011.png" alt="MLX Pilot no Windows com status Online para o Ollama gerenciado"><span class="play-icon" aria-hidden="true"></span></button>
+          <figcaption>Windows x64 em CI, com cortes de espera <span>15 s</span></figcaption>
+        </figure>
+      </div>
+      <template class="notes"><p>A versão 0.1.1 separou a prontidão dos runtimes da carga dos modelos e recupera transferências interrompidas. O clipe condensa a primeira abertura e a reabertura no Windows. No relatório dessa execução, o runtime ficou pronto em 158,12 s com download e instalação e em 6,58 s ao reaproveitar a instalação. O teste também registrou resposta do chat nas duas execuções. A validação da 0.1.1 cobriu instalação, chat local e reabertura nas quatro combinações de sistema e arquitetura publicadas. O caso AMX foi reproduzido em Intel e teve controle em AMD. As validações de Windows e Linux em runners ocorreram sem GPU dedicada. A memória disponível continua a limitar o tamanho do modelo.</p><p>Consulte release v0.1.1, commit 52f55c5, PR #73 e pacote de gravações e relatórios da release.</p></template>
+    </section>
+
+    <section class="slide validation" id="slide-15" aria-labelledby="title-15" data-section="Distribuição e testes">
+      <header class="slide-heading"><p class="eyebrow">Distribuição e testes · Candidata 0.1.0</p><h2 id="title-15">A validação da entrega</h2></header>
+      <div class="metrics">
+        <div><strong>502</strong><span>testes Rust aprovados</span></div>
+        <div><strong>51</strong><span>testes da interface aprovados</span></div>
+        <div><strong>8 de 8</strong><span>blocos de validação aprovados</span></div>
+      </div>
+      <div class="validation-copy">
+        <p>Os blocos verificaram carga concorrente, migração e reinício, políticas do agente, canais, plugins e o ensaio de lançamento.</p>
+        <p>Em macOS e Ubuntu, os respectivos testes de carga retornaram HTTP 200 em <strong>510 de 510</strong> gravações de configuração.</p>
+      </div>
+      <p class="source-line">Relatório de 22 de novembro de 2026, revisão testada <code>24b9525</code></p>
+      <template class="notes"><p>Essas contagens são de suítes e do gate da candidata 0.1.0, cada uma com seu escopo. Três repetições locais adicionais de carga deram 1.530 respostas HTTP 200. A versão 0.1.1 registra 527 testes Rust locais e oito blocos do gate na publicação.</p><p>Como continuação da arquitetura de extensões, a ABI de provedores WASM tem RFC e prova de contrato carregada por Extism. O produto usa provedores nativos. Registro dinâmico e streaming pelo plugin são trabalhos previstos na RFC.</p><p>Consulte resultados/testes.json, resultados/gate.json, resultados/carga-gates.json e docs/provider-plugin-abi.md.</p></template>
+    </section>
+
+    <section class="slide closing" id="slide-16" aria-labelledby="title-16" data-section="Conclusão">
+      <div class="closing-content">
+        <p class="eyebrow">Conclusão</p>
+        <h2 id="title-16">IA local extensível<br>em um aplicativo<br>distribuído</h2>
+        <p class="intro">O MLX Pilot reúne agentes, automações e documentos editáveis sobre a mesma base de inferência local.</p>
+        <button type="button" class="action" data-open="sources">Abrir fontes e arquivos</button>
+      </div>
+      <div class="team">
+        <img src="assets/mlxpilot-icon.svg" width="112" height="112" alt="">
+        <h3>Equipe</h3>
+        <ul><li>Kaike-Vitorino</li><li>GabrielSalustiano</li><li>gabriellima-4</li><li>PETROMYZONMONSTER</li><li>MarcellinhoHM</li><li>RamLi06</li></ul>
+        <p>Perguntas da banca</p>
+      </div>
+      <template class="notes"><p>Volte à proposta inicial. A base de plugins foi usada em um fluxo completo, o Agente ganhou uma interface que conserva sessão e políticas e o software passou por testes como pacote instalável. Se a banca quiser ver um resultado concreto, abra o caderno exportado ou volte a um vídeo pela visão geral.</p></template>
+    </section>
+  </main>
+
+  <footer class="toolbar" aria-label="Controles da apresentação" hidden>
+    <div class="navigation">
+      <button type="button" id="previous" aria-label="Slide anterior" title="Slide anterior (←)">←</button>
+      <output id="counter" aria-label="Página"></output>
+      <button type="button" id="next" aria-label="Próximo slide" title="Próximo slide (→)">→</button>
+    </div>
+    <progress id="progress" aria-label="Progresso da apresentação"></progress>
+    <div class="tools">
+      <button type="button" data-open="overview" aria-haspopup="dialog">Slides <kbd>G</kbd></button>
+      <button type="button" id="notes-toggle" aria-controls="speaker" aria-expanded="false">Notas <kbd>N</kbd></button>
+      <button type="button" id="fullscreen" aria-label="Tela cheia" title="Tela cheia (F)" aria-pressed="false">⛶</button>
+      <button type="button" data-open="help" aria-label="Ajuda de teclado" aria-haspopup="dialog">?</button>
+    </div>
+  </footer>
+  <aside id="speaker" class="speaker" aria-labelledby="speaker-title" hidden>
+    <div class="dialog-head"><h2 id="speaker-title">Notas do apresentador</h2><button type="button" id="notes-close" aria-label="Fechar notas">×</button></div>
+    <div id="speaker-content"></div>
+  </aside>
+  <dialog id="overview" aria-labelledby="overview-title"><div class="dialog-head"><h2 id="overview-title">Visão geral</h2><button type="button" data-close aria-label="Fechar visão geral">×</button></div><ol id="overview-list"></ol></dialog>
+  <dialog id="help" aria-labelledby="help-title">
+    <div class="dialog-head"><h2 id="help-title">Atalhos</h2><button type="button" data-close aria-label="Fechar ajuda">×</button></div>
+    <dl class="shortcuts"><dt>← / →</dt><dd>Slide anterior / próximo</dd><dt>Espaço</dt><dd>Próximo slide</dd><dt>Home / End</dt><dd>Primeiro / último slide</dd><dt>G</dt><dd>Visão geral</dd><dt>N</dt><dd>Notas do apresentador</dd><dt>F</dt><dd>Tela cheia</dd><dt>Esc</dt><dd>Fechar uma janela</dd></dl>
+    <p>Selecione uma captura para ampliar ou reproduzir. Os vídeos também têm legendas e descrição visual.</p>
+  </dialog>
+  <dialog id="media" aria-labelledby="media-title"><div class="dialog-head"><h2 id="media-title">Demonstração</h2><button type="button" data-close aria-label="Fechar mídia">×</button></div><div id="media-body"></div></dialog>
+  <dialog id="sources" aria-labelledby="sources-title">
+    <div class="dialog-head"><h2 id="sources-title">Fontes e arquivos</h2><button type="button" data-close aria-label="Fechar fontes">×</button></div>
+    <ul class="source-links">
+      <li><a href="FONTES-E-CREDITOS.md" target="_blank" rel="noopener">Créditos e procedência da mídia</a></li>
+      <li><a href="https://github.com/MLX-Pilot/MLX-Pilot/tree/0ad984a/docs/apresentacao-plugins" target="_blank" rel="noopener">Apresentação de plugins de outubro</a></li>
+      <li><a href="https://github.com/MLX-Pilot/MLX-Pilot/tree/0ad984a/docs/release-gate/evidence/2026-11-22" target="_blank" rel="noopener">Relatório e evidências de novembro</a></li>
+      <li><a href="https://github.com/MLX-Pilot/MLX-Pilot/releases/tag/v0.1.0" target="_blank" rel="noopener">Publicação da versão 0.1.0</a></li>
+      <li><a href="https://github.com/MLX-Pilot/MLX-Pilot/releases/tag/v0.1.1" target="_blank" rel="noopener">Publicação da versão 0.1.1 e pacote de gravações</a></li>
+      <li><a href="assets/docs/caderno.html" target="_blank" rel="noopener">Caderno exportado em HTML</a></li>
+    </ul>
+  </dialog>
+
+  <div id="live" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+  <noscript><p class="noscript">Ative JavaScript para navegar por slides e reproduzir os vídeos.</p></noscript>
+</body>
+</html>
