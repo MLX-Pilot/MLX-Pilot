@@ -56,6 +56,17 @@
       [7, 'O usuário percorre as composições da galeria.'],
       [10, 'A prévia mostra a composição do modelo escolhido.'],
     ],
+    'sol-alto-modelo': [
+      [0, 'Em Runtime & Políticas, o usuário seleciona ChatGPT (assinatura).'],
+      [2.48, 'O seletor mostra GPT‑6.2 Sol · Alto como única opção deste teste.'],
+      [7.30, 'O Agente mantém o plano e o modelo selecionados.'],
+    ],
+    'sol-alto-ferramenta': [
+      [0, 'O pedido solicita que list_dir consulte a pasta da apresentação.'],
+      [2.40, 'O Agente envia o pedido ao GPT‑6.2 Sol · Alto.'],
+      [6.20, 'A resposta identifica os arquivos PDF e PowerPoint.'],
+      [10.64, 'A trilha de auditoria registra a chamada a list_dir.'],
+    ],
     macos: [
       [0, 'O aplicativo nativo abre no macOS Apple Silicon.'],
       [4, 'O Agente mostra a configuração da sessão.'],

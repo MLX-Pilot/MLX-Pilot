@@ -226,6 +226,42 @@
       <template class="notes"><p>A geração do Reading Notes é determinística. O plugin adapta a composição à quantidade de obras encontrada e preserva as fontes bibliográficas. As capturas desta versão local mostram o resultado do novo layout, posterior às gravações do candidato 0.1.0.</p><p>Consulte o registro local em plugins/reading-notes/src/brief.ts, testes do plugin e evidências em output/playwright/reading-notes-layout/.</p></template>
     </section>
 
+    <section class="slide development" id="slide-sol-alto-modelo" aria-labelledby="title-sol-alto-modelo" data-section="Em desenvolvimento">
+      <header class="slide-heading"><p class="eyebrow">Em desenvolvimento · Plano ChatGPT</p><h2 id="title-sol-alto-modelo">GPT‑6.2 Sol no Agente</h2></header>
+      <div class="split">
+        <div class="copy">
+          <p class="intro">A conexão com uma conta autorizada habilitou o uso da assinatura ChatGPT no Agente.</p>
+          <dl class="points">
+            <div><dt>GPT‑6.2 Sol · Alto</dt><dd>O seletor da demonstração exibiu um único modelo, com esforço de raciocínio alto.</dd></div>
+            <div><dt>Uso interativo</dt><dd>O usuário seleciona ChatGPT (assinatura) para enviar pedidos interativos à OpenAI.</dd></div>
+          </dl>
+        </div>
+        <figure class="evidence">
+          <button class="image-button video-button" type="button" data-video="assets/sol-alto-modelo.mp4" data-captions="sol-alto-modelo" data-label="Seleção do GPT‑6.2 Sol com o plano ChatGPT ativo" aria-label="Reproduzir a seleção do GPT‑6.2 Sol com o plano ChatGPT ativo"><img src="assets/sol-alto-modelo.png" alt="MLX Pilot com o plano ChatGPT conectado e o modelo GPT‑6.2 Sol · Alto selecionado"><span class="play-icon" aria-hidden="true"></span></button>
+          <figcaption>Conexão ativa e seletor de modelos <span>10 s</span></figcaption>
+        </figure>
+      </div>
+      <template class="notes"><p>Gravação da versão local de desenvolvimento em 6 de dezembro de 2026, com a conta ChatGPT já conectada. O catálogo da demonstração mostrou uma opção, GPT‑6.2 Sol com esforço de raciocínio Alto. A escolha vale para os pedidos interativos enviados enquanto o plano está selecionado.</p><p>Veja a procedência da gravação em Fontes e créditos.</p></template>
+    </section>
+
+    <section class="slide development" id="slide-sol-alto-ferramenta" aria-labelledby="title-sol-alto-ferramenta" data-section="Em desenvolvimento">
+      <header class="slide-heading"><p class="eyebrow">Em desenvolvimento · Plano ChatGPT</p><h2 id="title-sol-alto-ferramenta">GPT‑6.2 Sol consulta a pasta do TCC</h2></header>
+      <div class="split reverse">
+        <figure class="evidence">
+          <button class="image-button video-button" type="button" data-video="assets/sol-alto-ferramenta.mp4" data-captions="sol-alto-ferramenta" data-label="Consulta da pasta da apresentação com list_dir" aria-label="Reproduzir a consulta da pasta da apresentação com list_dir"><img src="assets/sol-alto-ferramenta.png" alt="Resposta do Agente mostrando os arquivos PDF e PowerPoint da apresentação"><span class="play-icon" aria-hidden="true"></span></button>
+          <figcaption>Resposta à consulta e trilha de auditoria <span>13 s</span></figcaption>
+        </figure>
+        <div class="copy">
+          <p class="intro">O pedido foi identificar os formatos da apresentação final na pasta do projeto.</p>
+          <dl class="points">
+            <div><dt>Uma chamada a <code>list_dir</code></dt><dd>A ferramenta de leitura listou os nomes na pasta da apresentação.</dd></div>
+            <div><dt>PDF e PowerPoint</dt><dd>A resposta identificou os dois arquivos da apresentação pelo nome.</dd></div>
+          </dl>
+        </div>
+      </div>
+      <template class="notes"><p>O pedido direcionou o Agente para docs/apresentacao-tcc. Na execução de 6 de dezembro de 2026, o teste aplicou a política read_only a esse pedido. O rótulo Completo no compositor mostra a configuração padrão do Agente.</p><p>O GPT‑6.2 Sol com raciocínio alto chamou list_dir uma vez e informou os arquivos MLX-Pilot-TCC-final.pdf e MLX-Pilot-TCC-final.pptx. A gravação mostra o envio do pedido, a resposta na sessão e a chamada na trilha de auditoria. Veja a procedência em Fontes e créditos.</p></template>
+    </section>
+
     <section class="slide platforms" id="slide-13" aria-labelledby="title-13" data-section="Distribuição e testes">
       <header class="slide-heading"><p class="eyebrow">Distribuição e testes · 0.1.0</p><h2 id="title-13">Quatro instaladores publicados</h2></header>
       <div class="platform-grid">

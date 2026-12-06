@@ -14,11 +14,17 @@ A apresentação usa a `main` atualizada para `0ad984a`, as duas versões públi
 | [contas-de-canais.mp4](assets/contas-de-canais.mp4) | Evidência de 22/11, gerenciamento de uma conta e entrega a um receptor Mattermost local. O gate também exercitou os adaptadores de Telegram, Discord e Slack com respostas HTTP de teste. |
 | [plugins-trecho.mp4](assets/plugins-trecho.mp4) | Evidência de 22/11, extração de 95,25 a 106,49 s do vídeo `plugins.mp4`. O teste usa daemon e plugin WASM reais com catálogo controlado. Mostra caderno, conflito, recuperação e exportação. |
 | [galeria-templates.mp4](assets/galeria-templates.mp4) | Captura da Galeria de Modelos da versão de desenvolvimento local em ambiente de QA. Mostra seleção e prévias. A captura do projeto no Studio veio de uma execução separada com Qwen 2.5 7B via Ollama. |
+| [sol-alto-modelo.mp4](assets/sol-alto-modelo.mp4) · [Captura da interface](assets/sol-alto-modelo.png) | Build local de desenvolvimento em 6/12/2026. Clipe de 9,68 s com dois trechos. Mostra o provedor **ChatGPT (assinatura)** e a escolha de **GPT‑6.2 Sol · Alto** no Agente. |
+| [sol-alto-ferramenta.mp4](assets/sol-alto-ferramenta.mp4) · [Captura da sessão](assets/sol-alto-ferramenta.png) | Mesma build local. Clipe de 13,44 s com recorte da conversa e trecho de auditoria. Mostra o pedido, a resposta com os nomes dos arquivos e o registro de `list_dir`. |
 | [macos-arm64.mp4](assets/macos-arm64.mp4) | Evidência de 22/11, janela nativa em Mac Mini e resposta local. |
 | [linux-arm64-trecho.mp4](assets/linux-arm64-trecho.mp4) | Evidência de 22/11, extração de 85,4 a 93,53 s de `linux-arm64.mp4`. Ubuntu ARM64 em VM, aplicativo instalado e Ollama local. |
 | [windows-011.mp4](assets/windows-011.mp4) | Pacote oficial `MLX-Pilot-0.1.1-testes.zip`, arquivo `ci/windows/_temp/runtime-reopen.mp4`. Trechos de 10,60 a 15,20 s, 159,80 a 162,40 s e 170,80 a 178,40 s, com cortes de espera, sem aceleração. Tempos de prontidão e respostas do chat vêm de `ci/windows/_temp/runtime-reopen/report.json`. |
 
 A captura da capa e as capturas da retrospectiva vieram do material de outubro. A cena de jardim dentro do Studio é uma ilustração do projeto editorial. As capturas de agente, navegação, canais, workflows, simulador e plataformas vieram das respectivas gravações, do mesmo ambiente de teste ou da gravação de Ubuntu x86_64 da evidência de novembro. A captura de Windows e os relatórios da 0.1.1 vieram do pacote público de testes. As legendas descrevem as ações visuais dos clipes, que não têm áudio.
+
+## Teste com GPT‑6.2 Sol
+
+O teste de 6/12/2026 usou uma build local em desenvolvimento com uma conta ChatGPT autorizada. O Agente chamou `gpt-6.2-sol` com esforço de raciocínio `high`. O teste limitou as ferramentas a `list_dir` e conferiu no registro que houve uma chamada em modo somente leitura para consultar `docs/apresentacao-tcc`. Os vídeos foram capturados com Playwright, usando a interface real do aplicativo e o daemon local. Os trechos preservam a velocidade da captura. [Documentação oficial de Entrar com ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source)
 
 ## Documentos e testes
 
