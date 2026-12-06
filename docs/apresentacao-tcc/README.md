@@ -2,6 +2,11 @@
 
 Abra [index.html](index.html) no navegador. Para levar a apresentação para outro computador, copie ou extraia a pasta inteira e abra o HTML a partir dela. Os 16 slides, as fontes, as capturas, os 11 vídeos e os exemplos do caderno funcionam offline. Os links para o GitHub exigem conexão.
 
+## Downloads
+
+- [PDF](MLX-Pilot-TCC-final.pdf) com os 16 slides em formato estático.
+- [PowerPoint](MLX-Pilot-TCC-final.pptx) com texto editável, notas do apresentador e 11 vídeos incorporados. Abra no PowerPoint para reproduzir no modo de apresentação.
+
 ## Modo de apresentação
 
 | Tecla | Ação |
