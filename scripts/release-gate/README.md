@@ -1,12 +1,10 @@
-# Auditoria de segurança de plugins
+# Plugin security audit and release gate
 
-A auditoria da issue #60 usa um daemon real com estado temporário, dois plugins
-de teste e um servidor HTTP local. As fixtures WASM são compiladas a partir de
-WAT pelo exemplo Rust `plugin_security_fixture`, usando as dependências do
-`Cargo.lock`. Nenhum modelo de IA ou serviço externo é necessário para executar
-os cenários.
+English · [Português (Brasil)](README.pt-BR.md)
 
-Prepare as dependências na raiz do repositório:
+The audit for issue #60 uses a real daemon with temporary state, two test plugins, and a local HTTP server. The Rust `plugin_security_fixture` example compiles the WASM fixtures from WAT using the dependencies in `Cargo.lock`. The scenarios run without an AI model or external service.
+
+Prepare the dependencies from the repository root.
 
 ```sh
 cargo build --locked -p mlx-ollama-daemon
@@ -14,87 +12,55 @@ npm ci --prefix apps/desktop-ui
 npm ci --prefix packages/plugin-sdk
 ```
 
-Execute a auditoria isolada:
+Run the isolated audit.
 
 ```sh
 node scripts/release-gate/plugin-security-smoke.mjs
 ```
 
-`RELEASE_GATE_DAEMON_BIN` permite indicar um daemon já compilado;
-`RELEASE_GATE_OUTPUT_DIR` define onde salvar as evidências. A seleção automática
-do binário reconhece `.exe` no Windows. O processo de teste usa diretórios e
-portas locais próprios, com instalação e inicialização automática de runtimes
-desativadas.
+Set `RELEASE_GATE_DAEMON_BIN` to use an existing daemon binary and `RELEASE_GATE_OUTPUT_DIR` to choose where evidence is saved. Automatic binary selection recognizes `.exe` on Windows. The test process uses separate local directories and ports, with automatic runtime installation and startup disabled.
 
-## Evidências e limites
+## Evidence and scope
 
-Os casos do broker atravessam as rotas HTTP do daemon e verificam autorização
-por plugin, workspace e documento, revogação, credenciais, políticas de rede,
-conflitos de revisão e limites de execução WASM. As respostas de rejeição são
-conferidas junto com o estado final e, nos casos de rede, as requisições
-observadas pelo servidor local.
+The broker scenarios exercise the daemon's HTTP routes and check authorization boundaries for plugins, workspaces, and documents, as well as revocation, credential handling, network rules, revision conflicts, and WASM execution limits. The checks inspect rejection responses, final state, and network requests observed by the local test server.
 
-O contrato da ponte executa as suítes existentes da interface e do SDK em
-subprocessos. A suíte da interface usa **DOM simulado com jsdom**, incluindo o
-evento de navegação que invalida a ponte. O relatório identifica essa modalidade;
-ela não comprova navegação em um navegador real. A automação completa do percurso
-com navegador e daemon reais pertence à issue #59.
+The bridge contract runs the existing interface and SDK suites in subprocesses. The interface suite uses **jsdom** to simulate the DOM, including navigation that invalidates the bridge. The report labels these as simulated browser results. Issue #59 covers the separate end-to-end route with a real browser and daemon.
 
-Cada caso obrigatório deve aparecer uma única vez e passar. Falhas, testes
-ignorados, ausência de casos, saída vazia ou erro de infraestrutura impedem a
-aprovação. O relatório e os logs dos testes ficam no diretório de evidências.
-Não são evidências de uma auditoria completa do produto nem de validação de
-serviços externos pela Internet.
+Every required case must appear exactly once and pass. A failed, skipped, or missing test, empty output, or infrastructure error blocks approval. The evidence directory contains the report and test logs. The audit covers the specified scenarios. Validation of external internet services and a full product audit have their own scope.
 
-## Resultado no release gate
+## Release gate outcomes
 
-Para registrar apenas este bloco no relatório de release:
+To run and record just this block, use the following command.
 
 ```sh
 node scripts/release-gate/run-all.mjs --only plugin_security_smoke --output-dir temp/plugin-security-evidence
 ```
 
-Esse comando retorna **código 1 e NO-GO**, mesmo quando o bloco de plugins passa,
-porque os demais blocos ficam explicitamente como não executados. O relatório
-JSON/Markdown distingue a aprovação do bloco da aprovação do release inteiro.
+This command exits with **status 1 and NO-GO** even when the plugin block passes, because it marks the other blocks as unexecuted. The JSON and Markdown reports show the block result and overall release outcome separately.
 
-O gate completo mantém o comando:
+Run the full gate to evaluate the release.
 
 ```sh
 node scripts/release-gate/run-all.mjs
 ```
 
-Todos os blocos obrigatórios precisam passar. Uma exceção em um bloco é
-registrada como falha e os demais blocos ainda produzem seus resultados. A CLI
-retorna código diferente de zero para qualquer decisão NO-GO.
+All required blocks must pass. A block that raises an exception is recorded as failed, and the remaining blocks still produce their results. Any NO-GO decision returns a nonzero exit status.
 
-O resultado original de março foi preservado em
-[`docs/release-gate/history/2026-03-07.md`](../../docs/release-gate/history/2026-03-07.md).
-Seu GO é histórico e não aprova revisões posteriores.
+The [original March report](../../docs/release-gate/history/2026-03-07.md) records the GO decision for its tested revision. The [current release report](../../docs/release-gate-report.md) lists its own revision and executed scenarios. TAP logs, sanitized responses, and the fixture hash support verification without exposing test daemon configuration or credentials.
 
-O [relatório atual](../../docs/release-gate-report.md) registra a revisão e os
-casos efetivamente executados. Os logs TAP, as respostas sanitizadas e o hash da
-fixture permitem conferir a evidência sem publicar configurações ou credenciais
-do daemon de teste.
-
-## Regressões e CI
+## Regression tests and CI
 
 ```sh
 node --test scripts/tests/release-gate.test.mjs scripts/tests/plugin-bridge-security.test.mjs
 ```
 
-O CI roda essas regressões, compila o daemon, executa a auditoria de plugins e
-publica o artefato `plugin-security-audit`, inclusive quando a auditoria falha.
-Os demais blocos do release gate continuam exigindo sua própria execução.
+CI runs these regressions, builds the daemon, runs the plugin audit, and publishes the `plugin-security-audit` artifact even if the audit fails. The other release gate blocks run separately.
 
-## Reading Notes no navegador
+## Reading Notes in a browser
 
-O bloco `plugin_browser_smoke` abre o frontend distribuído e usa o daemon local
-com estado temporário. A pesquisa usa uma resposta de catálogo em loopback para
-que os livros e os documentos tenham o mesmo conteúdo em todas as execuções.
+The `plugin_browser_smoke` block opens the packaged frontend against a local daemon with temporary state. A loopback catalog response keeps book and document contents consistent across runs.
 
-Com Extism JS PDK e Binaryen no PATH (o workflow fixa as versões e verifica os
-downloads), prepare o pacote e o navegador na raiz do projeto.
+Install the Extism JavaScript PDK and Binaryen on PATH. The workflow pins and verifies their downloads. From the repository root, prepare the package and browser and run the test.
 
 ```sh
 cargo build --locked -p mlx-ollama-daemon
@@ -107,11 +73,6 @@ npm exec --prefix apps/desktop-ui -- playwright install chromium
 RELEASE_GATE_OUTPUT_DIR=output/playwright/plugins node scripts/release-gate/plugin-browser-smoke.mjs
 ```
 
-O diretório de saída reúne a gravação da interface, os arquivos exportados e
-os resultados do percurso. Com Google Chrome instalado, a variável
-`RELEASE_GATE_BROWSER_CHANNEL=chrome` seleciona esse navegador. A execução
-completa por `run-all.mjs` exige o bloco e todos os seus casos.
+The output directory contains a recording, the exported files, and test results. With Google Chrome installed, set `RELEASE_GATE_BROWSER_CHANNEL=chrome` to use it. The full `run-all.mjs` release gate requires the browser block and all its cases.
 
-Para verificar também o serviço externo com o pacote compilado, execute
-`node scripts/release-gate/reading-notes-live.mjs`. Esse resultado depende da
-disponibilidade da Open Library no momento da consulta.
+To verify the external catalog with the built package, run `node scripts/release-gate/reading-notes-live.mjs`. This check depends on Open Library availability at the time of the request.

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:;">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Verificação de viewport</title>
+  <style>*{box-sizing:border-box}html,body{margin:0;padding:0}body{background:transparent}.element{overflow-wrap:break-word}.studio-chart{height:100%;display:flex;align-items:flex-end;gap:24px;padding:10px 20px}.studio-bar-col{height:100%;flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:12px}.studio-bar{width:100%;min-height:2px;border-radius:6px 6px 0 0}.studio-table{border-collapse:collapse;width:100%;height:100%;font-size:inherit}.studio-table td,.studio-table th{border-bottom:1px solid currentColor;padding:12px;text-align:left}.animate [data-animation=fade]{animation:studio-fade .65s both}.animate [data-animation=rise]{animation:studio-rise .7s both}.animate [data-animation=slide]{animation:studio-slide .7s both}.animate [data-animation=zoom]{animation:studio-zoom .7s both}@keyframes studio-fade{from{opacity:0}}@keyframes studio-rise{from{opacity:0;transform:translateY(28px)}}@keyframes studio-slide{from{opacity:0;transform:translateX(-35px)}}@keyframes studio-zoom{from{opacity:0;transform:scale(.9)}}
+@layer studio-viewport {
+  .slide[data-slide-id] {
+    display: block !important;
+    position: relative !important;
+    inset: auto !important;
+    box-sizing: border-box !important;
+    width: 1280px !important;
+    height: 720px !important;
+    min-width: 1280px !important;
+    max-width: 1280px !important;
+    min-height: 720px !important;
+    max-height: 720px !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    overflow: hidden !important;
+    transform: none !important;
+    scale: none !important;
+    rotate: none !important;
+    translate: none !important;
+  }
+  .slide[data-slide-id] img {
+    max-width: 100% !important;
+    max-height: 100% !important;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .slide[data-slide-id], .slide[data-slide-id] * {
+      animation: none !important;
+      transition: none !important;
+    }
+  }
+}
+.slide { width: 300px !important; height: 1400px !important; position: fixed !important; transform: scale(3) !important; overflow: scroll !important; } html, body { margin: 24px !important; padding: 24px !important; overflow: scroll !important; } aside {display:grid!important}</style>
+  <style>
+@layer studio-viewport {
+  @media screen {
+    html, body {
+      margin: 0 !important; padding: 0 !important; overflow: hidden !important;
+      position: static !important; transform: none !important;
+    }
+    #studio-viewport { position: fixed !important; inset: 0 0 42px !important; overflow: hidden !important; }
+    #studio-stage {
+      position: absolute !important; top: 50% !important; left: 50% !important;
+      width: 1280px !important; height: 720px !important;
+      box-sizing: border-box !important; margin: 0 !important; padding: 0 !important;
+      border: 0 !important; overflow: hidden !important;
+      transform: translate(-50%, -50%) scale(var(--studio-scale, 1)) !important;
+      transform-origin: center !important;
+      translate: none !important; rotate: none !important; scale: none !important;
+    }
+    #studio-stage > [hidden] { display: none !important; }
+  }
+  #studio-notes[hidden], #studio-controls > [hidden] { display: none !important; }
+  @media print {
+    html, body { margin: 0 !important; padding: 0 !important; overflow: visible !important; }
+    #studio-viewport, #studio-stage { position: static !important; overflow: visible !important; transform: none !important; }
+    #studio-stage > .studio-page { display: block !important; break-inside: avoid; break-after: page; }
+    #studio-stage > .studio-page:last-child { break-after: auto; }
+    #studio-controls, #studio-notes { display: none !important; }
+    #studio-stage, #studio-stage * {
+      animation: none !important; transition: none !important;
+      print-color-adjust: exact;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #studio-stage > .studio-page { animation: none !important; transition: none !important; }
+  }
+}
+body { background: #101116; }
+.studio-page[data-transition=fade] { animation: studio-fade .4s both; }
+.studio-page[data-transition=slide] { animation: studio-page .4s both; }
+@keyframes studio-page { from { opacity: 0; transform: translateX(35px); } }
+#studio-controls {
+  position: fixed; inset: auto 0 0; height: 42px;
+  display: flex; align-items: center; justify-content: center; gap: 5px;
+  color: #e8edf5; background: #101116;
+  font: 13px/1.4 system-ui, sans-serif;
+}
+#studio-controls button {
+  height: 32px; padding: 0 9px; color: inherit; font: inherit;
+  background: #242631; border: 1px solid #494d5b; border-radius: 5px; cursor: pointer;
+}
+#studio-controls button:disabled { opacity: .45; cursor: default; }
+#studio-controls button:focus-visible { outline: 2px solid #b2ccff; outline-offset: 2px; }
+#studio-position { min-width: 45px; text-align: center; font-variant-numeric: tabular-nums; }
+#studio-notes {
+  position: fixed; right: 8px; bottom: 50px; width: min(420px, calc(100% - 16px));
+  max-height: min(55dvh, 480px); overflow: auto; overscroll-behavior: contain;
+  padding: 16px; color: #e8edf5; background: #1c1e27; border: 1px solid #494d5b;
+  border-radius: 8px; box-shadow: 0 8px 24px #0008; white-space: pre-wrap; overflow-wrap: anywhere;
+  font: 15px/1.5 system-ui, sans-serif;
+}
+@page { size: 1280px 720px; margin: 0; }
+</style>
+</head>
+<body tabindex="0">
+  <main id="studio-viewport" aria-label="Slides"><div id="studio-stage"><div class="studio-page" data-transition="fade"><section class="slide animate" data-slide-id="slide-f8bf5dc7" data-transition="fade" style="background:#101b2d"><div class="element text" data-id="text-cc3eff61" data-kind="text" data-animation="none" style="position:absolute;left:80px;top:230px;width:1100px;height:180px;box-sizing:border-box;overflow:hidden;font-size:68px;font-family:Arial;color:#f6f3eb;background:transparent;font-weight:700;font-style:normal;text-align:left;border-radius:0px;opacity:1;white-space:pre-wrap;line-height:1.18;margin:0;;animation-delay:0ms">Uma ideia que merece ser vista</div><div class="element text" data-id="text-a9495495" data-kind="text" data-animation="none" style="position:absolute;left:80px;top:445px;width:1100px;height:90px;box-sizing:border-box;overflow:hidden;font-size:28px;font-family:Arial;color:#f6f3eb;background:transparent;font-weight:400;font-style:normal;text-align:left;border-radius:0px;opacity:1;white-space:pre-wrap;line-height:1.18;margin:0;;animation-delay:0ms">Subtítulo · contexto · autoria</div><div class="element text" data-id="page-7c616220" data-kind="text" data-animation="none" style="position:absolute;left:1150px;top:656px;width:65px;height:35px;box-sizing:border-box;overflow:hidden;font-size:18px;font-family:Arial;color:#f6f3eb;background:transparent;font-weight:400;font-style:normal;text-align:right;border-radius:0px;opacity:1;white-space:pre-wrap;line-height:1.18;margin:0;;animation-delay:0ms">01</div></section><template>Fonte &lt;https://example.org&gt; &amp; contexto</template></div>
+<div class="studio-page" data-transition="slide" hidden><section class="slide animate" data-slide-id="slide-7488ea22" data-transition="slide" style="background:#101b2d"><div class="element text" data-id="text-48e3951e" data-kind="text" data-animation="none" style="position:absolute;left:80px;top:80px;width:1100px;height:120px;box-sizing:border-box;overflow:hidden;font-size:56px;font-family:Arial;color:#f6f3eb;background:transparent;font-weight:700;font-style:normal;text-align:left;border-radius:0px;opacity:1;white-space:pre-wrap;line-height:1.18;margin:0;;animation-delay:0ms">Título do slide</div><div class="element text" data-id="text-622b6de5" data-kind="text" data-animation="none" style="position:absolute;left:80px;top:245px;width:1060px;height:310px;box-sizing:border-box;overflow:hidden;font-size:32px;font-family:Arial;color:#f6f3eb;background:transparent;font-weight:400;font-style:normal;text-align:left;border-radius:0px;opacity:1;white-space:pre-wrap;line-height:1.18;margin:0;;animation-delay:0ms">Uma mensagem principal.
+
+Contexto, evidência e próximo passo.</div><div class="element text" data-id="page-05011110" data-kind="text" data-animation="none" style="position:absolute;left:1150px;top:656px;width:65px;height:35px;box-sizing:border-box;overflow:hidden;font-size:18px;font-family:Arial;color:#f6f3eb;background:transparent;font-weight:400;font-style:normal;text-align:right;border-radius:0px;opacity:1;white-space:pre-wrap;line-height:1.18;margin:0;;animation-delay:0ms">02</div></section><template></template></div>
+<div class="studio-page" data-transition="fade" hidden><section class="slide animate" data-slide-id="slide-0693bfec" data-transition="fade" style="background:#101b2d"><div class="element text" data-id="text-a4e0f9c5" data-kind="text" data-animation="none" style="position:absolute;left:80px;top:210px;width:1100px;height:120px;box-sizing:border-box;overflow:hidden;font-size:56px;font-family:Arial;color:#f6f3eb;background:transparent;font-weight:700;font-style:normal;text-align:left;border-radius:0px;opacity:1;white-space:pre-wrap;line-height:1.18;margin:0;;animation-delay:0ms">Próximos passos</div><div class="element text" data-id="text-3815bf35" data-kind="text" data-animation="none" style="position:absolute;left:80px;top:365px;width:1100px;height:180px;box-sizing:border-box;overflow:hidden;font-size:32px;font-family:Arial;color:#f6f3eb;background:transparent;font-weight:400;font-style:normal;text-align:left;border-radius:0px;opacity:1;white-space:pre-wrap;line-height:1.18;margin:0;;animation-delay:0ms">O que acontece agora?
+Quem participa e qual é o prazo?</div><div class="element text" data-id="page-436fc92e" data-kind="text" data-animation="none" style="position:absolute;left:1150px;top:656px;width:65px;height:35px;box-sizing:border-box;overflow:hidden;font-size:18px;font-family:Arial;color:#f6f3eb;background:transparent;font-weight:400;font-style:normal;text-align:right;border-radius:0px;opacity:1;white-space:pre-wrap;line-height:1.18;margin:0;;animation-delay:0ms">03</div></section><template></template></div></div></main>
+  <nav id="studio-controls" aria-label="Controles da apresentação">
+    <button id="studio-prev" type="button" aria-label="Slide anterior" title="Slide anterior (←)">←</button>
+    <span id="studio-position" aria-live="polite"></span>
+    <button id="studio-next" type="button" aria-label="Próximo slide" title="Próximo slide (→)">→</button>
+    <button id="studio-notes-button" type="button" aria-controls="studio-notes" aria-expanded="false" title="Notas do apresentador (N)">Notas</button>
+    <button id="studio-fullscreen" type="button" aria-label="Tela cheia" title="Tela cheia (F)">⛶</button>
+  </nav>
+  <aside id="studio-notes" aria-label="Notas do apresentador" tabindex="0" hidden></aside>
+  <script>
+const viewport = document.getElementById('studio-viewport');
+const stage = document.getElementById('studio-stage');
+const pages = [...stage.children];
+const previous = document.getElementById('studio-prev');
+const next = document.getElementById('studio-next');
+const position = document.getElementById('studio-position');
+const fullscreen = document.getElementById('studio-fullscreen');
+const notesButton = document.getElementById('studio-notes-button');
+const notes = document.getElementById('studio-notes');
+let index = 0;
+
+function fitStage() {
+  const scale = Math.min(viewport.clientWidth / 1280, viewport.clientHeight / 720);
+  stage.style.setProperty('--studio-scale', scale);
+}
+
+function goTo(requested) {
+  if (!pages.length) return;
+  index = Math.max(0, Math.min(pages.length - 1, requested));
+  pages.forEach((page, i) => {
+    page.hidden = i !== index;
+    page.firstElementChild.classList.toggle('active', i === index);
+  });
+  previous.disabled = index === 0;
+  next.disabled = index === pages.length - 1;
+  position.textContent = (index + 1) + ' / ' + pages.length;
+  notes.textContent = pages[index].querySelector('template').content.textContent.trim() || 'Nenhuma nota neste slide.';
+}
+
+function toggleNotes() {
+  notes.hidden = !notes.hidden;
+  notesButton.setAttribute('aria-expanded', String(!notes.hidden));
+}
+
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    // A viewer or operating system can block fullscreen.
+  }
+}
+
+previous.addEventListener('click', () => goTo(index - 1));
+next.addEventListener('click', () => goTo(index + 1));
+notesButton.addEventListener('click', toggleNotes);
+fullscreen.hidden = !document.fullscreenEnabled;
+fullscreen.addEventListener('click', toggleFullscreen);
+document.addEventListener('fullscreenchange', () => {
+  fullscreen.setAttribute('aria-label', document.fullscreenElement ? 'Sair da tela cheia' : 'Tela cheia');
+});
+addEventListener('keydown', (event) => {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+  const key = event.key.toLowerCase();
+  if (key === ' ' && event.target instanceof Element && event.target.closest('button')) return;
+  if (['arrowright', ' ', 'pagedown'].includes(key)) goTo(index + 1);
+  else if (['arrowleft', 'pageup'].includes(key)) goTo(index - 1);
+  else if (key === 'home') goTo(0);
+  else if (key === 'end') goTo(pages.length - 1);
+  else if (key === 'f' && !fullscreen.hidden) toggleFullscreen();
+  else if (key === 'n' || (key === 'escape' && !notes.hidden)) toggleNotes();
+  else return;
+  event.preventDefault();
+});
+new ResizeObserver(fitStage).observe(viewport);
+fitStage();
+goTo(0);
+document.body.focus();
+</script>
+</body>
+</html>

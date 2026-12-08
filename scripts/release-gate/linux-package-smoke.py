@@ -196,7 +196,10 @@ def exercise(binary, evidence, state, report, model):
                 if obj.getRole() != pyatspi.ROLE_ENTRY or not visible(obj):
                     return False
                 attributes = " ".join(obj.getAttributes())
-                return "id:agent-command-input" in attributes or "agente" in ((obj.name or "") + attributes).casefold()
+                name = (obj.name or "").strip().casefold()
+                return "id:agent-command-input" in attributes or name in {
+                    "message to the agent", "mensagem para o agente",
+                }
             composer = until("Agent composer", lambda: find(is_composer))
             focus(composer)
             draft = "Say hello. /no_think" if model else "Teste Linux."

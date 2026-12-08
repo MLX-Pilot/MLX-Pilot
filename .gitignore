@@ -5,6 +5,9 @@
 node_modules
 .cache/
 .npm-cache/
+__pycache__/
+*.py[cod]
+.ask-token-optimizer/
 apps/desktop-ui/src-tauri/target
 SourceCode_Legacy_Agents_And_Plan/
 AI_FOR_MLX_PILOT/

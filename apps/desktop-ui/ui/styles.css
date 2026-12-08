@@ -567,6 +567,25 @@ code { font-family: var(--font-mono); }
   margin-left: auto;
 }
 
+.desktop-language {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.desktop-language select {
+  min-height: 30px;
+  max-width: 135px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+}
+
 .hidden-metric {
   display: none !important;
 }
@@ -3443,6 +3462,7 @@ code { font-family: var(--font-mono); }
   .topbar-right {
     width: 100%;
     justify-content: space-between;
+    flex-wrap: wrap;
   }
   .panel-scroll {
     padding: 20px 16px;
@@ -3925,3 +3945,11 @@ code { font-family: var(--font-mono); }
 .channel-account-dialog form { display: grid; gap: 16px; }
 .channel-account-dialog label { display: grid; gap: 8px; }
 .channel-account-dialog::backdrop { background: rgb(0 0 0 / 55%); }
+
+.runtime-notice {
+  padding: 8px 20px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  background: var(--amber-soft);
+}
+.runtime-notice[hidden] { display: none; }

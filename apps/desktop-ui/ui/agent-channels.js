@@ -1,3 +1,6 @@
+const agentChannelsText = globalThis.MLXPilotLocale?.createTranslator("agent-channels") ??
+  ((message, ...values) => typeof message === "string" ? message : String.raw({ raw: message }, ...values));
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -67,7 +70,7 @@ export function createAgentChannelsController({
     const capabilities = channelCapabilitySet(channel, account);
     const protocolFamily = String(channel?.protocol_family || "").toLowerCase();
     if (capabilities.has("qr-login") || channel?.id === "whatsapp") {
-      return "Conectar QR";
+      return agentChannelsText("Connect with QR");
     }
     if (
       capabilities.has("bot-token")
@@ -75,10 +78,10 @@ export function createAgentChannelsController({
       || protocolFamily.includes("token_bot")
       || protocolFamily.includes("oauth")
     ) {
-      return "Autenticar";
+      return agentChannelsText("Authenticate");
     }
     if (protocolFamily.includes("bridge")) {
-      return "Ativar";
+      return agentChannelsText("Enable");
     }
     return "Login";
   }
@@ -148,28 +151,28 @@ export function createAgentChannelsController({
   function onboardingBlueprint(channel, account = null) {
     if (!channel) {
       return {
-        title: "Selecione um canal para ver o fluxo recomendado",
-        summary: "A UI adapta as instrucoes conforme QR local, token de bot ou bridge externa.",
-        credentialLabel: "Credencial (token ou JSON)",
-        credentialPlaceholder: '{"token":"..."} ou xoxb-...',
-        credentialHint: "Cole um token simples ou JSON, dependendo do canal.",
+        title: agentChannelsText("Select a channel for setup instructions"),
+        summary: agentChannelsText("Setup instructions depend on whether the channel uses a local QR code, a bot token, or an external bridge."),
+        credentialLabel: agentChannelsText("Credential (token or JSON)"),
+        credentialPlaceholder: agentChannelsText('{"token":"..."} or xoxb-...'),
+        credentialHint: agentChannelsText("Paste a token or JSON, depending on the channel."),
         metadataLabel: "Metadata (JSON)",
         metadataPlaceholder: '{"workspace":"ops"}',
         routingLabel: "Routing defaults (JSON)",
         routingPlaceholder: '{"target":"#alerts"}',
         adapterLabel: "Adapter config (JSON)",
-        adapterPlaceholder: '{"endpoint":"https://bridge.exemplo","token":"..."}',
+        adapterPlaceholder: agentChannelsText('{"endpoint":"https://bridge.example","token":"..."}'),
         steps: [
-          "Selecione um canal.",
-          "Salve uma conta.",
-          "Siga o fluxo de login indicado pelo canal.",
+          agentChannelsText("Select a channel."),
+          agentChannelsText("Save an account."),
+          agentChannelsText("Follow the sign-in instructions for the channel."),
         ],
       };
     }
 
     const capabilities = channelCapabilitySet(channel, account);
     const protocolFamily = String(channel.protocol_family || "").toLowerCase();
-    const docsSummary = channel.docs?.summary || channel.docs?.help || "Sem resumo disponivel para este canal.";
+    const docsSummary = channel.docs?.summary || channel.docs?.help || agentChannelsText("No summary is available for this channel.");
     const bridgeMode = protocolFamily.includes("bridge") || protocolFamily.includes("webhook") || capabilities.has("bridge-http");
     const qrMode = capabilities.has("qr-login") || channel.id === "whatsapp";
     const botTokenMode = capabilities.has("bot-token") || protocolFamily.includes("token_bot");
@@ -177,22 +180,22 @@ export function createAgentChannelsController({
 
     if (bridgeMode) {
       return {
-        title: `${channel.name} • Bridge externa`,
-        summary: `${docsSummary} Este conector depende de bridge/webhook real para ativacao completa.`,
-        credentialLabel: protocolFamily.includes("webhook") ? "URL do webhook" : "Credencial da ponte (JSON)",
+        title: agentChannelsText`${channel.name} • External bridge`,
+        summary: agentChannelsText`${docsSummary} This connector requires an external bridge or webhook.`,
+        credentialLabel: protocolFamily.includes("webhook") ? agentChannelsText("Webhook URL") : agentChannelsText("Bridge credential (JSON)"),
         credentialPlaceholder: protocolFamily.includes("webhook") ? "https://…" : '{"base_url":"https://…","token":"…"}',
-        credentialHint: protocolFamily.includes("webhook") ? "Cole a URL de entrada fornecida pelo serviço." : "Informe base_url e, se necessário, token da ponte.",
-        metadataLabel: "Metadata operacional (JSON)",
+        credentialHint: protocolFamily.includes("webhook") ? agentChannelsText("Paste the incoming webhook URL from the service.") : agentChannelsText("Enter the base_url and the bridge token if required."),
+        metadataLabel: agentChannelsText("Operational metadata (JSON)"),
         metadataPlaceholder: '{"workspace":"ops","owner":"team-messaging"}',
         routingLabel: "Routing defaults (JSON)",
         routingPlaceholder: '{"target":"#alerts"}',
-        adapterLabel: "Adapter config do bridge (JSON)",
+        adapterLabel: agentChannelsText("Bridge adapter configuration (JSON)"),
         adapterPlaceholder: "{}",
         steps: [
-          "Provisione o bridge/webhook externo do canal.",
-          "Informe os dados de acesso no campo de credencial.",
-          "Salve a conta e execute Login ou Probe.",
-          "Envie uma mensagem teste para validar o fluxo real.",
+          agentChannelsText("Set up the channel's external bridge or webhook."),
+          agentChannelsText("Enter the access information in the credential field."),
+          agentChannelsText("Save the account, then sign in or run a probe."),
+          agentChannelsText("Send a test message to verify delivery."),
         ],
       };
     }
@@ -201,63 +204,63 @@ export function createAgentChannelsController({
       const matrix = protocolFamily === "matrix_http_v1";
       return {
         title: channel.name, summary: docsSummary, steps: [],
-        credentialLabel: "Credenciais (JSON)",
-        credentialPlaceholder: matrix ? '{"homeserver":"https://…","token":"…"}' : '{"server":"irc.exemplo","port":6667,"nick":"equipe"}',
-        credentialHint: matrix ? "Informe homeserver e token da conta Matrix." : "Informe servidor, porta e nick da conta IRC.",
-        metadataLabel: "Metadados", routingLabel: "Roteamento", adapterLabel: "Adaptador",
+        credentialLabel: agentChannelsText("Credentials (JSON)"),
+        credentialPlaceholder: matrix ? '{"homeserver":"https://…","token":"…"}' : agentChannelsText('{"server":"irc.example","port":6667,"nick":"team"}'),
+        credentialHint: matrix ? agentChannelsText("Enter the homeserver and the Matrix account token.") : agentChannelsText("Enter the IRC server, port, and nickname."),
+        metadataLabel: agentChannelsText("Metadata"), routingLabel: agentChannelsText("Routing"), adapterLabel: agentChannelsText("Adapter"),
         metadataPlaceholder: "{}", routingPlaceholder: "{}", adapterPlaceholder: "{}",
       };
     }
     if (qrMode) {
       return {
-        title: `${channel.name} • Sessao local com QR`,
-        summary: `${docsSummary} O onboarding principal acontece por sessao local e QRCode.`,
-        credentialLabel: "Credencial (opcional para QR local)",
+        title: agentChannelsText`${channel.name} • Local QR session`,
+        summary: agentChannelsText`${docsSummary} This channel connects through a local session and a QR code.`,
+        credentialLabel: agentChannelsText("Credential (optional for local QR sign-in)"),
         credentialPlaceholder: "",
-        credentialHint: "Para QR local, normalmente basta salvar a conta e clicar em Conectar QR.",
-        metadataLabel: "Metadata da conta (JSON)",
-        metadataPlaceholder: '{"profile":"pessoal"}',
+        credentialHint: agentChannelsText("For local QR sign-in, save the account and select Connect with QR."),
+        metadataLabel: agentChannelsText("Account metadata (JSON)"),
+        metadataPlaceholder: agentChannelsText('{"profile":"personal"}'),
         routingLabel: "Routing defaults (JSON)",
-        routingPlaceholder: '{"target":"@cliente"}',
-        adapterLabel: "Adapter config da sessao (JSON)",
+        routingPlaceholder: agentChannelsText('{"target":"@customer"}'),
+        adapterLabel: agentChannelsText("Session adapter configuration (JSON)"),
         adapterPlaceholder: '{"backend":"embedded"}',
         steps: [
-          "Salve a conta mesmo sem token.",
-          "Clique em Conectar QR para abrir a sessao local.",
-          "Escaneie o QR e use Ver QR se precisar reabrir o codigo.",
-          "Rode Probe e depois Enviar teste para validar a conta.",
+          agentChannelsText("Save the account without a token if you don't have one."),
+          agentChannelsText("Select Connect with QR to start a local session."),
+          agentChannelsText("Scan the QR code. Select Show QR to open it again."),
+          agentChannelsText("Run a probe, then select Send test to verify the account."),
         ],
       };
     }
 
     if (botTokenMode || accessTokenMode) {
       return {
-        title: `${channel.name} • Token de autenticacao`,
-        summary: `${docsSummary} Este canal costuma ser ativado com token simples ou JSON de credencial.`,
-        credentialLabel: botTokenMode ? "Token do bot ou JSON" : "Access token ou JSON",
+        title: agentChannelsText`${channel.name} • Authentication token`,
+        summary: agentChannelsText`${docsSummary} This channel usually requires a token or JSON credentials.`,
+        credentialLabel: botTokenMode ? agentChannelsText("Bot token or JSON") : agentChannelsText("Access token or JSON"),
         credentialPlaceholder: botTokenMode ? "123456:ABC-DEF..." : '{"access_token":"..."}',
-        credentialHint: "Voce pode colar o token puro ou um JSON com token/access_token conforme o adapter esperar.",
+        credentialHint: agentChannelsText("Paste a token or JSON containing token or access_token, depending on the adapter."),
         metadataLabel: "Metadata (JSON)",
         metadataPlaceholder: '{"workspace":"ops"}',
         routingLabel: "Routing defaults (JSON)",
         routingPlaceholder: '{"target":"#alerts"}',
-        adapterLabel: "Adapter config adicional (JSON)",
-        adapterPlaceholder: '{"base_url":"https://api.exemplo","workspace":"ops"}',
+        adapterLabel: agentChannelsText("Additional adapter configuration (JSON)"),
+        adapterPlaceholder: agentChannelsText('{"base_url":"https://api.example","workspace":"ops"}'),
         steps: [
-          "Cole o token no campo de credencial.",
-          "Salve a conta e rode Login para validar o token.",
-          "Use Probe para checar saude da integracao.",
-          "Envie uma mensagem teste no target final.",
+          agentChannelsText("Paste the token into the credential field."),
+          agentChannelsText("Save the account, then sign in to verify the token."),
+          agentChannelsText("Run a probe to check the integration."),
+          agentChannelsText("Send a test message to the intended destination."),
         ],
       };
     }
 
     return {
-      title: `${channel.name} • Fluxo generico`,
+      title: agentChannelsText`${channel.name} • Standard setup`,
       summary: docsSummary,
-      credentialLabel: "Credencial (token ou JSON)",
+      credentialLabel: agentChannelsText("Credential (token or JSON)"),
       credentialPlaceholder: '{"token":"..."}',
-      credentialHint: "Use JSON quando o adapter exigir mais de um campo.",
+      credentialHint: agentChannelsText("Use JSON if the adapter needs multiple fields."),
       metadataLabel: "Metadata (JSON)",
       metadataPlaceholder: '{"workspace":"ops"}',
       routingLabel: "Routing defaults (JSON)",
@@ -265,9 +268,9 @@ export function createAgentChannelsController({
       adapterLabel: "Adapter config (JSON)",
       adapterPlaceholder: '{"endpoint":"https://..."}',
       steps: [
-        "Salve a conta com a configuracao necessaria.",
-        "Execute Login ou Probe para validar a conexao.",
-        "Envie uma mensagem teste para fechar o onboarding.",
+        agentChannelsText("Save the account with the required configuration."),
+        agentChannelsText("Sign in or run a probe to check the connection."),
+        agentChannelsText("Send a test message to finish setup."),
       ],
     };
   }
@@ -380,7 +383,7 @@ export function createAgentChannelsController({
     }
     if (elements.agentChannelQrText) {
       elements.agentChannelQrText.textContent = qrDataUrl
-        ? "QR image fornecido pelo backend."
+        ? agentChannelsText("QR image provided by the daemon.")
         : qrCode;
     }
     const qrFrame = elements.agentChannelQrCanvas?.parentElement;
@@ -442,12 +445,12 @@ export function createAgentChannelsController({
     if (elements.agentChannelSessionTitle) {
       elements.agentChannelSessionTitle.textContent = channel
         ? `${channel.name}${accountId ? ` • ${accountId}` : ""}`
-        : "Selecione um canal e uma conta";
+        : agentChannelsText("Select a channel and an account");
     }
 
     if (!channel) {
       if (elements.agentChannelSessionStatus) {
-        elements.agentChannelSessionStatus.textContent = "Selecione um canal para configurar a conexao.";
+        elements.agentChannelSessionStatus.textContent = agentChannelsText("Select a channel to configure the connection.");
       }
       if (elements.agentChannelSessionMeta) {
         elements.agentChannelSessionMeta.textContent = "-";
@@ -461,10 +464,10 @@ export function createAgentChannelsController({
 
     if (!accountId) {
       if (elements.agentChannelSessionStatus) {
-        elements.agentChannelSessionStatus.textContent = "Informe um account_id ou escolha uma conta existente para fazer login.";
+        elements.agentChannelSessionStatus.textContent = agentChannelsText("Enter an account ID or select an existing account to sign in.");
       }
       if (elements.agentChannelSessionMeta) {
-        elements.agentChannelSessionMeta.textContent = `Canal ${channel.name} • protocolo ${channel.protocol_family}`;
+        elements.agentChannelSessionMeta.textContent = agentChannelsText`Channel ${channel.name} • protocol ${channel.protocol_family}`;
       }
       setSessionActionButton(elements.agentChannelLoginBtn, {
         hidden: false,
@@ -479,10 +482,10 @@ export function createAgentChannelsController({
 
     if (!account) {
       if (elements.agentChannelSessionStatus) {
-        elements.agentChannelSessionStatus.textContent = "Salve a conta antes de usar login, logout ou QRCode.";
+        elements.agentChannelSessionStatus.textContent = agentChannelsText("Save the account before signing in or out or showing its QR code.");
       }
       if (elements.agentChannelSessionMeta) {
-        elements.agentChannelSessionMeta.textContent = `Canal ${channel.name} • protocolo ${channel.protocol_family} • conta ainda nao cadastrada`;
+        elements.agentChannelSessionMeta.textContent = agentChannelsText`Channel ${channel.name} • protocol ${channel.protocol_family} • account not saved`;
       }
       setSessionActionButton(elements.agentChannelLoginBtn, {
         hidden: false,
@@ -496,27 +499,27 @@ export function createAgentChannelsController({
     }
 
     if (elements.agentChannelSessionStatus) {
-      elements.agentChannelSessionStatus.textContent = `Sessao ${account.session?.status || "idle"} • health ${account.health_state?.status || "-"}`;
+      elements.agentChannelSessionStatus.textContent = agentChannelsText`Session ${account.session?.status || "idle"} • health ${account.health_state?.status || "-"}`;
     }
     if (elements.agentChannelSessionMeta) {
       const parts = [
-        `Canal ${channel.name}`,
-        `protocolo ${channel.protocol_family}`,
-        `credencial ${account.credentials_ref || "nao definida"}`,
+        agentChannelsText`Channel ${channel.name}`,
+        agentChannelsText`protocol ${channel.protocol_family}`,
+        agentChannelsText`credential ${account.credentials_ref || agentChannelsText("not set")}`,
       ];
       if (account.is_default) {
-        parts.push("conta default");
+        parts.push(agentChannelsText("default account"));
       }
       if (account.session?.session_dir) {
-        parts.push(`sessao ${account.session.session_dir}`);
+        parts.push(agentChannelsText`session ${account.session.session_dir}`);
       }
       if (nonEmptyObject(account.adapter_config)) {
-        parts.push("adapter_config configurado");
+        parts.push(agentChannelsText("adapter configured"));
       }
       elements.agentChannelSessionMeta.textContent = parts.join(" • ");
     }
     if (elements.agentChannelCredentialsInput && account.credentials_ref) {
-      elements.agentChannelCredentialsInput.placeholder = "Credencial salva · deixe em branco para manter";
+      elements.agentChannelCredentialsInput.placeholder = agentChannelsText("Saved credential · leave blank to keep it");
     }
 
     setSessionActionButton(elements.agentChannelLoginBtn, {
@@ -573,14 +576,14 @@ export function createAgentChannelsController({
 
     if (elements.agentSendAccountSelect) {
       const selected = elements.agentSendAccountSelect.value;
-      elements.agentSendAccountSelect.innerHTML = `<option value="">Resolver automaticamente</option>${accountOptions}`;
+      elements.agentSendAccountSelect.innerHTML = agentChannelsText`<option value="">Resolve automatically</option>${accountOptions}`;
       if (selected) {
         elements.agentSendAccountSelect.value = selected;
       }
     }
     if (elements.agentChannelLogsAccountSelect) {
       const selected = elements.agentChannelLogsAccountSelect.value;
-      elements.agentChannelLogsAccountSelect.innerHTML = `<option value="">Todas contas</option>${accountOptions}`;
+      elements.agentChannelLogsAccountSelect.innerHTML = agentChannelsText`<option value="">All accounts</option>${accountOptions}`;
       if (selected) {
         elements.agentChannelLogsAccountSelect.value = selected;
       }
@@ -596,7 +599,7 @@ export function createAgentChannelsController({
 
     if (elements.agentChannelLogsAccountSelect) {
       const selected = elements.agentChannelLogsAccountSelect.value;
-      elements.agentChannelLogsAccountSelect.innerHTML = `<option value="">Todas contas</option>${accountOptions}`;
+      elements.agentChannelLogsAccountSelect.innerHTML = agentChannelsText`<option value="">All accounts</option>${accountOptions}`;
       if (selected) {
         elements.agentChannelLogsAccountSelect.value = selected;
       }
@@ -623,7 +626,7 @@ export function createAgentChannelsController({
     }
     if (elements.agentChannelLogsChannelSelect) {
       const selected = elements.agentChannelLogsChannelSelect.value;
-      elements.agentChannelLogsChannelSelect.innerHTML = `<option value="">Todos canais</option>${options}`;
+      elements.agentChannelLogsChannelSelect.innerHTML = agentChannelsText`<option value="">All channels</option>${options}`;
       if (selected) {
         elements.agentChannelLogsChannelSelect.value = selected;
       }
@@ -661,7 +664,7 @@ export function createAgentChannelsController({
     if (elements.agentChannelCredentialsInput) {
       elements.agentChannelCredentialsInput.value = "";
       elements.agentChannelCredentialsInput.placeholder = account.credentials_ref
-        ? "Credencial salva · deixe em branco para manter"
+        ? agentChannelsText("Saved credential · leave blank to keep it")
         : '{"token":"..."}';
     }
     updateSelectedAccountUi();
@@ -671,7 +674,7 @@ export function createAgentChannelsController({
     if (elements.agentChannelAccountIdInput) elements.agentChannelAccountIdInput.value = "";
     if (elements.agentChannelCredentialsInput) {
       elements.agentChannelCredentialsInput.value = "";
-      elements.agentChannelCredentialsInput.placeholder = '{"token":"..."} ou xoxb-...';
+      elements.agentChannelCredentialsInput.placeholder = agentChannelsText('{"token":"..."} or xoxb-...');
     }
     if (elements.agentChannelMetadataInput) elements.agentChannelMetadataInput.value = "";
     if (elements.agentChannelRoutingDefaultsInput) elements.agentChannelRoutingDefaultsInput.value = "";
@@ -687,7 +690,7 @@ export function createAgentChannelsController({
     }
 
     if (!channelsCache.length) {
-      elements.agentChannelList.innerHTML = `<p class="meta-note">Nenhum canal carregado.</p>`;
+      elements.agentChannelList.innerHTML = agentChannelsText`<p class="meta-note">No channels loaded.</p>`;
       syncAgentChannelSelectors();
       return;
     }
@@ -699,7 +702,7 @@ export function createAgentChannelsController({
         ? `<p class="meta-note agent-inline-note-danger">${escapeHtml(channel.ambiguity_warning)}</p>`
         : "";
       const protocol = channel.protocol_family
-        ? `<div class="meta-note">protocolo: ${escapeHtml(channel.protocol_family)} ${escapeHtml(channel.protocol_version || "")}</div>`
+        ? agentChannelsText`<div class="meta-note">protocol: ${escapeHtml(channel.protocol_family)} ${escapeHtml(channel.protocol_version || "")}</div>`
         : "";
       const accounts = (channel.accounts || []).map((account) => {
         const health = account.health_state?.status || "-";
@@ -714,38 +717,38 @@ export function createAgentChannelsController({
               .join("")}</div>`
           : "";
         const qrStatusTag = qrCodeReady
-          ? `<div class="agent-skill-badges"><span class="agent-skill-tag">qr pronto</span></div>`
+          ? agentChannelsText`<div class="agent-skill-badges"><span class="agent-skill-tag">QR code ready</span></div>`
           : "";
         const qrAction = qrCodeReady
-          ? `<button class="ghost-btn text-sm" type="button" data-channel-action="show-qr" data-channel="${escapeHtml(channel.id)}" data-account="${escapeHtml(account.account_id)}">Ver QR</button>`
+          ? agentChannelsText`<button class="ghost-btn text-sm" type="button" data-channel-action="show-qr" data-channel="${escapeHtml(channel.id)}" data-account="${escapeHtml(account.account_id)}">Show QR</button>`
           : "";
-        return `
+        return agentChannelsText`
           <div class="agent-channel-account-card">
             <div class="agent-channel-account-head">
               <div>
                 <strong>${escapeHtml(account.account_id)}</strong>${account.is_default ? ' <span class="meta-note">(default)</span>' : ""}
-                <div class="meta-note">${account.enabled ? "Ativa" : "Desativada"} · ${escapeHtml(health)} · ${escapeHtml(session)}</div>
-                <div class="meta-note">${account.credentials_ref ? "Credencial salva" : "Sem credencial"}</div>
-                ${adapterConfigured ? '<div class="meta-note">Adaptador configurado</div>' : ""}
+                <div class="meta-note">${account.enabled ? agentChannelsText("Enabled") : agentChannelsText("Disabled")} · ${escapeHtml(health)} · ${escapeHtml(session)}</div>
+                <div class="meta-note">${account.credentials_ref ? agentChannelsText("Saved credential") : agentChannelsText("No credential")}</div>
+                ${adapterConfigured ? agentChannelsText('<div class="meta-note">Adapter configured</div>') : ""}
                 ${protocol}
                 ${qrStatusTag}
                 ${accountCapabilities}
               </div>
               <div class="agent-channel-account-actions">
-                <button class="ghost-btn text-sm" type="button" data-channel-action="edit" data-channel="${escapeHtml(channel.id)}" data-account="${escapeHtml(account.account_id)}">Editar</button>
+                <button class="ghost-btn text-sm" type="button" data-channel-action="edit" data-channel="${escapeHtml(channel.id)}" data-account="${escapeHtml(account.account_id)}">Edit</button>
                 <button class="ghost-btn text-sm" type="button" data-channel-action="login" data-channel="${escapeHtml(channel.id)}" data-account="${escapeHtml(account.account_id)}">${escapeHtml(loginLabel)}</button>
                 ${qrAction}
                 <button class="ghost-btn text-sm" type="button" data-channel-action="logout" data-channel="${escapeHtml(channel.id)}" data-account="${escapeHtml(account.account_id)}">Logout</button>
                 <button class="ghost-btn text-sm" type="button" data-channel-action="default" data-channel="${escapeHtml(channel.id)}" data-account="${escapeHtml(account.account_id)}">Default</button>
-                <button class="ghost-btn text-sm" type="button" data-channel-action="rename" data-channel="${escapeHtml(channel.id)}" data-account="${escapeHtml(account.account_id)}">Renomear</button>
-                <button class="ghost-btn text-sm danger" type="button" data-channel-action="remove" data-channel="${escapeHtml(channel.id)}" data-account="${escapeHtml(account.account_id)}">Remover</button>
+                <button class="ghost-btn text-sm" type="button" data-channel-action="rename" data-channel="${escapeHtml(channel.id)}" data-account="${escapeHtml(account.account_id)}">Rename</button>
+                <button class="ghost-btn text-sm danger" type="button" data-channel-action="remove" data-channel="${escapeHtml(channel.id)}" data-account="${escapeHtml(account.account_id)}">Remove</button>
               </div>
             </div>
           </div>
         `;
       }).join("");
 
-      return `
+      return agentChannelsText`
         <section class="glass agent-channel-card">
           <div class="agent-channel-card-head">
             <div class="agent-channel-card-meta">
@@ -756,15 +759,15 @@ export function createAgentChannelsController({
                 .map((capability) => `<span class="agent-skill-tag">${escapeHtml(capability)}</span>`)
                 .join("")}</div>
             </div>
-            <span class="meta-note">${(channel.accounts || []).length} conta(s)</span>
+            <span class="meta-note">${(channel.accounts || []).length} accounts</span>
           </div>
           ${warning}
-          ${accounts || '<p class="meta-note">Sem contas configuradas.</p>'}
+          ${accounts || agentChannelsText('<p class="meta-note">No accounts configured.</p>')}
         </section>
       `;
     }).join("");
 
-    if (configuredOnly && !displayed.length) elements.agentChannelList.textContent = "Nenhuma conta configurada.";
+    if (configuredOnly && !displayed.length) elements.agentChannelList.textContent = agentChannelsText("No accounts configured.");
     syncAgentChannelSelectors();
   }
 
@@ -782,7 +785,7 @@ export function createAgentChannelsController({
     });
     const list = Array.isArray(entries) ? entries : [];
     if (!list.length) {
-      elements.agentChannelLogsList.innerHTML = `<li class="meta-note">Sem logs de canais.</li>`;
+      elements.agentChannelLogsList.innerHTML = agentChannelsText`<li class="meta-note">No channel logs.</li>`;
       return;
     }
     elements.agentChannelLogsList.innerHTML = list.map((entry) => {
@@ -818,7 +821,7 @@ export function createAgentChannelsController({
     const channel = elements.agentChannelSelect?.value;
     const accountId = String(elements.agentChannelAccountIdInput?.value || "").trim();
     if (!channel || !accountId) {
-      throw new Error("Selecione um canal e informe o account_id.");
+      throw new Error(agentChannelsText("Select a channel and enter the account ID."));
     }
 
     const adapterConfig = parseOptionalJsonInput(elements.agentChannelAdapterConfigInput?.value, {});
@@ -848,7 +851,7 @@ export function createAgentChannelsController({
     });
     if (elements.agentChannelCredentialsInput) elements.agentChannelCredentialsInput.value = "";
     if (elements.agentChannelFormFeedback) {
-      elements.agentChannelFormFeedback.textContent = `Conta ${channel}:${accountId} salva.`;
+      elements.agentChannelFormFeedback.textContent = agentChannelsText`Account ${channel}:${accountId} saved.`;
     }
     await loadAgentChannels();
   }
@@ -857,13 +860,13 @@ export function createAgentChannelsController({
     const channel = findChannelView(channelId);
     const account = channel?.accounts?.find((entry) => entry.account_id === accountId);
     if (!channel || !account) {
-      throw new Error("Conta nao encontrada.");
+      throw new Error(agentChannelsText("Account not found."));
     }
     const nextAccountId = await promptText({
-      title: "Renomear conta",
-      message: `Novo identificador para ${channelId}:${accountId}`,
+      title: agentChannelsText("Rename account"),
+      message: agentChannelsText`New ID for ${channelId}:${accountId}`,
       defaultValue: accountId,
-      confirmLabel: "Renomear",
+      confirmLabel: agentChannelsText("Rename"),
     });
     if (!nextAccountId || nextAccountId === accountId) {
       return;
@@ -875,7 +878,7 @@ export function createAgentChannelsController({
       new_account_id: nextAccountId,
     });
     populateChannelForm(channelId, nextAccountId);
-    if (elements.agentChannelFormFeedback) elements.agentChannelFormFeedback.textContent = `Conta renomeada para ${nextAccountId}.`;
+    if (elements.agentChannelFormFeedback) elements.agentChannelFormFeedback.textContent = agentChannelsText`Account renamed to ${nextAccountId}.`;
   }
 
   async function handleAgentChannelListAction(action, channelId, accountId) {
@@ -901,11 +904,11 @@ export function createAgentChannelsController({
       const account = channel?.accounts?.find((entry) => entry.account_id === accountId);
       const { qrCode, qrDataUrl } = extractAccountQrPayload(account);
       if (!qrCode && !qrDataUrl) {
-        throw new Error("Nenhum QR code disponivel para esta conta.");
+        throw new Error(agentChannelsText("No QR code is available for this account."));
       }
       await presentChannelLoginDialog(channelId, accountId, {
         status: account.session.status,
-        message: "Escaneie o QR code para concluir a conexao.",
+        message: agentChannelsText("Scan the QR code to finish connecting."),
         details: {
           ...(qrCode ? { qr_code: qrCode } : {}),
           ...(qrDataUrl ? { qr_image_data_url: qrDataUrl } : {}),
@@ -927,7 +930,7 @@ export function createAgentChannelsController({
       const channel = findChannelView(channelId);
       const account = channel?.accounts?.find((entry) => entry.account_id === accountId);
       if (!account) {
-        throw new Error("Conta nao encontrada.");
+        throw new Error(agentChannelsText("Account not found."));
       }
       await executeChannelOperation("/agent/channels/upsert-account", {
         channel: channelId,
@@ -946,10 +949,10 @@ export function createAgentChannelsController({
     }
     if (action === "remove") {
       const confirmed = await confirmAction({
-        title: "Remover conta",
-        message: `Remover ${channelId}:${accountId}?`,
-        confirmLabel: "Remover",
-        cancelLabel: "Cancelar",
+        title: agentChannelsText("Remove account"),
+        message: agentChannelsText`Remove ${channelId}:${accountId}?`,
+        confirmLabel: agentChannelsText("Remove"),
+        cancelLabel: agentChannelsText("Cancel"),
         danger: true,
       });
       if (!confirmed) {
@@ -966,10 +969,10 @@ export function createAgentChannelsController({
     const channelId = selectedChannelId();
     const accountId = selectedAccountId();
     if (!channelId || !accountId) {
-      throw new Error("Selecione um canal e uma conta.");
+      throw new Error(agentChannelsText("Select a channel and an account."));
     }
     if (!findAccountView(channelId, accountId)) {
-      throw new Error("Salve a conta antes de executar esta acao.");
+      throw new Error(agentChannelsText("Save the account before continuing."));
     }
     await handleAgentChannelListAction(action, channelId, accountId);
   }
@@ -979,7 +982,7 @@ export function createAgentChannelsController({
     const target = String(elements.agentSendTargetInput?.value || "").trim();
     const message = String(elements.agentSendMessageInput?.value || "").trim();
     if (!channel || !target || !message) {
-      throw new Error("Canal, target e mensagem sao obrigatorios.");
+      throw new Error(agentChannelsText("Channel, destination, and message are required."));
     }
     const payload = await executeChannelOperation("/agent/message/send", {
       channel,
@@ -988,14 +991,14 @@ export function createAgentChannelsController({
       message,
     });
     if (elements.agentChannelActionFeedback) {
-      elements.agentChannelActionFeedback.textContent = `Mensagem enviada via ${payload.channel}:${payload.account_id} (${payload.message_id})`;
+      elements.agentChannelActionFeedback.textContent = agentChannelsText`Message sent via ${payload.channel}:${payload.account_id} (${payload.message_id})`;
     }
   }
 
   async function probeAgentChannel() {
     const channel = elements.agentSendChannelSelect?.value;
     if (!channel) {
-      throw new Error("Selecione um canal.");
+      throw new Error(agentChannelsText("Select a channel."));
     }
     const payload = await executeChannelOperation("/agent/channels/probe", {
       channel,
@@ -1004,7 +1007,7 @@ export function createAgentChannelsController({
     });
     const summaries = (Array.isArray(payload) ? payload : []).map((entry) => `${entry.account_id}:${entry.status}`);
     if (elements.agentChannelActionFeedback) {
-      elements.agentChannelActionFeedback.textContent = summaries.join(" • ") || "Probe concluido.";
+      elements.agentChannelActionFeedback.textContent = summaries.join(" • ") || agentChannelsText("Probe completed.");
     }
   }
 
@@ -1012,7 +1015,7 @@ export function createAgentChannelsController({
     const channel = elements.agentSendChannelSelect?.value;
     const target = String(elements.agentSendTargetInput?.value || "").trim();
     if (!channel || !target) {
-      throw new Error("Selecione canal e target.");
+      throw new Error(agentChannelsText("Select a channel and destination."));
     }
     const payload = await executeChannelOperation("/agent/channels/resolve", {
       channel,
@@ -1020,7 +1023,7 @@ export function createAgentChannelsController({
       target,
     });
     if (elements.agentChannelActionFeedback) {
-      elements.agentChannelActionFeedback.textContent = `Target resolvido por ${payload.account_id}: ${payload.resolved_target}`;
+      elements.agentChannelActionFeedback.textContent = agentChannelsText`Destination resolved by ${payload.account_id}: ${payload.resolved_target}`;
     }
   }
 
@@ -1037,7 +1040,7 @@ export function createAgentChannelsController({
           await saveAgentChannelAccount();
         } catch (error) {
           if (elements.agentChannelFormFeedback) {
-            elements.agentChannelFormFeedback.textContent = `Falha ao salvar conta: ${error.message}`;
+            elements.agentChannelFormFeedback.textContent = agentChannelsText`Could not save the account: ${error.message}`;
           }
         }
       });
@@ -1106,7 +1109,7 @@ export function createAgentChannelsController({
           );
         } catch (error) {
           if (elements.agentChannelActionFeedback) {
-            elements.agentChannelActionFeedback.textContent = `Falha: ${error.message}`;
+            elements.agentChannelActionFeedback.textContent = agentChannelsText`Error: ${error.message}`;
           }
         }
       });
@@ -1118,7 +1121,7 @@ export function createAgentChannelsController({
           await handleSelectedAccountAction("login");
         } catch (error) {
           if (elements.agentChannelActionFeedback) {
-            elements.agentChannelActionFeedback.textContent = `Falha: ${error.message}`;
+            elements.agentChannelActionFeedback.textContent = agentChannelsText`Error: ${error.message}`;
           }
         }
       });
@@ -1130,7 +1133,7 @@ export function createAgentChannelsController({
           await handleSelectedAccountAction("logout");
         } catch (error) {
           if (elements.agentChannelActionFeedback) {
-            elements.agentChannelActionFeedback.textContent = `Falha: ${error.message}`;
+            elements.agentChannelActionFeedback.textContent = agentChannelsText`Error: ${error.message}`;
           }
         }
       });
@@ -1142,7 +1145,7 @@ export function createAgentChannelsController({
           await handleSelectedAccountAction("show-qr");
         } catch (error) {
           if (elements.agentChannelActionFeedback) {
-            elements.agentChannelActionFeedback.textContent = `Falha: ${error.message}`;
+            elements.agentChannelActionFeedback.textContent = agentChannelsText`Error: ${error.message}`;
           }
         }
       });
@@ -1154,7 +1157,7 @@ export function createAgentChannelsController({
           await sendAgentChannelTestMessage();
         } catch (error) {
           if (elements.agentChannelActionFeedback) {
-            elements.agentChannelActionFeedback.textContent = `Falha no envio: ${error.message}`;
+            elements.agentChannelActionFeedback.textContent = agentChannelsText`Could not send the message: ${error.message}`;
           }
         }
       });
@@ -1166,7 +1169,7 @@ export function createAgentChannelsController({
           await probeAgentChannel();
         } catch (error) {
           if (elements.agentChannelActionFeedback) {
-            elements.agentChannelActionFeedback.textContent = `Falha no probe: ${error.message}`;
+            elements.agentChannelActionFeedback.textContent = agentChannelsText`Probe failed: ${error.message}`;
           }
         }
       });
@@ -1178,7 +1181,7 @@ export function createAgentChannelsController({
           await resolveAgentChannelTarget();
         } catch (error) {
           if (elements.agentChannelActionFeedback) {
-            elements.agentChannelActionFeedback.textContent = `Falha no resolve: ${error.message}`;
+            elements.agentChannelActionFeedback.textContent = agentChannelsText`Resolution failed: ${error.message}`;
           }
         }
       });

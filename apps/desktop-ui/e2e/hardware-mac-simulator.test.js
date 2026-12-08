@@ -122,12 +122,12 @@ test("applying a simulated Mac asks the daemon for unified memory, not discrete 
 
   assert.equal(
     document.getElementById("hw-mode-badge").textContent,
-    "Modo: Simulado · Mac Studio (M4 Max) · 64 GB"
+    "Mode: Simulated · Mac Studio (M4 Max) · 64 GB"
   );
   const cards = document.getElementById("hw-cards").textContent;
-  assert.match(cards, /Memória unificada/);
-  assert.match(cards, /GPU integrada · 48\.0 GB para a GPU/);
-  assert.match(cards, /≈75% da memória unificada/);
+  assert.match(cards, /Unified memory/);
+  assert.match(cards, /Integrated GPU · 48\.0 GB available to the GPU/);
+  assert.match(cards, /≈75% of unified memory/);
 });
 
 test("restoring the real hardware leaves Mac mode", async () => {
@@ -140,5 +140,5 @@ test("restoring the real hardware leaves Mac mode", async () => {
   assert.equal(document.getElementById("hw-sim-gpu-preset").value, "current");
   assert.ok(isHidden(document, "hw-sim-mac-memory-box"));
   assert.ok(!isHidden(document, "hw-sim-vram-box"));
-  assert.equal(document.getElementById("hw-mode-badge").textContent, "Modo: Detectado");
+  assert.equal(document.getElementById("hw-mode-badge").textContent, "Mode: Detected");
 });

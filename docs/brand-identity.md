@@ -1,36 +1,38 @@
-# Identidade visual — Orbital Command
+# Orbital Command visual identity
 
-A marca e a apresentação de plugins seguem o tema do frontend em `apps/desktop-ui/ui/styles.css`: fundo azul-escuro, ciano e violeta, com um hexágono envolvendo o núcleo orbital. O nome usa Outfit Bold; a interface usa Manrope e os dados usam JetBrains Mono.
+English · [Português (Brasil)](brand-identity.pt-BR.md)
 
-| Uso | Cor |
+The brand and plugin presentation follow the theme in `apps/desktop-ui/ui/styles.css`: a dark-blue background with cyan and violet accents, and a hexagon around the orbital core. The wordmark uses Outfit Bold, the interface uses Manrope, and data displays use JetBrains Mono.
+
+| Use | Color |
 | --- | --- |
-| Fundo profundo / base | `#06090f` / `#0a0e17` |
-| Superfície / superfície elevada | `#0f1520` / `#141c2b` |
-| Texto principal / secundário | `#e8edf5` / `#8899b0` |
-| Ciano / violeta | `#00d4ff` / `#7b61ff` |
+| Deep background / base | `#06090f` / `#0a0e17` |
+| Surface / raised surface | `#0f1520` / `#141c2b` |
+| Primary / secondary text | `#e8edf5` / `#8899b0` |
+| Cyan / violet | `#00d4ff` / `#7b61ff` |
 
-## Arquivos da marca
+## Brand assets
 
-As fontes vetoriais ficam em [`apps/desktop-ui/ui/assets`](../apps/desktop-ui/ui/assets/):
+Vector assets are stored in [`apps/desktop-ui/ui/assets`](../apps/desktop-ui/ui/assets/).
 
-- `mlxpilot-icon.svg`: símbolo transparente para favicon, splash e espaços compactos.
-- `mlxpilot-mark.svg`: o mesmo símbolo, disponível pelo nome tradicional da marca.
-- `mlxpilot-wordmark.svg`: símbolo e nome completo, para superfícies escuras. As letras estão em curvas, sem depender de fontes instaladas.
-- `mlxpilot-banner.svg`: marca completa sobre painel escuro, adequada aos READMEs tanto no tema claro quanto no escuro do GitHub.
-- `mlxpilot-mark.png`: matriz de 1024 × 1024 do ícone nativo, com painel escuro e margem externa transparente.
-- `mlxpilot-wordmark.png`: versão PNG do banner, mantida para consumidores que precisam de raster.
+- `mlxpilot-icon.svg` is the transparent mark for the favicon, splash screen, and compact spaces.
+- `mlxpilot-mark.svg` is the same symbol under its original filename.
+- `mlxpilot-wordmark.svg` combines the symbol and name for dark surfaces. Letters are outlined, so the asset works without an installed font.
+- `mlxpilot-banner.svg` places the full mark over a dark panel. It works in both GitHub themes.
+- `mlxpilot-mark.png` is the 1024 × 1024 native-icon source with a dark panel and transparent outer padding.
+- `mlxpilot-wordmark.png` is the PNG version of the banner.
 
-Mantenha a proporção e a área livre da marca. Os arquivos de distribuição ficam em `apps/desktop-ui/src-tauri/icons/`; o conjunto inclui PNG, ICNS, ICO e variantes Android/iOS. Os ícones iOS têm fundo opaco, e o foreground adaptativo do Android preserva sua área segura central.
+Preserve the mark's proportions and clear space. Distribution assets live in `apps/desktop-ui/src-tauri/icons/` and include PNG, ICNS, ICO, and Android and iOS variants. iOS icons use an opaque background. The Android adaptive foreground preserves its central safe area.
 
-## Fontes e funcionamento offline
+## Offline fonts and presentation
 
-As três famílias variáveis e suas licenças SIL Open Font License 1.1 estão em [`assets/fonts`](../apps/desktop-ui/ui/assets/fonts/). Carregue `assets/fonts/fonts.css` antes dos estilos da interface. A origem e a revisão dos arquivos estão no README desse diretório.
+The three variable font families and their SIL Open Font License 1.1 files live in [`assets/fonts`](../apps/desktop-ui/ui/assets/fonts/). Load `assets/fonts/fonts.css` before the interface styles. The directory README records the sources and versions.
 
-A [apresentação de plugins](apresentacao-plugins/index.html) mantém cópias locais da marca e das fontes, além dos seus vídeos e legendas. Assim, sua pasta continua portátil e pode ser aberta diretamente pelo `index.html`, sem rede ou instalação de fontes. As capturas e os vídeos preservam a aplicação e os documentos demonstrados no momento da gravação.
+The [plugin presentation](apresentacao-plugins/index.html) bundles the brand assets, fonts, videos, and captions. Open its `index.html` directly to use it offline. The screenshots and recordings show the app and documents as captured.
 
-## Regenerar os arquivos
+## Regenerate the assets
 
-Execute a partir da raiz do repositório. Para alterar o lettering ou a geometria, gere primeiro os SVGs com a fonte Outfit local:
+Run from the repository root. Before changing the lettering or geometry, generate the SVGs from the bundled Outfit font.
 
 ```bash
 python3 -m venv temp/brand-venv
@@ -38,16 +40,16 @@ temp/brand-venv/bin/python -m pip install 'fonttools[woff]==4.67.0'
 temp/brand-venv/bin/python scripts/generate-brand-vectors.py
 ```
 
-Para rasterizar os SVGs existentes e atualizar os ícones, use Node.js 20.9 ou superior e o `iconutil` do macOS:
+To rasterize the SVGs and update the icons, use Node.js 20.9 or later and macOS `iconutil`.
 
 ```bash
 npm install --prefix temp/brand-tools sharp@0.35.5
 NODE_PATH="$PWD/temp/brand-tools/node_modules" node scripts/generate-brand.cjs
 ```
 
-O segundo comando também sincroniza os quatro SVGs e o banner PNG da apresentação. Depois da instalação das ferramentas, a geração utiliza apenas arquivos locais. O preview é criado em `temp/brand/brand-preview.html`; os diretórios temporários não entram no Git.
+The second command also synchronizes the presentation's four SVGs and PNG banner. Once the tools are installed, generation uses local files. It writes the preview to `temp/brand/brand-preview.html`. Temporary directories are excluded from Git.
 
-Após uma mudança, confira a marca em tamanhos pequenos, o banner em fundo claro/escuro, os caminhos de `tauri.conf.json` e a apresentação em desktop e celular. Para verificar seus arquivos locais e vídeos:
+After a change, check the mark at small sizes, the banner against light and dark backgrounds, the paths in `tauri.conf.json`, and the presentation on desktop and mobile. Verify the local assets and videos with the following commands.
 
 ```bash
 node docs/apresentacao-plugins/verify.mjs
