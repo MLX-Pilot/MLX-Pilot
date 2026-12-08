@@ -567,6 +567,25 @@ code { font-family: var(--font-mono); }
   margin-left: auto;
 }
 
+.desktop-language {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.desktop-language select {
+  min-height: 30px;
+  max-width: 135px;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font: inherit;
+}
+
 .hidden-metric {
   display: none !important;
 }
@@ -3443,6 +3462,7 @@ code { font-family: var(--font-mono); }
   .topbar-right {
     width: 100%;
     justify-content: space-between;
+    flex-wrap: wrap;
   }
   .panel-scroll {
     padding: 20px 16px;

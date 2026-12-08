@@ -1,3 +1,6 @@
+const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
+  ((message, ...values) => typeof message === "string" ? message : String.raw({ raw: message }, ...values));
+
 /* ============================================================
    MLX PILOT — Orbital Command
    Fully functional frontend with backend API integration
@@ -126,6 +129,7 @@
     // Workflows nativos (mlx-flow).
     flows: [],
     flowCatalog: { nodes: [], tools: [] },
+    flowDisplayCatalog: { nodes: [] },
     flowRun: null,
     flowRuns: [],
     flowEditor: {
@@ -160,7 +164,7 @@
   function nativeInvoke(command, args = {}) {
     const invoke = window.__TAURI__?.core?.invoke || window.__TAURI__?.tauri?.invoke;
     if (typeof invoke !== 'function') {
-      return Promise.reject(new Error('Runtime Tauri indisponivel'));
+      return Promise.reject(new Error(appText('Tauri runtime unavailable')));
     }
     return invoke(command, args);
   }
@@ -199,11 +203,11 @@
   });
 
   window.addEventListener('error', (event) => {
-    pushConsoleEntry('error', 'window', `${event.message || 'Erro sem mensagem'} ${event.filename || ''}:${event.lineno || 0}`);
+    pushConsoleEntry('error', 'window', `${event.message || appText('Error with no message')} ${event.filename || ''}:${event.lineno || 0}`);
   });
 
   window.addEventListener('unhandledrejection', (event) => {
-    pushConsoleEntry('error', 'promise', stringifyConsoleArg(event.reason || 'Promise rejeitada sem motivo'));
+    pushConsoleEntry('error', 'promise', stringifyConsoleArg(event.reason || appText('Promise rejected without a reason')));
   });
 
   function stripModelDecoration(value) {
@@ -337,9 +341,9 @@
   function modelCapabilityReason(model) {
     if (model?.agent_tool_reason) return model.agent_tool_reason;
     const mode = modelCapabilityMode(model);
-    if (mode === 'tool_ready') return 'Compatível com tool calling no Agent.';
-    if (mode === 'chat_only') return 'Indicado para chat simples neste runtime.';
-    return 'Compatibilidade ainda não validada para uso com tools.';
+    if (mode === 'tool_ready') return appText('Supports tool calling in the Agent.');
+    if (mode === 'chat_only') return appText('Suitable for basic chat in this runtime.');
+    return appText('Tool compatibility has yet to be verified.');
   }
 
   function isToolReadyModel(model) {
@@ -434,16 +438,16 @@
     if (baseUrlInput && !String(baseUrlInput.value || '').trim() && provider === 'ollama') {
       baseUrlInput.placeholder = 'http://127.0.0.1:11434';
     } else if (baseUrlInput) {
-      baseUrlInput.placeholder = provider === 'openai' ? 'https://api.openai.com/v1' : 'Opcional';
+      baseUrlInput.placeholder = provider === 'openai' ? 'https://api.openai.com/v1' : appText('Optional');
     }
 
     if (statusNode) {
       if (isLocal) {
         statusNode.textContent = 'Local';
       } else if (profileHasConfiguredSecret(profile)) {
-        statusNode.textContent = 'Secret pronto';
+        statusNode.textContent = appText('Secret configured');
       } else {
-        statusNode.textContent = 'Secret pendente';
+        statusNode.textContent = appText('Secret missing');
       }
     }
     if (useButton) {
@@ -463,7 +467,7 @@
 
     list.innerHTML = '';
     if (profiles.length === 0) {
-      list.innerHTML = '<div class="agent-empty-copy">Nenhum profile salvo ainda</div>';
+      list.innerHTML = appText('<div class="agent-empty-copy">No profiles saved yet</div>');
     } else {
       profiles.forEach((profile) => {
         const draft = createProviderProfileDraft(profile);
@@ -474,15 +478,15 @@
           .map((option) => `<option value="${esc(option.value)}"${option.value === draft.provider ? ' selected' : ''}>${esc(option.label)}</option>`)
           .join('');
         const isActive = draft.id === activeProfileId;
-        row.innerHTML = `
+        row.innerHTML = appText`
           <div class="plugin-info" style="width:100%">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px">
               <span class="plugin-name">${esc(draft.id)}</span>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                <span class="agent-meta-pill">${isActive ? 'Ativo' : 'Salvo'}</span>
-                <span class="agent-meta-pill agent-provider-profile-status">${isLocalProvider(draft.provider) ? 'Local' : (profileHasConfiguredSecret(draft) ? 'Secret pronto' : 'Secret pendente')}</span>
-                <button class="action-btn" type="button" data-action="use"${!isLocalProvider(draft.provider) && !profileHasConfiguredSecret(draft) ? ' disabled' : ''}>Usar no Agent</button>
-                <button class="action-btn danger" type="button" data-action="remove">Remover</button>
+                <span class="agent-meta-pill">${isActive ? appText('Active') : appText('Saved')}</span>
+                <span class="agent-meta-pill agent-provider-profile-status">${isLocalProvider(draft.provider) ? 'Local' : (profileHasConfiguredSecret(draft) ? appText('Secret configured') : appText('Secret missing'))}</span>
+                <button class="action-btn" type="button" data-action="use"${!isLocalProvider(draft.provider) && !profileHasConfiguredSecret(draft) ? ' disabled' : ''}>Use in Agent</button>
+                <button class="action-btn danger" type="button" data-action="remove">Remove</button>
               </div>
             </div>
             <div class="config-fields">
@@ -500,7 +504,7 @@
               </div>
               <div class="config-field">
                 <label>Base URL</label>
-                <input type="text" class="input" data-field="base_url" value="${esc(draft.base_url)}" placeholder="Opcional" />
+                <input type="text" class="input" data-field="base_url" value="${esc(draft.base_url)}" placeholder="Optional" />
               </div>
               <div class="config-field">
                 <label>Secret Ref</label>
@@ -531,7 +535,7 @@
       button.addEventListener('click', () => {
         button.closest('[data-profile-id]')?.remove();
         if (!list.children.length) {
-          list.innerHTML = '<div class="agent-empty-copy">Nenhum profile salvo ainda</div>';
+          list.innerHTML = appText('<div class="agent-empty-copy">No profiles saved yet</div>');
         }
       });
     });
@@ -549,8 +553,8 @@
     if (note) {
       const active = profiles.find((profile) => profile.id === activeProfileId);
       note.textContent = active
-        ? `Profile ativo: ${active.id} (${providerDisplayName(active.provider)}).`
-        : 'Edite provider, modelo, endpoint e referencia de secret. Use o profile desejado para tornar esse backend ativo no Agent.';
+        ? appText`Active profile: ${active.id} (${providerDisplayName(active.provider)}).`
+        : appText('Edit the provider, model, endpoint, and secret reference. Activate a profile to use its backend in the Agent.');
     }
   }
 
@@ -567,7 +571,7 @@
       const inputId = row.querySelector('[data-field="id"]')?.value || '';
       const id = slugifyProfileId(inputId) || `${provider}-${index + 1}`;
       if (seenIds.has(id)) {
-        throw new Error(`Profile ID duplicado: ${id}`);
+        throw new Error(appText`Duplicate profile ID: ${id}`);
       }
       seenIds.add(id);
       const previous = existingProfiles.get(String(row.dataset.profileId || '')) || existingProfiles.get(id) || {};
@@ -611,7 +615,7 @@
       kind: 'local',
       profileId: preferredLocalProfile?.id || null,
       modelId: localModelId,
-      description: 'Modelos locais agrupados no runtime MLX-Pilot.',
+      description: appText('Local models are grouped under the MLX-Pilot runtime.'),
     });
 
     const selectedProfileId = String(state.agentConfig?.provider_profile_id || '').trim();
@@ -656,7 +660,7 @@
         kind: 'cloud',
         profileId: null,
         modelId: defaultCloudModelForProvider(providerId),
-        description: 'Secret configurado no ambiente local.',
+        description: appText('Secret configured in the local environment.'),
       });
     });
 
@@ -698,7 +702,7 @@
       node.value = option.value;
       node.textContent = option.kind === 'local'
         ? `${option.label} (local)`
-        : `${option.label} (${String(option.modelId || 'modelo padrao')})`;
+        : `${option.label} (${String(option.modelId || appText('default model'))})`;
       select.appendChild(node);
     });
 
@@ -711,11 +715,11 @@
     const selected = selectedAgentProviderOption();
     if (!note) return;
     if (!selected) {
-      note.textContent = 'Selecione um provider para o Agent.';
+      note.textContent = appText('Select a provider for the Agent.');
     } else if (selected.kind === 'local') {
-      note.textContent = 'Modelos locais aparecem como MLX-Pilot. O modelo do Agent continua vindo do seletor de modelos.';
+      note.textContent = appText('Local models appear as MLX-Pilot. Choose the Agent model in the model picker.');
     } else {
-      note.textContent = `${selected.label} so aparece quando ja existe secret configurado. Modelo padrao: ${String(selected.modelId || '-')}.`;
+      note.textContent = appText`${selected.label} appears once its secret is configured. Default model: ${String(selected.modelId || '-')}.`;
     }
   }
 
@@ -740,7 +744,7 @@
   function capabilityBadge(mode) {
     if (mode === 'tool_ready') return { label: 'Tool-ready', tone: 'tool-ready' };
     if (mode === 'chat_only') return { label: 'Chat-only', tone: 'chat-only' };
-    return { label: 'Verificar', tone: 'unknown' };
+    return { label: appText('Check compatibility'), tone: 'unknown' };
   }
 
   function agentConfigModelId(modelId, provider = '') {
@@ -838,7 +842,7 @@
       });
     } catch (error) {
       if (error?.name === 'AbortError') {
-        throw new Error(`Tempo limite ao acessar ${path}`);
+        throw new Error(appText`Timed out accessing ${path}`);
       }
       throw error;
     } finally {
@@ -896,8 +900,8 @@
     if (!isLocalProvider(provider)) return;
     const runtime = runtimeProviderStatus(modelId, fallbackProvider);
     if (!runtime || runtime.ready) return;
-    const cause = runtime.error || runtime.message || 'provider local indisponivel';
-    throw new Error(`${startupProviderLabel(runtime.provider)} nao esta pronto: ${cause}`);
+    const cause = runtime.error || runtime.message || appText('local provider unavailable');
+    throw new Error(appText`${startupProviderLabel(runtime.provider)} is not ready: ${cause}`);
   }
 
   function startupProviderLabel(provider) {
@@ -922,7 +926,7 @@
     const percent = Number(snapshot.progress_percent);
     const determinate = snapshot.progress_percent != null && Number.isFinite(percent);
 
-    if (message) message.textContent = snapshot.message || 'Preparando providers locais';
+    if (message) message.textContent = snapshot.message || appText('Preparing local providers');
     if (progress && fill) {
       progress.classList.toggle('indeterminate', !determinate);
       if (determinate) {
@@ -939,15 +943,15 @@
     if (meta) {
       if (determinate && snapshot.bytes_total) {
         const speed = snapshot.bytes_per_second ? ` · ${fmtBytes(snapshot.bytes_per_second)}/s` : '';
-        meta.textContent = `${Math.round(percent)}% · ${fmtBytes(snapshot.bytes_downloaded)} de ${fmtBytes(snapshot.bytes_total)}${speed}`;
+        meta.textContent = appText`${Math.round(percent)}% · ${fmtBytes(snapshot.bytes_downloaded)} of ${fmtBytes(snapshot.bytes_total)}${speed}`;
       } else {
-        meta.textContent = snapshot.step ? snapshot.step.replaceAll('_', ' ') : 'Verificando';
+        meta.textContent = snapshot.step ? snapshot.step.replaceAll('_', ' ') : appText('Checking');
       }
     }
     if (providers) {
       providers.innerHTML = (snapshot.providers || []).map(provider => `
         <span class="startup-provider ${esc(provider.phase)}" title="${esc(provider.error || provider.message || '')}">
-          ${esc(startupProviderLabel(provider.provider))}: ${provider.ready ? 'pronto' : provider.phase === 'unsupported' ? 'nao aplicavel' : esc(provider.phase)}
+          ${esc(startupProviderLabel(provider.provider))}: ${provider.ready ? appText('ready') : provider.phase === 'unsupported' ? appText('not applicable') : esc(provider.phase)}
         </span>
       `).join('');
     }
@@ -1025,7 +1029,7 @@
           const failed = {
             phase: 'failed',
             step: 'failed',
-            message: 'Falha ao consultar a inicializacao',
+            message: appText('Could not retrieve startup status'),
             app_ready: true,
             degraded: true,
             can_cancel: false,
@@ -1077,7 +1081,7 @@
     }
 
     if (!state.daemonUrl) {
-      sidebarUrl.textContent = 'Daemon desconectado';
+      sidebarUrl.textContent = appText('Daemon disconnected');
       return;
     }
 
@@ -1235,16 +1239,16 @@
       localStorage.setItem('mlxPilotDaemonUrl', candidate);
       updateSidebarDaemonUrl();
       updateStatusBadge(state.healthOk, health?.status);
-      pushConsoleEntry('info', 'daemon', `Conectado em ${candidate}`);
+      pushConsoleEntry('info', 'daemon', appText`Connected to ${candidate}`);
       return health;
     }
 
     state.daemonUrl = candidates[0] || DEFAULT_DAEMON_URL;
     state.healthOk = false;
     state.provider = '';
-    updateSidebarDaemonUrl(`Daemon ${state.daemonUrl.replace(/^https?:\/\//, '')} indisponivel`);
+    updateSidebarDaemonUrl(appText`Daemon ${state.daemonUrl.replace(/^https?:\/\//, '')} unavailable`);
     updateStatusBadge(false, 'offline');
-    pushConsoleEntry('warn', 'daemon', `Nenhum daemon respondeu. Tentativas: ${candidates.join(', ')}`);
+    pushConsoleEntry('warn', 'daemon', appText`No daemon responded. Tried: ${candidates.join(', ')}`);
     return null;
   }
 
@@ -1254,11 +1258,11 @@
       renderStartupStatus({
         phase: 'failed',
         step: 'failed',
-        message: 'Daemon local indisponivel',
+        message: appText('Local daemon unavailable'),
         app_ready: true,
         degraded: true,
         providers: [],
-        error: 'Nenhum endpoint do daemon respondeu.',
+        error: appText('No daemon endpoint responded.'),
       });
       revealApp();
       return;
@@ -1300,7 +1304,7 @@
     const degraded = phase === 'degraded';
     const starting = phase === 'starting'
       || ['checking', 'downloading', 'installing', 'updating', 'validating'].includes(phase);
-    const label = online ? 'Online' : degraded ? 'Degradado' : starting ? 'Iniciando' : phase === 'failed' ? 'Sem runtime' : 'Offline';
+    const label = online ? 'Online' : degraded ? appText('Degraded') : starting ? appText('Starting') : phase === 'failed' ? appText('No runtime') : 'Offline';
     const badge = document.getElementById('status-badge');
     if (badge) {
       badge.innerHTML = `<span class="badge-dot ${online ? 'online' : 'offline'}"></span><span>${label}</span>`;
@@ -1329,14 +1333,14 @@
     const selectedId = activeModelId();
     const selected = state.models.find(m => m.id === selectedId);
     if (selected) return selected.name || selected.id;
-    return humanizeModelLabel(selectedId || state.currentModel || state.agentConfig?.model_id || '') || 'Nenhum modelo selecionado';
+    return humanizeModelLabel(selectedId || state.currentModel || state.agentConfig?.model_id || '') || appText('No model selected');
   }
 
   function currentAgentModelLabel() {
     const selectedId = activeAgentModelId();
     const selected = state.models.find((model) => model.id === selectedId);
     if (selected) return selected.name || selected.id;
-    return humanizeModelLabel(selectedId || state.agentConfig?.model_id || state.currentModel || '') || 'Nenhum modelo selecionado';
+    return humanizeModelLabel(selectedId || state.agentConfig?.model_id || state.currentModel || '') || appText('No model selected');
   }
 
   function currentProviderLabel() {
@@ -1377,7 +1381,7 @@
     renderedAgentSession = sessionId;
     const note = document.createElement('p');
     note.className = 'agent-thread-note';
-    note.textContent = 'Carregando conversa…';
+    note.textContent = appText('Loading conversation…');
     box.replaceChildren(note);
     try {
       const messages = await api(`/agent/sessions/${encodeURIComponent(sessionId)}`);
@@ -1396,7 +1400,7 @@
     } catch (error) {
       if (request !== agentHistoryRequest) return;
       renderedAgentSession = null;
-      note.textContent = 'Falha ao carregar conversa: ' + error.message;
+      note.textContent = appText('Could not load conversation: ') + error.message;
     }
   }
 
@@ -1422,25 +1426,25 @@
 
     setText('agent-session-count', String(state.agentSessions.length));
     setText('agent-provider-pill', providerLabel);
-    setText('agent-model-pill', humanizeModelLabel(modelLabel) || 'Selecionar modelo');
-    setText('agent-current-session', currentSession?.name?.trim() || 'Nova conversa');
+    setText('agent-model-pill', humanizeModelLabel(modelLabel) || appText('Select a model'));
+    setText('agent-current-session', currentSession?.name?.trim() || appText('New conversation'));
     setText('agent-current-model', modelLabel);
     setText('agent-current-provider', `Provider ${providerLabel}`);
     setText('agent-current-execution', execMode ? `Exec ${execMode}` : '');
     setText('agent-current-approval', approvalMode ? `Approval ${approvalMode}` : '');
-    const executionLabel = policyLabel('exec', execMode) || 'Permissões';
-    const approvalLabel = policyLabel('approval', approvalMode) || 'indisponível';
+    const executionLabel = policyLabel('exec', execMode) || appText('Permissions');
+    const approvalLabel = policyLabel('approval', approvalMode) || appText('unavailable');
     setText('agent-composer-policy', executionLabel);
     const policyControl = document.getElementById('agent-policy-control');
     if (policyControl) {
-      const policyDescription = `${executionLabel}. Aprovação: ${approvalLabel}. Configurar permissões`;
+      const policyDescription = appText`${executionLabel}. Approval: ${approvalLabel}. Configure permissions`;
       policyControl.title = policyDescription;
       policyControl.setAttribute('aria-label', policyDescription);
     }
     const modelControl = document.getElementById('agent-model-control');
     if (modelControl) {
-      modelControl.title = `Selecionar modelo · ${providerLabel}`;
-      modelControl.setAttribute('aria-label', `Selecionar modelo: ${modelLabel}`);
+      modelControl.title = appText`Select a model · ${providerLabel}`;
+      modelControl.setAttribute('aria-label', appText`Select a model: ${modelLabel}`);
     }
     setText('agent-channel-count', String(state.channels.length));
     setText('agent-plugin-count', String(enabledPluginsCount()));
@@ -1591,7 +1595,7 @@
       }
       const unknown = document.getElementById(`agent-${group}-unknown`);
       unknown.hidden = !raw || found;
-      unknown.textContent = unknown.hidden ? '' : `Valor configurado: ${raw}`;
+      unknown.textContent = unknown.hidden ? '' : appText`Configured value: ${raw}`;
     }
   }
 
@@ -1655,7 +1659,7 @@
     const profile = (state.agentConfig?.provider_profiles || []).find((entry) => String(entry.id || '') === String(profileId || ''));
     if (!profile || !state.agentConfig) return false;
     if (!isLocalProvider(profile.provider) && !profileHasConfiguredSecret(profile)) {
-      alert('Configure o secret desse provider antes de ativar o profile no Agent.');
+      alert(appText('Configure this provider\'s secret before activating the profile in the Agent.'));
       return false;
     }
 
@@ -1710,9 +1714,9 @@
 
       const btn = document.getElementById('agent-save-provider-profiles');
       if (btn) {
-        btn.textContent = 'Profiles salvos!';
+        btn.textContent = appText('Profiles saved!');
         setTimeout(() => {
-          btn.textContent = 'Salvar profiles';
+          btn.textContent = appText('Save profiles');
         }, 1800);
       }
       return true;
@@ -1730,7 +1734,7 @@
       try {
         await updateAgentConfig({ [key]: r.value });
       } catch (error) {
-        alert('Não foi possível salvar a política: ' + error.message);
+        alert(appText('Could not save the policy: ') + error.message);
       }
     });
   });
@@ -1779,7 +1783,7 @@
     if (!container || !btn) return;
     const hidden = container.style.display === 'none';
     container.style.display = hidden ? '' : 'none';
-    btn.innerHTML = hidden ? '&#9660; Colapsar' : '&#9654; Expandir';
+    btn.innerHTML = hidden ? appText('&#9660; Collapse') : appText('&#9654; Expand');
   });
 
   // -- Models -------------------------------------------------
@@ -1844,7 +1848,7 @@
     menu.innerHTML = '';
     const visibleModels = visibleModelsForCurrentPanel();
     if (visibleModels.length === 0) {
-      menu.innerHTML = '<div class="model-menu-item" style="pointer-events:none;color:var(--text-tertiary)">Nenhum modelo encontrado</div>';
+      menu.innerHTML = appText('<div class="model-menu-item" style="pointer-events:none;color:var(--text-tertiary)">No models found</div>');
       return;
     }
     visibleModels.forEach(m => {
@@ -1895,20 +1899,20 @@
     if (!list) return;
     if (count) {
       if (!state.modelsLoaded && state.modelsLoading) {
-        count.textContent = 'Carregando modelos...';
+        count.textContent = appText('Loading models...');
       } else {
-        const suffix = state.modelsLoading ? ' • atualizando...' : '';
+        const suffix = state.modelsLoading ? appText(' • refreshing...') : '';
         const toolReadyCount = state.models.filter(isToolReadyModel).length;
-        count.textContent = `${state.models.length} modelo${state.models.length !== 1 ? 's' : ''} instalado${state.models.length !== 1 ? 's' : ''} • ${toolReadyCount} Tool-ready${suffix}`;
+        count.textContent = appText`${state.models.length} installed model${state.models.length !== 1 ? 's' : ''} • ${toolReadyCount} Tool-ready${suffix}`;
       }
     }
     list.innerHTML = '';
     if (!state.modelsLoaded && state.modelsLoading) {
-      list.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-tertiary)">Carregando modelos...</div>';
+      list.innerHTML = appText('<div style="padding:24px;text-align:center;color:var(--text-tertiary)">Loading models...</div>');
       return;
     }
     if (state.models.length === 0) {
-      list.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-tertiary)">Nenhum modelo instalado</div>';
+      list.innerHTML = appText('<div style="padding:24px;text-align:center;color:var(--text-tertiary)">No models installed</div>');
       return;
     }
     state.models.forEach(m => {
@@ -1916,27 +1920,27 @@
       const item = document.createElement('div');
       item.className = 'installed-item';
       const ic = modelIcon(m.id);
-      item.innerHTML = `
+      item.innerHTML = appText`
         <span class="installed-icon ${ic}">${(m.name || m.id)[0].toUpperCase()}</span>
         <div class="installed-info">
           <span class="installed-name">${esc(m.name || m.id)}</span>
-          <span class="installed-meta">${esc(m.provider || '')} &middot; ${m.is_available ? 'Disponível' : 'Indisponível'}</span>
+          <span class="installed-meta">${esc(m.provider || '')} &middot; ${m.is_available ? appText('Available') : appText('Unavailable')}</span>
           <span class="installed-capability"><span class="model-capability-badge ${badge.tone}" title="${esc(modelCapabilityReason(m))}">${badge.label}</span></span>
         </div>
         <div class="installed-actions">
           <button class="action-btn" data-act="chat" data-id="${esc(m.id)}">Chat</button>
-          <button class="action-btn danger" data-act="del" data-id="${esc(m.id)}">Remover</button>
+          <button class="action-btn danger" data-act="del" data-id="${esc(m.id)}">Remove</button>
         </div>`;
       list.appendChild(item);
     });
     list.querySelectorAll('[data-act="chat"]').forEach(b => b.addEventListener('click', () => { selectModel(b.dataset.id); switchTab('chat'); }));
     list.querySelectorAll('[data-act="del"]').forEach(b => b.addEventListener('click', async () => {
-      if (!confirm(`Remover modelo ${b.dataset.id}?`)) return;
+      if (!confirm(appText`Remove model ${b.dataset.id}?`)) return;
       try {
         await api(`/models/${encodeURIComponent(b.dataset.id)}`, { method: 'DELETE' });
         invalidateModels();
         refreshModelsInBackground();
-      } catch (e) { alert('Erro: ' + e.message); }
+      } catch (e) { alert(appText('Error: ') + e.message); }
     }));
   }
 
@@ -1955,15 +1959,15 @@
       const url = String(result.url || '').trim();
       const description = String(result.description || '').trim();
       return [
-        `${index + 1}. ${title || url || 'Resultado sem titulo'}`,
+        `${index + 1}. ${title || url || appText('Untitled result')}`,
         url ? `URL: ${url}` : '',
-        description ? `Resumo: ${description}` : '',
+        description ? appText`Summary: ${description}` : '',
       ].filter(Boolean).join('\n');
     });
 
     return [
-      'Contexto de busca web recente. Use estes resultados quando responder e deixe claro quando a informacao veio da web.',
-      `Consulta: ${searchResponse.query || ''}`,
+      appText('Recent web search context. Use these results in your answer and identify information from the web.'),
+      appText`Query: ${searchResponse.query || ''}`,
       '',
       lines.join('\n\n'),
     ].join('\n');
@@ -1984,17 +1988,17 @@
       const webContext = renderWebSearchContext(searchResponse);
       const resultCount = Array.isArray(searchResponse?.results) ? searchResponse.results.length : 0;
       if (!webContext) {
-        addSystemMsg('Busca web executada, mas nenhum resultado relevante foi retornado.');
+        addSystemMsg(appText('The web search returned no relevant results.'));
         return state.messages;
       }
-      addSystemMsg(`Busca web anexada ao contexto (${resultCount} resultado${resultCount === 1 ? '' : 's'}).`);
+      addSystemMsg(appText`Web search added to the context (${resultCount} result${resultCount === 1 ? '' : 's'}).`);
       return [
         { role: 'system', content: webContext },
         ...state.messages,
       ];
     } catch (error) {
-      addSystemMsg(`Busca web nao executada: ${error.message}`);
-      pushConsoleEntry('warn', 'web', `Busca web falhou: ${error.message}`);
+      addSystemMsg(appText`Web search could not run: ${error.message}`);
+      pushConsoleEntry('warn', 'web', appText`Web search failed: ${error.message}`);
       return state.messages;
     }
   }
@@ -2009,13 +2013,13 @@
 
   function downloadStatusLabel(status) {
     return {
-      queued: 'Na fila',
-      running: 'Baixando',
-      cancelling: 'Cancelando',
-      completed: 'Concluido',
-      failed: 'Falhou',
-      cancelled: 'Cancelado',
-    }[status] || String(status || 'Aguardando');
+      queued: appText('Queued'),
+      running: appText('Downloading'),
+      cancelling: appText('Canceling'),
+      completed: appText('Completed'),
+      failed: appText('Failed'),
+      cancelled: appText('Canceled'),
+    }[status] || String(status || appText('Waiting'));
   }
 
   function activeDownloadForModel(source, modelId) {
@@ -2087,7 +2091,7 @@
       scheduleDownloadRefresh();
     } catch (error) {
       await loadDownloads();
-      alert('Erro ao cancelar download: ' + error.message);
+      alert(appText('Could not cancel the download: ') + error.message);
     }
   }
 
@@ -2107,8 +2111,8 @@
     const activeCount = state.downloads.filter(job => ACTIVE_DOWNLOAD_STATUSES.has(job.status)).length;
     if (summary) {
       summary.textContent = activeCount > 0
-        ? `${activeCount} em andamento`
-        : `${state.downloads.length} recente${state.downloads.length === 1 ? '' : 's'}`;
+        ? appText`${activeCount} in progress`
+        : appText`${state.downloads.length} recent download${state.downloads.length === 1 ? '' : 's'}`;
     }
 
     list.innerHTML = '';
@@ -2117,21 +2121,21 @@
       const row = document.createElement('div');
       row.className = `download-row ${esc(job.status)}`;
       const byteProgress = job.bytes_total > 0
-        ? `${fmtBytes(job.bytes_downloaded || 0)} de ${fmtBytes(job.bytes_total)}`
-        : `${job.completed_files || 0} de ${job.total_files || 0} arquivos`;
+        ? appText`${fmtBytes(job.bytes_downloaded || 0)} of ${fmtBytes(job.bytes_total)}`
+        : appText`${job.completed_files || 0} of ${job.total_files || 0} files`;
       const detail = job.error || job.current_file || byteProgress;
       const canCancel = Boolean(job.can_cancel) && ACTIVE_DOWNLOAD_STATUSES.has(job.status);
-      row.innerHTML = `
+      row.innerHTML = appText`
         <div class="download-row-header">
           <span class="download-row-name" title="${esc(job.model_id)}">${esc(job.model_id)}</span>
           <span class="download-status ${esc(job.status)}">${downloadStatusLabel(job.status)} ${percent}%</span>
         </div>
-        <div class="download-progress-track" role="progressbar" aria-label="Download de ${esc(job.model_id)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}">
+        <div class="download-progress-track" role="progressbar" aria-label="Download for ${esc(job.model_id)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}">
           <div class="download-progress-fill" style="width:${percent}%"></div>
         </div>
         <div class="download-row-meta">
           <span class="download-current-file" title="${esc(detail)}">${esc(detail)}</span>
-          ${canCancel ? `<button class="download-cancel-btn" type="button" data-download-cancel="${esc(job.id)}">Cancelar</button>` : ''}
+          ${canCancel ? appText`<button class="download-cancel-btn" type="button" data-download-cancel="${esc(job.id)}">Cancel</button>` : ''}
         </div>`;
       list.appendChild(row);
     });
@@ -2149,7 +2153,7 @@
     } catch (e) {
       console.error('Catalog search failed:', e);
       const c = document.getElementById('catalog-results');
-      if (c) c.innerHTML = `<div style="padding:24px;text-align:center;color:var(--rose)">Erro: ${esc(e.message)}</div>`;
+      if (c) c.innerHTML = appText`<div style="padding:24px;text-align:center;color:var(--rose)">Error: ${esc(e.message)}</div>`;
     }
   }
 
@@ -2162,7 +2166,7 @@
       renderDownloads();
       renderCatalog();
       scheduleDownloadRefresh();
-    } catch (e) { alert('Erro no download: ' + e.message); }
+    } catch (e) { alert(appText('Download failed: ') + e.message); }
   }
 
   function renderCatalog() {
@@ -2170,7 +2174,7 @@
     if (!container) return;
     container.innerHTML = '';
     if (state.catalogModels.length === 0) {
-      container.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-tertiary)">Nenhum modelo encontrado.</div>';
+      container.innerHTML = appText('<div style="padding:24px;text-align:center;color:var(--text-tertiary)">No models found.</div>');
       return;
     }
     state.catalogModels.forEach(m => {
@@ -2183,8 +2187,8 @@
       const activeDownload = activeDownloadForModel('huggingface', m.model_id);
       const downloadLabel = activeDownload
         ? `${downloadStatusLabel(activeDownload.status)} ${downloadPercent(activeDownload)}%`
-        : 'Baixar';
-      card.innerHTML = `
+        : appText('Download');
+      card.innerHTML = appText`
         <div class="model-card-header">
           <div class="model-card-icon ${ic}">${(m.name || m.model_id || 'M')[0].toUpperCase()}</div>
           <div class="model-card-info">
@@ -2197,7 +2201,7 @@
           </button>
         </div>
         <div class="model-card-stats">
-          <span class="stat"><span class="stat-val">${esc(size)}</span> tamanho</span>
+          <span class="stat"><span class="stat-val">${esc(size)}</span> size</span>
           <span class="stat"><span class="stat-val">${esc(dl)}</span> downloads</span>
           <span class="stat"><span class="stat-val">${esc(lk)}</span> likes</span>
         </div>`;
@@ -2210,7 +2214,7 @@
   async function sendChatMessage(text) {
     if (!text.trim() || state.isStreaming) return;
     const modelId = activeModelId();
-    if (!modelId) { addSystemMsg('Selecione um modelo primeiro.'); return; }
+    if (!modelId) { addSystemMsg(appText('Select a model first.')); return; }
     try {
       ensureRuntimeReadyForModel(modelId);
     } catch (error) {
@@ -2286,13 +2290,13 @@
               state.messages.push({ role: 'assistant', content: rendered.answer });
             }
           } else if (evt.event === 'error') {
-            throw new Error(evt.message || 'Erro desconhecido');
+            throw new Error(evt.message || appText('Unknown error'));
           }
         }
       }
     } catch (e) {
-      if (e.name === 'AbortError') addSystemMsg('Geração interrompida.');
-      else { addSystemMsg(`Erro: ${e.message}`); console.error('Chat:', e); }
+      if (e.name === 'AbortError') addSystemMsg(appText('Generation interrupted.'));
+      else { addSystemMsg(appText`Error: ${e.message}`); console.error('Chat:', e); }
     } finally {
       state.isStreaming = false;
       state.streamController = null;
@@ -2303,14 +2307,14 @@
     updateStreamStatus(el, 'thinking');
     try {
       const res = await api('/chat', { method: 'POST', body: JSON.stringify(payload) });
-      const content = res?.message?.content || res?.final_response || 'Sem resposta.';
+      const content = res?.message?.content || res?.final_response || appText('No response.');
       const rendered = renderAssistantOutput(el, { rawAnswer: content, finalize: true });
       if (rendered.answer) {
         state.messages.push({ role: 'assistant', content: rendered.answer });
       }
       if (res?.usage) addMetrics(el, { prompt_tokens: res.usage.prompt_tokens, completion_tokens: res.usage.completion_tokens, total_tokens: res.usage.total_tokens, latency_ms: res.latency_ms });
     } catch (e) {
-      updateAnswer(el, `Erro: ${e.message}`);
+      updateAnswer(el, appText`Error: ${e.message}`);
     }
     state.isStreaming = false;
   }
@@ -2344,7 +2348,7 @@
   async function loadChatSessionIntoView(sessionId) {
     const container = document.getElementById('chat-messages');
     if (!container) return;
-    container.innerHTML = '<div style="text-align:center;padding:24px;font-size:12px;color:var(--text-tertiary)">Carregando conversa...</div>';
+    container.innerHTML = appText('<div style="text-align:center;padding:24px;font-size:12px;color:var(--text-tertiary)">Loading conversation...</div>');
     try {
       const messages = await api(`/agent/sessions/${encodeURIComponent(sessionId)}`);
       state.messages = Array.isArray(messages) ? messages : [];
@@ -2354,7 +2358,7 @@
         return (role === 'user' || role === 'assistant') && String(m.content || '').trim();
       });
       if (!visible.length) {
-        addSystemMsg('Esta conversa nao possui mensagens visiveis.');
+        addSystemMsg(appText('This conversation contains no visible messages.'));
         return;
       }
       visible.forEach(m => {
@@ -2365,14 +2369,14 @@
       container.scrollTop = container.scrollHeight;
     } catch (e) {
       container.innerHTML = '';
-      addSystemMsg('Erro ao carregar conversa: ' + e.message);
+      addSystemMsg(appText('Could not load conversation: ') + e.message);
     }
   }
 
   function updateStreamStatus(el, status) {
     const c = el?.querySelector('.msg-content');
     if (!c) return;
-    if (status === 'thinking') c.innerHTML = '<div class="thinking-indicator"><span>Pensando</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>';
+    if (status === 'thinking') c.innerHTML = appText('<div class="thinking-indicator"><span>Thinking</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>');
     else if (status === 'answering') c.innerHTML = '';
   }
 
@@ -2392,7 +2396,7 @@
       toggle = document.createElement('button');
       toggle.type = 'button';
       toggle.className = 'msg-thinking-toggle';
-      toggle.innerHTML = '<span class="thinking-chevron">&#9662;</span><span class="thinking-label">Pensando</span>';
+      toggle.innerHTML = appText('<span class="thinking-chevron">&#9662;</span><span class="thinking-label">Thinking</span>');
       block = document.createElement('div');
       block.className = 'msg-thinking';
       block.innerHTML = `<div class="thinking-content markdown-body"></div>`;
@@ -2466,7 +2470,7 @@
 
   function createStreamDecoder() {
     const Decoder = window.TextDecoder || globalThis.TextDecoder;
-    if (!Decoder) throw new Error('Streaming indisponivel: TextDecoder nao encontrado');
+    if (!Decoder) throw new Error(appText('Streaming unavailable: TextDecoder is missing'));
     return new Decoder();
   }
 
@@ -2474,7 +2478,7 @@
     let streamedThinking = '';
     let rawAnswer = '';
     let metrics = {};
-    pushConsoleEntry('info', 'agent', `Iniciando stream: provider=${payload.provider || '-'} model=${payload.model_id || '-'} session=${payload.session_id || 'nova'}`);
+    pushConsoleEntry('info', 'agent', appText`Starting stream: provider=${payload.provider || '-'} model=${payload.model_id || '-'} session=${payload.session_id || appText('new')}`);
 
     const res = await fetch(state.daemonUrl + '/agent/stream', {
       method: 'POST',
@@ -2512,25 +2516,25 @@
           rawAnswer += evt.delta || '';
           renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
         } else if (evt.event === 'tool_call_started') {
-          pushConsoleEntry('info', 'agent-tool', `Iniciada: ${evt.tool || '?'} session=${evt.session_id || payload.session_id || '-'}`);
-          streamedThinking = joinThinkingSections(streamedThinking, `Executando tool '${evt.tool || '?'}'...`);
+          pushConsoleEntry('info', 'agent-tool', appText`Started: ${evt.tool || '?'} session=${evt.session_id || payload.session_id || '-'}`);
+          streamedThinking = joinThinkingSections(streamedThinking, appText`Running tool '${evt.tool || '?'}'...`);
           renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
         } else if (evt.event === 'tool_call_completed') {
           const preview = evt.message ? `: ${evt.message}` : '';
-          pushConsoleEntry('info', 'agent-tool', `Concluida: ${evt.tool || '?'}${preview}`);
-          streamedThinking = joinThinkingSections(streamedThinking, `Tool '${evt.tool || '?'}' concluida${preview}`);
+          pushConsoleEntry('info', 'agent-tool', appText`Completed: ${evt.tool || '?'}${preview}`);
+          streamedThinking = joinThinkingSections(streamedThinking, appText`Tool '${evt.tool || '?'}' completed${preview}`);
           renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
         } else if (evt.event === 'tool_call_denied') {
           const preview = evt.message ? `: ${evt.message}` : '';
-          pushConsoleEntry('warn', 'agent-tool', `Negada: ${evt.tool || '?'}${preview}`);
-          streamedThinking = joinThinkingSections(streamedThinking, `Tool '${evt.tool || '?'}' negada${preview}`);
+          pushConsoleEntry('warn', 'agent-tool', appText`Denied: ${evt.tool || '?'}${preview}`);
+          streamedThinking = joinThinkingSections(streamedThinking, appText`Tool '${evt.tool || '?'} denied${preview}`);
           renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
         } else if (evt.event === 'done') {
           metrics = { ...metrics, ...evt };
-          pushConsoleEntry('info', 'agent', `Concluido: tokens=${evt.total_tokens ?? '-'} tempo=${evt.latency_ms ?? '-'}ms session=${evt.session_id || payload.session_id || '-'}`);
+          pushConsoleEntry('info', 'agent', appText`Completed: tokens=${evt.total_tokens ?? '-'} latency=${evt.latency_ms ?? '-'}ms session=${evt.session_id || payload.session_id || '-'}`);
         } else if (evt.event === 'error') {
-          pushConsoleEntry('error', 'agent', evt.message || 'Falha no streaming do agent');
-          throw new Error(evt.message || 'Falha no streaming do agent');
+          pushConsoleEntry('error', 'agent', evt.message || appText('Agent streaming failed'));
+          throw new Error(evt.message || appText('Agent streaming failed'));
         }
       }
     }
@@ -2550,10 +2554,10 @@
     div.className = 'msg-metrics';
     let h = '';
     if (m.total_tokens != null) h += `<span class="metric"><span class="metric-label">Tokens</span> <span class="metric-value">${fmtNum(m.total_tokens)}</span></span>`;
-    if (m.latency_ms != null) h += `<span class="metric"><span class="metric-label">Tempo</span> <span class="metric-value">${(m.latency_ms / 1000).toFixed(1)}s</span></span>`;
+    if (m.latency_ms != null) h += appText`<span class="metric"><span class="metric-label">Time</span> <span class="metric-value">${(m.latency_ms / 1000).toFixed(1)}s</span></span>`;
     if (m.generation_tps != null) h += `<span class="metric"><span class="metric-label">TPS</span> <span class="metric-value">${m.generation_tps.toFixed(1)}</span></span>`;
-    if (m.airllm_used) h += `<span class="metric"><span class="metric-label">AIRLLM</span> <span class="metric-value">Ativo</span></span>`;
-    if (m.iterations != null) h += `<span class="metric"><span class="metric-label">Iterações</span> <span class="metric-value">${m.iterations}</span></span>`;
+    if (m.airllm_used) h += appText`<span class="metric"><span class="metric-label">AIRLLM</span> <span class="metric-value">Active</span></span>`;
+    if (m.iterations != null) h += appText`<span class="metric"><span class="metric-label">Iterations</span> <span class="metric-value">${m.iterations}</span></span>`;
     if (m.tool_calls_made != null) h += `<span class="metric"><span class="metric-label">Tools</span> <span class="metric-value">${m.tool_calls_made}</span></span>`;
     div.innerHTML = h;
     body.appendChild(div);
@@ -2586,13 +2590,13 @@
     container.innerHTML = '';
     if (state.agentSessions.length === 0) {
       container.innerHTML = variant === 'agent'
-        ? '<p class="agent-rail-empty">Nenhuma conversa salva.</p>'
-        : '<div style="padding:8px 12px;font-size:12px;color:var(--text-tertiary)">Nenhuma sessao ainda</div>';
+        ? appText('<p class="agent-rail-empty">No saved conversations.</p>')
+        : appText('<div style="padding:8px 12px;font-size:12px;color:var(--text-tertiary)">No sessions yet</div>');
       return;
     }
     state.agentSessions.forEach(s => {
       const item = document.createElement(variant === 'agent' ? 'button' : 'div');
-      const name = s.name || `Sessao ${s.id?.substring(0, 6) || '?'}`;
+      const name = s.name || appText`Session ${s.id?.substring(0, 6) || '?'}`;
       const count = s.message_count || 0;
       const active = s.id === state.currentSessionId;
       if (variant === 'agent') {
@@ -2600,8 +2604,8 @@
         item.dataset.sessionId = s.id;
         item.className = 'agent-session-item' + (active ? ' active' : '');
         item.setAttribute('aria-current', active ? 'true' : 'false');
-        item.innerHTML = `<span class="agent-session-name" title="${esc(name)}">${esc(name)}</span>
-          <span class="agent-session-count" aria-label="${count} mensagens">${fmtNum(count)}</span>`;
+        item.innerHTML = appText`<span class="agent-session-name" title="${esc(name)}">${esc(name)}</span>
+          <span class="agent-session-count" aria-label="${count} messages">${fmtNum(count)}</span>`;
       } else {
         item.className = 'history-item' + (active ? ' active' : '');
         item.innerHTML = `<span class="history-icon">&#9679;</span><span class="history-label" title="${esc(name)}">${esc(name)} <span style="opacity:0.5;font-size:11px">(${count})</span></span>`;
@@ -2652,7 +2656,7 @@
     }
     list.innerHTML = '';
     if (state.plugins.length === 0) {
-      list.innerHTML = '<div class="agent-empty-copy">Nenhum plugin</div>';
+      list.innerHTML = appText('<div class="agent-empty-copy">No plugins</div>');
       updateAgentWorkspaceSummary();
       return;
     }
@@ -2675,7 +2679,7 @@
           if (plugin) plugin.enabled = enable;
           t.classList.toggle('active', enable);
           updateAgentWorkspaceSummary();
-        } catch (e) { alert('Erro: ' + e.message); }
+        } catch (e) { alert(appText('Error: ') + e.message); }
       });
     });
     updateAgentWorkspaceSummary();
@@ -2698,7 +2702,7 @@
     }
     list.innerHTML = '';
     if (state.skills.length === 0) {
-      list.innerHTML = '<div class="agent-empty-copy">Nenhuma skill</div>';
+      list.innerHTML = appText('<div class="agent-empty-copy">No skills</div>');
       updateAgentWorkspaceSummary();
       return;
     }
@@ -2714,7 +2718,7 @@
           s.enabled = s.active;
           chip.classList.toggle('active', s.active);
           updateAgentWorkspaceSummary();
-        } catch (e) { alert('Erro: ' + e.message); }
+        } catch (e) { alert(appText('Error: ') + e.message); }
       });
       list.appendChild(chip);
     });
@@ -2738,7 +2742,7 @@
     }
     grid.innerHTML = '';
     if (state.tools.length === 0) {
-      grid.innerHTML = '<span style="color:var(--text-tertiary);font-size:12px">Nenhum tool</span>';
+      grid.innerHTML = appText('<span style="color:var(--text-tertiary);font-size:12px">No tools</span>');
       updateAgentWorkspaceSummary();
       return;
     }
@@ -2776,7 +2780,7 @@
       await (await channelPanelController).loadChannels();
     } catch (error) {
       channelPanelController = null;
-      setText('agent-channel-form-feedback', 'Falha ao carregar canais: ' + error.message);
+      setText('agent-channel-form-feedback', appText('Could not load channels: ') + error.message);
     }
   }
 
@@ -2797,7 +2801,7 @@
     }
     feed.innerHTML = '';
     if (state.auditEntries.length === 0) {
-      feed.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-tertiary)">Nenhum evento</div>';
+      feed.innerHTML = appText('<div style="padding:16px;text-align:center;color:var(--text-tertiary)">No events</div>');
       updateAgentWorkspaceSummary();
       return;
     }
@@ -2826,7 +2830,7 @@
         });
 
     if (filtered.length === 0) {
-      feed.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-tertiary)">Nenhum evento para este filtro</div>';
+      feed.innerHTML = appText('<div style="padding:16px;text-align:center;color:var(--text-tertiary)">No events match this filter</div>');
       updateAgentWorkspaceSummary();
       return;
     }
@@ -2835,7 +2839,7 @@
       const item = document.createElement('div');
       item.className = `audit-item ${typeClass}`;
       let time = '';
-      if (entry.timestamp) { try { time = new Date(entry.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch { /* ok */ } }
+      if (entry.timestamp) { try { time = new Date(entry.timestamp).toLocaleTimeString(document.documentElement.lang || appText('en-US'), { hour: '2-digit', minute: '2-digit', second: '2-digit' }); } catch { /* ok */ } }
       item.innerHTML = `
         <span class="audit-dot ${dot}"></span>
         <div class="audit-body">
@@ -2851,7 +2855,7 @@
   // -- Console ------------------------------------------------
   function formatConsoleEntry(entry) {
     const time = entry?.time
-      ? new Date(entry.time).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      ? new Date(entry.time).toLocaleTimeString(document.documentElement.lang || appText('en-US'), { hour: '2-digit', minute: '2-digit', second: '2-digit' })
       : '--:--:--';
     return `${time} [${String(entry?.level || 'info').toUpperCase()}] ${entry?.source || 'ui'} - ${entry?.message || ''}`;
   }
@@ -2863,7 +2867,7 @@
     const date = new Date(Number(match[1]));
     const time = Number.isNaN(date.getTime())
       ? match[1]
-      : date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      : date.toLocaleTimeString(document.documentElement.lang || appText('en-US'), { hour: '2-digit', minute: '2-digit', second: '2-digit' });
     return `${time} ${match[2]} native - ${match[3]}`;
   }
 
@@ -2872,10 +2876,10 @@
     const nativeLines = state.desktopLogEntries.map(normalizeNativeLogLine);
     return [
       '== UI ==',
-      ...(uiLines.length ? uiLines : ['Sem eventos de UI nesta sessao.']),
+      ...(uiLines.length ? uiLines : [appText('No UI events in this session.')]),
       '',
       '== Native ==',
-      ...(nativeLines.length ? nativeLines : ['Log nativo indisponivel ou vazio.']),
+      ...(nativeLines.length ? nativeLines : [appText('The native log is unavailable or empty.')]),
     ].join('\n');
   }
 
@@ -2888,7 +2892,7 @@
 
     const count = document.getElementById('console-entry-count');
     if (count) {
-      count.textContent = `${state.consoleEntries.length + state.desktopLogEntries.length} linhas`;
+      count.textContent = appText`${state.consoleEntries.length + state.desktopLogEntries.length} lines`;
     }
   }
 
@@ -2903,10 +2907,10 @@
 
     if (healthEl) healthEl.textContent = health ? 'Online' : 'Offline';
     if (daemonUrlEl) daemonUrlEl.textContent = state.daemonUrl || runtime.daemon_url || '-';
-    if (processEl) processEl.textContent = runtime.pid ? `PID ${runtime.pid}` : 'Navegador';
-    if (runtimeEl) runtimeEl.textContent = runtime.embedded_daemon_enabled === false ? 'Daemon externo' : 'Daemon embutido';
-    if (logPathEl) logPathEl.textContent = runtime.log_path || 'Indisponivel no navegador';
-    if (refreshedEl) refreshedEl.textContent = `Atualizado ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
+    if (processEl) processEl.textContent = runtime.pid ? `PID ${runtime.pid}` : appText('Browser');
+    if (runtimeEl) runtimeEl.textContent = runtime.embedded_daemon_enabled === false ? appText('External daemon') : appText('Embedded daemon');
+    if (logPathEl) logPathEl.textContent = runtime.log_path || appText('Unavailable in the browser');
+    if (refreshedEl) refreshedEl.textContent = appText`Updated ${new Date().toLocaleTimeString(document.documentElement.lang || appText('en-US'), { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
   }
 
   async function loadConsoleSnapshot() {
@@ -2939,7 +2943,7 @@
     } catch {
       /* Browser preview has no native log to clear. */
     }
-    pushConsoleEntry('info', 'console', 'Console limpo');
+    pushConsoleEntry('info', 'console', appText('Console cleared'));
     renderConsole();
   }
 
@@ -2965,7 +2969,7 @@
     if (!table) return;
     table.innerHTML = '';
     if (state.environmentVars.length === 0) {
-      table.innerHTML = '<div style="padding:16px;text-align:center;color:var(--text-tertiary)">Nenhuma variável</div>';
+      table.innerHTML = appText('<div style="padding:16px;text-align:center;color:var(--text-tertiary)">No variables</div>');
       return;
     }
     state.environmentVars.forEach(v => {
@@ -2988,7 +2992,7 @@
           data-dirty="false"
           data-revealed="false"
         />
-        ${v.is_secret ? `<button class="action-btn reveal-btn"${v.present ? '' : ' disabled'}>${v.present ? 'Revelar' : 'Sem secret'}</button>` : ''}`;
+        ${v.is_secret ? `<button class="action-btn reveal-btn"${v.present ? '' : ' disabled'}>${v.present ? appText('Reveal') : appText('No secret')}</button>` : ''}`;
       table.appendChild(row);
     });
     const syncSecretButton = (input, btn) => {
@@ -2998,16 +3002,16 @@
       const hasDraft = String(input.value || '').trim() !== '' && input.dataset.dirty === 'true';
       if (revealed) {
         btn.disabled = false;
-        btn.textContent = 'Ocultar';
+        btn.textContent = appText('Hide');
         return;
       }
       if (hasStoredSecret) {
         btn.disabled = false;
-        btn.textContent = 'Revelar';
+        btn.textContent = appText('Reveal');
         return;
       }
       btn.disabled = !hasDraft;
-      btn.textContent = hasDraft ? 'Mostrar' : 'Sem secret';
+      btn.textContent = hasDraft ? appText('Show') : appText('No secret');
     };
 
     table.querySelectorAll('.env-row').forEach((row) => {
@@ -3097,13 +3101,13 @@
         vals[input.dataset.key] = current;
       }
     });
-    if (Object.keys(vals).length === 0) { alert('Nenhuma variável foi revelada para edição.'); return; }
+    if (Object.keys(vals).length === 0) { alert(appText('No variables were revealed for editing.')); return; }
     try {
       await api('/environment', { method: 'POST', body: JSON.stringify({ values: vals }) });
       await loadEnvironment();
       const btn = document.getElementById('save-env-btn');
-      if (btn) { btn.textContent = 'Salvo!'; setTimeout(() => { btn.textContent = 'Salvar Variáveis'; }, 2000); }
-    } catch (e) { alert('Erro: ' + e.message); }
+      if (btn) { btn.textContent = appText('Saved!'); setTimeout(() => { btn.textContent = appText('Save variables'); }, 2000); }
+    } catch (e) { alert(appText('Error: ') + e.message); }
   }
 
   // -- Workflows nativos (mlx-flow) ---------------------------
@@ -3133,7 +3137,7 @@
       .replace(/>/g, '&gt;');
   }
 
-  function blankFlow(name = 'Novo fluxo') {
+  function blankFlow(name = appText('New workflow')) {
     return {
       schema: 'mlxflow.v1',
       id: '',
@@ -3163,7 +3167,7 @@
     return state.models
       .filter(model => isLocalProvider(model.provider || inferModelProvider(model.id, '')))
       .slice()
-      .sort((a, b) => humanizeModelLabel(a.id).localeCompare(humanizeModelLabel(b.id), 'pt-BR'));
+      .sort((a, b) => humanizeModelLabel(a.id).localeCompare(humanizeModelLabel(b.id), document.documentElement.lang || appText('en-US')));
   }
 
   /// Provedores em dois grupos: o runtime local e as nuvens ja configuradas.
@@ -3210,7 +3214,7 @@
         label: FLOW_LOCAL_GROUP,
         options: local.map(model => ({
           value: model.id,
-          label: humanizeModelLabel(model.id) + (model.is_available === false ? ' (nao instalado)' : ''),
+          label: humanizeModelLabel(model.id) + (model.is_available === false ? appText(' (not installed)') : ''),
           provider: normalizeProviderId(model.provider || inferModelProvider(model.id, 'ollama')),
           profileId: '',
         })),
@@ -3354,12 +3358,13 @@
     }
   }
 
-  function flowDescriptor(kind) {
-    return state.flowCatalog.nodes.find(item => item.kind === kind) || {
+  function flowDescriptor(kind, display = false) {
+    const { nodes } = display ? state.flowDisplayCatalog : state.flowCatalog;
+    return nodes.find(item => item.kind === kind) || {
       kind: String(kind || 'desconhecido'),
-      label: String(kind || 'Desconhecido').split('.').pop(),
-      group: 'Desconhecido',
-      description: 'Tipo de no nao registrado no daemon.',
+      label: String(kind || appText('Unknown')).split('.').pop(),
+      group: appText('Unknown'),
+      description: appText('Node type is not registered with the daemon.'),
       color: '#8899b0',
       glyph: '??',
       inputs: ['main'],
@@ -3375,7 +3380,7 @@
       : blankFlow();
     flow.schema = 'mlxflow.v1';
     flow.id = String(flow.id || '');
-    flow.name = String(flow.name || 'Novo fluxo');
+    flow.name = String(flow.name || appText('New workflow'));
     flow.description = String(flow.description || '');
     flow.active = Boolean(flow.active);
     flow.nodes = Array.isArray(flow.nodes) ? flow.nodes : [];
@@ -3392,7 +3397,7 @@
       usedIds.add(id);
       node.id = id;
 
-      let name = String(node.name || `No ${index + 1}`).trim() || `No ${index + 1}`;
+      let name = String(node.name || appText`Node ${index + 1}`).trim() || appText`Node ${index + 1}`;
       // Nomes precisam ser unicos: sao a chave de $node["..."].
       let suffix = 2;
       while (usedNames.has(name)) name = `${node.name} ${suffix++}`;
@@ -3476,7 +3481,7 @@
 
   function flowEditorNew() {
     const flow = blankFlow();
-    const trigger = flowDescriptor('trigger.manual');
+    const trigger = flowDescriptor('trigger.manual', true);
     flow.nodes.push({
       id: flowUid(),
       name: trigger.label,
@@ -3499,7 +3504,7 @@
     const isSaved = Boolean(editor.savedSnapshot) && editor.savedSnapshot === flowEditorSnapshot();
     if (label) {
       label.className = `workflow-save-state ${isSaved ? 'saved' : editor.historyIndex > 0 || editor.flow?.id ? 'dirty' : ''}`;
-      label.textContent = isSaved ? 'Salvo' : editor.flow?.id ? 'Alterado' : editor.historyIndex > 0 ? 'Nao salvo' : 'Novo';
+      label.textContent = isSaved ? appText('Saved') : editor.flow?.id ? appText('Modified') : editor.historyIndex > 0 ? appText('Unsaved') : appText('New');
     }
     if (undo) undo.disabled = editor.historyIndex <= 0;
     if (redo) redo.disabled = editor.historyIndex >= editor.history.length - 1;
@@ -3512,10 +3517,10 @@
     const palette = document.getElementById('flow-node-palette');
     if (!palette) return;
     const needle = String(query || '').trim().toLowerCase();
-    const matches = state.flowCatalog.nodes.filter(item =>
+    const matches = state.flowDisplayCatalog.nodes.filter(item =>
       `${item.label} ${item.group} ${item.kind} ${item.description}`.toLowerCase().includes(needle));
     if (!matches.length) {
-      palette.innerHTML = '<div class="flow-empty">Nenhum no encontrado</div>';
+      palette.innerHTML = appText('<div class="flow-empty">No nodes found</div>');
       return;
     }
     const groups = new Map();
@@ -3576,24 +3581,24 @@
 
     if (nodesLayer) {
       nodesLayer.innerHTML = flow.nodes.map(node => {
-        const descriptor = flowDescriptor(node.kind);
+        const descriptor = flowDescriptor(node.kind, true);
         const selected = node.id === editor.selectedNodeId;
         const outputs = descriptor.outputs || ['main'];
         const inputPort = (descriptor.inputs || []).length === 0
           ? ''
-          : `<button class="workflow-node-port input" type="button" data-port="input" data-node-id="${flowAttr(node.id)}" aria-label="Conectar entrada"></button>`;
+          : appText`<button class="workflow-node-port input" type="button" data-port="input" data-node-id="${flowAttr(node.id)}" aria-label="Connect input"></button>`;
         const outputPorts = outputs.map((port, index) => {
           const connecting = editor.connectingFrom?.nodeId === node.id && editor.connectingFrom?.port === port;
           const top = flowOutputPortOffset(index, outputs.length);
           const label = outputs.length > 1 ? `<span class="workflow-port-label">${esc(port)}</span>` : '';
-          return `<button class="workflow-node-port output ${connecting ? 'connecting' : ''}" type="button" data-port="output" data-node-id="${flowAttr(node.id)}" data-port-name="${flowAttr(port)}" style="top:${top}px" aria-label="Conectar saida ${flowAttr(port)}">${label}</button>`;
+          return appText`<button class="workflow-node-port output ${connecting ? 'connecting' : ''}" type="button" data-port="output" data-node-id="${flowAttr(node.id)}" data-port-name="${flowAttr(port)}" style="top:${top}px" aria-label="Connect output ${flowAttr(port)}">${label}</button>`;
         }).join('');
         const run = runByNode.get(node.id);
         const issue = issuesByNode.get(node.id);
         const statusClass = issue ? 'invalid' : run ? `run-${run.status}` : '';
         const meta = run
           ? `${esc(flowStatusLabel(run.status))} - ${run.output_count} item${run.output_count === 1 ? '' : 's'}`
-          : `${Object.keys(node.parameters || {}).length} parametro${Object.keys(node.parameters || {}).length === 1 ? '' : 's'}`;
+          : `${Object.keys(node.parameters || {}).length} ${appText('parameter')}${Object.keys(node.parameters || {}).length === 1 ? '' : 's'}`;
         return `
           <article class="workflow-node ${selected ? 'selected' : ''} ${node.disabled ? 'disabled' : ''} ${statusClass}" data-node-id="${flowAttr(node.id)}" style="left:${node.position.x}px;top:${node.position.y}px;--node-color:${flowAttr(descriptor.color)}" title="${flowAttr(issue?.message || descriptor.description)}">
             ${inputPort}
@@ -3667,14 +3672,14 @@
         // Um valor vindo do JSON que nao esta na lista viraria selecao vazia e
         // seria perdido no proximo change; mostra como opcao propria.
         const orphan = current && !known
-          ? `<option value="${flowAttr(current)}" selected>${esc(current)} (fora da lista)</option>`
+          ? appText`<option value="${flowAttr(current)}" selected>${esc(current)} (outside the list)</option>`
           : '';
         // Sem valor guardado, o navegador marcaria a primeira opcao e a tela
         // mostraria uma escolha que o no nao tem. Um vazio explicito mantem a
         // exibicao honesta ate alguem escolher.
         const blank = current
           ? ''
-          : '<option value="" selected>Selecione...</option>';
+          : appText('<option value="" selected>Select…</option>');
         const body = groups.map(group => {
           const items = group.options.map(option =>
             `<option value="${flowAttr(option.value)}" ${current === option.value ? 'selected' : ''}>${esc(option.label)}</option>`
@@ -3682,7 +3687,7 @@
           if (!items) return '';
           return group.label ? `<optgroup label="${flowAttr(group.label)}">${items}</optgroup>` : items;
         }).join('');
-        control = `<select class="input" ${attrs}>${blank}${orphan}${body || '<option value="">Nada disponivel</option>'}</select>`;
+        control = `<select class="input" ${attrs}>${blank}${orphan}${body || appText('<option value="">Nothing available</option>')}</select>`;
         break;
       }
       case 'textarea':
@@ -3710,67 +3715,67 @@
     if (!inspector) return;
     const node = flowEditorNodeById(state.flowEditor.selectedNodeId);
     if (!node) {
-      inspector.innerHTML = '<div class="workflow-inspector-empty"><div class="workflow-pane-title">Propriedades</div><span>Nenhum no selecionado</span></div>';
+      inspector.innerHTML = appText('<div class="workflow-inspector-empty"><div class="workflow-pane-title">Properties</div><span>No node selected</span></div>');
       return;
     }
-    const descriptor = flowDescriptor(node.kind);
+    const descriptor = flowDescriptor(node.kind, true);
     const outgoing = (state.flowEditor.flow?.edges || []).filter(edge => edge.from === node.id);
     const byId = new Map((state.flowEditor.flow?.nodes || []).map(item => [item.id, item]));
     const run = (state.flowRun?.nodes || []).find(item => item.node_id === node.id);
 
-    inspector.innerHTML = `
+    inspector.innerHTML = appText`
       <div class="workflow-node-selected" style="--node-color:${flowAttr(descriptor.color)}">
         <div class="workflow-node-head workflow-inspector-head">
           <span class="workflow-node-glyph">${esc(descriptor.glyph)}</span>
           <span><strong>${esc(node.name)}</strong><span>${esc(node.kind)}</span></span>
-          <button class="workflow-icon-btn" id="flow-delete-node-btn" type="button" title="Excluir no" aria-label="Excluir no">&times;</button>
+          <button class="workflow-icon-btn" id="flow-delete-node-btn" type="button" title="Delete node" aria-label="Delete node">&times;</button>
         </div>
         <div class="workflow-inspector-form">
           <div class="settings-field">
-            <label for="flow-node-name">Nome</label>
+            <label for="flow-node-name">Name</label>
             <input class="input" id="flow-node-name" value="${flowAttr(node.name)}" />
-            <span class="workflow-inspector-muted">Usado por expressoes $node["${flowAttr(node.name)}"].</span>
+            <span class="workflow-inspector-muted">Used in expressions $node["${flowAttr(node.name)}"].</span>
           </div>
           ${descriptor.fields.filter(field => !field.advanced).map(field => flowFieldControl(node, field)).join('')}
           <details class="workflow-inspector-advanced" ${state.flowEditor.advancedOpen ? 'open' : ''}>
-            <summary>Avancado</summary>
+            <summary>Advanced</summary>
             ${descriptor.fields.filter(field => field.advanced).map(field => flowFieldControl(node, field)).join('')}
             <label class="workflow-inspector-toggle">
               <input id="flow-node-disabled" type="checkbox" ${node.disabled ? 'checked' : ''} />
-              <span>No desativado (repassa a entrada)</span>
+              <span>Node disabled (passes input through)</span>
             </label>
             <div class="settings-field">
-              <label for="flow-node-on-error">Em caso de erro</label>
+              <label for="flow-node-on-error">On error</label>
               <select class="input" id="flow-node-on-error">
-                <option value="stop" ${node.on_error !== 'continue' ? 'selected' : ''}>Parar a execucao</option>
-                <option value="continue" ${node.on_error === 'continue' ? 'selected' : ''}>Continuar com a entrada</option>
+                <option value="stop" ${node.on_error !== 'continue' ? 'selected' : ''}>Stop the run</option>
+                <option value="continue" ${node.on_error === 'continue' ? 'selected' : ''}>Continue with input</option>
               </select>
             </div>
             <div class="settings-field">
-              <label for="flow-node-retries">Tentativas</label>
+              <label for="flow-node-retries">Attempts</label>
               <input class="input" id="flow-node-retries" type="number" min="1" max="10" value="${flowAttr(node.retry?.max_attempts || 1)}" />
             </div>
             <div class="settings-field">
-              <label for="flow-node-parameters">Parametros (JSON bruto)</label>
+              <label for="flow-node-parameters">Parameters (raw JSON)</label>
               <textarea class="input workflow-expression-input" id="flow-node-parameters" rows="6" spellcheck="false">${esc(JSON.stringify(node.parameters || {}, null, 2))}</textarea>
               <div class="workflow-parameter-error" id="flow-parameter-error"></div>
-              <button class="action-btn" id="flow-apply-parameters-btn" type="button">Aplicar JSON</button>
+              <button class="action-btn" id="flow-apply-parameters-btn" type="button">Apply JSON</button>
             </div>
           </details>
           <div class="settings-field">
-            <label>Saidas</label>
+            <label>Outputs</label>
             <div class="workflow-node-connections">
               ${outgoing.map(edge => `
                 <button class="workflow-connection-row" type="button" data-remove-edge="${flowAttr(edge.id)}">
                   <span>${esc(edge.from_port === 'main' ? '' : `${edge.from_port} -> `)}${esc(byId.get(edge.to)?.name || edge.to)}</span>
                   <span>&times;</span>
                 </button>
-              `).join('') || '<span class="workflow-inspector-muted">Nenhuma conexao</span>'}
+              `).join('') || appText('<span class="workflow-inspector-muted">No connections</span>')}
             </div>
           </div>
-          ${run ? `
+          ${run ? appText`
             <div class="settings-field">
-              <label>Ultima execucao</label>
+              <label>Last run</label>
               <div class="flow-node-run ${flowAttr(run.status)}">
                 <strong>${esc(flowStatusLabel(run.status))}</strong>
                 <span>${run.duration_ms} ms - ${run.attempts} tentativa${run.attempts === 1 ? '' : 's'}</span>
@@ -3786,14 +3791,14 @@
 
   function flowStatusLabel(status) {
     return {
-      success: 'Sucesso',
-      failed: 'Falhou',
-      skipped: 'Pulado',
-      disabled: 'Desativado',
-      pending: 'Nao executado',
-      running: 'Executando',
-      cancelled: 'Cancelado',
-      timed_out: 'Tempo esgotado',
+      success: appText('Success'),
+      failed: appText('Failed'),
+      skipped: appText('Skipped'),
+      disabled: appText('Disabled'),
+      pending: appText('Not run'),
+      running: appText('Running'),
+      cancelled: appText('Canceled'),
+      timed_out: appText('Timed out'),
     }[status] || String(status || '-');
   }
 
@@ -3804,7 +3809,7 @@
     if (!report || !report.issues?.length) {
       box.hidden = Boolean(!report);
       box.className = 'flow-validation ok';
-      box.innerHTML = report ? '<span class="status-dot online"></span><span>Fluxo valido</span>' : '';
+      box.innerHTML = report ? appText('<span class="status-dot online"></span><span>Valid workflow</span>') : '';
       return;
     }
     box.hidden = false;
@@ -3840,7 +3845,7 @@
     const [x, y] = (position || fallback).map(value => Math.max(24, Math.round(value / 20) * 20));
     const node = {
       id: flowUid(),
-      name: flowUniqueNodeName(descriptor.label),
+      name: flowUniqueNodeName(flowDescriptor(kind, true).label),
       kind: descriptor.kind,
       parameters: flowClone(descriptor.defaults || {}),
       position: { x, y },
@@ -3984,10 +3989,13 @@
         tools: Array.isArray(payload?.tools) ? payload.tools : [],
         mcp_servers: Array.isArray(payload?.mcp_servers) ? payload.mcp_servers : [],
       };
+      state.flowDisplayCatalog =
+        window.localizeWorkflowCatalog?.(state.flowCatalog, document.documentElement.lang)
+        || state.flowCatalog;
       renderFlowPalette(document.getElementById('flow-node-search')?.value || '');
       renderMcpServers();
     } catch (error) {
-      pushConsoleEntry('error', 'flows', `Catalogo de nos indisponivel: ${error.message}`);
+      pushConsoleEntry('error', 'flows', appText`Node catalog unavailable: ${error.message}`);
     }
   }
 
@@ -3995,17 +4003,17 @@
     const list = document.getElementById('flow-list');
     if (!list) return;
     if (!state.flows.length) {
-      list.innerHTML = '<div class="flow-empty">Nenhum fluxo salvo ainda</div>';
+      list.innerHTML = appText('<div class="flow-empty">No saved workflows yet</div>');
       return;
     }
-    list.innerHTML = state.flows.map(flow => `
+    list.innerHTML = state.flows.map(flow => appText`
       <div class="flow-list-row ${flow.id === state.flowEditor.flow?.id ? 'current' : ''}">
         <div class="flow-list-summary">
           <strong>${esc(flow.name)}</strong>
-          <span>${flow.node_count} no${flow.node_count === 1 ? '' : 's'} - ${esc((flow.trigger_kinds || []).join(', ') || 'sem gatilho')}</span>
+          <span>${flow.node_count} node${flow.node_count === 1 ? '' : 's'} - ${esc((flow.trigger_kinds || []).join(', ') || appText('no trigger'))}</span>
         </div>
-        <span class="flow-list-state ${flow.active ? 'active' : ''}">${flow.active ? 'Ativo' : 'Inativo'}</span>
-        <button class="action-btn" type="button" data-flow-open="${flowAttr(flow.id)}">Abrir</button>
+        <span class="flow-list-state ${flow.active ? 'active' : ''}">${flow.active ? appText('Active') : appText('Inactive')}</span>
+        <button class="action-btn" type="button" data-flow-open="${flowAttr(flow.id)}">Open</button>
       </div>
     `).join('');
   }
@@ -4022,10 +4030,10 @@
 
   async function flowEditorSave() {
     const button = document.getElementById('flow-save-btn');
-    const original = button?.textContent || 'Salvar';
+    const original = button?.textContent || appText('Save');
     if (button) {
       button.disabled = true;
-      button.textContent = 'Salvando...';
+      button.textContent = appText('Saving...');
     }
     try {
       const payload = await api('/flows', {
@@ -4036,13 +4044,13 @@
       state.flowEditor.validation = payload.validation || null;
       state.flowEditor.savedSnapshot = flowEditorSnapshot();
       renderFlowEditor();
-      pushConsoleEntry('info', 'flows', `Fluxo salvo: ${state.flowEditor.flow.name}`);
+      pushConsoleEntry('info', 'flows', appText`Workflow saved: ${state.flowEditor.flow.name}`);
       await listFlows();
     } catch (error) {
       state.flowEditor.validation = error.payload?.validation || null;
       renderFlowEditor();
       pushConsoleEntry('error', 'flows', error.message);
-      alert('Erro ao salvar o fluxo: ' + error.message);
+      alert(appText('Could not save the workflow: ') + error.message);
     } finally {
       if (button) {
         button.disabled = false;
@@ -4060,7 +4068,7 @@
       renderFlowEditor();
       const report = state.flowEditor.validation;
       pushConsoleEntry(report?.valid ? 'info' : 'warn', 'flows',
-        report?.valid ? 'Fluxo valido' : `Fluxo invalido: ${report.issues.map(issue => issue.message).join('; ')}`);
+        report?.valid ? appText('Valid workflow') : appText`Invalid workflow: ${report.issues.map(issue => issue.message).join('; ')}`);
     } catch (error) {
       pushConsoleEntry('error', 'flows', error.message);
     }
@@ -4073,21 +4081,21 @@
       flowEditorLoad(flow, { saved: true });
       renderFlowList();
       await loadFlowRuns();
-      pushConsoleEntry('info', 'flows', `Fluxo aberto: ${flow.name}`);
+      pushConsoleEntry('info', 'flows', appText`Workflow opened: ${flow.name}`);
       document.getElementById('flow-builder')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (error) {
       pushConsoleEntry('error', 'flows', error.message);
-      alert('Erro ao abrir o fluxo: ' + error.message);
+      alert(appText('Could not open the workflow: ') + error.message);
     }
   }
 
   async function flowEditorDelete() {
     const flow = state.flowEditor.flow;
     if (!flow?.id) return;
-    if (!confirm(`Apagar o fluxo "${flow.name}" e todo o seu historico?`)) return;
+    if (!confirm(appText`Delete the workflow "${flow.name}" and its entire history?`)) return;
     try {
       await api(`/flows/${encodeURIComponent(flow.id)}`, { method: 'DELETE' });
-      pushConsoleEntry('info', 'flows', `Fluxo apagado: ${flow.name}`);
+      pushConsoleEntry('info', 'flows', appText`Workflow deleted: ${flow.name}`);
       state.flowRun = null;
       state.flowRuns = [];
       flowEditorNew();
@@ -4095,7 +4103,7 @@
       renderFlowRunHistory();
     } catch (error) {
       pushConsoleEntry('error', 'flows', error.message);
-      alert('Erro ao apagar o fluxo: ' + error.message);
+      alert(appText('Could not delete the workflow: ') + error.message);
     }
   }
 
@@ -4107,7 +4115,7 @@
     try {
       return JSON.parse(raw);
     } catch (error) {
-      throw new Error(`Payload de teste invalido: ${error.message}`);
+      throw new Error(appText`Invalid test payload: ${error.message}`);
     }
   }
 
@@ -4115,10 +4123,10 @@
     const flow = state.flowEditor.flow;
     if (!flow?.id) return;
     const button = document.getElementById('flow-run-btn');
-    const original = button?.textContent || 'Executar';
+    const original = button?.textContent || appText('Run');
     if (button) {
       button.disabled = true;
-      button.textContent = 'Executando...';
+      button.textContent = appText('Running...');
     }
     try {
       const payload = flowRunPayloadInput();
@@ -4132,11 +4140,11 @@
       pushConsoleEntry(
         state.flowRun.status === 'success' ? 'info' : 'error',
         'flows',
-        `Execucao ${flowStatusLabel(state.flowRun.status)} em ${state.flowRun.duration_ms} ms${state.flowRun.error ? ` - ${state.flowRun.error}` : ''}`,
+        appText`Run ${flowStatusLabel(state.flowRun.status)} in ${state.flowRun.duration_ms} ms${state.flowRun.error ? ` - ${state.flowRun.error}` : ''}`,
       );
     } catch (error) {
       pushConsoleEntry('error', 'flows', error.message);
-      alert('Erro ao executar: ' + error.message);
+      alert(appText('Run failed: ') + error.message);
     } finally {
       if (button) {
         button.disabled = false;
@@ -4156,7 +4164,7 @@
     }
     box.hidden = false;
     const logs = run.nodes.flatMap(node => (node.logs || []).map(line => ({ node: node.node_name, line })));
-    box.innerHTML = `
+    box.innerHTML = appText`
       <div class="flow-run-head ${flowAttr(run.status)}">
         <span class="status-dot ${run.status === 'success' ? 'online' : 'offline'}"></span>
         <strong>${esc(flowStatusLabel(run.status))}</strong>
@@ -4165,7 +4173,7 @@
       </div>
       ${run.error ? `<div class="flow-run-error">${esc(run.error)}</div>` : ''}
       <table class="flow-run-table">
-        <thead><tr><th>No</th><th>Estado</th><th>Entrada</th><th>Saida</th><th>Tempo</th></tr></thead>
+        <thead><tr><th>Node</th><th>Status</th><th>Input</th><th>Output</th><th>Time</th></tr></thead>
         <tbody>
           ${run.nodes.map(node => `
             <tr class="${flowAttr(node.status)}">
@@ -4186,7 +4194,7 @@
         </div>
       ` : ''}
       <details class="flow-run-payload-details">
-        <summary>Saida final (${run.output.length} item${run.output.length === 1 ? '' : 's'})</summary>
+        <summary>Final output (${run.output.length} item${run.output.length === 1 ? '' : 's'})</summary>
         <pre class="flow-run-output">${esc(JSON.stringify(run.output, null, 2))}</pre>
       </details>
     `;
@@ -4204,7 +4212,7 @@
       state.flowRuns = Array.isArray(payload?.runs) ? payload.runs : [];
     } catch (error) {
       state.flowRuns = [];
-      pushConsoleEntry('warn', 'flows', `Historico indisponivel: ${error.message}`);
+      pushConsoleEntry('warn', 'flows', appText`Run history unavailable: ${error.message}`);
     }
     renderFlowRunHistory();
   }
@@ -4213,7 +4221,7 @@
     const list = document.getElementById('flow-run-history');
     if (!list) return;
     if (!state.flowRuns.length) {
-      list.innerHTML = '<div class="flow-empty">Nenhuma execucao registrada</div>';
+      list.innerHTML = appText('<div class="flow-empty">No runs recorded</div>');
       return;
     }
     list.innerHTML = state.flowRuns.map(run => `
@@ -4221,7 +4229,7 @@
         <span class="status-dot ${run.status === 'success' ? 'online' : 'offline'}"></span>
         <span class="flow-run-row-main">
           <strong>${esc(flowStatusLabel(run.status))}</strong>
-          <span>${esc(new Date(run.started_at).toLocaleString())}</span>
+          <span>${esc(new Date(run.started_at).toLocaleString(document.documentElement.lang || 'en-US'))}</span>
         </span>
         <span>${run.duration_ms} ms</span>
         <span>${esc(run.trigger)}</span>
@@ -4248,25 +4256,25 @@
     if (!list) return;
     const servers = flowMcpServers();
     if (!servers.length) {
-      list.innerHTML = '<div class="flow-empty">Nenhum servidor MCP configurado</div>';
+      list.innerHTML = appText('<div class="flow-empty">No MCP servers configured</div>');
       return;
     }
     list.innerHTML = servers.map(server => {
       const toolCount = (server.tools || []).length;
       const state_ = server.enabled === false
-        ? { cls: '', text: 'Desativado' }
+        ? { cls: '', text: appText('Disabled') }
         : toolCount
-          ? { cls: 'active', text: `${toolCount} ferramenta${toolCount === 1 ? '' : 's'}` }
-          : { cls: '', text: 'Nao sondado' };
-      return `
+          ? { cls: 'active', text: appText`${toolCount} tool${toolCount === 1 ? '' : 's'}` }
+          : { cls: '', text: appText('Not checked') };
+      return appText`
         <div class="flow-list-row">
           <div class="flow-list-summary">
             <strong>${esc(server.name)}</strong>
             <span>${esc([server.command, ...(server.args || [])].join(' '))}</span>
           </div>
           <span class="flow-list-state ${state_.cls}">${esc(state_.text)}</span>
-          <button class="action-btn" type="button" data-mcp-probe="${flowAttr(server.name)}">Testar</button>
-          <button class="action-btn danger" type="button" data-mcp-delete="${flowAttr(server.name)}">Remover</button>
+          <button class="action-btn" type="button" data-mcp-probe="${flowAttr(server.name)}">Test</button>
+          <button class="action-btn danger" type="button" data-mcp-delete="${flowAttr(server.name)}">Remove</button>
         </div>
       `;
     }).join('');
@@ -4277,7 +4285,7 @@
     const name = read('mcp-server-name');
     const command = read('mcp-server-command');
     if (!name || !command) {
-      throw new Error('Informe ao menos o nome e o comando do servidor.');
+      throw new Error(appText('Enter at least a name and command for the server.'));
     }
 
     // Argumentos um por linha: evita ter de lidar com aspas e espacos.
@@ -4304,13 +4312,13 @@
       await api('/flows/mcp/servers', { method: 'POST', body: JSON.stringify(server) });
       ['mcp-server-name', 'mcp-server-command', 'mcp-server-args', 'mcp-server-env']
         .forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
-      pushConsoleEntry('info', 'mcp', `Servidor MCP salvo: ${server.name}`);
+      pushConsoleEntry('info', 'mcp', appText`MCP server saved: ${server.name}`);
       await loadFlowCatalog();
       // Sonda logo em seguida: sem as ferramentas o no `mcp.call` fica sem lista.
       await probeMcpServer(server.name);
     } catch (error) {
       pushConsoleEntry('error', 'mcp', error.message);
-      alert('Erro ao salvar o servidor MCP: ' + error.message);
+      alert(appText('Could not save the MCP server: ') + error.message);
     } finally {
       if (button) button.disabled = false;
     }
@@ -4321,13 +4329,13 @@
     if (box) {
       box.hidden = false;
       box.className = 'flow-validation';
-      box.textContent = `Conectando em ${name}...`;
+      box.textContent = appText`Connecting to ${name}...`;
     }
     try {
       const status = await api(`/flows/mcp/servers/${encodeURIComponent(name)}/probe`, { method: 'POST' });
       if (box) {
         box.className = 'flow-validation ok';
-        box.innerHTML = `<span class="status-dot online"></span><span>${esc(name)}: ${(status.tools || []).length} ferramenta(s) — ${esc((status.tools || []).map(t => t.name).join(', ') || 'nenhuma')}</span>`;
+        box.innerHTML = appText`<span class="status-dot online"></span><span>${esc(name)}: ${(status.tools || []).length} tool(s) — ${esc((status.tools || []).map(t => t.name).join(', ') || appText('none'))}</span>`;
       }
       pushConsoleEntry('info', 'mcp', `${name}: ${(status.tools || []).length} ferramenta(s)`);
       await loadFlowCatalog();
@@ -4343,14 +4351,14 @@
   }
 
   async function deleteMcpServer(name) {
-    if (!confirm(`Remover o servidor MCP "${name}"?`)) return;
+    if (!confirm(appText`Remove the MCP server "${name}"?`)) return;
     try {
       await api(`/flows/mcp/servers/${encodeURIComponent(name)}`, { method: 'DELETE' });
-      pushConsoleEntry('info', 'mcp', `Servidor MCP removido: ${name}`);
+      pushConsoleEntry('info', 'mcp', appText`MCP server removed: ${name}`);
       await loadFlowCatalog();
     } catch (error) {
       pushConsoleEntry('error', 'mcp', error.message);
-      alert('Erro ao remover o servidor MCP: ' + error.message);
+      alert(appText('Could not remove the MCP server: ') + error.message);
     }
   }
 
@@ -4386,7 +4394,7 @@
     try {
       parsed = JSON.parse(text);
     } catch (error) {
-      alert('JSON invalido: ' + error.message);
+      alert(appText('Invalid JSON: ') + error.message);
       return;
     }
 
@@ -4395,7 +4403,7 @@
       // Um fluxo importado vira um fluxo novo: o id do arquivo nao vale aqui.
       parsed.id = '';
       flowEditorLoad(parsed, { saved: false });
-      pushConsoleEntry('info', 'flows', `Fluxo importado: ${file.name}`);
+      pushConsoleEntry('info', 'flows', appText`Workflow imported: ${file.name}`);
       return;
     }
 
@@ -4410,14 +4418,14 @@
       renderFlowEditor();
       const warnings = payload.warnings || [];
       pushConsoleEntry(warnings.length ? 'warn' : 'info', 'flows',
-        `Workflow do n8n convertido: ${payload.flow.nodes.length} nos${warnings.length ? `, ${warnings.length} aviso(s)` : ''}`);
+        appText`n8n workflow converted: ${payload.flow.nodes.length} nodes${warnings.length ? appText`, ${warnings.length} warning(s)` : ''}`);
       warnings.forEach(warning => pushConsoleEntry('warn', 'flows', warning));
       if (warnings.length) {
-        alert(`Workflow convertido com ${warnings.length} aviso(s):\n\n${warnings.join('\n')}`);
+        alert(appText`Workflow converted with ${warnings.length} warning(s):\n\n${warnings.join('\n')}`);
       }
     } catch (error) {
       pushConsoleEntry('error', 'flows', error.message);
-      alert('Erro ao converter o workflow do n8n: ' + error.message);
+      alert(appText('Could not convert the n8n workflow: ') + error.message);
     }
   }
 
@@ -4677,7 +4685,7 @@
         if (!node || !input) return;
         try {
           const parameters = JSON.parse(input.value);
-          if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) throw new Error('Use um objeto JSON.');
+          if (!parameters || typeof parameters !== 'object' || Array.isArray(parameters)) throw new Error(appText('Use a JSON object.'));
           node.parameters = parameters;
           if (errorBox) errorBox.textContent = '';
           flowEditorCheckpoint();
@@ -4719,7 +4727,7 @@
       if (!state.agentConfig) await loadAgentConfig();
       buildAgentProviderOptions();
     } catch (error) {
-      pushConsoleEntry('warn', 'flows', `Lista de modelos indisponivel: ${error.message}`);
+      pushConsoleEntry('warn', 'flows', appText`Model list unavailable: ${error.message}`);
     }
     renderFlowPalette(document.getElementById('flow-node-search')?.value || '');
     if (!state.flowEditor.flow) flowEditorNew();
@@ -4780,10 +4788,10 @@
     });
     document.querySelectorAll('.panel').forEach(item => item.classList.toggle('active', item === panel));
     const secondary = sectionsMenu.contains(tab);
-    const label = secondary ? tab.querySelector('.section-label').textContent : 'Mais';
+    const label = secondary ? tab.querySelector('.section-label').textContent : appText('More');
     document.getElementById('sections-toggle-label').textContent = label;
     sectionsToggle.classList.toggle('active', secondary);
-    sectionsToggle.setAttribute('aria-label', secondary ? `${label}, mais seções` : 'Mais seções');
+    sectionsToggle.setAttribute('aria-label', secondary ? appText`${label}, more sections` : appText('More sections'));
     showMoreSections(false);
     if (menuHadFocus) (secondary ? sectionsToggle : tab).focus();
     syncShellLayout(target);
@@ -4815,7 +4823,7 @@
     const expanded = historyPreference ? historyPreference === 'open' : !compactHistory?.matches;
     historyRail.hidden = !expanded;
     historyToggle.setAttribute('aria-expanded', String(expanded));
-    const label = expanded ? 'Recolher histórico' : 'Mostrar histórico';
+    const label = expanded ? appText('Collapse history') : appText('Show history');
     historyToggle.title = label;
     historyToggle.setAttribute('aria-label', label);
   }
@@ -4967,13 +4975,13 @@
       const id = channel.channel_id || channel.id || channel.name || 'channel';
       const accounts = Array.isArray(channel.accounts) ? channel.accounts : [];
       if (!accounts.length) {
-        actions.push(`${id}: sem conta configurada`);
+        actions.push(appText`${id}: no account configured`);
         return;
       }
       accounts.forEach(account => {
         const accountId = account.account_id || account.id || 'default';
         const connected = account.status === 'connected' || account.enabled === true;
-        if (!connected) actions.push(`${id}/${accountId}: desconectado`);
+        if (!connected) actions.push(appText`${id}/${accountId}: disconnected`);
       });
     });
     return actions;
@@ -5006,64 +5014,64 @@
 
     if (kind === 'runtime') {
       const suggestions = [];
-      if (!enabledTools.includes('exec')) suggestions.push('`exec` esta desativada; mantenha assim para uso seguro ou habilite apenas quando precisar executar comandos.');
-      if (!enabledTools.includes('grep')) suggestions.push('Habilite `grep` para auditorias de codigo mais precisas.');
-      if (approval === 'deny') suggestions.push('Approval em `deny` bloqueia acoes operacionais; use `ask` para fluxo assistido.');
-      if (!suggestions.length) suggestions.push('Runtime coerente para operacao local: ferramentas principais ativas e aprovacao assistida.');
+      if (!enabledTools.includes('exec')) suggestions.push(appText('`exec` is disabled. Enable it only when you need to run commands.'));
+      if (!enabledTools.includes('grep')) suggestions.push(appText('Enable `grep` for more precise code audits.'));
+      if (approval === 'deny') suggestions.push(appText('The `deny` policy blocks actions. Use `ask` to review actions before they run.'));
+      if (!suggestions.length) suggestions.push(appText('The runtime is ready for local work with the main tools enabled and approval prompts turned on.'));
       return [
-        '## Runtime e politicas',
+        appText('## Runtime and policies'),
         `- Provider: ${provider}`,
-        `- Modelo: ${model}`,
-        `- Execucao: ${execution}`,
+        appText`- Model: ${model}`,
+        appText`- Execution: ${execution}`,
         `- Approval: ${approval}`,
-        `- Tools ativas: ${enabledTools.join(', ') || 'nenhuma'}`,
-        `- Tools desativadas: ${disabledTools.join(', ') || 'nenhuma'}`,
+        appText`- Enabled tools: ${enabledTools.join(', ') || appText('none')}`,
+        appText`- Disabled tools: ${disabledTools.join(', ') || appText('none')}`,
         '',
-        '## Ajustes sugeridos',
-        formatBulletList(suggestions, 'Nenhum ajuste imediato.'),
+        appText('## Suggested changes'),
+        formatBulletList(suggestions, appText('No immediate changes needed.')),
       ].join('\n');
     }
 
     if (kind === 'integrations') {
       const channelActions = channelActionItems(snapshot.channels);
-      const pluginActions = inactivePlugins.map(name => `${name}: plugin desativado`);
-      const skillActions = inactiveSkills.map(name => `${name}: skill inativa ou inelegivel`);
+      const pluginActions = inactivePlugins.map(name => appText`${name}: plugin disabled`);
+      const skillActions = inactiveSkills.map(name => appText`${name}: skill inactive or ineligible`);
       return [
-        '## Integracoes ativas',
-        `- Channels encontrados: ${snapshot.channels.length}`,
-        `- Plugins ativos: ${activePlugins.join(', ') || 'nenhum'}`,
-        `- Skills ativas: ${activeSkills.join(', ') || 'nenhuma'}`,
+        appText('## Active integrations'),
+        appText`- Channels found: ${snapshot.channels.length}`,
+        appText`- Active plugins: ${activePlugins.join(', ') || appText('none')}`,
+        appText`- Active skills: ${activeSkills.join(', ') || appText('none')}`,
         '',
-        '## Acao imediata',
-        formatBulletList([...channelActions, ...pluginActions, ...skillActions], 'Nenhuma acao imediata detectada.'),
+        appText('## Immediate action'),
+        formatBulletList([...channelActions, ...pluginActions, ...skillActions], appText('No immediate action needed.')),
       ].join('\n');
     }
 
     const risky = riskyAuditItems(snapshot.auditEntries);
     const recent = snapshot.auditEntries.slice(0, 5).map(entry => {
       const tool = entry.tool_name ? ` tool=${entry.tool_name}` : '';
-      return `${entry.event_type || 'event'}${tool}: ${entry.summary || entry.status || 'sem resumo'}`;
+      return `${entry.event_type || 'event'}${tool}: ${entry.summary || entry.status || appText('no summary')}`;
     });
     return [
-      '## Riscos recentes',
-      `- Eventos analisados: ${snapshot.auditEntries.length}`,
-      `- Eventos com risco: ${risky.length}`,
+      appText('## Recent risks'),
+      appText`- Events reviewed: ${snapshot.auditEntries.length}`,
+      appText`- Events with potential risk: ${risky.length}`,
       '',
-      '## Itens de atencao',
-      formatBulletList(risky.slice(0, 6).map(entry => `${entry.event_type || 'event'}: ${entry.summary || entry.status || 'sem resumo'}`), 'Nenhum evento recente com risco operacional evidente.'),
+      appText('## Items to review'),
+      formatBulletList(risky.slice(0, 6).map(entry => `${entry.event_type || 'event'}: ${entry.summary || entry.status || appText('no summary')}`), appText('No recent events showed a clear operational risk.')),
       '',
-      '## Ultimos eventos',
-      formatBulletList(recent, 'Sem eventos de auditoria recentes.'),
+      appText('## Latest events'),
+      formatBulletList(recent, appText('No recent audit events.')),
     ].join('\n');
   }
 
   async function runAgentShortcut(kind, assistantEl) {
-    pushConsoleEntry('info', 'agent-shortcut', `Executando atalho: ${kind}`);
-    updateThinking(assistantEl, 'Coletando estado real do daemon...\nGerando diagnostico local deterministico...');
+    pushConsoleEntry('info', 'agent-shortcut', appText`Running shortcut: ${kind}`);
+    updateThinking(assistantEl, appText('Collecting daemon status...\nGenerating local diagnostics...'));
     const snapshot = await loadAgentShortcutSnapshot();
     const answer = buildAgentShortcutResponse(kind, snapshot);
     renderAssistantOutput(assistantEl, { rawAnswer: answer, finalize: true });
-    pushConsoleEntry('info', 'agent-shortcut', `Atalho concluido: ${kind}`);
+    pushConsoleEntry('info', 'agent-shortcut', appText`Shortcut completed: ${kind}`);
     state.tools = snapshot.tools;
     state.channels = snapshot.channels;
     state.auditEntries = snapshot.auditEntries;
@@ -5106,7 +5114,7 @@
     box.insertAdjacentHTML('beforeend', `<div class="message user-message"><div class="msg-avatar">U</div><div class="msg-body"><div class="msg-content">${esc(msg)}</div></div></div>`);
     const agDiv = document.createElement('div');
     agDiv.className = 'message assistant-message';
-    agDiv.innerHTML = `<div class="msg-avatar assistant" aria-label="Agente">›_</div><div class="msg-body"><div class="msg-content markdown-body"><div class="thinking-indicator"><span>Processando</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div></div></div>`;
+    agDiv.innerHTML = appText`<div class="msg-avatar assistant" aria-label="Agent">›_</div><div class="msg-body"><div class="msg-content markdown-body"><div class="thinking-indicator"><span>Processing</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div></div></div>`;
     box.appendChild(agDiv);
     box.scrollTop = box.scrollHeight;
 
@@ -5117,7 +5125,7 @@
       }
       await agentConfigWrite;
       const modelId = activeAgentModelId();
-      if (!modelId) throw new Error('Selecione um modelo valido antes de executar o agent.');
+      if (!modelId) throw new Error(appText('Select a valid model before running the agent.'));
       ensureRuntimeReadyForModel(modelId, state.agentConfig?.provider || 'ollama');
       const payload = {
         session_id: state.currentSessionId,
@@ -5126,11 +5134,11 @@
         model_id: modelId,
         max_iterations: 25,
       };
-      pushConsoleEntry('info', 'agent', `Enviando mensagem: provider=${payload.provider} model=${payload.model_id} session=${payload.session_id || 'nova'}`);
+      pushConsoleEntry('info', 'agent', appText`Sending message: provider=${payload.provider} model=${payload.model_id} session=${payload.session_id || appText('new')}`);
       let res = null;
       const streamed = await sendAgentMessageStreaming(payload, agDiv);
       if (!streamed) {
-        pushConsoleEntry('info', 'agent', 'Stream indisponivel; usando /agent/run');
+        pushConsoleEntry('info', 'agent', appText('Streaming unavailable. Falling back to /agent/run'));
         res = await api('/agent/run', { method: 'POST', body: JSON.stringify(payload) });
       } else if (streamed.session_id) {
         state.currentSessionId = streamed.session_id;
@@ -5146,14 +5154,14 @@
         updateAgentWorkspaceSummary();
       }
       if (res) {
-        const content = res?.final_response || 'Sem resposta.';
+        const content = res?.final_response || appText('No response.');
         renderAssistantOutput(agDiv, { rawAnswer: content, finalize: true });
         if (res?.total_tokens) addMetrics(agDiv, res);
-        pushConsoleEntry('info', 'agent', `Run concluido: tokens=${res.total_tokens ?? '-'} tempo=${res.latency_ms ?? '-'}ms session=${res.session_id || '-'}`);
+        pushConsoleEntry('info', 'agent', appText`Run completed: tokens=${res.total_tokens ?? '-'} latency=${res.latency_ms ?? '-'}ms session=${res.session_id || '-'}`);
       }
     } catch (e) {
       pushConsoleEntry('error', 'agent', e.message);
-      agDiv.querySelector('.msg-content').innerHTML = `<span style="color:var(--rose)">Erro: ${esc(e.message)}</span>`;
+      agDiv.querySelector('.msg-content').innerHTML = appText`<span style="color:var(--rose)">Error: ${esc(e.message)}</span>`;
     }
     box.scrollTop = box.scrollHeight;
   });
@@ -5167,10 +5175,10 @@
   // -- Audit Refresh ------------------------------------------
   document.getElementById('refresh-audit')?.addEventListener('click', async () => {
     const btn = document.getElementById('refresh-audit');
-    btn.textContent = 'Carregando...';
+    btn.textContent = appText('Loading...');
     btn.disabled = true;
     await loadAudit();
-    btn.textContent = 'Atualizar';
+    btn.textContent = appText('Refresh');
     btn.disabled = false;
   });
 
@@ -5188,9 +5196,9 @@
   document.getElementById('copy-console')?.addEventListener('click', async () => {
     try {
       await navigator.clipboard.writeText(consoleText());
-      pushConsoleEntry('info', 'console', 'Conteudo copiado para a area de transferencia');
+      pushConsoleEntry('info', 'console', appText('Copied to the clipboard'));
     } catch (error) {
-      pushConsoleEntry('error', 'console', `Falha ao copiar console: ${error.message}`);
+      pushConsoleEntry('error', 'console', appText`Could not copy the console: ${error.message}`);
     }
   });
 
@@ -5198,8 +5206,8 @@
   document.getElementById('save-settings-btn')?.addEventListener('click', async () => {
     const ok = await saveDaemonConfig();
     const btn = document.getElementById('save-settings-btn');
-    btn.textContent = ok ? 'Configurações salvas!' : 'Erro ao salvar';
-    setTimeout(() => { btn.textContent = 'Aplicar Todas as Configurações'; }, 2000);
+    btn.textContent = ok ? appText('Settings saved!') : appText('Could not save');
+    setTimeout(() => { btn.textContent = appText('Apply all settings'); }, 2000);
   });
 
   document.getElementById('save-env-btn')?.addEventListener('click', saveEnvironment);
@@ -5223,7 +5231,7 @@
   document.getElementById('flow-node-search')?.addEventListener('input', event => renderFlowPalette(event.target.value));
   document.getElementById('flow-editor-name')?.addEventListener('change', event => {
     if (!state.flowEditor.flow) return;
-    state.flowEditor.flow.name = String(event.target.value || '').trim() || 'Novo fluxo';
+    state.flowEditor.flow.name = String(event.target.value || '').trim() || appText('New workflow');
     flowEditorCheckpoint();
   });
   document.getElementById('flow-active-toggle')?.addEventListener('change', event => {
@@ -5261,7 +5269,7 @@
     state.messages = [];
     state.currentSessionId = null;
     const msgs = document.getElementById('chat-messages');
-    if (msgs) msgs.innerHTML = '<div class="welcome-message" style="text-align:center;padding:60px 20px;max-width:500px;margin:0 auto"><h3 style="font-family:var(--font-heading);font-size:20px;margin-bottom:8px">MLX Pilot Chat</h3><p style="font-size:14px;color:var(--text-tertiary)">Selecione um modelo e envie sua mensagem.</p></div>';
+    if (msgs) msgs.innerHTML = appText('<div class="welcome-message" style="text-align:center;padding:60px 20px;max-width:500px;margin:0 auto"><h3 style="font-family:var(--font-heading);font-size:20px;margin-bottom:8px">MLX Pilot Chat</h3><p style="font-size:14px;color:var(--text-tertiary)">Select a model and send a message.</p></div>');
     createNewSession();
     switchTab('chat');
   });
@@ -5310,7 +5318,7 @@
     const btn = e.target.closest('.code-copy');
     if (!btn) return;
     const code = btn.closest('.code-block')?.querySelector('code');
-    if (code) { navigator.clipboard.writeText(code.textContent).then(() => { btn.textContent = 'Copiado!'; setTimeout(() => { btn.textContent = 'Copiar'; }, 2000); }); }
+    if (code) { navigator.clipboard.writeText(code.textContent).then(() => { btn.textContent = appText('Copied!'); setTimeout(() => { btn.textContent = appText('Copy'); }, 2000); }); }
   });
 
   // -- AI Canvas Particles ------------------------------------
@@ -5371,11 +5379,11 @@
         updateAgentWorkspaceSummary();
         agentInput?.focus();
       }
-    } catch (e) { alert('Erro: ' + e.message); }
+    } catch (e) { alert(appText('Error: ') + e.message); }
   });
 
   document.getElementById('btn-export-session')?.addEventListener('click', () => {
-    if (!state.currentSessionId) { alert('Nenhuma sessão selecionada'); return; }
+    if (!state.currentSessionId) { alert(appText('No session selected')); return; }
     window.open(state.daemonUrl + '/agent/sessions/' + state.currentSessionId + '/export', '_blank');
   });
 
@@ -5394,7 +5402,7 @@
       resultEl.style.cssText = 'margin-top:20px;padding:16px 20px;background:rgba(10,14,23,0.8);backdrop-filter:blur(16px);border:1px solid var(--border);border-radius:var(--r-lg);text-align:left;max-height:200px;overflow-y:auto;';
       overlay?.appendChild(resultEl);
     }
-    resultEl.innerHTML = '<div class="thinking-indicator"><span>Renderizando</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>';
+    resultEl.innerHTML = appText('<div class="thinking-indicator"><span>Rendering</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>');
 
     // Send to daemon chat for scene description
     const modelId = activeModelId();
@@ -5405,14 +5413,18 @@
           method: 'POST',
           body: JSON.stringify({ model_id: modelId, messages: msgs, options: { temperature: 0.7 } }),
         });
-        const content = res?.message?.content || 'Sem resposta.';
+        const content = res?.message?.content || appText('No response.');
         resultEl.innerHTML = renderMarkdown(content);
       } catch (e) {
         // If no model, show a local visual response
-        resultEl.innerHTML = renderMarkdown(`**Cena Visual:** ${prompt}\n\n*Conecte-se ao daemon para respostas reais do modelo.*`);
+        resultEl.innerHTML = renderMarkdown(appText`**Visual scene:** ${prompt}
+
+*Connect to the daemon to get a model response.*`);
       }
     } else {
-      resultEl.innerHTML = renderMarkdown(`**Cena Visual:** ${prompt}\n\n*Selecione um modelo para obter respostas do daemon.*`);
+      resultEl.innerHTML = renderMarkdown(appText`**Visual scene:** ${prompt}
+
+*Select a model to get a response from the daemon.*`);
     }
 
     // Trigger particle burst effect
@@ -5546,7 +5558,7 @@
     const normalized = source.replace(/```([\w.+-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
       const language = (lang || 'code').trim();
       const body = esc((code || '').replace(/\n$/, ''));
-      return stashHtmlToken(blockTokens, `<div class="code-block"><div class="code-header"><span class="code-lang">${esc(language)}</span><button class="code-copy">Copiar</button></div><pre><code>${body}</code></pre></div>`);
+      return stashHtmlToken(blockTokens, appText`<div class="code-block"><div class="code-header"><span class="code-lang">${esc(language)}</span><button class="code-copy">Copy</button></div><pre><code>${body}</code></pre></div>`);
     });
 
     const lines = normalized.split('\n');

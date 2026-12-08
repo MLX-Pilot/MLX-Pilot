@@ -150,7 +150,10 @@ with tempfile.TemporaryDirectory(prefix="mlx-native-test-") as isolated:
             save("health.json", get_json(health_url + "/health"))
             initial_tree = wait_for(lambda: tree_with("model-trigger"), 30, "rendered application header")
             (evidence / "initial-accessibility.txt").write_text(initial_tree)
-            active = wait_for(lambda: click(("press", "AXButton", "Agente"), ("press", "AXRadioButton", "Agent")), 25, "agent navigation")
+            active = wait_for(lambda: click(
+                ("press", "AXButton", "Agent"), ("press", "AXButton", "Agente"),
+                ("press", "AXRadioButton", "Agent"), ("press", "AXRadioButton", "Agente"),
+            ), 25, "agent navigation")
             agent_tree = wait_for(lambda: tree_with("btn-new-session"), 10, "agent session toolbar")
             (evidence / "agent-accessibility.txt").write_text(agent_tree)
             before = session_ids(health_url)

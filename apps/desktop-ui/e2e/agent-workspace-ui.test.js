@@ -791,8 +791,8 @@ test("mudanças explícitas de política preservam os demais campos e a ordem do
       ["read_only", "risk_based"], ["locked", "risk_based"],
     ]);
     assert.ok(writes().every(x => x.temperature === 0.3));
-    assert.equal(document.getElementById("agent-composer-policy").textContent, "Bloqueado");
-    assert.match(document.getElementById("agent-policy-control").getAttribute("aria-label"), /Por risco/);
+    assert.equal(document.getElementById("agent-composer-policy").textContent, "Blocked");
+    assert.match(document.getElementById("agent-policy-control").getAttribute("aria-label"), /Risk-based/);
   } finally {
     allowFirst();
     fixture.cleanup();
@@ -860,7 +860,7 @@ test("agent workspace shortcuts render deterministic diagnostics", async () => {
 
     fixture.document.querySelector(".agent-prompt-card")?.click();
     const input = fixture.document.getElementById("agent-command-input");
-    assert.match(input?.value || "", /Revise a configuracao atual do agent/i);
+    assert.match(input?.value || "", /Review the agent's current configuration/i);
 
     fixture.document.getElementById("agent-send-btn")?.click();
     await flush();
@@ -868,8 +868,8 @@ test("agent workspace shortcuts render deterministic diagnostics", async () => {
     assert.ok(!fixture.fetchCalls.some((entry) => entry.path === "/agent/stream"));
     assert.ok(fixture.fetchCalls.some((entry) => entry.path === "/agent/config"));
     assert.ok(fixture.fetchCalls.some((entry) => entry.path === "/agent/tools"));
-    assert.match(fixture.document.getElementById("agent-chat-messages")?.textContent || "", /Runtime e politicas/);
-    assert.match(fixture.document.getElementById("agent-chat-messages")?.textContent || "", /Tools ativas/);
+    assert.match(fixture.document.getElementById("agent-chat-messages")?.textContent || "", /Runtime and policies/);
+    assert.match(fixture.document.getElementById("agent-chat-messages")?.textContent || "", /Enabled tools/);
     assert.match(fixture.document.getElementById("console-feed")?.textContent || "", /agent-shortcut/);
   } finally {
     fixture.cleanup();
@@ -926,7 +926,7 @@ test("chat stream shows thinking and renders markdown output", async () => {
     assert.ok(streamCall);
     assert.ok(fixture.fetchCalls.some((entry) => entry.path === "/web/brave/search"));
     assert.equal(streamCall.body.messages[0].role, "system");
-    assert.match(streamCall.body.messages[0].content, /Contexto de busca web recente/);
+    assert.match(streamCall.body.messages[0].content, /Recent web search context/);
     assert.match(streamCall.body.messages[0].content, /MLX Pilot release notes/);
 
     const thinkingText = fixture.document.querySelector("#chat-messages .assistant-message .thinking-content")?.textContent || "";
@@ -967,7 +967,7 @@ test("workspace preserves cached model shell when no installed model is returned
     await flush();
 
     assert.equal(fixture.document.getElementById("current-model")?.textContent, "Qwen Local");
-    assert.match(fixture.document.getElementById("installed-count")?.textContent || "", /modelo/);
+    assert.match(fixture.document.getElementById("installed-count")?.textContent || "", /installed model/);
   } finally {
     fixture.cleanup();
   }
@@ -999,7 +999,7 @@ test("catalog shows download percentage and supports cancellation", async () => 
 
     const progress = fixture.document.querySelector(".download-progress-track");
     assert.equal(progress?.getAttribute("aria-valuenow"), "37");
-    assert.match(fixture.document.getElementById("catalog-download-list")?.textContent || "", /Baixando 37%/);
+    assert.match(fixture.document.getElementById("catalog-download-list")?.textContent || "", /Downloading 37%/);
     assert.equal(fixture.document.querySelector(".download-btn")?.disabled, true);
 
     fixture.document.querySelector(".download-cancel-btn")?.click();
@@ -1009,7 +1009,7 @@ test("catalog shows download percentage and supports cancellation", async () => 
       entry.path === "/catalog/downloads/dl-test-1/cancel"
       && entry.method === "POST"
     ));
-    assert.match(fixture.document.getElementById("catalog-download-list")?.textContent || "", /Cancelado 37%/);
+    assert.match(fixture.document.getElementById("catalog-download-list")?.textContent || "", /Canceled 37%/);
     assert.equal(fixture.document.querySelector(".download-cancel-btn"), null);
   } finally {
     fixture.cleanup();
@@ -1303,7 +1303,7 @@ test("environment reveal mostra secret salvo e nao depende de campo vazio", asyn
 
     assert.equal(secretInput?.value, "sk-live-123456");
     assert.equal(secretInput?.type, "text");
-    assert.equal(revealButton?.textContent, "Ocultar");
+    assert.equal(revealButton?.textContent, "Hide");
 
     revealButton?.click();
     await flush(2);
@@ -1379,7 +1379,7 @@ test("editor de fluxos monta o grafo e salva no formato nativo", async () => {
     assert.equal(saveCall.body.schema, "mlxflow.v1");
     assert.equal(saveCall.body.nodes.length, 2);
     assert.equal(saveCall.body.nodes[1].kind, "data.set");
-    assert.equal(fixture.document.getElementById("flow-save-state")?.textContent, "Salvo");
+    assert.equal(fixture.document.getElementById("flow-save-state")?.textContent, "Saved");
     // Executar so libera com o fluxo gravado.
     assert.equal(fixture.document.getElementById("flow-run-btn")?.disabled, false);
   } finally {
@@ -1582,8 +1582,8 @@ test("servidor MCP pode ser cadastrado e sondado pela aba", async () => {
     // A lista mostra os servidores e quantas ferramentas cada um expos.
     const list = fixture.document.getElementById("mcp-server-list");
     assert.match(list.textContent, /arquivos/);
-    assert.match(list.textContent, /2 ferramentas/);
-    assert.match(list.textContent, /Desativado/);
+    assert.match(list.textContent, /2 tools/);
+    assert.match(list.textContent, /Disabled/);
 
     fixture.document.getElementById("mcp-server-name").value = "github";
     fixture.document.getElementById("mcp-server-command").value = "npx";
@@ -1698,7 +1698,7 @@ test("executar um fluxo salvo mostra o resultado por no", async () => {
 
     const result = fixture.document.getElementById("flow-run-result");
     assert.equal(result?.hidden, false);
-    assert.match(result?.textContent || "", /Sucesso/);
+    assert.match(result?.textContent || "", /Success/);
     assert.match(result?.textContent || "", /Gatilho manual/);
   } finally {
     fixture.cleanup();
@@ -1726,7 +1726,7 @@ test("console mostra diagnostico nativo e permite limpar logs", async () => {
     await flush(2);
 
     assert.ok(fixture.nativeCalls.some((entry) => entry.command === "desktop_log_clear"));
-    assert.match(fixture.document.getElementById("console-feed")?.textContent || "", /Console limpo/);
+    assert.match(fixture.document.getElementById("console-feed")?.textContent || "", /Console cleared/);
   } finally {
     fixture.cleanup();
   }
@@ -1858,8 +1858,8 @@ test("degraded Ollama blocks only models routed to Ollama", async () => {
     fixture.document.getElementById("send-btn")?.click();
     await flush(3);
     assert.ok(!fixture.fetchCalls.some((entry) => entry.path === "/chat/stream"));
-    assert.match(fixture.document.getElementById("chat-messages")?.textContent || "", /Ollama nao esta pronto/);
-    assert.equal(fixture.document.getElementById("agent-daemon-status")?.textContent, "Degradado");
+    assert.match(fixture.document.getElementById("chat-messages")?.textContent || "", /Ollama is not ready/);
+    assert.equal(fixture.document.getElementById("agent-daemon-status")?.textContent, "Degraded");
   } finally {
     fixture.cleanup();
   }
@@ -1905,7 +1905,7 @@ test("global navigation exposes every section and restores keyboard focus after 
     assert.equal(menu.hidden, true);
     document.querySelector('[data-panel="chat"]').click();
     assert.equal(document.querySelectorAll('.tab-bar [aria-current="page"]').length, 1);
-    assert.equal(toggle.textContent.trim(), "Mais");
+    assert.equal(toggle.textContent.trim(), "More");
   } finally {
     fixture.cleanup();
   }

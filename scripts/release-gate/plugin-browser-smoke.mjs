@@ -19,6 +19,7 @@ const book = { key: '/works/OL123W', title: 'O desenho do livro', author_name: [
 const uiRoot = path.join(repoRoot, 'apps/desktop-ui');
 const fixturePath = path.join(repoRoot, 'plugins/reading-notes/reading_notes-1.1.0.mlxplugin.json');
 const dimensions = { width: 1440, height: 900 };
+const language = process.env.RELEASE_GATE_UI_LOCALE === 'pt-BR' ? 'pt-BR' : 'en-US';
 
 async function serveDesktop() {
   const port = await pickPort();
@@ -70,7 +71,7 @@ export async function runPluginBrowserSmoke({ outputDir = process.env.RELEASE_GA
   try {
     const { chromium } = createRequire(path.join(uiRoot, 'package.json'))('playwright');
     browser = await chromium.launch({ channel: process.env.RELEASE_GATE_BROWSER_CHANNEL || undefined });
-    context = await browser.newContext({ viewport: dimensions, recordVideo: { dir, size: dimensions }, reducedMotion: 'reduce', locale: 'pt-BR' });
+    context = await browser.newContext({ viewport: dimensions, recordVideo: { dir, size: dimensions }, reducedMotion: 'reduce', locale: language });
     page = await context.newPage();
     video = page.video();
     page.setDefaultTimeout(20_000);
@@ -89,7 +90,7 @@ export async function runPluginBrowserSmoke({ outputDir = process.env.RELEASE_GA
     const ok = (method, route, body) => assertOkJson(daemon.baseUrl, method, route, body);
     const pluginList = () => ok('GET', '/agent/wasm-plugins');
     const openSection = async (section) => {
-      await page.getByRole('button', { name: /mais seções/i }).click();
+      await page.locator('#sections-toggle').click();
       await page.locator(`#more-sections [data-panel="${section}"]`).click();
     };
     const frame = page.frameLocator('#pm-frame iframe');
@@ -102,7 +103,7 @@ export async function runPluginBrowserSmoke({ outputDir = process.env.RELEASE_GA
         page.locator('#pm-save-configuration').click(),
       ]);
       assert.equal(response.status(), 200, await response.text());
-      await page.locator('#pm-configuration-status').filter({ hasText: 'Configuração salva' }).waitFor();
+      await page.locator('#pm-configuration-status').filter({ hasText: /configuration saved|configuração salva/i }).waitFor();
       await page.locator('#plugin-manager[aria-busy]').waitFor({ state: 'hidden' });
     };
     const pass = (evidence = {}) => { cases.push({ id: current, status: 'pass', evidence }); current = null; };
@@ -114,17 +115,19 @@ export async function runPluginBrowserSmoke({ outputDir = process.env.RELEASE_GA
       ]);
       assert.equal(response.status(), 200, await response.text());
       await frame.locator(control + ':enabled').waitFor();
+      return response.json();
     };
     const search = async () => {
       const count = catalogRequests.length;
       await frame.locator('#query').fill(searchTerm);
-      await invokeFromFrame('#search', '/tools/search_books');
-      assert.match(await frame.locator('#status').innerText(), /1 livros encontrados/);
+      const { books } = await invokeFromFrame('#search', '/tools/search_books');
+      assert.equal(books.length, 1);
+      assert.equal(await frame.locator('#results h2').count(), books.length);
       assert.equal(await frame.locator('#results h2').innerText(), book.title);
       assert.equal(catalogRequests.length, count + 1, 'Expected the guest to contact the loopback catalog');
     };
     current = 'install';
-    await page.goto(desktop.baseUrl);
+    await page.goto(`${desktop.baseUrl}/?lang=${language}`);
     await openSection('plugins');
     await page.locator('#plugin-manager[aria-busy]').waitFor({ state: 'hidden' });
     await page.locator('[data-plugin-card="presentation"]').waitFor();
@@ -172,13 +175,13 @@ export async function runPluginBrowserSmoke({ outputDir = process.env.RELEASE_GA
     pass({ book: book.title, path: catalogRequests.at(-1) });
 
     current = 'document';
-    await invokeFromFrame('#create', '/tools/create_reading_brief');
-    assert.match(await frame.locator('#status').innerText(), /Caderno criado/);
+    const created = await invokeFromFrame('#create', '/tools/create_reading_brief');
+    assert.ok(created.id && created.title.includes(searchTerm), 'Reading Notes did not return a notebook for the requested query');
     await invokeFromFrame('#projects', '/host');
-    assert.match(await frame.locator('#status').innerText(), /1 projetos acessíveis/);
-    assert.equal(await frame.locator('#results h2').innerText(), `Leituras: ${searchTerm}`);
-    doc = (await ok('GET', '/presentations')).find(p => p.title === `Leituras: ${searchTerm}`);
+    assert.equal(await frame.locator('#results h2').innerText(), created.title);
+    doc = (await ok('GET', '/presentations')).find(p => p.id === created.id);
     assert.ok(doc && doc.slides >= 3, 'Missing reading notebook');
+    assert.equal(doc.title, created.title);
     const original = await getDoc();
     assert.ok(original.slides.some(slide => slide.notes.includes(book.title)));
     // Reopening the desktop refreshes the editor's project inventory through the real API.
@@ -245,12 +248,15 @@ export async function runPluginBrowserSmoke({ outputDir = process.env.RELEASE_GA
 
     current = 'disable_enable';
     await card.locator('[data-toggle]').click();
-    await card.locator('.pm-badge').filter({ hasText: 'Desativado' }).waitFor();
-    assert.ok(await open.isDisabled());
+    await card.locator('[data-open]:disabled').waitFor();
+    await page.locator('#plugin-manager[aria-busy]').waitFor({ state: 'hidden' });
     const off = (await pluginList()).find(p => p.manifest.id === 'reading_notes');
     assert.equal(off.enabled, false);
     await card.locator('[data-toggle]').click();
-    await card.locator('.pm-badge').filter({ hasText: 'Ativo' }).waitFor();
+    await card.locator('[data-open]:enabled').waitFor();
+    await page.locator('#plugin-manager[aria-busy]').waitFor({ state: 'hidden' });
+    const on = (await pluginList()).find(p => p.manifest.id === 'reading_notes');
+    assert.equal(on.enabled, true);
     await open.click();
     await search();
     pass({ repeatSearch: book.title });

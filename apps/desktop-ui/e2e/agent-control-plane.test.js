@@ -460,7 +460,7 @@ test("control plane smoke saves memory plugin config, switches profile, and rend
     assert.match(dom.window.document.getElementById("agent-plugins-list").textContent, /Memory/);
     assert.match(dom.window.document.getElementById("agent-tool-catalog-summary").textContent, /toolsets/);
     assert.equal(dom.window.document.getElementById("agent-runtime-variant-select").value, "hermes_inspired");
-    assert.match(dom.window.document.getElementById("agent-runtime-summary").textContent, /plugins ativos 1/);
+    assert.match(dom.window.document.getElementById("agent-runtime-summary").textContent, /active plugins 1/);
     assert.match(dom.window.document.getElementById("agent-runtime-log-list").textContent, /telegram:bot-a/);
 
     dom.window.document.getElementById("agent-memory-local-toggle").checked = false;
@@ -484,9 +484,9 @@ test("control plane smoke saves memory plugin config, switches profile, and rend
 
     assert.equal(backend.profile, "full");
     assert.equal(toolPolicyRefreshes, 1);
-    assert.match(dom.window.document.getElementById("agent-policy-feedback").textContent, /Profile full aplicado/);
+    assert.match(dom.window.document.getElementById("agent-policy-feedback").textContent, /Profile full applied/);
     assert.match(dom.window.document.getElementById("agent-effective-policy-list").textContent, /profile:full/);
-    assert.match(statusMessage, /Profile full aplicado/);
+    assert.match(statusMessage, /Profile full applied/);
   } finally {
     restore();
   }
