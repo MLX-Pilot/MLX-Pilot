@@ -685,19 +685,18 @@ Artefatos esperados:
 
 ---
 
-## Distribuicao para usuario final (instalador pronto)
+## Instalar o MLX Pilot
 
-Para o usuario nao precisar instalar Rust/Cargo:
+Baixe o instalador da [versão 0.1.1](https://github.com/MLX-Pilot/MLX-Pilot/releases/tag/v0.1.1) para o seu sistema.
 
-1. Gere os artefatos de release (`cargo build --release` e `cargo tauri build`).
-2. Publique os instaladores por plataforma (Windows/macOS/Linux).
-3. Distribua em GitHub Releases com versionamento semantico.
-4. Recomenda-se assinatura de codigo dos instaladores.
+| Sistema | Arquivo |
+| --- | --- |
+| macOS com Apple Silicon | `MLX-Pilot-0.1.1-macos-arm64.dmg` |
+| Windows x64 | `MLX-Pilot-0.1.1-windows-x64-setup.exe` |
+| Debian ou Ubuntu x64 | `MLX-Pilot-0.1.1-linux-amd64.deb` |
+| Debian ou Ubuntu ARM64 | `MLX-Pilot-0.1.1-linux-arm64.deb` |
 
-Fluxo de produto recomendado:
-- O app desktop inicia o daemon automaticamente (sidecar/processo filho).
-- O instalador entrega app ja compilado.
-- Atualizacoes podem ser manuais (nova release) ou automaticas via updater do Tauri.
+A página da versão inclui `SHA256SUMS.txt` para conferir o arquivo baixado e um ZIP com relatórios e gravações da validação. As instruções para compilar o aplicativo estão no [guia de desenvolvimento](README_DEV.md).
 
 ---
 

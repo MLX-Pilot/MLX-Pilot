@@ -217,19 +217,11 @@ Artefatos esperados:
 
 ---
 
-## Distribuicao para usuario final (instalador pronto)
+## Distribuição e validação
 
-Para o usuario nao precisar instalar Rust/Cargo:
+A [versão 0.1.1 publicada](https://github.com/MLX-Pilot/MLX-Pilot/releases/tag/v0.1.1) inclui DMG para macOS Apple Silicon, instalador Windows x64 e pacotes Debian/Ubuntu AMD64 e ARM64. A release traz as somas SHA-256 e os relatórios de teste. O código usado para gerar os pacotes está no [PR #73](https://github.com/MLX-Pilot/MLX-Pilot/pull/73).
 
-1. Gere os artefatos de release (`cargo build --release` e `cargo tauri build`).
-2. Publique os instaladores por plataforma (Windows/macOS/Linux).
-3. Distribua em GitHub Releases com versionamento semantico.
-4. Recomenda-se assinatura de codigo dos instaladores.
-
-Fluxo de produto recomendado:
-- O app desktop inicia o daemon automaticamente (sidecar/processo filho).
-- O instalador entrega app ja compilado.
-- Atualizacoes podem ser manuais (nova release) ou automaticas via updater do Tauri.
+Para reproduzir o processo de validação, consulte a [preparação de releases](docs/release_readiness.md) e o [relatório do release gate](docs/release-gate-report.md).
 
 ---
 
