@@ -13,6 +13,7 @@ await fs.mkdir(output, { recursive: true });
 const dir = await fs.mkdtemp(path.join(output, 'channel-accounts-'));
 const harness = await createHarness('channel-accounts');
 const viewport = { width: 1280, height: 900 };
+const language = process.env.RELEASE_GATE_UI_LOCALE === 'pt-BR' ? 'pt-BR' : 'en-US';
 const steps = [];
 let context, browser, page, video, daemon, receiver, desktop;
 try {
@@ -23,12 +24,12 @@ try {
   desktop = { proc: spawn(process.execPath, [path.join(repoRoot, 'scripts/static-server.mjs'), path.join(ui, 'ui'), String(port)], { stdio: ['ignore', 'pipe', 'inherit'] }) };
   await once(desktop.proc.stdout, 'data');
   browser = await chromium.launch({ channel: process.env.RELEASE_GATE_BROWSER_CHANNEL || undefined });
-  context = await browser.newContext({ viewport, recordVideo: { dir, size: viewport }, reducedMotion: 'reduce', locale: 'pt-BR' });
+  context = await browser.newContext({ viewport, recordVideo: { dir, size: viewport }, reducedMotion: 'reduce', locale: language });
   page = await context.newPage();
   video = page.video();
   page.setDefaultTimeout(12_000);
   await page.addInitScript(url => { window.__MLX_PILOT_DAEMON_URL__ = url; }, daemon.baseUrl);
-  await page.goto(`http://127.0.0.1:${port}`);
+  await page.goto(`http://127.0.0.1:${port}/?lang=${language}`);
   const $ = id => page.locator('#' + id);
   const form = async (id, enabled) => {
     await page.waitForTimeout(550);
@@ -36,7 +37,8 @@ try {
     await $('agent-channel-save-btn').click();
     const payload = await (await response).json();
     assert.equal(payload.accounts.find(account => account.account_id === id)?.enabled, enabled);
-    await $('agent-channel-form-feedback').getByText(`Conta mattermost:${id} salva.`).waitFor();
+    const feedback = $('agent-channel-form-feedback').filter({ hasText: `mattermost:${id}` });
+    await feedback.filter({ hasText: /(?:saved|salva)\.$/i }).waitFor();
   };
   const edit = name => page.locator(`[data-channel-action="edit"][data-account="${name}"]`).click();
   const send = async expected => {
@@ -60,7 +62,7 @@ try {
   await edit('aula');
   await $('agent-channel-enabled').uncheck();
   await form('aula', false);
-  await page.getByText('Testar conexão e envio', { exact: true }).click();
+  await page.locator('details:has(#agent-send-test-btn) > summary').click();
   await $('agent-send-channel').selectOption('mattermost');
   await $('agent-send-account').selectOption('aula');
   await $('agent-send-target').fill('turma');

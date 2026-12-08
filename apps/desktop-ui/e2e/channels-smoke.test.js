@@ -555,12 +555,12 @@ test("channels smoke renders catalog, supports add/default, and shows logs", asy
     await flushUi();
 
     const formFeedback = dom.window.document.getElementById("agent-channel-form-feedback").textContent;
-    assert.match(formFeedback, /Conta telegram:bot-b salva/);
+    assert.match(formFeedback, /Account telegram:bot-b saved/);
 
     const telegramSection = dom.window.document.getElementById("agent-channel-list").textContent;
     assert.match(telegramSection, /bot-b/);
     assert.match(telegramSection, /\(default\)/);
-    assert.match(telegramSection, /Adaptador configurado/);
+    assert.match(telegramSection, /Adapter configured/);
 
     assert.match(dom.window.document.getElementById("agent-channel-onboarding-title").textContent, /Telegram/);
     assert.match(dom.window.document.getElementById("agent-channel-credential-hint").textContent, /token/i);
@@ -597,7 +597,7 @@ test("channels smoke exercises login, probe, resolve, send, logout, and ambiguit
     dom.window.document.getElementById("agent-channel-select").value = "whatsapp";
     dom.window.document.getElementById("agent-channel-select").dispatchEvent(new dom.window.Event("change", { bubbles: true }));
     assert.equal(dom.window.document.getElementById("agent-channel-account-id").value, "work");
-    assert.equal(dom.window.document.getElementById("agent-channel-login-btn").textContent, "Conectar QR");
+    assert.equal(dom.window.document.getElementById("agent-channel-login-btn").textContent, "Connect with QR");
     assert.match(dom.window.document.getElementById("agent-channel-onboarding-summary").textContent, /QRCode|QR/i);
 
     dom.window.document.getElementById("agent-channel-login-btn").click();
@@ -609,7 +609,7 @@ test("channels smoke exercises login, probe, resolve, send, logout, and ambiguit
     assert.equal(loginDialogs[0].qrCode, null);
     assert.equal(loginDialogs[0].qrDataUrl, "data:image/png;base64,ZmFrZS1xaA==");
     assert.equal(dom.window.document.getElementById("agent-channel-qr-panel").hidden, false);
-    assert.match(dom.window.document.getElementById("agent-channel-qr-text").textContent, /QR image fornecido pelo backend/);
+    assert.match(dom.window.document.getElementById("agent-channel-qr-text").textContent, /QR image provided by the daemon/);
     assert.equal(dom.window.document.getElementById("agent-channel-qr-canvas").hidden, true);
     assert.equal(dom.window.document.getElementById("agent-channel-qr-image").hidden, false);
     assert.equal(
@@ -638,7 +638,7 @@ test("channels smoke exercises login, probe, resolve, send, logout, and ambiguit
 
     dom.window.document.getElementById("agent-send-test-btn").click();
     await flushUi();
-    assert.match(dom.window.document.getElementById("agent-channel-action-feedback").textContent, /Mensagem enviada via whatsapp:personal/);
+    assert.match(dom.window.document.getElementById("agent-channel-action-feedback").textContent, /Message sent via whatsapp:personal/);
 
     const renameButton = dom.window.document.querySelector('[data-channel-action="rename"][data-channel="whatsapp"][data-account="work"]');
     renameButton.click();
@@ -655,7 +655,7 @@ test("channels smoke exercises login, probe, resolve, send, logout, and ambiguit
 
     dom.window.document.getElementById("agent-channel-select").value = "signal";
     dom.window.document.getElementById("agent-channel-select").dispatchEvent(new dom.window.Event("change", { bubbles: true }));
-    assert.match(dom.window.document.getElementById("agent-channel-onboarding-title").textContent, /Bridge externa/);
+    assert.match(dom.window.document.getElementById("agent-channel-onboarding-title").textContent, /External bridge/);
     assert.match(dom.window.document.getElementById("agent-channel-adapter-config-label").textContent, /bridge/i);
 
     dom.window.document.getElementById("agent-send-channel").value = "signal";
@@ -665,7 +665,7 @@ test("channels smoke exercises login, probe, resolve, send, logout, and ambiguit
     dom.window.document.getElementById("agent-send-message").value = "ambiguous";
     dom.window.document.getElementById("agent-send-test-btn").click();
     await flushUi();
-    assert.match(dom.window.document.getElementById("agent-channel-action-feedback").textContent, /Falha no envio: invalid_request: ambiguous account_id/);
+    assert.match(dom.window.document.getElementById("agent-channel-action-feedback").textContent, /Could not send the message: invalid_request: ambiguous account_id/);
 
     await controller.loadLogs();
     const logsText = dom.window.document.getElementById("agent-channel-logs-list").textContent;

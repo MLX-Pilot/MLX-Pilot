@@ -1,3 +1,6 @@
+const agentSkillsText = globalThis.MLXPilotLocale?.createTranslator("agent-skills") ??
+  ((message, ...values) => typeof message === "string" ? message : String.raw({ raw: message }, ...values));
+
 export function createAgentSkillsController({
   elements,
   fetchJson,
@@ -18,14 +21,14 @@ export function createAgentSkillsController({
       return;
     }
     if (!summary) {
-      elements.agentSkillsSummary.textContent = "Check das skills pendente.";
+      elements.agentSkillsSummary.textContent = agentSkillsText("Skill check pending.");
       return;
     }
     elements.agentSkillsSummary.textContent =
-      `${summary.eligible}/${summary.total} elegiveis, ` +
-      `${summary.active} ativas, ` +
-      `${summary.missing_dependencies} com dependencias faltando, ` +
-      `${summary.missing_configuration} aguardando config.`;
+      agentSkillsText`${summary.eligible}/${summary.total} eligible, ` +
+      agentSkillsText`${summary.active} active, ` +
+      agentSkillsText`${summary.missing_dependencies} missing dependencies, ` +
+      agentSkillsText`${summary.missing_configuration} need configuration.`;
   }
 
   async function loadSkills() {
@@ -67,9 +70,9 @@ export function createAgentSkillsController({
     if (firstEnv) {
       const envValue = await promptText({
         title: `${skill.name}: ${firstEnv}`,
-        message: "Informe o valor do env. Deixe vazio para manter como esta.",
+        message: agentSkillsText("Enter the environment variable value, or leave it blank to keep the current value."),
         defaultValue: "",
-        confirmLabel: "Salvar env",
+        confirmLabel: agentSkillsText("Save variable"),
       });
       if (envValue !== null && envValue !== "") {
         envPayload[firstEnv] = envValue;
@@ -80,9 +83,9 @@ export function createAgentSkillsController({
     for (const key of missingConfig) {
       const value = await promptText({
         title: `${skill.name}: ${key}`,
-        message: "Informe o valor da configuracao.",
+        message: agentSkillsText("Enter the configuration value."),
         defaultValue: "",
-        confirmLabel: "Salvar config",
+        confirmLabel: agentSkillsText("Save configuration"),
       });
       if (value === null) {
         continue;
@@ -127,10 +130,10 @@ export function createAgentSkillsController({
     const lines = results.flatMap((result) => {
       const installs = Array.isArray(result.installs) ? result.installs : [];
       if (!installs.length) {
-        return [`${result.skill}: sem instalador relevante`];
+        return [agentSkillsText`${result.skill}: no applicable installer`];
       }
       return installs.map((install) => {
-        const status = install.ok ? "ok" : "falhou";
+        const status = install.ok ? "ok" : agentSkillsText("failed");
         const extra = Array.isArray(install.warnings) && install.warnings.length
           ? ` [${install.warnings.join(", ")}]`
           : "";
@@ -156,7 +159,7 @@ export function createAgentSkillsController({
     if (!skillsCache.length) {
       const empty = document.createElement("li");
       empty.className = "meta-note";
-      empty.textContent = "Sem skills detectadas.";
+      empty.textContent = agentSkillsText("No skills detected.");
       container.appendChild(empty);
       return;
     }
@@ -186,14 +189,14 @@ export function createAgentSkillsController({
       detail.className = "agent-toggle-desc";
       detail.textContent =
         Array.isArray(item.missing) && item.missing.length
-          ? `Faltando: ${item.missing.join(", ")}`
+          ? agentSkillsText`Missing: ${item.missing.join(", ")}`
           : `Source: ${item.source || "workspace"} | Integrity: ${item.integrity || "unknown"}`;
 
       const badges = document.createElement("div");
       badges.className = "agent-skill-badges";
       [
-        item.active ? "ativa" : item.enabled ? "habilitada" : "desabilitada",
-        item.eligible ? "eligivel" : "faltando requisitos",
+        item.active ? agentSkillsText("active") : item.enabled ? agentSkillsText("enabled") : agentSkillsText("disabled"),
+        item.eligible ? agentSkillsText("eligible") : agentSkillsText("missing requirements"),
         item.primary_env ? `env ${item.primary_env}` : "",
         Array.isArray(item.capabilities) && item.capabilities.length
           ? item.capabilities.join(" / ")
@@ -259,7 +262,7 @@ export function createAgentSkillsController({
       .filter((item) => !item.eligible && Array.isArray(item.install_options) && item.install_options.length)
       .map((item) => item.name);
     if (!missingSkills.length) {
-      setStatus("Nenhuma skill com dependencias instalaveis faltando.");
+      setStatus(agentSkillsText("No skills are missing installable dependencies."));
       return null;
     }
     return installSkills(missingSkills);
@@ -274,7 +277,7 @@ export function createAgentSkillsController({
       ),
     );
     if (!pending) {
-      setStatus("Nenhuma skill aguardando env/config.");
+      setStatus(agentSkillsText("No skills need an environment variable or configuration."));
       return null;
     }
     return configureSkill(pending);

@@ -242,9 +242,9 @@ test("skills smoke toggles eligible skill, installs missing dependency, and conf
 
     await controller.loadSkills();
 
-    assert.match(dom.window.document.getElementById("agent-skills-summary").textContent, /1\/3 elegiveis/);
+    assert.match(dom.window.document.getElementById("agent-skills-summary").textContent, /1\/3 eligible/);
     assert.match(dom.window.document.getElementById("agent-skills-list").textContent, /obsidian/);
-    assert.match(dom.window.document.getElementById("agent-skills-list").textContent, /Faltando: anyBin:gogdl\|lgogdownloader/);
+    assert.match(dom.window.document.getElementById("agent-skills-list").textContent, /Missing: anyBin:gogdl\|lgogdownloader/);
 
     const toggle = dom.window.document.querySelector('input[data-item-name="obsidian"]');
     toggle.checked = false;

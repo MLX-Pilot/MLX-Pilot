@@ -1,3 +1,6 @@
+const agentControlPlaneText = globalThis.MLXPilotLocale?.createTranslator("agent-control-plane") ??
+  ((message, ...values) => typeof message === "string" ? message : String.raw({ raw: message }, ...values));
+
 function text(value, fallback = "-") {
   const normalized = String(value ?? "").trim();
   return normalized || fallback;
@@ -40,7 +43,7 @@ function formatRelativeDate(value) {
   if (Number.isNaN(date.getTime())) {
     return text(value);
   }
-  return new Intl.DateTimeFormat("pt-BR", {
+  return new Intl.DateTimeFormat(globalThis.MLXPilotLocale?.language || agentControlPlaneText("en-US"), {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
@@ -56,7 +59,7 @@ function formatEpoch(value) {
   if (Number.isNaN(date.getTime())) {
     return "-";
   }
-  return new Intl.DateTimeFormat("pt-BR", {
+  return new Intl.DateTimeFormat(globalThis.MLXPilotLocale?.language || agentControlPlaneText("en-US"), {
     day: "2-digit",
     month: "2-digit",
     hour: "2-digit",
@@ -130,7 +133,7 @@ function renderSchemaField(document, key, schema, value) {
     input.type = "checkbox";
     input.checked = Boolean(value);
     const textNode = document.createElement("span");
-    textNode.textContent = description || `Habilitar ${key}`;
+    textNode.textContent = description || agentControlPlaneText`Enable ${key}`;
     row.appendChild(input);
     row.appendChild(textNode);
     wrapper.appendChild(row);
@@ -273,7 +276,7 @@ export function createAgentControlPlaneController({
     if (!pluginsCache.length) {
       const empty = document.createElement("div");
       empty.className = "meta-note";
-      empty.textContent = "Nenhum plugin detectado.";
+      empty.textContent = agentControlPlaneText("No plugins detected.");
       elements.agentPluginsList.appendChild(empty);
       return;
     }
@@ -308,14 +311,14 @@ export function createAgentControlPlaneController({
 
       const desc = document.createElement("p");
       desc.className = "agent-toggle-desc";
-      desc.textContent = plugin.docs?.summary || plugin.docs?.help || "Sem resumo.";
+      desc.textContent = plugin.docs?.summary || plugin.docs?.help || agentControlPlaneText("No summary.");
       card.appendChild(desc);
 
       const badges = document.createElement("div");
       badges.className = "agent-skill-badges";
       [
-        plugin.configured ? "configurado" : "sem config",
-        plugin.loaded ? "carregado" : "lazy",
+        plugin.configured ? agentControlPlaneText("configured") : agentControlPlaneText("not configured"),
+        plugin.loaded ? agentControlPlaneText("loaded") : "lazy",
         ...(Array.isArray(plugin.capabilities) ? plugin.capabilities.slice(0, 4) : []),
       ].forEach((label) => {
         const badge = document.createElement("span");
@@ -339,7 +342,7 @@ export function createAgentControlPlaneController({
       button.type = "button";
       button.className = "ghost-btn";
       button.dataset.pluginSelect = plugin.id;
-      button.textContent = "Configurar";
+      button.textContent = agentControlPlaneText("Configure");
       actions.appendChild(button);
       card.appendChild(actions);
 
@@ -349,10 +352,10 @@ export function createAgentControlPlaneController({
 
   function renderSelectedPluginDetail() {
     const plugin = selectedPlugin();
-    setNodeText(elements.agentPluginDetailTitle, plugin ? plugin.name : "Selecione um plugin");
+    setNodeText(elements.agentPluginDetailTitle, plugin ? plugin.name : agentControlPlaneText("Select a plugin"));
 
     if (!plugin) {
-      setNodeText(elements.agentPluginDetailMeta, "Nenhum plugin selecionado.");
+      setNodeText(elements.agentPluginDetailMeta, agentControlPlaneText("No plugin selected."));
       if (elements.agentPluginConfigEnabled) {
         elements.agentPluginConfigEnabled.checked = false;
       }
@@ -364,7 +367,7 @@ export function createAgentControlPlaneController({
 
     setNodeText(
       elements.agentPluginDetailMeta,
-      `${text(plugin.class)} • aliases: ${(plugin.aliases || []).join(", ") || "-"} • ${plugin.docs?.help || plugin.docs?.summary || "Sem ajuda."}`,
+      `${text(plugin.class)} • aliases: ${(plugin.aliases || []).join(", ") || "-"} • ${plugin.docs?.help || plugin.docs?.summary || agentControlPlaneText("No help available.")}`,
     );
 
     if (elements.agentPluginConfigEnabled) {
@@ -423,7 +426,7 @@ export function createAgentControlPlaneController({
   function collectSelectedPluginConfig() {
     const plugin = selectedPlugin();
     if (!plugin) {
-      throw new Error("Nenhum plugin selecionado.");
+      throw new Error(agentControlPlaneText("No plugin selected."));
     }
 
     if (!elements.agentPluginConfigForm) {
@@ -461,7 +464,7 @@ export function createAgentControlPlaneController({
   async function saveSelectedPlugin() {
     const plugin = selectedPlugin();
     if (!plugin) {
-      throw new Error("Nenhum plugin selecionado.");
+      throw new Error(agentControlPlaneText("No plugin selected."));
     }
 
     const response = await fetchJson("/agent/plugins/config", {
@@ -474,10 +477,10 @@ export function createAgentControlPlaneController({
       }),
     });
 
-    setNodeText(elements.agentPluginFeedback, `Plugin ${response.name} salvo.`);
+    setNodeText(elements.agentPluginFeedback, agentControlPlaneText`Plugin ${response.name} saved.`);
     await loadPlugins();
     setSelectedPlugin(plugin.id);
-    status(`Plugin ${response.id} atualizado.`);
+    status(agentControlPlaneText`Plugin ${response.id} updated.`);
     return response;
   }
 
@@ -490,7 +493,7 @@ export function createAgentControlPlaneController({
     });
     await loadPlugins();
     setSelectedPlugin(pluginId);
-    status(`Plugin ${response.id} ${enabled ? "habilitado" : "desabilitado"}.`);
+    status(`Plugin ${response.id} ${enabled ? agentControlPlaneText("enabled") : agentControlPlaneText("disabled")}.`);
     return response;
   }
 
@@ -529,7 +532,7 @@ export function createAgentControlPlaneController({
     if (!entries.length) {
       const empty = document.createElement("li");
       empty.className = "meta-note";
-      empty.textContent = "Politica efetiva indisponivel.";
+      empty.textContent = agentControlPlaneText("The effective policy is unavailable.");
       elements.agentEffectivePolicyList.appendChild(empty);
       return;
     }
@@ -581,7 +584,7 @@ export function createAgentControlPlaneController({
       const profiles = Array.isArray(toolCatalogCache?.profiles) ? toolCatalogCache.profiles.length : 0;
       const entries = Array.isArray(toolCatalogCache?.entries) ? toolCatalogCache.entries.length : 0;
       const toolsets = Array.isArray(toolCatalogCache?.toolsets) ? toolCatalogCache.toolsets.length : 0;
-      elements.agentToolCatalogSummary.textContent = `${profiles} perfis, ${toolsets} toolsets, ${entries} tools catalogados.`;
+      elements.agentToolCatalogSummary.textContent = agentControlPlaneText`${profiles} profiles, ${toolsets} toolsets, ${entries} tools in the catalog.`;
     }
 
     if (config) {
@@ -601,10 +604,10 @@ export function createAgentControlPlaneController({
       body: JSON.stringify({ profile }),
     });
     effectivePolicyCache = response;
-    setNodeText(elements.agentPolicyFeedback, `Profile ${profile} aplicado.`);
+    setNodeText(elements.agentPolicyFeedback, agentControlPlaneText`Profile ${profile} applied.`);
     renderEffectivePolicy();
     await onToolPolicyChanged?.();
-    status(`Profile ${profile} aplicado.`);
+    status(agentControlPlaneText`Profile ${profile} applied.`);
     return response;
   }
 
@@ -622,10 +625,10 @@ export function createAgentControlPlaneController({
       }),
     });
     effectivePolicyCache = response;
-    setNodeText(elements.agentPolicyFeedback, `Overrides ${scope} salvos.`);
+    setNodeText(elements.agentPolicyFeedback, agentControlPlaneText`Overrides saved for ${scope}.`);
     renderEffectivePolicy();
     await onToolPolicyChanged?.();
-    status(`Politica ${scope} atualizada.`);
+    status(agentControlPlaneText`Policy updated for ${scope}.`);
     return response;
   }
 
@@ -675,10 +678,10 @@ export function createAgentControlPlaneController({
     });
     setNodeText(
       elements.agentMemoryFeedback,
-      `Memoria ${response.enabled ? "habilitada" : "desabilitada"} com backend ${text(nextConfig.backend)}. Runtime ${text(elements.agentRuntimeVariantSelect?.value, "classic")} • toolset ${text(elements.agentToolsetSelect?.value, "general")}.`,
+      agentControlPlaneText`Memory ${response.enabled ? agentControlPlaneText("enabled") : agentControlPlaneText("disabled")} with backend ${text(nextConfig.backend)}. Runtime ${text(elements.agentRuntimeVariantSelect?.value, "classic")} • toolset ${text(elements.agentToolsetSelect?.value, "general")}.`,
     );
     await loadPlugins();
-    status("Config de memoria atualizada.");
+    status(agentControlPlaneText("Memory settings updated."));
     return response;
   }
 
@@ -687,21 +690,21 @@ export function createAgentControlPlaneController({
       return;
     }
     if (!payload || typeof payload !== "object") {
-      elements.agentBudgetTelemetry.textContent = "Nenhuma telemetria de budget disponivel.";
+      elements.agentBudgetTelemetry.textContent = agentControlPlaneText("No token budget data is available.");
       return;
     }
 
     const lines = [
-      `Sessao: ${text(payload.session_id)}`,
-      `Provider/modelo: ${text(payload.provider_id)}/${text(payload.model_id)}`,
-      `Perfil: ${text(payload.model_profile)} • tools ${text(payload.tool_profile)}`,
+      agentControlPlaneText`Session: ${text(payload.session_id)}`,
+      agentControlPlaneText`Provider/model: ${text(payload.provider_id)}/${text(payload.model_id)}`,
+      agentControlPlaneText`Profile: ${text(payload.model_profile)} • tools ${text(payload.tool_profile)}`,
       `Prompt: ${payload.prompt_tokens_estimate || 0}/${payload.max_prompt_tokens || 0} tokens`,
-      `Antes da compressao: ${payload.prompt_tokens_before_compression || 0}`,
-      `Historico usado: ${payload.history_messages_used || 0}/${payload.history_messages_total || 0}`,
-      `Resumos: ${payload.summary_entries || 0} • mensagens resumidas ${payload.summarized_messages || 0}`,
-      `Tools no prompt: ${payload.tools_in_prompt || 0}/${payload.tools_considered || 0}`,
-      `Critico: ${payload.critical ? "sim" : "nao"}`,
-      `Atualizado: ${formatRelativeDate(payload.last_updated)}`,
+      agentControlPlaneText`Before compression: ${payload.prompt_tokens_before_compression || 0}`,
+      agentControlPlaneText`History used: ${payload.history_messages_used || 0}/${payload.history_messages_total || 0}`,
+      agentControlPlaneText`Summaries: ${payload.summary_entries || 0} • messages summarized ${payload.summarized_messages || 0}`,
+      agentControlPlaneText`Tools in the prompt: ${payload.tools_in_prompt || 0}/${payload.tools_considered || 0}`,
+      agentControlPlaneText`Critical: ${payload.critical ? agentControlPlaneText("yes") : agentControlPlaneText("no")}`,
+      agentControlPlaneText`Updated: ${formatRelativeDate(payload.last_updated)}`,
     ];
     elements.agentBudgetTelemetry.textContent = lines.join("\n");
   }
@@ -720,33 +723,33 @@ export function createAgentControlPlaneController({
   function buildRuntimeDiagnostics({ health, framework, runtime, plugins, channels, budget }) {
     const issues = [];
     if (health?.status !== "ok") {
-      issues.push(`Daemon reportou ${text(health?.status)}`);
+      issues.push(agentControlPlaneText`Daemon reported ${text(health?.status)}`);
     }
 
     if (runtime && runtime.status && runtime.status !== "ok") {
-      issues.push(`Runtime Hermes em estado ${text(runtime.status)}`);
+      issues.push(agentControlPlaneText`Hermes runtime status: ${text(runtime.status)}`);
     }
 
     (plugins || [])
       .filter((plugin) => plugin.enabled && ((plugin.errors || []).length || String(plugin.health).includes("error")))
       .forEach((plugin) => {
-        issues.push(`Plugin ${plugin.id} com erro: ${(plugin.errors || [plugin.health]).join(" | ")}`);
+        issues.push(agentControlPlaneText`Plugin ${plugin.id} error: ${(plugin.errors || [plugin.health]).join(" | ")}`);
       });
 
     (channels || []).forEach((channel) => {
       (channel.accounts || []).forEach((account) => {
         const state = account.health_state?.status || "unknown";
         if (!["healthy", "idle", "not_logged_in"].includes(state)) {
-          issues.push(`Canal ${channel.id}:${account.account_id} em estado ${state}`);
+          issues.push(agentControlPlaneText`Channel ${channel.id}:${account.account_id} status: ${state}`);
         }
       });
     });
 
     if (budget?.critical) {
-      issues.push(`Budget critico na sessao ${text(budget.session_id)}`);
+      issues.push(agentControlPlaneText`Critical token budget in session ${text(budget.session_id)}`);
     }
 
-    return issues.length ? issues : ["Nenhuma falha critica detectada no snapshot atual."];
+    return issues.length ? issues : [agentControlPlaneText("No critical problems detected.")];
   }
 
   function renderRuntimeDiagnostics(issues) {
@@ -769,7 +772,7 @@ export function createAgentControlPlaneController({
         const state = account.health_state?.status || "unknown";
         return !["healthy", "idle", "not_logged_in"].includes(state);
       }).length, 0);
-      elements.agentRuntimeSummary.textContent = `daemon ${text(health?.status)} • framework ${framework} • plugins ativos ${enabledPlugins} • canais degradados ${unhealthyChannels}`;
+      elements.agentRuntimeSummary.textContent = agentControlPlaneText`daemon ${text(health?.status)} • framework ${framework} • active plugins ${enabledPlugins} • degraded channels ${unhealthyChannels}`;
     }
 
     if (elements.agentRuntimeFrameworkMeta) {
@@ -845,7 +848,7 @@ export function createAgentControlPlaneController({
     if (!entries.length) {
       const empty = document.createElement("li");
       empty.className = "meta-note";
-      empty.textContent = "Nenhum evento para o filtro atual.";
+      empty.textContent = agentControlPlaneText("No events match the current filter.");
       elements.agentRuntimeLogList.appendChild(empty);
       return;
     }
@@ -922,7 +925,7 @@ export function createAgentControlPlaneController({
           0,
         );
         elements.agentRuntimeSummary.textContent =
-          `daemon ${text(health?.status)} • framework ${framework} • runtime ${text(agentConfig.runtime_variant, "classic")} • toolset ${text(agentConfig.default_toolset_id, "general")} • provider profile ${text(agentConfig.provider_profile_id, "ollama-local")} • plugins ativos ${enabledPlugins} • canais degradados ${unhealthyChannels}`;
+          agentControlPlaneText`daemon ${text(health?.status)} • framework ${framework} • runtime ${text(agentConfig.runtime_variant, "classic")} • toolset ${text(agentConfig.default_toolset_id, "general")} • provider profile ${text(agentConfig.provider_profile_id, "ollama-local")} • active plugins ${enabledPlugins} • degraded channels ${unhealthyChannels}`;
       }
     }
     await loadRuntimeLogs();
@@ -954,7 +957,7 @@ export function createAgentControlPlaneController({
         await togglePlugin(target.dataset.pluginToggle, target.checked);
       } catch (error) {
         target.checked = !target.checked;
-        setNodeText(elements.agentPluginFeedback, `Falha ao alterar plugin: ${error.message}`);
+        setNodeText(elements.agentPluginFeedback, agentControlPlaneText`Could not change the plugin: ${error.message}`);
       }
     });
 
@@ -966,20 +969,20 @@ export function createAgentControlPlaneController({
       try {
         await saveSelectedPlugin();
       } catch (error) {
-        setNodeText(elements.agentPluginFeedback, `Falha ao salvar plugin: ${error.message}`);
+        setNodeText(elements.agentPluginFeedback, agentControlPlaneText`Could not save the plugin: ${error.message}`);
       }
     });
 
     elements.agentPluginResetBtn?.addEventListener("click", () => {
       renderSelectedPluginDetail();
-      setNodeText(elements.agentPluginFeedback, "Formulario de plugin restaurado.");
+      setNodeText(elements.agentPluginFeedback, agentControlPlaneText("Plugin form restored."));
     });
 
     elements.agentToolProfileApplyBtn?.addEventListener("click", async () => {
       try {
         await applyToolProfile();
       } catch (error) {
-        setNodeText(elements.agentPolicyFeedback, `Falha ao trocar profile: ${error.message}`);
+        setNodeText(elements.agentPolicyFeedback, agentControlPlaneText`Could not change the profile: ${error.message}`);
       }
     });
 
@@ -987,7 +990,7 @@ export function createAgentControlPlaneController({
       try {
         await savePolicyOverrides();
       } catch (error) {
-        setNodeText(elements.agentPolicyFeedback, `Falha ao salvar politica: ${error.message}`);
+        setNodeText(elements.agentPolicyFeedback, agentControlPlaneText`Could not save the policy: ${error.message}`);
       }
     });
 
@@ -995,9 +998,9 @@ export function createAgentControlPlaneController({
       try {
         const config = await loadAgentConfig?.();
         syncPolicyEditors(config);
-        setNodeText(elements.agentPolicyFeedback, "Overrides restaurados do backend.");
+        setNodeText(elements.agentPolicyFeedback, agentControlPlaneText("Restored overrides from the daemon."));
       } catch (error) {
-        setNodeText(elements.agentPolicyFeedback, `Falha ao restaurar politica: ${error.message}`);
+        setNodeText(elements.agentPolicyFeedback, agentControlPlaneText`Could not restore the policy: ${error.message}`);
       }
     });
 
@@ -1005,7 +1008,7 @@ export function createAgentControlPlaneController({
       try {
         await saveMemorySettings();
       } catch (error) {
-        setNodeText(elements.agentMemoryFeedback, `Falha ao salvar memoria: ${error.message}`);
+        setNodeText(elements.agentMemoryFeedback, agentControlPlaneText`Could not save memory settings: ${error.message}`);
       }
     });
 
