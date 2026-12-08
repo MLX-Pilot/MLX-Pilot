@@ -1,33 +1,35 @@
-# Apresentação final do TCC · MLX Pilot
+# MLX Pilot final capstone presentation
 
-Abra [index.html](index.html) no navegador. Para levar a apresentação para outro computador, copie ou extraia a pasta inteira e abra o HTML a partir dela. Os 18 slides, as fontes, as capturas, os 13 vídeos e os exemplos do caderno funcionam offline. Os links externos exigem conexão.
+English · [Português (Brasil)](README.pt-BR.md)
+
+Open [index.html](index.html) in a browser. To present from another computer, copy or extract the entire folder and open the HTML there. The 18 slides, fonts, screenshots, 13 videos, and notebook examples work offline. External links require an internet connection. The capstone materials are in Portuguese.
 
 ## Downloads
 
-- [PDF](MLX-Pilot-TCC-final.pdf) com os 18 slides em formato estático.
-- [PowerPoint](MLX-Pilot-TCC-final.pptx) com texto editável, notas do apresentador e 13 vídeos incorporados. Abra no PowerPoint para reproduzir no modo de apresentação.
+- [PDF](MLX-Pilot-TCC-final.pdf) with all 18 static slides.
+- [PowerPoint](MLX-Pilot-TCC-final.pptx) with editable text, presenter notes, and 13 embedded videos. Open it in PowerPoint's presentation mode to play the videos.
 
-## Modo de apresentação
+## Presentation mode
 
-| Tecla | Ação |
+| Key | Action |
 | --- | --- |
-| ← / →, Page Up / Page Down | Voltar ou avançar |
-| Espaço | Avançar quando o foco está na apresentação |
-| Home / End | Primeiro ou último slide |
-| G | Visão geral dos slides |
-| N | Notas do apresentador |
-| F | Tela cheia |
-| ? | Ajuda |
-| Esc | Fechar uma janela ou as notas |
+| ← / →, Page Up / Page Down | Previous or next slide |
+| Space | Advance when the presentation has focus |
+| Home / End | First or last slide |
+| G | Slide overview |
+| N | Presenter notes |
+| F | Full screen |
+| ? | Help |
+| Esc | Close a dialog or the notes |
 
-Abra um vídeo pelo botão circular na captura. Os clipes têm legendas em português e uma descrição visual abaixo do player. Feche o vídeo para seguir. Em telas pequenas, role a página se necessário. Para uma cópia estática, use a impressão do navegador com gráficos de fundo.
+Select the round play button on a screenshot to open the video. Each clip has Portuguese captions and a visual description below the player. Close the video to continue. On small screens, scroll if needed. For a static copy, print from the browser with background graphics enabled.
 
-Os slides 2 e 3 recapitulam a apresentação de outubro. Os slides 4 a 9 mostram as entregas de novembro. Os slides 10 a 12 mostram a versão de desenvolvimento do Studio e do Reading Notes. Os slides 13 e 14 mostram a conexão do GPT‑6.2 Sol ao Agente e uma consulta com ferramenta de leitura. Os slides 15 a 17 apresentam as versões distribuídas e os resultados de validação. No slide 9, a banca pode abrir os arquivos exportados pelo Studio. As notas indicam o contexto de cada gravação.
+Slides 2 and 3 recap the October presentation. Slides 4–9 cover the November delivery. Slides 10–12 show the development versions of Studio and Reading Notes. Slides 13 and 14 show GPT‑6.2 Sol in the Agent and a read-only tool call. Slides 15–17 cover the published releases and validation results. Slide 9 links to the Studio exports. The presenter notes describe the context of each recording.
 
-A demonstração reúne capturas de tela e gravações do projeto. Consulte [Fontes e créditos](FONTES-E-CREDITOS.md) para a origem dos materiais e o ambiente de cada teste.
+The [sources and credits](FONTES-E-CREDITOS.md) document the origin of the materials and the test environments.
 
-## Demonstração com GPT‑6.2 Sol
+## GPT‑6.2 Sol demonstration
 
-Em 6 de dezembro, o teste com **GPT‑6.2 Sol · Alto** executou uma chamada a `list_dir` em modo somente leitura e identificou os arquivos PDF e PowerPoint da apresentação. Os vídeos mostram a seleção do modelo, o pedido, a resposta e o registro da chamada. [Seleção do modelo](index.html#slide-sol-alto-modelo) · [Consulta somente leitura](index.html#slide-sol-alto-ferramenta)
+On December 6, **GPT‑6.2 Sol · High** called `list_dir` in read-only mode and identified the presentation's PDF and PowerPoint files. The videos show model selection, the request and response, and the tool call record. [Model selection](index.html#slide-sol-alto-modelo) · [Read-only query](index.html#slide-sol-alto-ferramenta)
 
-Para repetir ao vivo, use uma build de desenvolvimento que inclua a integração. Conecte a conta em **Agente → Configurações → Runtime & Políticas → Configurar plano ChatGPT**. Selecione **ChatGPT (assinatura)** como provedor e **GPT‑6.2 Sol · Alto** como modelo. Em uma sessão nova, peça que o Agente use `list_dir` para listar `docs/apresentacao-tcc` e identificar os formatos da apresentação.
+To reproduce the demo, use a development build that includes the integration. In the recorded build, the account connection was under **Agente → Configurações → Runtime & Políticas → Configurar plano ChatGPT**. Select the ChatGPT plan as provider and GPT‑6.2 Sol with high reasoning effort. In a new session, ask the agent to use `list_dir` to list `docs/apresentacao-tcc` and identify the presentation formats.

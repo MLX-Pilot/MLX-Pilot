@@ -1,45 +1,38 @@
-# Workflows nativos (`mlx-flow`)
+# Native workflows (`mlx-flow`)
 
-O MLX Pilot executa workflows com um motor proprio, compilado dentro do daemon.
-Nao ha servico externo para subir, porta extra para abrir nem chave de API para
-gerar: salvar e executar um fluxo e uma operacao local do proprio binario.
+English · [Português (Brasil)](workflows.pt-BR.md)
 
-Isso substitui a integracao anterior com o n8n, que dependia de uma instancia
-rodando em `127.0.0.1:5678`, de uma API key criada a mao e de um runtime Node
-completo (Node >= 24 e pnpm) construido a partir de `vendor/n8n`.
+MLX Pilot saves and runs workflows in an engine compiled into the daemon. It replaces the earlier n8n integration, which required a server at `127.0.0.1:5678`, a manually created API key, and an n8n runtime built from `vendor/n8n` using Node.js 24+ and pnpm.
 
-## Arquitetura
+## Architecture
 
-O crate fica em `crates/flow` e nao conhece o daemon:
+The standalone engine lives in `crates/flow`.
 
-| Modulo | Responsabilidade |
+| Module | Responsibility |
 | --- | --- |
-| `model` | Formato `mlxflow.v1`: nos e arestas. |
-| `graph` | Validacao estrutural e ordenacao topologica em camadas (Kahn). |
-| `expr` | Interpretador das expressoes `{{ ... }}`. |
-| `registry` | Contrato `NodeExecutor` e catalogo de tipos de no. |
-| `engine` | Escalonador assincrono sobre Tokio. |
-| `nodes` | Nos embutidos. |
-| `host` | Trait `FlowHost`: ponte para o agente e as ferramentas. |
-| `store` | Persistencia em disco de fluxos e execucoes. |
-| `import` | Conversor offline de workflows exportados do n8n. |
-| `mcp` | Cliente do Model Context Protocol (JSON-RPC sobre stdio). |
+| `model` | `mlxflow.v1` node and edge model. |
+| `graph` | Structural validation and layered topological sorting using Kahn's algorithm. |
+| `expr` | Interpreter for `{{ ... }}` expressions. |
+| `registry` | `NodeExecutor` contract and node-type catalog. |
+| `engine` | Asynchronous scheduler using Tokio. |
+| `nodes` | Built-in nodes. |
+| `host` | `FlowHost` trait for agent and tool access. |
+| `store` | On-disk storage for workflows and runs. |
+| `import` | Offline converter for n8n exports. |
+| `mcp` | Model Context Protocol client using JSON-RPC over stdio. |
 
-O daemon implementa `FlowHost` em `crates/daemon/src/flows.rs`, o que permite
-testar o motor inteiro sem subir provedor de modelo nenhum.
+The daemon implements `FlowHost` in `crates/daemon/src/flows.rs`. The full engine can be tested without starting an inference provider.
 
-### Execucao
+### Execution
 
-1. O grafo e validado e convertido em camadas topologicas.
-2. Cada camada roda com os nos em paralelo, limitados por `settings.max_parallel`.
-3. Entre camadas ha uma barreira: todo no ve as saidas completas dos anteriores.
-4. Um no so executa se pelo menos uma aresta de entrada estiver **ativa** — isto
-   e, se o no de origem teve sucesso e emitiu itens naquela porta. E assim que o
-   `flow.if` poda o ramo nao escolhido.
+1. The engine validates the graph and converts it into topological layers.
+2. Nodes in a layer run in parallel up to `settings.max_parallel`.
+3. Each layer waits for the previous one, so nodes see completed upstream outputs.
+4. A node runs only if at least one inbound edge is active. An edge is active when its source succeeded and emitted items on that port. This is how `flow.if` skips the unselected branch.
 
-Ciclos sao rejeitados na validacao, com o caminho completo do ciclo na mensagem.
+Validation rejects cycles and reports the full cycle path.
 
-## Formato `mlxflow.v1`
+## `mlxflow.v1` format
 
 ```json
 {
@@ -70,122 +63,93 @@ Ciclos sao rejeitados na validacao, com o caminho completo do ciclo na mensagem.
 }
 ```
 
-Diferencas em relacao ao formato do n8n:
+Edges use a flat list with explicit source ports. Renaming a node leaves connections intact. Position is an object with `{ x, y }`. The node kind defines its contract.
 
-- As conexoes sao uma **lista plana de arestas** com porta de origem explicita,
-  e nao um mapa aninhado indexado pelo nome do no. Renomear um no nao quebra o
-  grafo.
-- `position` e um objeto `{ x, y }`, nao um par posicional.
-- Nao existe `typeVersion`: o tipo do no e o contrato.
+Node names must be unique within a workflow. Expressions use the name in `$node["Name"]`, so validation rejects duplicates.
 
-O **nome** de cada no precisa ser unico dentro do fluxo, porque e a chave usada
-por `$node["Nome"]`. A validacao recusa nomes repetidos em vez de deixar a
-expressao falhar silenciosamente em tempo de execucao.
+### Per-node options
 
-### Por no
-
-| Campo | Efeito |
+| Field | Effect |
 | --- | --- |
-| `disabled` | O no repassa a entrada para a saida sem executar. |
-| `on_error` | `stop` (padrao) aborta a execucao; `continue` segue com os itens de entrada. |
-| `retry` | `{ "max_attempts": 3, "delay_ms": 500 }`, ate 10 tentativas. |
+| `disabled` | Passes input to output without running the node. |
+| `on_error` | `stop` (default) aborts the run, and `continue` passes through the input items. |
+| `retry` | `{ "max_attempts": 3, "delay_ms": 500 }` configures retries, with at most 10 attempts. |
 
-## Nos embutidos
+## Built-in nodes
 
-| Tipo | O que faz |
+| Type | What it does |
 | --- | --- |
-| `trigger.manual` | Inicia sob demanda, pelo botao Executar ou pela API. |
-| `trigger.webhook` | Publica `/flows/webhook/<caminho>` no proprio daemon. |
-| `trigger.schedule` | Dispara por expressao cron de seis campos. |
-| `http.request` | Chamada HTTP, uma por item de entrada. |
-| `data.set` | Define campos em cada item; nomes com ponto criam objetos aninhados. |
-| `flow.if` | Divide os itens entre as saidas `true` e `false`. |
-| `flow.merge` | Reune os itens de varios ramos. |
-| `debug.log` | Registra uma mensagem no historico e repassa os itens. |
-| `agent.run` | Chama o agente do MLX Pilot **no mesmo processo**. |
-| `tool.call` | Roda uma ferramenta do agente dentro do sandbox existente. |
-| `mcp.call` | Roda uma ferramenta de um servidor Model Context Protocol. |
+| `trigger.manual` | Runs on demand from the Run button or API. |
+| `trigger.webhook` | Exposes `/flows/webhook/<path>` on the daemon. |
+| `trigger.schedule` | Runs on a six-field cron expression. |
+| `http.request` | Sends one HTTP request per input item. |
+| `data.set` | Sets fields on each item. Dotted names create nested objects. |
+| `flow.if` | Splits items across the `true` and `false` outputs. |
+| `flow.merge` | Collects items from multiple branches. |
+| `debug.log` | Records a message in run history and passes through the items. |
+| `agent.run` | Calls the MLX Pilot agent in the same process. |
+| `tool.call` | Runs an agent tool inside the existing sandbox. |
+| `mcp.call` | Calls a tool from a Model Context Protocol server. |
 
-`agent.run` e `tool.call` sao o motivo de o motor ser embutido: nao ha viagem de
-ida e volta por HTTP, nao ha credencial para configurar, e `tool.call` reaproveita
-o `ToolRegistry` e o sandbox que o agente ja usa.
+The in-process agent and tool calls need no extra HTTP round trip or credentials. `tool.call` uses the agent's existing `ToolRegistry` and sandbox.
 
-O catalogo — rotulos, cores, parametros padrao e os campos do formulario — e
-publicado em `GET /flows/node-types`. A paleta e o inspetor da UI sao montados a
-partir dele, entao registrar um no novo em Rust o faz aparecer na interface sem
-mexer no JavaScript.
+`GET /flows/node-types` publishes labels, colors, defaults, and form fields. The editor palette and inspector use this catalog, so registering a node in Rust makes it available in the interface.
 
-### Campos herdados do app
+### Fields inherited from the app
 
-Um `FieldSpec` pode declarar `options_source`, e o daemon publica so o nome da
-fonte; quem resolve e a UI, que ja mantem essas listas para as outras abas:
+A `FieldSpec` can declare an `options_source`. The daemon returns the source name, and the interface resolves it from the same lists used in other tabs.
 
-| Fonte | Preenchida com |
+| Source | Values |
 | --- | --- |
-| `agent_providers` | Provedores em dois grupos: **Local (MLX Pilot)** e **Cloud**. |
-| `agent_models` | Modelos nos mesmos grupos: os instalados localmente, em ordem, e os das nuvens configuradas. |
-| `flow_tools` | Ferramentas registradas, para o `tool.call`. |
-| `mcp_servers` | Servidores MCP configurados e habilitados. |
-| `mcp_tools` | Ferramentas do servidor MCP escolhido no proprio no. |
+| `agent_providers` | **Local (MLX Pilot)** and **Cloud** provider groups. |
+| `agent_models` | Installed local models and models from configured cloud providers, in the same groups. |
+| `flow_tools` | Registered agent tools for `tool.call`. |
+| `mcp_servers` | Configured, enabled MCP servers. |
+| `mcp_tools` | Tools from the MCP server selected in the node. |
 
-Um no `agent.run` recem-criado ja nasce apontando para o mesmo provedor e modelo
-que estao ativos no resto do MLX Pilot. Escolher um modelo ajusta o provedor
-junto (e o perfil, no caso de nuvem); trocar de provedor repõe o modelo quando o
-atual nao pertence mais a ele.
+A new `agent.run` node inherits the active provider and model. Choosing a model updates the provider and, for cloud models, the profile. Choosing a provider resets the model if the current model is unavailable for that provider.
 
-Campos marcados como `advanced` ficam recolhidos em **Avancado** no inspetor.
-Sao os que tem um padrao herdado do app e so precisam aparecer para sobrescrever
-— `base_url` e `temperature` no `agent.run`, `workspace_root` no `tool.call`.
-Deixar qualquer um deles vazio significa "usar o que o agente ja usa".
+Fields marked `advanced` are collapsed under **Advanced** in the inspector. Leave `base_url` and `temperature` on `agent.run`, or `workspace_root` on `tool.call`, blank to use the agent's existing settings.
 
-### Interacoes do editor
+### Editor interactions
 
-| Acao | Como |
+| Action | How |
 | --- | --- |
-| Conectar | Arrastar da porta de saida ate o no de destino, ou clicar na saida e depois na entrada. |
-| Encadear | Adicionar um no pela paleta com outro selecionado ja cria a conexao. |
-| Duplicar | `Ctrl+D`. |
-| Desfazer / refazer | `Ctrl+Z` / `Ctrl+Shift+Z` ou `Ctrl+Y`. |
-| Remover no | `Delete`. |
-| Remover conexao | Clicar na linha. |
-| Cancelar ligacao | `Esc`. |
+| Connect | Drag from the output to the destination node, or click the output and then the input. |
+| Chain | Add a node from the palette while another node is selected to connect them. |
+| Duplicate | `Ctrl+D`. |
+| Undo / redo | `Ctrl+Z` / `Ctrl+Shift+Z` or `Ctrl+Y`. |
+| Remove node | `Delete`. |
+| Remove connection | Click the line. |
+| Cancel connection | `Esc`. |
 
-Depois de executar, cada no fica colorido pelo resultado e cada conexao mostra
-quantos itens passaram por ela.
+After a run, node colors show their results and each edge shows how many items crossed it.
 
-## Expressoes
+## Expressions
 
-Qualquer string de parametro que contenha `{{ ... }}` e tratada como template.
-Se a string inteira for uma unica expressao, o tipo JSON e preservado
-(`{{ 1 + 1 }}` vira o numero `2`); com texto em volta, o resultado e interpolado.
+Parameter strings containing `{{ ... }}` are templates. A standalone expression keeps its JSON type, so `{{ 1 + 1 }}` returns the number `2`. If other text surrounds the expression, its result is interpolated into the string.
 
-Nao ha motor JavaScript embutido: o interpretador e proprio, deterministico e
-sem acesso ao sistema de arquivos, a rede ou ao ambiente do processo.
+The deterministic interpreter runs independently of JavaScript and has no filesystem, network, or process environment access.
 
-### Variaveis
+### Variables
 
-| Variavel | Conteudo |
+| Variable | Value |
 | --- | --- |
-| `$json` | Item atual. |
-| `$items` | Todos os itens de entrada do no. |
-| `$index` | Indice do item atual. |
-| `$node["Nome"]` | `{ json, items, count }` da saida de um no anterior. |
-| `$env` | Variaveis passadas na execucao. **Nao** expoe o ambiente do processo. |
-| `$now` | Instante da execucao, em RFC 3339. |
-| `$runId`, `$flowId`, `$nodeName` | Identificadores da execucao. |
+| `$json` | Current item. |
+| `$items` | All input items for the node. |
+| `$index` | Index of the current item. |
+| `$node["Name"]` | `{ json, items, count }` from an earlier node. |
+| `$env` | Variables supplied to the run. |
+| `$now` | Execution time in RFC 3339 format. |
+| `$runId`, `$flowId`, `$nodeName` | Run identifiers. |
 
-Caminho inexistente devolve `null` em vez de erro, para um campo opcional
-faltando nao derrubar o fluxo. Ja uma variavel desconhecida e erro, o que pega
-erro de digitacao.
+A missing property returns `null`. An unknown variable raises an error to surface typos.
 
-### Operadores e funcoes
+### Operators and functions
 
-Operadores: `+ - * / %`, `== != < <= > >=`, `&& || !`, com `&&` e `||` em
-curto-circuito. Indice negativo conta do fim: `$json.lista[-1]`.
+Operators include `+ - * / %`, `== != < <= > >=`, and `&& || !`. Logical AND and OR short-circuit. A negative index counts from the end, as in `$json.list[-1]`.
 
-Funcoes: `upper`, `lower`, `trim`, `str`, `json`, `parseJson`, `num`, `bool`,
-`len`, `abs`, `round`, `min`, `max`, `default`, `if`, `contains`, `split`,
-`join`, `replace`, `keys`, `values`, `get`, `now`, `uuid`.
+Available functions are `upper`, `lower`, `trim`, `str`, `json`, `parseJson`, `num`, `bool`, `len`, `abs`, `round`, `min`, `max`, `default`, `if`, `contains`, `split`, `join`, `replace`, `keys`, `values`, `get`, `now`, and `uuid`.
 
 ```
 {{ upper($json.user.name) }}
@@ -194,27 +158,26 @@ Funcoes: `upper`, `lower`, `trim`, `str`, `json`, `parseJson`, `num`, `bool`,
 {{ join(split($json.tags, ','), ' | ') }}
 ```
 
-Regra de veracidade, usada por `!`, `&&`, `||` e pelo `flow.if`: `null`, `false`,
-`0`, string vazia, lista vazia e objeto vazio sao falsos; o resto e verdadeiro.
+For `!`, `&&`, `||`, and `flow.if`, `null`, `false`, `0`, an empty string, an empty array, and an empty object are false. Other values are true.
 
 ## API
 
-| Rota | Efeito |
+| Route | Effect |
 | --- | --- |
-| `GET /flows` | Lista os fluxos salvos. |
-| `POST /flows` | Cria ou atualiza. Valida antes de gravar. |
-| `GET /flows/{id}` | Um fluxo completo. |
-| `DELETE /flows/{id}` | Remove o fluxo e seu historico. |
-| `POST /flows/{id}/run` | Executa e devolve o registro completo. |
-| `POST /flows/validate` | Valida sem gravar. |
-| `GET /flows/node-types` | Catalogo de nos e ferramentas. |
-| `GET /flows/runs` | Historico geral. |
-| `GET /flows/{id}/runs` | Historico de um fluxo. |
-| `GET /flows/runs/{run_id}` | Uma execucao completa. |
-| `POST /flows/import/n8n` | Converte um workflow do n8n. |
-| `ANY /flows/webhook/{caminho}` | Gatilho de webhook. |
+| `GET /flows` | Lists saved workflows. |
+| `POST /flows` | Validates and creates or updates a workflow. |
+| `GET /flows/{id}` | Gets a complete workflow. |
+| `DELETE /flows/{id}` | Deletes a workflow and its history. |
+| `POST /flows/{id}/run` | Runs a workflow and returns the full record. |
+| `POST /flows/validate` | Validates a workflow without saving it. |
+| `GET /flows/node-types` | Lists node types and tools. |
+| `GET /flows/runs` | Lists run history for all workflows. |
+| `GET /flows/{id}/runs` | Lists a workflow's run history. |
+| `GET /flows/runs/{run_id}` | Gets a complete run. |
+| `POST /flows/import/n8n` | Converts an n8n workflow. |
+| `ANY /flows/webhook/{path}` | Triggers a webhook. |
 
-Executar um fluxo:
+Run a workflow by ID.
 
 ```bash
 curl -s -X POST http://127.0.0.1:11435/flows/$FLOW_ID/run \
@@ -222,69 +185,48 @@ curl -s -X POST http://127.0.0.1:11435/flows/$FLOW_ID/run \
   -d '{"payload": {"n": 30}}'
 ```
 
-O `payload` vira os itens do no inicial; uma lista JSON gera varios itens.
+The `payload` supplies the first node's items. A JSON array produces multiple items.
 
-## Gatilhos automaticos
+## Automatic triggers
 
-Webhook e agenda so ficam publicados quando o fluxo esta **ativo** — o
-interruptor `active` e o que decide isso. Fluxos inativos continuam executaveis
-manualmente.
+Webhooks and schedules are published while the workflow's `active` switch is enabled. Inactive workflows can still be run manually.
 
-O agendador roda a cada 30 segundos e guarda o ultimo disparo de cada gatilho em
-memoria, para nao repetir a mesma ocorrencia entre dois ticks. Subir o daemon
-nao dispara execucoes atrasadas em lote: na primeira vez que um gatilho e visto,
-apenas o relogio e marcado.
+The scheduler checks every 30 seconds, keeping each trigger's last occurrence in memory to avoid repeating it across checks. When the daemon first sees a scheduled trigger after startup, it records the time and resumes future execution.
 
-O `trigger.webhook` aceita `response_mode`:
+`trigger.webhook` accepts these `response_mode` values.
 
-- `last_node` (padrao): responde com a saida do fluxo.
-- `immediate`: responde `202` na hora e executa em segundo plano.
+- `last_node` (default) returns the workflow's output.
+- `immediate` returns `202` and runs the workflow in the background.
 
-## Servidores MCP
+## MCP servers
 
-O no `mcp.call` fala Model Context Protocol com servidores que voce configura na
-aba **Workflows**, no card *Servidores MCP*. A implementacao vive em
-`crates/flow/src/mcp.rs` e cobre o subconjunto que um workflow precisa:
-`initialize`, `notifications/initialized`, `tools/list` e `tools/call`.
+Configure servers under **Workflows → MCP Servers** for `mcp.call` nodes. The client in `crates/flow/src/mcp.rs` implements `initialize`, `notifications/initialized`, `tools/list`, and `tools/call`.
 
-O transporte e stdio: o daemon sobe o processo do servidor, conversa por
-stdin/stdout em JSON-RPC 2.0 linha a linha e encerra ao terminar. Uma conexao
-por chamada e mais lenta que manter o processo vivo, mas nao deixa processo
-orfao se o daemon cair — e um no de workflow nao e caminho quente.
+The daemon starts the server process for each call, exchanges line-delimited JSON-RPC 2.0 over stdin and stdout, and shuts down the child when done. The per-call process trades startup time for a short-lived connection. The `McpTransport` trait lets tests exercise the protocol without starting a process.
 
-O protocolo esta separado do transporte pelo trait `McpTransport`, o que
-permite testar o cliente inteiro sem subir processo nenhum.
+### Configure a server
 
-### Configurar
-
-| Campo | Exemplo |
+| Field | Example |
 | --- | --- |
-| Nome | `arquivos` |
-| Comando | `npx` |
-| Argumentos (um por linha) | `-y` / `@modelcontextprotocol/server-filesystem` / `G:/TCC` |
-| Ambiente (`CHAVE=valor`, um por linha) | `GITHUB_TOKEN=...` |
+| Name | `arquivos` |
+| Command | `npx` |
+| Arguments, one per line | `-y` / `@modelcontextprotocol/server-filesystem` / `G:/TCC` |
+| Environment, one `KEY=value` per line | `GITHUB_TOKEN=...` |
 
-Depois de salvar, clique em **Testar**: e essa sondagem que sobe o servidor, le
-`tools/list` e popula o seletor de ferramentas do no. Sem sondar, o no fica sem
-lista.
+After saving, select **Test** to start the server, query `tools/list`, and populate the node's tool picker. The configuration lives at `<config>/mcp-servers.json`. Disabled servers are hidden from the picker and reject calls before starting a process.
 
-A configuracao vai para `<config>/mcp-servers.json`. Um servidor desativado nao
-aparece no seletor e recusa chamadas antes mesmo de subir o processo.
+### Routes
 
-### Rotas
-
-| Rota | Efeito |
+| Route | Effect |
 | --- | --- |
-| `GET /flows/mcp/servers` | Servidores configurados e as ferramentas em cache. |
-| `POST /flows/mcp/servers` | Cria ou substitui um servidor pelo nome. |
-| `DELETE /flows/mcp/servers/{nome}` | Remove. |
-| `POST /flows/mcp/servers/{nome}/probe` | Conecta, lista as ferramentas e atualiza o cache. |
+| `GET /flows/mcp/servers` | Lists configured servers and cached tools. |
+| `POST /flows/mcp/servers` | Creates or replaces a server by name. |
+| `DELETE /flows/mcp/servers/{name}` | Removes a server. |
+| `POST /flows/mcp/servers/{name}/probe` | Connects, lists tools, and updates the cache. |
 
-### Verificar sem depender da rede
+### Verify without the network
 
-`scripts/mcp-echo-server.mjs` e um servidor MCP minimo por stdio com duas
-ferramentas (`eco` e `somar`). Serve para conferir a integracao ponta a ponta
-sem baixar pacote nenhum:
+`scripts/mcp-echo-server.mjs` is a minimal stdio MCP server with `eco` and `somar` tools. These commands verify the integration without downloading a package.
 
 ```bash
 curl -s -X POST http://127.0.0.1:11435/flows/mcp/servers -H 'content-type: application/json' -d '{"name":"eco-teste","command":"node","args":["./scripts/mcp-echo-server.mjs"],"enabled":true}'
@@ -294,49 +236,31 @@ curl -s -X POST http://127.0.0.1:11435/flows/mcp/servers -H 'content-type: appli
 curl -s -X POST http://127.0.0.1:11435/flows/mcp/servers/eco-teste/probe
 ```
 
-## Armazenamento
+## Storage
 
-Um arquivo JSON por fluxo em `<config>/flows/` e um por execucao em
-`<config>/flow-runs/`, onde `<config>` e o diretorio de configuracao do MLX
-Pilot. A escrita e atomica (arquivo temporario + rename). O historico mantem as
-200 execucoes mais recentes.
+MLX Pilot writes one JSON file per workflow under `<config>/flows/` and one per run under `<config>/flow-runs/`. Writes are atomic using a temporary file and rename. Run history retains the most recent 200 entries. Stored output samples are capped at 20 items per node and 8,000 characters per item.
 
-As amostras de saida guardadas no historico sao truncadas em 20 itens por no e
-8000 caracteres por item, para o historico nao virar um dump.
+## Import from n8n
 
-## Migracao de workflows do n8n
+`POST /flows/import/n8n` converts an exported file locally. The editor's **Import** button detects the format automatically.
 
-`POST /flows/import/n8n` converte um workflow exportado do n8n. E uma conversao
-de arquivo: nao contata instancia nenhuma. Na UI, o botao **Importar** detecta o
-formato automaticamente.
+Supported nodes include `manualTrigger`, `webhook`, `scheduleTrigger`, `cron`, `httpRequest`, `set`, `if`, `filter`, `merge`, `noOp`, and `respondToWebhook`. An `httpRequest` to `/agent/run` becomes the native `agent.run` node.
 
-A conversao cobre `manualTrigger`, `webhook`, `scheduleTrigger`, `cron`,
-`httpRequest`, `set`, `if`, `filter`, `merge`, `noOp` e `respondToWebhook`. Um
-`httpRequest` apontado para `/agent/run` vira o no nativo `agent.run`.
+The importer maps unsupported nodes to `debug.log` and records their original types and parameters in notes. This preserves the graph structure for review. The API includes `warnings` and `unsupported_kinds` in each response.
 
-Tipos sem equivalente viram `debug.log` com uma nota preservando o tipo e os
-parametros originais: o desenho do grafo sobrevive e a lacuna fica visivel no
-editor. A resposta sempre traz `warnings` e `unsupported_kinds`.
+Import limitations are reported as warnings.
 
-Limites conhecidos, reportados como aviso:
+- Only the first `if` condition is converted.
+- Multiple source outputs other than those of `if` are combined into the main output.
+- The n8n `Code` node has no JavaScript runtime equivalent in this engine.
 
-- Do `if`, so a primeira condicao e convertida.
-- Nos com mais de uma saida (fora o `if`) tem todas as saidas ligadas na
-  principal.
-- O `Code` node nao tem equivalente: nao ha motor JavaScript neste motor.
+## Recorded demonstration
 
-## Demonstracao gravada
+`docs/media/workflow-demo.mp4` shows the full editor workflow. A manual trigger supplies a support ticket, `agent.run` asks the local model to classify it, and `flow.if` routes the result. The interface shows every node result, the skipped branch, and the edge item counts.
 
-`docs/media/workflow-demo.mp4` mostra um fluxo executando do inicio ao fim na
-interface do MLX Pilot: um chamado entra pelo gatilho manual, o no `agent.run`
-pede ao modelo local que classifique como urgente ou normal, o `flow.if`
-decide a fila pela resposta da IA, e o painel mostra o resultado por no — com
-o ramo nao escolhido marcado como pulado e o contador de itens nas conexoes.
+The recorded run used Ollama's `qwen2.5:7b-instruct-q4_K_M`, processed 144 tokens, and returned `URGENTE`, which determined the branch.
 
-A execucao do video e real: o registro traz `qwen2.5:7b-instruct-q4_K_M` via
-ollama, 144 tokens, e a classificacao `URGENTE` que motivou o desvio.
-
-Para gravar de novo, com o daemon no ar e a UI servida estaticamente:
+To re-record, start the daemon and serve the desktop assets.
 
 ```bash
 node scripts/static-server.mjs apps/desktop-ui/ui 5610
@@ -346,14 +270,13 @@ node scripts/static-server.mjs apps/desktop-ui/ui 5610
 node scripts/record-workflow-demo.mjs http://127.0.0.1:5610 http://127.0.0.1:11500 "Triagem de chamados com IA"
 ```
 
-O script usa Playwright, desenha um cursor sintetico (a gravacao nao mostra o
-ponteiro real) e salva um `.webm` em `docs/media/`. Para converter:
+The Playwright script draws its own cursor and writes a `.webm` under `docs/media/`. To convert the result, run the following command.
 
 ```bash
 ffmpeg -i docs/media/workflow-demo.webm -c:v libx264 -crf 23 -pix_fmt yuv420p -movflags +faststart docs/media/workflow-demo.mp4
 ```
 
-## Testes
+## Tests
 
 ```bash
 cargo test -p mlx-flow
@@ -363,22 +286,16 @@ cargo test -p mlx-flow
 npm --prefix apps/desktop-ui run test:e2e:agent-workspace-ui
 ```
 
-O smoke abaixo inicia um daemon real com configuracao, modelos e workspace em
-um diretorio temporario e uma porta local livre. Nao precisa de Ollama, modelo
-instalado, dependencias npm ou servico externo:
+The integration smoke starts a real daemon with temporary settings, models, workspace, and a free local port. It runs without Ollama, an installed model, npm dependencies, or an external service.
 
 ```bash
 cargo build -p mlx-ollama-daemon
 node scripts/smoke-native-workflows.mjs target/debug/mlx-ollama-daemon
 ```
 
-No Windows, acrescente `.exe` ao caminho do binario. O teste cobre persistencia,
-expressoes, os dois ramos de uma condicao, historico, rejeicao de ciclos,
-importacao de n8n, webhook, MCP por stdio e leitura de arquivo no workspace
-isolado. Ele remove os dados temporarios e encerra o daemon ao terminar.
-Inferencia com modelo real deve ser conferida separadamente.
+On Windows, append `.exe` to the binary path. This test covers persistence, expressions, both condition branches, history, cycle validation, n8n import, webhook triggers, stdio MCP, and reading a file in an isolated workspace. It removes the temporary data and shuts down the daemon. Validate live model inference separately.
 
-Para verificar os servidores de preview e a integracao da interface:
+To verify preview servers and interface integration, run these checks.
 
 ```bash
 node --test scripts/tests/preview-servers.test.mjs
@@ -386,4 +303,4 @@ npm ci --prefix apps/desktop-ui
 node --test apps/desktop-ui/e2e/*.test.js
 ```
 
-O CI executa essas verificacoes junto com os testes Rust, Clippy e formatacao.
+CI runs these checks alongside Rust tests, Clippy, and formatting.

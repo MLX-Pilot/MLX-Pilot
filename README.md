@@ -2,160 +2,95 @@
   <img src="apps/desktop-ui/ui/assets/mlxpilot-banner.svg" alt="MLX Pilot — Orbital Command" width="720" />
 </p>
 
-# MLX Pilot (Arquitetura Multi-Provider)
+# MLX Pilot
 
-Projeto em Rust para execucao local de LLMs com roteamento multi-provider:
-- MLX (Apple Silicon)
-- llama.cpp embutido (cross-platform via `llama-server` gerenciado pelo daemon)
-- Ollama (compatibilidade)
+English · [Português (Brasil)](README.pt-BR.md)
 
-Tambem oferece descoberta/download de modelos e interface desktop (Tauri).
+MLX Pilot runs local language models through a multi-provider Rust backend and a Tauri desktop app. Discover and download models or run them through MLX on Apple Silicon, the managed llama.cpp server, or an Ollama-compatible endpoint.
 
-A [identidade visual Orbital Command](docs/brand-identity.md) documenta a marca,
-as fontes locais e a geração dos ícones do aplicativo.
+[Install MLX Pilot](#install-mlx-pilot) · [Development guide](README_DEV.md) · [Project documentation](https://github.com/MLX-Pilot/MLX-Pilot-Docs)
 
-## Presentation Studio e plugins WASM
+The [Orbital Command visual identity guide](docs/brand-identity.md) covers the local fonts, brand assets, and app icon generation.
 
-A aba **Plugins** é a central de ferramentas: cada plugin pode ter backend WASM,
-frontend HTML/CSS/JS e ferramentas disponíveis para a IA. O **Presentation Studio**
-vem incluído e abre na aba **Apresentações**.
+## Interface language
 
-Para conhecer a arquitetura e ver o sistema funcionando, abra a
-[apresentação para sala de aula](docs/apresentacao-plugins/index.html). Copie a
-pasta [`docs/apresentacao-plugins/`](docs/apresentacao-plugins/) inteira e abra
-`index.html` no navegador: os 12 slides, capturas e três vídeos funcionam offline,
-sem instalação. O [guia de apresentação](docs/apresentacao-plugins/README.md)
-inclui atalhos, roteiro de fala e exemplos exportados pelo Studio em JSON, PDF,
-PPTX e HTML. As gravações mostram o Reading Notes 1.1.0 criando um caderno de
-leitura com cinco slides e, em um projeto separado, a edição e exportação de um
-exemplo editorial com duas imagens ilustrativas geradas.
+The desktop opens in English by default. Use **Language / Idioma** in the top bar to switch between English and Brazilian Portuguese. Your choice persists across restarts. The desktop interface reloads when you switch, and your saved work remains available.
 
-A [apresentação final do TCC](docs/apresentacao-tcc/index.html) resume o trabalho
-anterior e demonstra a evolução do Agente, dos workflows e da distribuição do
-aplicativo. O [guia](docs/apresentacao-tcc/README.md) explica como abrir os
-slides e os vídeos offline.
+## Presentation Studio and WASM plugins
 
-### Adicionar, ativar, desativar e remover
+Use the **Plugins** tab to manage packages with WASM tools and optional HTML, CSS, and JavaScript frontends. The bundled **Presentation Studio** opens under **Presentations**.
 
-| Ação | Como fazer na interface |
+The [classroom presentation](docs/apresentacao-plugins/index.html) shows the architecture and the app in use. Copy the entire [presentation folder](docs/apresentacao-plugins/) and open `index.html` in a browser. The 12 slides, screenshots, and three videos run offline. The [presentation guide](docs/apresentacao-plugins/README.md) includes shortcuts, speaker notes, and Studio exports in JSON, PDF, PPTX, and HTML. The recordings show Reading Notes 1.1.0 creating a five-slide notebook and a separate editorial example being edited and exported with two generated illustrations.
+
+The [final capstone presentation](docs/apresentacao-tcc/index.html) demonstrates the agent, workflows, and the app distribution. The [capstone guide](docs/apresentacao-tcc/README.md) explains how to open the Portuguese slides and videos offline.
+
+### Install, enable, disable, and remove plugins
+
+| Action | Steps |
 | --- | --- |
-| Adicionar | Abra **Plugins → Adicionar plugin**, selecione um arquivo `.mlxplugin.json`, revise as permissões, marque as que deseja conceder e clique em **Instalar plugin**. Para ativar, todas as permissões declaradas são necessárias. |
-| Abrir | Clique em **Abrir** no cartão do plugin. O frontend próprio abre na central; o Presentation Studio abre em **Apresentações**. |
-| Configurar | No cartão de um plugin de terceiros, clique em **Configurar** para conceder/revogar permissões, autorizar serviços, cadastrar credenciais e selecionar documentos. Funciona também com o plugin desativado. |
-| Desativar | Clique em **Desativar**. A interface é fechada/bloqueada e novas chamadas às ferramentas são recusadas. A instalação e os documentos permanecem salvos. |
-| Ativar | Clique em **Ativar** para liberar novamente a interface e as ferramentas autorizadas. |
-| Remover | Clique em **Remover** e confirme. O pacote é desinstalado; documentos e revisões são preservados. A remoção continua valendo após reiniciar o aplicativo. |
-| Reinstalar o Studio | Use **Reinstalar Presentation Studio**, disponível na central após removê-lo. Os projetos anteriores voltam a ficar acessíveis. |
+| Install | Open **Plugins → Add Plugin**, select a `.mlxplugin.json` package, review and grant the declared permissions, and click **Install Plugin**. Activation requires all declared permissions. |
+| Open | Click **Open** on the plugin card. Third-party frontends open in the plugin hub. Presentation Studio opens in **Presentations**. |
+| Configure | Click **Configure** on a third-party plugin card to grant or revoke permissions, authorize services, register credentials, and choose documents. Configuration is also available while a plugin is disabled. |
+| Disable | Click **Disable** to close or block its frontend and reject new tool calls. The installation and documents remain saved. |
+| Enable | Click **Enable** to reopen access to the frontend and authorized tools. |
+| Remove | Click **Remove** and confirm. The package stays uninstalled after restart. Documents and revisions are preserved. |
+| Reinstall the Studio | After removing it, select **Reinstall Presentation Studio** in the plugin hub to recover access to existing projects. |
 
-Instale somente pacotes cuja origem você conhece. A revisão de permissões acontece
-antes da instalação e mostra os destinos, métodos HTTP e cabeçalhos de credenciais
-declarados. Plugins executam ferramentas em WASM; seus frontends ficam em um iframe
-isolado, sem acesso ao DOM principal, shell ou filesystem arbitrário. A ponte do
-SDK permite chamar ferramentas do próprio plugin, serviços HTTP autorizados e
-documentos selecionados. O daemon valida cada acesso e injeta credenciais sem
-entregar seus valores ao plugin.
+Install packages from sources you trust. The permission review lists declared destinations, HTTP methods, and credential headers before installation. Tools run in WASM, and frontends run in a sandboxed iframe. The SDK bridge handles plugin tool calls, authorized HTTP requests, and selected documents. The daemon checks these accesses and injects credentials without exposing their values to the plugin.
 
-### Autorizar serviços, credenciais e documentos
+### Authorize services, credentials, and documents
 
-Abra **Plugins → Configurar** no plugin desejado:
+Open the plugin's **Configure** panel.
 
-1. Revise as **Permissões**. Todas as permissões declaradas são necessárias para
-   executar o plugin; revogar qualquer uma bloqueia sua execução até nova concessão.
-2. Em **Serviços autorizados**, confira a URL e marque **Autorizar serviço**.
-   Serviços começam desautorizados. Use HTTPS para serviços externos. Para um
-   serviço local, autorize explicitamente **Permitir acesso à rede local**;
-   HTTP é aceito somente para endereços locais autorizados.
-3. Se houver credencial, preencha o campo de senha. Deixe vazio para manter a chave
-   existente, digite outra para substituí-la ou marque **Remover credencial
-   cadastrada**. O valor salvo não é exibido nem retornado ao plugin.
-4. Selecione os projetos do **Presentation Studio** que o plugin pode acessar e,
-   se necessário, marque **Permitir criar novas apresentações**. Ler um projeto
-   não autoriza editar: são necessárias também as permissões correspondentes.
-5. Clique em **Salvar configuração**. A interface aberta é recarregada com as
-   autorizações atuais, ou fechada quando uma permissão necessária foi revogada.
+1. Review **Permissions**. Execution requires every declared permission. Revoking one blocks execution until it is granted again.
+2. Under **Authorized Services**, verify the URL and select **Authorize Service**. Services start unauthorized. Use HTTPS for external services. For a local service, explicitly select **Allow Local Network Access**. HTTP is accepted only for authorized local addresses.
+3. Enter any credential in the password field. Leave the field blank to retain the current credential, enter a new value to replace it, or select **Remove Saved Credential**. The app keeps the stored value hidden from both the interface and the plugin.
+4. Select the **Presentation Studio** projects the plugin can access and enable **Allow Creating Presentations** if needed. Editing requires a separate permission in addition to read access.
+5. Click **Save Configuration**. An open frontend reloads with the new authorizations or closes when a required permission was revoked.
 
-As permissões gerais pertencem à instalação do plugin. Serviços, documentos e
-credenciais são configurados por workspace; as chaves ficam no cofre criptografado
-local. Atualizações que mudam os serviços ou as permissões declaradas zeram as
-autorizações de serviços/documentos, exigindo revisão. Reutilizar o mesmo ID de
-serviço/credencial pode manter a chave cadastrada, mas não reautoriza suas chamadas.
+General permissions apply to the installation. Services, documents, and credentials are configured per workspace. Keys are stored in the encrypted local vault. Updates that change declared services or permissions reset service and document authorizations. Reusing a service or credential ID can keep the saved key. Calls still require renewed authorization.
 
-### Criar apresentações e exportar PDF/PPTX
+### Create presentations and export PDF or PPTX
 
-1. Abra **Plugins → Presentation Studio → Abrir** e clique em **+ Nova**.
-2. Escolha layouts, defina o briefing e a paleta em **Design**. Use **＋ Imagens**
-   para enviar PNG/JPEG/WebP; em **Imagens**, descreva cada referência, insira-a no
-   slide ou extraia uma cor com **Paleta**. Também é possível importar uma paleta.
-3. Em **Chat**, selecione um modelo instalado e **Criar apresentação completa**.
-   Basta escrever “Uma apresentação sobre jardins urbanos”. A IA define público,
-   roteiro e direção de arte, escreve cada slide e faz uma revisão editorial.
-   São 5 slides por padrão, ou até 12 por pedido. O progresso mostra cada etapa;
-   a criação pode levar alguns minutos e pode ser cancelada.
-   **Acrescentar slides** preserva o projeto atual. **Refinar apresentação atual**
-   permite pedir ajustes específicos. Criar em um projeto já preenchido salva uma
-   nova apresentação, preservando a anterior.
-4. Edite com o mouse (arrastar, redimensionar, texto e propriedades) ou abra
-   **Código e validação** para editar HTML, CSS, JavaScript ou o documento JSON.
-   Há desfazer/refazer, salvamento automático e histórico de revisões.
-5. Escolha **PDF**, **PPTX editável**, **HTML animado** ou **Projeto JSON** e clique
-   em **Exportar**. Use **Apresentar** para testar a reprodução.
+1. Open **Plugins → Presentation Studio → Open** and click **+ New**.
+2. Choose layouts and set the brief and palette under **Design**. Use **+ Images** to upload PNG, JPEG, or WebP files. Under **Images**, describe or insert each reference, extract a color with **Palette**, or import your own palette.
+3. In **Chat**, select an installed model and **Create Full Presentation**. A prompt such as “A presentation about urban gardens” is enough to start. The model defines the audience, outline, and art direction, then writes and reviews the slides. Requests default to five slides and support up to 12. Generation can take several minutes and can be canceled. Use **Add Slides** to extend an existing project or **Refine Current Presentation** to request specific changes. Creating a deck from a populated project saves a new deck and preserves the original.
+4. Drag, resize, or edit elements on the canvas. Use **Code and Validation** to edit the HTML, CSS, JavaScript, or JSON document. The Studio supports undo, redo, autosave, and revision history.
+5. Select **PDF**, **Editable PPTX**, **Animated HTML**, or **Project JSON** and click **Export**. Use **Present** to test playback.
 
-A direção visual combina sete composições (capa, divisão em colunas, cartões,
-processo, afirmação, encerramento e gráfico) com estilos editorial, minimalista ou
-marcante. A paleta escolhida é mantida, salvo pedido explícito para alterá-la. Peça,
-por exemplo, “estilo editorial, animações suaves, sem estatísticas inventadas”.
-Imagens enviadas são usadas pelos IDs e descrições; sem imagens, o editor compõe
-com tipografia e formas. As premissas inferidas ficam nas notas do apresentador.
+Art direction combines seven layouts: cover, split columns, cards, process, statement, closing, and chart. Choose an editorial, minimal, or bold style. The palette stays in effect until you ask to change it. A sample brief is “Editorial style, subtle animation, and use only supplied statistics.” Uploaded images are referenced by their IDs and descriptions. The editor can also compose slides with type and shapes. Assumptions appear in the presenter notes.
 
-Antes de salvar, todos os slides são renderizados e verificados quanto a cortes,
-sobreposição de textos e contraste em fundos sólidos. O modelo recebe uma rodada
-de reparo para problemas visuais. Se o problema persistir, o projeto anterior é
-preservado. PDF/PPTX bloqueiam exportações com erros detectados; avisos de densidade
-ou contraste não verificável aparecem em **Código e validação → Validar**.
-CSS personalizado e imagens de fundo ainda exigem conferência visual humana.
-Essas verificações reduzem defeitos mensuráveis; não substituem revisão editorial.
+The Studio renders and checks slides before saving, looking for clipping, text overlap, and contrast on solid backgrounds. The model gets one attempt to repair visual problems. If these persist, the previous project is preserved. PDF and PPTX exports block detected errors. Density warnings and cases where contrast could not be verified appear under **Code and Validation → Validate**. Visually review custom CSS and background images.
 
-O PDF é exportado em 2560 × 1440 pixels por página e preserva o visual como imagens.
-O PPTX contém elementos nativos editáveis
-(textos, imagens, gráficos e tabelas); a opção **PPTX como imagens** preserva CSS
-personalizado. Animações e transições são reproduzidas no HTML, enquanto PDF e
-PPTX são estáticos. A exportação usa o documento estruturado original; não depende
-de extrair elementos de um PDF já rasterizado.
+PDF renders slides at 2560 × 1440 pixels per page. PPTX preserves editable text, images, charts, and tables. Choose **PPTX as Images** to retain custom CSS. HTML plays animations and transitions, while PDF and PPTX are static. Each exporter uses the original structured document.
 
-### Modelo local recomendado para Mac M4 com 24 GB
+### Create from a template
 
-O perfil de referência para o chat local é **Qwen 3.5 9B**, com contexto de **8192 tokens**
-e raciocínio estendido desativado no chat do Studio. O modelo padrão ocupa cerca de
-6,6 GB, deixando espaço para macOS, editor e exportação. O consumo total varia
-com contexto, imagens e concorrência. Consulte o [modelo oficial](https://ollama.com/library/qwen3.5).
-Os vídeos da apresentação documentam plugins, edição e exportação; não mostram
-uma nova inferência desse modelo. O exemplo editorial do terceiro vídeo foi
-preparado por direção de arte assistida e tem procedência registrada no material.
+The [Template Gallery update](https://github.com/MLX-Pilot/MLX-Pilot/pull/77) adds side-by-side comparisons and a responsive HTML player with a fixed 1280 × 720 slide canvas. Open **Plugins → Template Gallery → Open**, preview a template, choose an installed local model, and enter a topic and slide count. The selected palette, layouts, content density, and motion guide the result. The app opens it as a new editable project in Presentation Studio.
 
-Com o MLX-Pilot aberto e seu Ollama gerenciado em execução:
+The local gallery adapts the preview and selection flow from [Presenton](https://github.com/presenton/presenton). The fixed canvas and progressive loading draw from [Frontend Slides](https://github.com/zarazhangrui/frontend-slides), and the content density and presenter notes draw from [HTML Slides](https://github.com/bluedusk/html-slides).
+
+### Recommended local model for a Mac M4 with 24 GB
+
+The baseline Studio chat profile is **Qwen 3.5 9B** with an **8,192-token** context and extended reasoning disabled. The default model occupies about 6.6 GB. Total usage varies with context, images, and concurrency. The classroom recordings cover plugins, editing, and export. The third recording uses a separate assisted art-direction example with sources recorded alongside it. [Model listing](https://ollama.com/library/qwen3.5)
+
+With MLX Pilot open and its managed Ollama runtime running, pull the model.
 
 ```bash
 OLLAMA_HOST=http://127.0.0.1:11438 ollama pull qwen3.5:9b
 ```
 
-Depois clique em **Chat → Atualizar modelos** no Studio. O aplicativo valida a
-compatibilidade do Ollama e instala a versão aprovada quando necessário.
+Then select **Chat → Refresh Models** in the Studio. The app checks Ollama compatibility and installs the approved version when needed.
 
-### Desenvolver um plugin com backend e frontend
+### Develop a plugin with a backend and frontend
 
-Um plugin reúne ferramentas de computação em WASM e, opcionalmente, uma interface
-HTML/CSS/JavaScript. O mesmo backend atende aos botões da interface e às chamadas
-da IA. O SDK gera o manifesto e empacota tudo em um `.mlxplugin.json`; instalar
-esse arquivo conecta o plugin ao MLX-Pilot, sem um servidor separado por plugin.
+A plugin combines WASM tools with an optional HTML, CSS, and JavaScript interface. The same backend serves both interface events and agent tool calls. The SDK generates a manifest and bundles the plugin as a `.mlxplugin.json` file.
 
-#### 1. Gerar o projeto
+#### 1. Scaffold the project
 
-Para desenvolver, use Node.js 20+, npm,
-[Extism JavaScript PDK](https://github.com/extism/js-pdk) (`extism-js`) e
-[Binaryen](https://github.com/WebAssembly/binaryen) (`wasm-opt` e `wasm-merge`) no
-PATH. Quem apenas instala um pacote pronto não precisa dessas ferramentas.
+For development, install Node.js 20+, npm, the [Extism JavaScript PDK](https://github.com/extism/js-pdk) (`extism-js`), and [Binaryen](https://github.com/WebAssembly/binaryen) (`wasm-opt`, `wasm-merge`) on your PATH. Installing a packaged plugin only requires the desktop app.
 
-Execute a partir da raiz deste repositório:
+Run from the repository root.
 
 ```bash
 npm ci --prefix packages/plugin-sdk
@@ -164,7 +99,7 @@ cd meu_plugin
 npm install
 ```
 
-O scaffold já vem com uma ferramenta funcional de soma e uma tela para usá-la:
+The scaffold includes a sum tool and a frontend for calling it.
 
 ```text
 meu_plugin/
@@ -176,13 +111,11 @@ meu_plugin/
     └── frontend.ts    # eventos da tela e chamadas ao backend
 ```
 
-O SDK é referenciado por uma dependência `file:` deste checkout. Não é necessário
-buscar `@mlx-pilot/plugin-sdk` em um registro npm; ao mover o projeto para outro
-computador, ajuste essa dependência para o checkout correspondente.
+The generated project uses a local `file:` dependency for `@mlx-pilot/plugin-sdk`. If you move it to another machine, update that dependency to point to the local checkout.
 
-#### 2. Definir ferramentas, entradas e permissões
+#### 2. Define tools, inputs, and permissions
 
-Edite `src/index.ts`. Este exemplo mantém os nomes usados pelo scaffold:
+Edit `src/index.ts`. This example retains the scaffold's identifiers.
 
 ```ts
 import { definePlugin, defineTool } from '@mlx-pilot/plugin-sdk';
@@ -216,29 +149,21 @@ export default definePlugin({
 });
 ```
 
-O `id` do plugin e os nomes das ferramentas usam `snake_case`, com 1–30 caracteres.
-A `description` explica à IA quando usar a ferramenta; `parameters` declara as
-entradas em JSON Schema, validadas pelo host. `execute` recebe esse objeto e retorna
-JSON de forma síncrona. Marque `mutating: true` em ferramentas que alterem estado;
-o agente usa essa informação para bloquear mutações nos modos ReadOnly/DryRun.
+Use 1–30 characters in `snake_case` for plugin IDs and tool names. The `description` tells the agent when to call a tool. The host validates inputs against the JSON Schema in `parameters`. The `execute` function takes the validated object and synchronously returns JSON. Declare `mutating: true` on state-changing tools so the agent can block them in ReadOnly and DryRun modes.
 
-| Permissão | Capacidade pelo host |
+| Permission | Host capability |
 | --- | --- |
-| `compute` | Cálculo e transformação dentro do WASM. |
-| `network:request` | Requisições aos serviços declarados e autorizados. |
-| `credentials:use` | Consultar se uma credencial está cadastrada e permitir sua injeção pelo host. |
-| `documents:read` | Listar/ler apresentações autorizadas no workspace. |
-| `documents:write` | Criar apresentações quando permitido e editar projetos autorizados por operações versionadas. |
+| `compute` | Compute and transform data inside WASM. |
+| `network:request` | Send requests to declared and authorized services. |
+| `credentials:use` | Check whether a credential exists and let the host inject it. |
+| `documents:read` | List and read authorized presentations in the workspace. |
+| `documents:write` | Create presentations when allowed and edit authorized projects with versioned operations. |
 
-Declarar a permissão não autoriza todos os serviços ou documentos: o usuário
-escolhe esses acessos em **Configurar**. O guest WASM usa `createHostClient()`;
-não recebe Node.js, DOM, `fetch`, shell, filesystem arbitrário ou valores secretos.
+In **Configure**, the user grants access to specific services and documents. The WASM guest uses `createHostClient()`. Its sandbox restricts direct access to Node.js, the DOM, `fetch`, the shell, arbitrary files, and secret values.
 
-#### 3. Conectar a interface ao backend
+#### 3. Connect the frontend to the backend
 
-O `frontend` acima faz o build incluir os três assets no pacote. O HTML contém os
-elementos da tela; o CSS define o visual; o TypeScript trata eventos e usa a ponte
-do SDK. Dentro de um evento, por exemplo:
+The `frontend` declaration includes the three interface assets during the build. The TypeScript frontend can call plugin tools through the SDK bridge.
 
 ```ts
 import { createFrontendClient } from '@mlx-pilot/plugin-sdk';
@@ -255,23 +180,13 @@ document.getElementById('calculate')!.onclick = async () => {
 };
 ```
 
-Os IDs `calculate` e `result` já existem no HTML gerado. O scaffold também mostra
-como ler os valores do campo de entrada. `host.invoke` retorna uma Promise; o host
-confere ativação, permissões e schema antes de executar o WASM. Use `host.dispose()`
-ao encerrar um cliente que você gerencie para liberar listeners e chamadas pendentes.
+The generated HTML includes `calculate` and `result` IDs, and the scaffold shows how to read the input field. The Promise returned by `host.invoke` resolves after the host checks activation, permissions, and the schema and runs the WASM tool. When you manage a client's lifecycle, call `host.dispose()` to clean up listeners and pending calls.
 
-O fluxo é **interface → ponte do SDK → daemon → ferramenta WASM ou recurso
-autorizado → resultado**. O frontend usa `host.invoke` para suas ferramentas e
-também dispõe de `host.http`, `host.credentials` e `host.documents`.
-Não configure uma URL de backend na tela: o aplicativo encaminha a chamada para
-seu daemon local. Inclua os assets no pacote; CDNs e `fetch` direto ficam bloqueados
-pela CSP. Navegar o iframe para outro documento invalida sua ponte, vinculada a um
-token por abertura. Abrir `index.html` diretamente no navegador não fornece a ponte
-do host; teste a conexão abrindo o plugin dentro do MLX-Pilot.
+The frontend uses `host.invoke` for tool calls and also has access to `host.http`, `host.credentials`, and `host.documents`. The app routes requests to its local daemon. Bundle all frontend assets because the CSP blocks CDNs and direct `fetch`. Navigating the iframe invalidates its document-bound bridge token. Open the plugin inside MLX Pilot to test the host bridge.
 
-#### 4. Testar, compilar e empacotar
+#### 4. Test, build, and package
 
-Na pasta `meu_plugin`, crie `fixtures.json` com entradas e resultados esperados:
+In `meu_plugin`, create `fixtures.json` with inputs and expected results.
 
 ```json
 [
@@ -283,7 +198,7 @@ Na pasta `meu_plugin`, crie `fixtures.json` com entradas e resultados esperados:
 ]
 ```
 
-Depois execute, ainda nessa pasta:
+Then run these commands in the plugin directory.
 
 ```bash
 npx --no-install mlx-plugin test fixtures.json
@@ -291,43 +206,21 @@ npm run build
 npm run pack
 ```
 
-O teste de fixtures verifica a lógica JavaScript local. O build gera
-`dist/plugin.json` e `dist/plugin.wasm`, incluindo o frontend no manifesto; o pack
-gera **`meu_plugin-1.0.0.mlxplugin.json` na raiz do plugin**. Para conferir também
-a execução WASM e a integração da tela, instale o pacote e teste pelo aplicativo.
+Fixture tests check the local JavaScript logic. Build produces `dist/plugin.json` and `dist/plugin.wasm` with the frontend recorded in the manifest. Pack creates **`meu_plugin-1.0.0.mlxplugin.json`** in the plugin root. Install it in the app to test WASM execution and the frontend integration.
 
-#### 5. Instalar, conectar à IA e atualizar
+#### 5. Install, connect to the agent, and update
 
-1. Com o MLX-Pilot aberto, vá a **Plugins → Adicionar plugin** e selecione
-   `meu_plugin-1.0.0.mlxplugin.json`.
-2. Revise e conceda as permissões declaradas; clique em **Instalar plugin**.
-   A instalação valida o pacote e o deixa ativo.
-3. Clique em **Abrir** no cartão do plugin e teste **Calcular**. Para os números
-   `10, 20, 30`, o resultado esperado é `{"count":3,"sum":60}`.
-4. Para a IA usar a ferramenta, abra o **Agent**, selecione um modelo com suporte
-   a ferramentas, use o toolset `general` ou `full` e o perfil de ferramentas
-   `coding` ou `full`. O catálogo da execução registra
-   automaticamente **`meu_plugin__summarize_numbers`**, com a descrição e o schema
-   definidos no código. Se houver seleção explícita de ferramentas, inclua esse
-   nome. As políticas e o modo de execução do agente continuam valendo.
-5. Peça, por exemplo: “Use `meu_plugin__summarize_numbers` para calcular a quantidade
-   e a soma de 10, 20 e 30”. Não é preciso manter a interface do plugin aberta para
-   o agente chamar suas ferramentas; o plugin precisa estar instalado, ativo e
-   autorizado. A disponibilidade no agente não adiciona chamadas de ferramentas
-   automaticamente a todo chat comum.
+1. In MLX Pilot, open **Plugins → Add Plugin** and select `meu_plugin-1.0.0.mlxplugin.json`.
+2. Review and grant permissions, then click **Install Plugin** to validate and activate the package.
+3. Click **Open** on the plugin card and choose **Calculate**. For `10, 20, 30`, expect `{"count":3,"sum":60}`.
+4. Under **Agent**, select a model with tool support, the `general` or `full` toolset, and the `coding` or `full` tool profile. The runtime registers `meu_plugin__summarize_numbers` with its description and schema. Include that name when explicitly selecting tools. The agent continues to enforce its policies and execution mode.
+5. Ask the agent to use `meu_plugin__summarize_numbers` to count and sum 10, 20, and 30. The plugin must be installed, active, and authorized. The frontend can stay closed. Use the agent tool flow for these calls.
 
-Para atualizar, mantenha o mesmo `id`, aumente `version`, repita build/pack e
-instale o novo arquivo pelo mesmo fluxo de permissões. Não há recarga automática
-dos fontes: alterações em `.ts`, `.html` ou `.css` precisam ser recompiladas e
-reinstaladas. Os botões **Desativar**, **Ativar** e **Remover** controlam o ciclo de
-vida descrito acima. O ID `presentation` é reservado para o Studio embarcado.
-Recompile também frontends que empacotaram uma versão antiga do SDK: a ponte atual
-exige o token do documento isolado, fornecido automaticamente pelo SDK atualizado.
+To update, keep the same `id`, increase `version`, build and pack again, then install the new file through the permission review. Rebuild and reinstall to apply changes to `.ts`, `.html`, or `.css`. The ID `presentation` is reserved for the bundled Studio. Rebuild frontends packaged with an older SDK so the bridge can receive the document-scoped token.
 
-#### 6. Usar serviços e documentos
+#### 6. Use services and documents
 
-Para chamar uma API com Bearer token, declare o serviço em `definePlugin`.
-`api.exemplo.com` é um destino ilustrativo: substitua-o pelo seu serviço real.
+To call an API with a bearer token, declare the service in `definePlugin`. Replace `api.exemplo.com` with your service.
 
 ```ts
 permissions: ['network:request', 'credentials:use'],
@@ -338,7 +231,7 @@ services: [{
 }],
 ```
 
-Dentro de `execute`, o cliente WASM é **síncrono**:
+Inside `execute`, the WASM client is synchronous.
 
 ```ts
 import { createHostClient } from '@mlx-pilot/plugin-sdk';
@@ -355,8 +248,7 @@ function consultar() {
 }
 ```
 
-No frontend, `createFrontendClient()` oferece as mesmas capacidades com Promises.
-Este exemplo edita o primeiro documento autorizado, usando sua revisão atual:
+On the frontend, `createFrontendClient()` exposes the same capabilities with Promises. This example edits the first authorized document using its current revision.
 
 ```ts
 import { createFrontendClient } from '@mlx-pilot/plugin-sdk';
@@ -373,16 +265,11 @@ async function atualizarBriefing() {
 }
 ```
 
-`documents.get` retorna metadados das imagens, sem seus bytes. `documents.create({
-title })` exige autorização de criação e inclui o projeto criado no acesso daquele
-plugin. `documents.edit` aplica operações pelo WASM e rejeita revisões desatualizadas.
-Ferramentas WASM que gravam documentos ou usam POST/PUT/PATCH/DELETE HTTP precisam
-de `mutating: true`; quando chamadas pelo agente, exigem execução **Full**.
-O SDK não oferece `credentials.get` ou `credentials.set`: chaves são administradas
-somente na configuração, e o plugin consulta apenas `credentials.status(service)`.
+`documents.get` returns image metadata. `documents.create({ title })` requires creation authorization and grants the plugin access to the new project. `documents.edit` applies revision-checked operations and rejects stale revisions. A WASM tool that writes documents or sends HTTP POST, PUT, PATCH, or DELETE must declare `mutating: true`. Agent calls to those tools require **Full** execution mode.
 
-Para integrar outro cliente local diretamente ao daemon, uma ferramenta instalada
-também pode ser chamada por HTTP. Exemplo com o endereço padrão:
+Manage credentials from the plugin settings. The SDK exposes only the configured status through `credentials.status(service)`.
+
+Local clients can also call an installed tool over HTTP using the daemon address.
 
 ```bash
 curl --fail-with-body http://127.0.0.1:11435/agent/wasm-plugins/meu_plugin/tools/summarize_numbers \
@@ -390,57 +277,42 @@ curl --fail-with-body http://127.0.0.1:11435/agent/wasm-plugins/meu_plugin/tools
   -d '{"values":[10,20,30]}'
 ```
 
-O corpo é a entrada da ferramenta, sem um campo `input` adicional. Use o endereço
-configurado do daemon caso tenha alterado a porta; a rota revalida ativação,
-grants e schema. No frontend de um plugin, use a ponte do SDK em vez dessa rota.
+Send the tool input directly as the request body. If you changed `APP_BIND_ADDR`, use the configured daemon address.
 
-O exemplo [`plugins/number-lab`](plugins/number-lab) reúne cálculo WASM e frontend.
-O [`Reading Notes 1.1.0`](plugins/reading-notes) consulta o catálogo público da Open
-Library, sem credenciais, e cria um **caderno de leitura editável**: capa,
-referências bibliográficas e próximos passos, com fontes no briefing e nas notas.
-Compile e empacote com `npm ci --prefix plugins/reading-notes`, `npm run build --prefix
-plugins/reading-notes` e `npm run pack --prefix plugins/reading-notes`. Depois de
-instalar, autorize o serviço **Open Library** e a criação de documentos em
-**Configurar**. No frontend, use **Pesquisar livros** e **Criar caderno de leitura**.
-A criação consulta o catálogo novamente e compõe entre três e sete slides para
-uma a cinco obras, sem depender de um modelo. A captura de `urban gardens` mostra
-cinco slides reais. Título, autoria e ano são metadados de catálogo; não há leitura
-integral nem resumo inventado das obras. O projeto criado pode ser editado pelo
-mouse, pelo código ou pelo chat com um modelo disponível e exportado no
-[`Presentation Studio`](plugins/presentation-studio).
+The [Number Lab example](plugins/number-lab) combines a WASM tool and frontend. [Reading Notes 1.1.0](plugins/reading-notes) searches the public Open Library catalog and produces an editable notebook with a cover, references and next steps. Sources appear in the brief and presenter notes. Build and package it with `npm ci --prefix plugins/reading-notes`, `npm run build --prefix plugins/reading-notes`, and `npm run pack --prefix plugins/reading-notes`. Install it and authorize **Open Library** and document creation in **Configure**. In the frontend, use **Search Books** or **Create Reading Notebook**. Notebook creation searches again and uses the catalog metadata to compose three to seven slides for one to five works, without model inference. The `urban gardens` example contains five slides. The notebook is editable using the canvas, code, or model chat and exports from [Presentation Studio](plugins/presentation-studio).
 
-Consulte o [guia de arquitetura, SDK, permissões e API](docs/plugin-platform.md).
+[Plugin architecture, SDK, permissions, and API](docs/plugin-platform.md)
 
 ---
 
-## Conceitos principais
+## Core concepts
 
-### O que e um daemon?
+### What is a daemon?
 
-Um daemon e um programa que roda em segundo plano (sem janela), esperando requisicoes.
-Neste projeto, o daemon e um servidor HTTP local (por padrao `127.0.0.1:11435`) que expoe endpoints como `/health`, `/models`, `/chat` e `/catalog/...`.
+A daemon is a background process that waits for requests. In this project, the daemon serves local HTTP at `127.0.0.1:11435` by default and exposes endpoints including `/health`, `/models`, `/chat`, and `/catalog/...`.
 
-### Camadas do projeto
+### Project layers
 
 1. Backend (Rust)
-- Servidor HTTP com endpoints de saude, modelos, chat e catalogo.
-- Roteamento dinamico para providers de inferencia.
+   - HTTP server with health, model, chat, and catalog endpoints.
+   - Dynamic routing to inference providers.
 
-2. Catalogo remoto
-- Integracao com Hugging Face para busca, detalhes e downloads.
+2. Remote catalog
+   - Hugging Face integration for search, model details, and downloads.
 
-3. Interface desktop (Tauri)
-- App nativo com abas de Chat e Descobrir Modelos.
+3. Desktop interface (Tauri)
+   - Native application with Chat and Discover Models tabs.
 
-### Workspace Cargo
+### Cargo workspace
 
-O repositorio e um workspace Rust com multiplas crates (core, providers e daemon), alem do app desktop.
+The repository contains a Rust workspace with core, provider, and daemon crates, alongside the desktop app.
 
 ---
 
-## O que esta fase entrega
+## Core API and providers
 
-- Daemon HTTP em Rust com endpoints:
+The Rust HTTP daemon exposes these endpoints.
+
 - `GET /health`
 - `GET /models`
 - `POST /chat`
@@ -450,25 +322,27 @@ O repositorio e um workspace Rust com multiplas crates (core, providers e daemon
 - `POST /catalog/downloads`
 - `GET /catalog/downloads`
 - `GET /catalog/downloads/{job_id}`
-- Provider MLX para modelos locais via CLI (`python3 -m mlx_lm.generate`, por padrao).
-- Provider llama.cpp embutido com `llama-server` gerenciado pelo daemon.
-- Provider Ollama para compatibilidade.
-- UI desktop (Tauri + frontend estatico).
+
+The MLX provider runs local models through its CLI, `python3 -m mlx_lm.generate` by default.
+The bundled llama.cpp provider uses a daemon-managed `llama-server`.
+An Ollama compatibility provider and a Tauri desktop interface with a static frontend are also included.
 
 ---
 
 ## Agent
 
-### Recursos
+### Features
 
-- Agent loop completo em Rust com iteracao multi-turn e tool-calling.
-- Loader de skills compativel com `SKILL.md` (sem injetar corpo integral no prompt).
-- Prompt engineering adaptativo para modelos locais/remotos.
-- Compatibility Matrix automatizada para o agente Hermes.
-- API dedicada do agente:
+- Rust agent loop with multiple turns and tool calls.
+- `SKILL.md`-compatible loader that avoids injecting the full body into the prompt.
+- Adaptive prompts for local and remote models.
+- Automated compatibility matrix for the Hermes agent.
+
+The agent has a dedicated API.
+
 - `POST /agent/run`
 - `POST /agent/gateway/events`
-- `POST /agent/stream` (stub para streaming de eventos)
+- `POST /agent/stream` (event streaming stub)
 - `GET /agent/providers`
 - `GET/POST /agent/config`
 - `GET /agent/skills`
@@ -478,36 +352,35 @@ O repositorio e um workspace Rust com multiplas crates (core, providers e daemon
 - `GET /agent/audit`
 - `POST /agent/approve`
 
-### Multi-provider
+### Inference providers
 
-- Providers locais: `mlx`, `llamacpp`, `ollama`.
-- Providers remotos: `openai`, `anthropic`, `groq`, `openrouter`, `deepseek`.
-- Endpoint customizavel (`custom`) com `base_url` e headers.
-- Fallback opcional entre provider primario e secundario por configuracao.
+- Run local models with `mlx`, `llamacpp`, or `ollama`.
+- Use remote models through `openai`, `anthropic`, `groq`, `openrouter`, or `deepseek`.
+- Custom endpoint (`custom`) with `base_url` and headers.
+- Configurable fallback between primary and secondary providers.
 
-### Seguranca
+### Security
 
-- `PolicyEngine` com allow/deny por glob, bloqueio de paths sensiveis e controle de egress.
-- `ApprovalService` com modos `auto`, `ask` e `deny`.
-- `AuditLog` estruturado em JSONL para trilha de execucao.
-- Modo enterprise/paranoid com:
-- capabilities declarativas por skill (`fs_read`, `fs_write`, `network`, `exec`, `secrets_access`)
-- integridade de skill (SHA256 + pin opcional)
-- cofre local criptografado para API keys
-- airgapped mode e owner-only mode
+- `PolicyEngine` with glob-based allow and deny rules, sensitive path restrictions, and outbound network controls.
+- `ApprovalService` with `auto`, `ask`, and `deny` modes.
+- Structured JSONL `AuditLog` for the execution trail.
+- Enterprise/paranoid mode includes the following.
+  - Declarative permissions per skill (`fs_read`, `fs_write`, `network`, `exec`, `secrets_access`)
+  - Skill integrity checking with SHA-256 and optional pinning.
+  - An encrypted local vault for API keys.
+  - Air-gapped and owner-only modes.
 
-### UI
+### Desktop interface
 
-- Aba **Agent** no desktop com configuracao de provider, modelo, execucao e seguranca.
-- Controle de skills/tools ativos direto na UI.
-- Control Plane completo para channels, plugins, skills, tools/policies, context/memory e runtime/health.
-- Chat do agente integrado ao fluxo principal do MLX-Pilot.
-- Aba **Workflows** com editor visual e motor de execucao nativo (`mlx-flow`), sem servico externo nem chave de API, documentado em `docs/workflows.md`.
+- **Agent** tab with provider, model, execution, and security settings.
+- Controls for active skills and tools.
+- Control plane for channels, plugins, skills, tools and policies, context and memory, and runtime health.
+- Agent chat integrated into the main desktop workflow.
+- **Workflows** tab with a visual editor and the native `mlx-flow` engine. It runs without an external service or API key. [Workflow guide](docs/workflows.md)
 
-### Validacao do Agente
+### Agent validation
 
-- Estado atual validado por `GET /agent/compat/report`.
-- UI smoke validations:
+Check current compatibility with `GET /agent/compat/report`. Run the desktop smoke tests from the repository root.
 
 ```bash
 cd apps/desktop-ui
@@ -519,7 +392,7 @@ npm run test:e2e:agent-workspace-ui
 
 ---
 
-## Estrutura do repositorio
+## Repository structure
 
 ```text
 mlx-ollama-pilot/
@@ -543,59 +416,60 @@ mlx-ollama-pilot/
 '-- scripts/
 ```
 
-| Pasta | Papel |
+| Path | Responsibility |
 |---|---|
-| `crates/core` | Contratos de dominio (tipos, erros, trait `ModelProvider`). |
-| `crates/agent-core` | Agent loop, prompt builder, policy/approval/audit e runtime de skills. |
-| `crates/agent-tools` | Ferramentas (read/write/edit/list/exec) e sandbox de IO. |
-| `crates/agent-skills` | Parser/loader de skills e metadados de compatibilidade. |
-| `crates/providers/mlx` | Provider MLX. |
-| `crates/providers/llamacpp` | Provider llama.cpp embutido. |
-| `crates/providers/ollama` | Provider Ollama. |
-| `crates/providers/http_llm_provider` | Provider HTTP generico (OpenAI-compatible/Anthropic). |
-| `crates/daemon` | Servidor HTTP principal. |
-| `apps/desktop-ui` | App desktop Tauri e frontend. |
-| `scripts` | Scripts de conveniencia (`run-desktop.sh`, `stop-daemon.sh`) para macOS/Linux. |
+| `crates/core` | Domain contracts, including types, errors, and the `ModelProvider` trait. |
+| `crates/agent-core` | Agent loop, prompt builder, policy, approvals, auditing, and skill runtime. |
+| `crates/agent-tools` | Read, write, edit, list, and execute tools and the I/O sandbox. |
+| `crates/agent-skills` | Skill parser and loader, with compatibility metadata. |
+| `crates/providers/mlx` | MLX provider. |
+| `crates/providers/llamacpp` | Bundled llama.cpp provider. |
+| `crates/providers/ollama` | Ollama provider. |
+| `crates/providers/http_llm_provider` | Generic HTTP provider for OpenAI-compatible and Anthropic APIs. |
+| `crates/daemon` | Main HTTP server. |
+| `apps/desktop-ui` | Tauri desktop app and frontend. |
+| `scripts` | Convenience scripts for macOS and Linux (`run-desktop.sh` and `stop-daemon.sh`). |
 
 ---
 
-## Requisitos
+## Requirements
 
-### Requisitos gerais
+### General requirements
 
-- Rust (toolchain estavel via `rustup`)
-- Python com `mlx-lm` no ambiente usado pelo daemon (quando for usar MLX)
-- Modelos locais
+- Rust (stable toolchain via `rustup`)
+- For MLX, Python with `mlx-lm` in the daemon's environment
+- Local models
 
 ### Windows
 
-Instale Rust e Build Tools:
+Install Rust and Visual Studio Build Tools.
 
 ```powershell
 winget install -e --id Rustlang.Rustup
 winget install -e --id Microsoft.VisualStudio.2022.BuildTools
 ```
 
-No instalador do Visual Studio Build Tools, selecione:
+Select the following components in the Visual Studio Build Tools installer.
+
 - `Desktop development with C++`
 - `MSVC v143`
 - `Windows 10/11 SDK`
 
-Validacao:
+Verify the installation.
 
 ```powershell
 rustup --version
 cargo --version
 ```
 
-Se `cargo` nao estiver no PATH:
+If `cargo` is missing from PATH, add the Cargo binaries.
 
 ```powershell
 $env:Path += ";$env:USERPROFILE\.cargo\bin"
 cargo --version
 ```
 
-Instale a CLI do Tauri:
+Install the Tauri CLI.
 
 ```powershell
 cargo install tauri-cli --locked
@@ -604,38 +478,38 @@ cargo install tauri-cli --locked
 ### macOS/Linux
 
 - Rust (`rustup`)
-- Ferramentas de build nativas do sistema
-- (Opcional) `scripts/run-desktop.sh` e `scripts/stop-daemon.sh` para fluxo rapido
+- Native system build tools
+- Optional helper scripts `scripts/run-desktop.sh` and `scripts/stop-daemon.sh`
 
 ---
 
-## Como rodar (desenvolvimento)
+## Run from source
 
-### Opcao A: somente daemon (API)
+### Daemon only
 
 ```bash
 cargo run -p mlx-ollama-daemon
 ```
 
-### Opcao B: daemon + desktop
+### Daemon and desktop
 
 #### Windows (PowerShell)
 
-Terminal 1:
+In the first terminal, start the daemon.
 
 ```powershell
 cd g:\ai\mlx-ollama-pilot
 cargo run -p mlx-ollama-daemon
 ```
 
-Terminal 2:
+In the second terminal, start the desktop app.
 
 ```powershell
 cd g:\ai\mlx-ollama-pilot\apps\desktop-ui\src-tauri
 cargo tauri dev
 ```
 
-Se estiver no **Developer Command Prompt for VS 2022** (`cmd`), use:
+In the **Developer Command Prompt for VS 2022** (`cmd`), use these commands in separate terminals.
 
 ```cmd
 cd /d g:\ai\mlx-ollama-pilot
@@ -647,7 +521,7 @@ cd /d g:\ai\mlx-ollama-pilot\apps\desktop-ui\src-tauri
 cargo tauri dev
 ```
 
-No `cmd`, `cd g:\...` pode nao trocar a unidade. Use `cd /d ...` (ou rode `g:` antes).
+In `cmd`, use `cd /d ...` to change drives as well as directories, or switch drives with `g:` first.
 
 #### macOS/Linux
 
@@ -655,7 +529,7 @@ No `cmd`, `cd g:\...` pode nao trocar a unidade. Use `cd /d ...` (ou rode `g:` a
 ./scripts/run-desktop.sh
 ```
 
-Para parar o daemon:
+To stop the daemon, run the shutdown script.
 
 ```bash
 ./scripts/stop-daemon.sh
@@ -663,7 +537,7 @@ Para parar o daemon:
 
 ---
 
-## Build de release
+## Build a release
 
 ### Daemon
 
@@ -678,70 +552,71 @@ cd apps/desktop-ui/src-tauri
 cargo tauri build
 ```
 
-Artefatos esperados:
+The build writes these artifacts.
+
 - Daemon (Windows): `target\release\mlx-ollama-daemon.exe`
 - Daemon (Unix): `target/release/mlx-ollama-daemon`
-- Bundle desktop: `apps/desktop-ui/src-tauri/target/release/bundle/...` (ex.: `.msi`, `.exe`, `.dmg`, `.deb`, `.AppImage`)
+- Bundle desktop: `apps/desktop-ui/src-tauri/target/release/bundle/...` (such as `.msi`, `.exe`, `.dmg`, `.deb`, and `.AppImage`)
 
 ---
 
-## Instalar o MLX Pilot
+## Install MLX Pilot
 
-Baixe o instalador da [versão 0.1.1](https://github.com/MLX-Pilot/MLX-Pilot/releases/tag/v0.1.1) para o seu sistema.
+Download the [version 0.1.1 installer](https://github.com/MLX-Pilot/MLX-Pilot/releases/tag/v0.1.1) for your system.
 
-| Sistema | Arquivo |
+| System | File |
 | --- | --- |
-| macOS com Apple Silicon | `MLX-Pilot-0.1.1-macos-arm64.dmg` |
+| macOS on Apple Silicon | `MLX-Pilot-0.1.1-macos-arm64.dmg` |
 | Windows x64 | `MLX-Pilot-0.1.1-windows-x64-setup.exe` |
-| Debian ou Ubuntu x64 | `MLX-Pilot-0.1.1-linux-amd64.deb` |
-| Debian ou Ubuntu ARM64 | `MLX-Pilot-0.1.1-linux-arm64.deb` |
+| Debian or Ubuntu x64 | `MLX-Pilot-0.1.1-linux-amd64.deb` |
+| Debian or Ubuntu ARM64 | `MLX-Pilot-0.1.1-linux-arm64.deb` |
 
-A página da versão inclui `SHA256SUMS.txt` para conferir o arquivo baixado e um ZIP com relatórios e gravações da validação. As instruções para compilar o aplicativo estão no [guia de desenvolvimento](README_DEV.md).
+The release includes `SHA256SUMS.txt` to verify the download and a ZIP with validation reports and recordings. For build instructions, see the [development guide](README_DEV.md).
 
 ---
 
-## Configuracao via variaveis de ambiente (daemon)
+## Daemon environment variables
 
-| Variavel | Padrao | Descricao |
+| Variable | Default | Description |
 |---|---|---|
-| `APP_BIND_ADDR` | `127.0.0.1:11435` | Endereco e porta do daemon |
-| `APP_LOCAL_PROVIDER` | `auto` | `auto`, `mlx`, `llamacpp` ou `ollama` |
-| `APP_MODELS_DIR` | `/Users/kaike/models` | Pasta raiz de modelos locais |
-| `APP_MLX_COMMAND` | `python3` | Comando base para inferencia |
-| `APP_MLX_PREFIX_ARGS` | `-m mlx_lm.generate` | Args antes do modelo/prompt |
-| `APP_MLX_SUFFIX_ARGS` | vazio | Args apos o prompt |
-| `APP_MLX_TIMEOUT_SECS` | `900` | Timeout da inferencia |
-| `APP_MLX_AIRLLM_ENABLED` | `true` | Ativa fallback de memoria para modelos grandes (orquestrado no Rust) |
-| `APP_MLX_AIRLLM_THRESHOLD_PERCENT` | `70` | Percentual RAM fisica para ativar o fallback |
-| `APP_MLX_AIRLLM_PYTHON_COMMAND` | `~/mlx-env/bin/python` (`python` no Windows) | Python usado pelo bridge do fallback |
-| `APP_MLX_AIRLLM_RUNNER` | `scripts/mlx_airllm_bridge.py` | Script bridge executado no fallback |
-| `APP_MLX_AIRLLM_BACKEND` | `auto` | Backend do bridge: `auto`, `original` (AirLLM) ou `legacy` (mlx_lm) |
-| `APP_LLAMACPP_SERVER_BINARY` | `llama-server` | Binario do llama.cpp |
-| `APP_LLAMACPP_BASE_URL` | `http://127.0.0.1:11439` | URL do servidor llama.cpp |
-| `APP_LLAMACPP_AUTO_START` | `true` | Sobe `llama-server` automaticamente |
-| `APP_LLAMACPP_AUTO_INSTALL` | `true` | Tenta instalar llama.cpp automaticamente |
+| `APP_BIND_ADDR` | `127.0.0.1:11435` | Daemon address and port |
+| `APP_LOCAL_PROVIDER` | `auto` | `auto`, `mlx`, `llamacpp`, or `ollama` |
+| `APP_MODELS_DIR` | `/Users/kaike/models` | Local model directory |
+| `APP_MLX_COMMAND` | `python3` | Base inference command |
+| `APP_MLX_PREFIX_ARGS` | `-m mlx_lm.generate` | Arguments before the model and prompt |
+| `APP_MLX_SUFFIX_ARGS` | empty | Arguments after the prompt |
+| `APP_MLX_TIMEOUT_SECS` | `900` | Inference timeout in seconds |
+| `APP_MLX_AIRLLM_ENABLED` | `true` | Enables the Rust-orchestrated low-memory fallback for large models |
+| `APP_MLX_AIRLLM_THRESHOLD_PERCENT` | `70` | Physical RAM threshold (%) for the fallback |
+| `APP_MLX_AIRLLM_PYTHON_COMMAND` | `~/mlx-env/bin/python` (`python` on Windows) | Python interpreter for the fallback bridge |
+| `APP_MLX_AIRLLM_RUNNER` | `scripts/mlx_airllm_bridge.py` | Fallback bridge script |
+| `APP_MLX_AIRLLM_BACKEND` | `auto` | Bridge backend (`auto`, `original` for AirLLM, or `legacy` for mlx_lm) |
+| `APP_LLAMACPP_SERVER_BINARY` | `llama-server` | llama.cpp server binary |
+| `APP_LLAMACPP_BASE_URL` | `http://127.0.0.1:11439` | llama.cpp server URL |
+| `APP_LLAMACPP_AUTO_START` | `true` | Automatically starts `llama-server` |
+| `APP_LLAMACPP_AUTO_INSTALL` | `true` | Attempts to install llama.cpp automatically |
 | `APP_LLAMACPP_CONTEXT_SIZE` | `16384` | Context window |
-| `APP_LLAMACPP_GPU_LAYERS` | `999` | Camadas na GPU |
-| `APP_OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | URL do Ollama |
-| `APP_REMOTE_DOWNLOADS_DIR` | `/Users/kaike/models` | Destino dos downloads do catalogo |
-| `APP_HF_API_BASE` | `https://huggingface.co` | Base da API Hugging Face |
-| `APP_HF_PYTHON` | venv ou `python3` | Python para ferramentas HF |
-| `APP_HF_TOKEN` | vazio | Token HF (modelos privados/gated) |
-| `APP_CATALOG_SEARCH_LIMIT` | `18` | Limite da busca |
-| `APP_CATALOG_DOWNLOAD_TIMEOUT_SECS` | `21600` | Timeout de download |
+| `APP_LLAMACPP_GPU_LAYERS` | `999` | Layers on the GPU |
+| `APP_OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Ollama URL |
+| `APP_REMOTE_DOWNLOADS_DIR` | `/Users/kaike/models` | Catalog download directory |
+| `APP_HF_API_BASE` | `https://huggingface.co` | Hugging Face API base URL |
+| `APP_HF_PYTHON` | venv or `python3` | Python interpreter for Hugging Face tooling |
+| `APP_HF_TOKEN` | empty | Hugging Face token for private or gated models |
+| `APP_CATALOG_SEARCH_LIMIT` | `18` | Search result limit |
+| `APP_CATALOG_DOWNLOAD_TIMEOUT_SECS` | `21600` | Download timeout in seconds |
 
 ---
 
-## Testar API rapidamente
+## Test the API
 
-Com o daemon rodando:
+With the daemon running, check its health and list models.
 
 ```bash
 curl http://127.0.0.1:11435/health
 curl http://127.0.0.1:11435/models
 ```
 
-Exemplo de chat:
+Send a chat request.
 
 ```bash
 curl -X POST http://127.0.0.1:11435/chat \
@@ -755,10 +630,10 @@ curl -X POST http://127.0.0.1:11435/chat \
 
 ---
 
-## Resumo rapido
+## Quick reference
 
 - Backend: `crates/daemon`
 - Providers: `crates/providers/*`
-- UI desktop: `apps/desktop-ui`
-- Execucao dev no Windows: dois terminais (`cargo run` + `cargo tauri dev`)
-- Distribuicao final: `cargo tauri build` + publicacao dos instaladores
+- Desktop UI: `apps/desktop-ui`
+- Windows development: two terminals (`cargo run` + `cargo tauri dev`)
+- Distribution: `cargo tauri build` and publish installers.
