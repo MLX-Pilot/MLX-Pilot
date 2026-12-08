@@ -1,4 +1,10 @@
+import portugueseCopy from "./locale.pt-BR.js";
+const studioText = globalThis.MLXPilotLocale?.createTranslator("studio", portugueseCopy["studio"]) ??
+  ((message, ...values) => typeof message === "string" ? message : String.raw({ raw: message }, ...values));
+
 import {
+  WIDTH,
+  HEIGHT,
   clone,
   uid,
   element,
@@ -11,6 +17,7 @@ import {
   validateLayout,
   extractJson,
   aiContext,
+  isStarterPresentation,
   escapeHtml,
   slideTitle,
 } from "./document.js";
@@ -22,6 +29,10 @@ import {
   inspectPresentation,
 } from "./export.js";
 import { directPresentation } from "./director.js";
+import {
+  closeTemplateGallery,
+  openTemplateGallery,
+} from "../../presentation-templates/src/gallery.js";
 import "./studio.css";
 
 const root = document.getElementById("presentation-studio");
@@ -87,7 +98,7 @@ function change(fn) {
 function scheduleSave() {
   clearTimeout(state.saveTimer);
   state.saveTimer = setTimeout(() => save().catch(report), 900);
-  status("Alterações locais · salvando…");
+  status(studioText("Saving local changes…"));
 }
 async function save() {
   clearTimeout(state.saveTimer);
@@ -111,7 +122,7 @@ async function save() {
     saved = await state.savePromise;
     if (sequence === state.loadSequence) {
       state.doc.revision = saved.revision;
-      status(`Salvo · revisão ${saved.revision}`);
+      status(studioText`Saved · revision ${saved.revision}`);
       refreshProjects().catch(report);
     }
   } catch (e) {
@@ -119,7 +130,7 @@ async function save() {
     if (e.status === 409) {
       clearTimeout(state.saveTimer);
       status(
-        "Conflito: baixe o projeto local ou recarregue a versão salva antes de continuar.",
+        studioText("Revision conflict. Download the current project or reload the saved version."),
         true,
       );
     }
@@ -132,7 +143,7 @@ async function save() {
 async function refreshProjects() {
   const docs = await api("/presentations");
   $("projects").innerHTML =
-    '<option value="">Abrir apresentação…</option>' +
+    studioText('<option value="">Open presentation…</option>') +
     docs
       .map(
         (d) =>
@@ -161,7 +172,7 @@ async function load(id) {
       ? "create"
       : "edit";
   $("creation-progress").textContent = "";
-  status(`Salvo · revisão ${doc.revision}`);
+  status(studioText`Saved · revision ${doc.revision}`);
   await refreshProjects();
 }
 async function create() {
@@ -169,7 +180,7 @@ async function create() {
   if (state.dirty) await save();
   const doc = await api("/presentations", {
     method: "POST",
-    body: JSON.stringify({ title: "Minha apresentação" }),
+    body: JSON.stringify({ title: studioText("My presentation") }),
   });
   state.loadSequence++;
   state.doc = doc;
@@ -181,7 +192,7 @@ async function create() {
   $("chat-mode").value = "create";
   $("creation-progress").textContent = "";
   await refreshProjects();
-  status("Pronta para criar. Escolha um layout ou descreva sua ideia.");
+  status(studioText("Choose a layout or describe your idea."));
 }
 function source() {
   if (!state.doc) return "";
@@ -190,7 +201,7 @@ function source() {
   if (state.codeMode === "js")
     return (
       state.doc.script ||
-      '// Edite o documento pela variável deck.\n// Exemplo: deck.slides[0].elements[0].text = "Novo título";\n'
+      studioText('// Edit the document using the deck variable.\n// Example: deck.slides[0].elements[0].text = "New title";\n')
     );
   return JSON.stringify(state.doc, null, 2);
 }
@@ -221,7 +232,7 @@ function render() {
   $("assets").innerHTML = state.doc.assets
     .map(
       (a) =>
-        `<div class="ps-asset"><img src="${escapeHtml(a.data_url)}" alt="${escapeHtml(a.name)}"><div><strong>${escapeHtml(a.name)}</strong><input aria-label="Descrição de ${escapeHtml(a.name)}" data-description="${a.id}" value="${escapeHtml(a.description)}" placeholder="Descreva a imagem para a IA"><div class="ps-asset-actions"><button data-insert="${a.id}">Inserir</button><button data-palette="${a.id}">Paleta</button><button data-remove="${a.id}" aria-label="Excluir ${escapeHtml(a.name)}">×</button></div></div></div>`,
+        studioText`<div class="ps-asset"><img src="${escapeHtml(a.data_url)}" alt="${escapeHtml(a.name)}"><div><strong>${escapeHtml(a.name)}</strong><input aria-label="Description of ${escapeHtml(a.name)}" data-description="${a.id}" value="${escapeHtml(a.description)}" placeholder="Describe the image for the AI model"><div class="ps-asset-actions"><button data-insert="${a.id}">Insert</button><button data-palette="${a.id}">Palette</button><button data-remove="${a.id}" aria-label="Remove ${escapeHtml(a.name)}">×</button></div></div></div>`,
     )
     .join("");
   $("assets")
@@ -341,19 +352,21 @@ function renderCanvas() {
     $("diagnostics").textContent =
       validateLayout(state.doc, fd)
         .map((d) => `${d.slide_id} / ${d.element_id}: ${d.message}`)
-        .join("\n") || "Layout sem cortes detectados no slide atual.";
+        .join("\n") || studioText("No clipping detected on this slide.");
     scaleCanvas();
   };
   frame.srcdoc = previewHtml(slide(), state.doc, state.play);
 }
 function scaleCanvas() {
   const viewport = $("viewport");
-  const scale = Math.min(
-    (viewport.clientWidth - 32) / 1280,
-    (viewport.clientHeight - 32) / 720,
+  const scale = Math.max(
+    0,
+    Math.min(
+      (viewport.clientWidth - 32) / WIDTH,
+      (viewport.clientHeight - 32) / HEIGHT,
+    ),
   );
-  $("canvas-wrap").style.width = `${1280 * scale}px`;
-  $("canvas-wrap").style.height = `${720 * scale}px`;
+  $("canvas-wrap").style.width = `${WIDTH * scale}px`;
   $("canvas").style.transform = `scale(${scale})`;
 }
 function startDrag(event, node, resize = false) {
@@ -426,7 +439,7 @@ async function addImages(files) {
       !["image/png", "image/jpeg", "image/webp"].includes(file.type) ||
       file.size > 5 * 1024 * 1024
     )
-      throw new Error("Use PNG, JPEG ou WebP com até 5 MB.");
+      throw new Error(studioText("Use a PNG, JPEG, or WebP file up to 5 MB."));
     const data = await new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
@@ -437,7 +450,7 @@ async function addImages(files) {
     img.src = data;
     await img.decode();
     if (img.naturalWidth * img.naturalHeight > 40_000_000)
-      throw new Error("Imagem muito grande; limite de 40 megapixels.");
+      throw new Error(studioText("Images must be 40 megapixels or smaller."));
     change((d) =>
       d.assets.push({
         id: uid("asset"),
@@ -469,7 +482,7 @@ async function paletteFromImage(asset) {
     counts.set(hex, (counts.get(hex) || 0) + 1);
   }
   const colors = [...counts].sort((a, b) => b[1] - a[1]).map(([c]) => c);
-  if (!colors.length) throw new Error("Imagem transparente sem cores.");
+  if (!colors.length) throw new Error(studioText("The image is transparent and has no colors to extract."));
   const accent =
     colors.find((c) => {
       const rgb = c.match(/[a-f\d]{2}/gi).map((v) => parseInt(v, 16));
@@ -479,14 +492,14 @@ async function paletteFromImage(asset) {
     d.theme.accent = accent;
   });
   status(
-    `Cor de destaque extraída: ${accent}. Ajuste as demais cores no tema.`,
+    studioText`Accent color extracted: ${accent}. Adjust the remaining colors in the theme.`,
   );
 }
 async function importPalette(file) {
   const text = await file.text(),
     colors = [...new Set(text.match(/#[0-9a-fA-F]{6}\b/g) || [])];
   if (colors.length < 2)
-    throw new Error("A paleta precisa de pelo menos duas cores #RRGGBB.");
+    throw new Error(studioText("A palette requires at least two #RRGGBB colors."));
   change((d) => {
     ["background", "foreground", "accent", "muted"].forEach((k, i) => {
       if (colors[i]) d.theme[k] = colors[i];
@@ -505,7 +518,7 @@ async function applyCode() {
   if (state.codeMode === "json") {
     next = JSON.parse(text);
     if (next.id !== state.doc.id)
-      throw new Error("O id do projeto não pode mudar.");
+      throw new Error(studioText("The project ID cannot change."));
   }
   // Validate server-side before replacing the editor; invalid source leaves the last good document intact.
   await save();
@@ -518,10 +531,10 @@ async function applyCode() {
   state.doc = saved;
   state.dirty = false;
   render();
-  status(`Código aplicado · revisão ${saved.revision}`);
+  status(studioText`Code applied · revision ${saved.revision}`);
 }
 async function runScript(code) {
-  if (code.length > 64000) throw new Error("JavaScript muito grande.");
+  if (code.length > 64000) throw new Error(studioText("JavaScript exceeds the size limit."));
   await save();
   const base = state.doc.revision,
     id = state.doc.id,
@@ -537,7 +550,7 @@ async function runScript(code) {
   frame.srcdoc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; worker-src blob:; connect-src 'none';"><script>${script}<\/script>`;
   const result = await new Promise((resolve, reject) => {
     const timeout = setTimeout(
-      () => finish(new Error("JavaScript excedeu 2 segundos.")),
+      () => finish(new Error(studioText("JavaScript exceeded the two-second limit."))),
       2000,
     );
     function receive(e) {
@@ -554,7 +567,7 @@ async function runScript(code) {
     document.body.append(frame);
   });
   if (result.id !== id || state.doc.id !== id || state.doc.revision !== base)
-    throw new Error("O projeto mudou durante a execução. Tente novamente.");
+    throw new Error(studioText("The project changed during execution. Try again."));
   result.script = code;
   const saved = await api(`/presentations/${id}`, {
     method: "PUT",
@@ -563,7 +576,7 @@ async function runScript(code) {
   remember();
   state.doc = saved;
   render();
-  status(`JavaScript aplicado · revisão ${saved.revision}`);
+  status(studioText`JavaScript applied · revision ${saved.revision}`);
 }
 function chatMessage(text, who = "assistant") {
   const p = document.createElement("p");
@@ -572,12 +585,92 @@ function chatMessage(text, who = "assistant") {
   $("messages").append(p);
   $("messages").scrollTop = $("messages").scrollHeight;
 }
+async function generateCopy(model, { messages, options, signal }) {
+  const response = await api("/chat", {
+    method: "POST",
+    signal,
+    body: JSON.stringify({ model_id: model, messages, options }),
+  });
+  return response.message?.content || "";
+}
+
+function pluginAvailable(plugins, id) {
+  return plugins.some(
+    (plugin) =>
+      plugin.manifest.id === id &&
+      plugin.enabled &&
+      plugin.manifest.permissions.every((permission) => plugin.grants.includes(permission)),
+  );
+}
+
+async function requireTemplatePlugins(signal) {
+  const plugins = await api("/agent/wasm-plugins", { signal });
+  if (!pluginAvailable(plugins, "presentation_templates"))
+    throw new Error(studioText("Enable the Template Gallery in Plugins."));
+  if (!pluginAvailable(plugins, "presentation"))
+    throw new Error(studioText("Enable Presentation Studio in Plugins to create a project."));
+}
+
+async function createFromTemplate({ template, model, request, count, signal, onProgress }) {
+  if (state.busy) throw new Error(studioText("Presentation Studio is already processing a request."));
+  state.busy = true;
+  try {
+    await requireTemplatePlugins(signal);
+    if (state.dirty || state.savePromise) await save();
+    signal.throwIfAborted();
+    const result = await directPresentation({
+      document: {
+        schema_version: 1,
+        id: uid("deck"),
+        revision: 0,
+        title: template.name,
+        brief: "",
+        theme: clone(template.theme),
+        assets: [],
+        css: "",
+        script: "",
+        slides: [],
+      },
+      request,
+      template,
+      slideCount: count,
+      signal,
+      onProgress,
+      inspect: inspectPresentation,
+      generate: (input) => generateCopy(model, input),
+    });
+    const saved = await api("/presentations", {
+      method: "POST",
+      signal,
+      body: JSON.stringify({ document: result.document }),
+    });
+    state.loadSequence++;
+    state.doc = saved;
+    state.index = 0;
+    state.selected = null;
+    state.undo = [];
+    state.redo = [];
+    state.dirty = false;
+    render();
+    $("chat-mode").value = "edit";
+    $("creation-progress").textContent = "";
+    $("diagnostics").textContent =
+      result.diagnostics.map((d) => `${d.code}: ${d.message}`).join("\n") ||
+      studioText("All slides passed the automated visual check.");
+    document.querySelector('[data-panel="presentations"]')?.click();
+    status(studioText`Applied ${template.name} · revision ${saved.revision}`);
+    refreshProjects().catch(report);
+  } finally {
+    state.busy = false;
+  }
+}
+
 async function sendChat() {
   if (state.busy) return;
   const prompt = $("prompt").value.trim(),
     model = $("model").value;
   if (!prompt || !state.doc) return;
-  if (!model) throw new Error("Selecione um modelo local disponível.");
+  if (!model) throw new Error(studioText("Select an available local model."));
   state.busy = true;
   $("send").disabled = true;
   $("cancel").hidden = false;
@@ -609,26 +702,15 @@ async function sendChat() {
         signal: state.chatController.signal,
         onProgress: progress,
         inspect: inspectPresentation,
-        generate: async ({ messages, options, signal }) => {
-          const response = await api("/chat", {
-            method: "POST",
-            signal,
-            body: JSON.stringify({ model_id: model, messages, options }),
-          });
-          return response.message?.content || "";
-        },
+        generate: (input) => generateCopy(model, input),
       });
       if (
         state.doc.id !== projectId ||
         state.doc.revision !== base ||
         state.dirty
       )
-        throw new Error("O documento mudou. Reenvie o pedido após salvar.");
-      const initial =
-        state.doc.slides.length === 1 &&
-        state.doc.slides[0].elements.length === 1 &&
-        state.doc.slides[0].elements[0].text === state.doc.title;
-      const separate = mode === "create" && !initial;
+        throw new Error(studioText("The document changed. Save it and send the request again."));
+      const separate = mode === "create" && !isStarterPresentation(state.doc);
       const saved = await api(
         separate ? "/presentations" : `/presentations/${projectId}`,
         {
@@ -654,11 +736,11 @@ async function sendChat() {
       $("chat-mode").value = "edit";
       $("diagnostics").textContent =
         result.diagnostics.map((d) => `${d.code}: ${d.message}`).join("\n") ||
-        "Todos os slides foram renderizados; nenhum erro detectado nas verificações automáticas.";
+        studioText("All slides rendered and passed the automated checks.");
       chatMessage(
-        `${result.plan.slides.length} slides criados · direção ${result.plan.style}. ${result.summary}${result.plan.assumptions.length ? ` Premissas: ${result.plan.assumptions.join("; ")}` : ""}${result.diagnostics.length ? ` Há ${result.diagnostics.length} observações em Código e validação.` : ""}`,
+        studioText`${result.plan.slides.length} slides created · style ${result.plan.style}. ${result.summary}${result.plan.assumptions.length ? studioText` Assumptions: ${result.plan.assumptions.join("; ")}` : ""}${result.diagnostics.length ? studioText` Code and validation has ${result.diagnostics.length} notes.` : ""}`,
       );
-      progress(`Criação concluída · revisão ${saved.revision}`);
+      progress(studioText`Creation complete · revision ${saved.revision}`);
       return;
     }
     const { instructions } = await api("/presentations/instructions");
@@ -669,7 +751,7 @@ async function sendChat() {
       { role: "user", content: JSON.stringify({ request: prompt, context }) },
     ];
     for (let attempt = 0; attempt < 2; attempt++) {
-      progress("Modelo local refinando o slide…");
+      progress(studioText("The local model is revising the slide…"));
       response = await api("/chat", {
         method: "POST",
         signal: state.chatController.signal,
@@ -692,7 +774,7 @@ async function sendChat() {
           state.doc.revision !== base ||
           state.dirty
         )
-          throw new Error("O documento mudou. Reenvie o pedido após salvar.");
+          throw new Error(studioText("The document changed. Save it and send the request again."));
         const candidate = await api(`/presentations/${projectId}/edit`, {
           method: "POST",
           signal: state.chatController.signal,
@@ -702,7 +784,7 @@ async function sendChat() {
             dry_run: true,
           }),
         });
-        progress("Conferindo a apresentação antes de salvar…");
+        progress(studioText("Checking the presentation before saving…"));
         const issues = await inspectPresentation(candidate, {
           signal: state.chatController.signal,
         });
@@ -722,8 +804,8 @@ async function sendChat() {
         remember();
         state.doc = saved;
         render();
-        chatMessage(parsed.message || "Alterações aplicadas.");
-        progress(`Salvo · revisão ${saved.revision}`);
+        chatMessage(parsed.message || studioText("Changes applied."));
+        progress(studioText`Saved · revision ${saved.revision}`);
         return;
       } catch (e) {
         if (
@@ -736,7 +818,7 @@ async function sendChat() {
           { role: "assistant", content: response.message?.content || "" },
           {
             role: "user",
-            content: `Corrija a resposta anterior. Erro: ${e.message}. Retorne apenas o JSON das operações válidas.`,
+            content: studioText`Correct the previous response: ${e.message}. Return only JSON with valid operations.`,
           },
         );
       }
@@ -744,11 +826,11 @@ async function sendChat() {
   } catch (e) {
     $("creation-progress").textContent =
       e.name === "AbortError"
-        ? "Criação cancelada."
-        : "Criação interrompida. Revise o aviso abaixo.";
+        ? studioText("Creation canceled.")
+        : studioText("Creation stopped. See the message below.");
     if (e.name === "AbortError") {
       chatMessage(
-        "Pedido cancelado. Recarregue se uma alteração já tiver sido salva.",
+        studioText("Request canceled. Reload if a change was already saved."),
       );
     } else {
       chatMessage(e.message);
@@ -764,18 +846,22 @@ async function sendChat() {
     });
   }
 }
+async function localModels() {
+  const groups = await api("/models/all");
+  return groups
+    .filter((group) => group.kind !== "cloud")
+    .flatMap((group) => group.models || [])
+    .map(({ id, label }) => ({ id, label: label || id }));
+}
 async function models() {
   try {
-    const groups = await api("/models/all");
-    $("model").innerHTML = '<option value="">Selecione o modelo local</option>';
-    for (const group of groups) {
-      if (group.kind === "cloud") continue;
-      for (const model of group.models || []) {
-        const opt = document.createElement("option");
-        opt.value = model.id;
-        opt.textContent = model.label || model.id;
-        $("model").append(opt);
-      }
+    const choices = await localModels();
+    $("model").innerHTML = studioText('<option value="">Select a local model</option>');
+    for (const model of choices) {
+      const opt = document.createElement("option");
+      opt.value = model.id;
+      opt.textContent = model.label;
+      $("model").append(opt);
     }
     const preferred = [...$("model").options].find((o) =>
       o.value.includes("qwen3.5:9b"),
@@ -784,7 +870,7 @@ async function models() {
     else if ($("model").options.length > 1) $("model").selectedIndex = 1;
   } catch (e) {
     status(
-      "Daemon indisponível. Inicie o MLX-Pilot para abrir projetos.",
+      studioText("Daemon unavailable. Start MLX Pilot to open projects."),
       true,
     );
   }
@@ -796,7 +882,7 @@ async function exportFile(format) {
   $("export").disabled = true;
   try {
     const progress = (n) =>
-      status(`Exportando ${format.toUpperCase()} · ${Math.round(n * 100)}%`);
+      status(studioText`Exporting ${format.toUpperCase()} · ${Math.round(n * 100)}%`);
     let blob,
       ext = format;
     const name =
@@ -816,7 +902,7 @@ async function exportFile(format) {
         type: "application/json",
       });
     download(blob, `${name}.${ext}`);
-    status(`${format.toUpperCase()} exportado · revisão ${doc.revision}`);
+    status(studioText`${format.toUpperCase()} exported · revision ${doc.revision}`);
   } finally {
     state.busy = false;
     $("export").disabled = false;
@@ -852,7 +938,7 @@ async function present() {
   frame.setAttribute("allow", "fullscreen");
   frame.srcdoc = await exportHtml(state.doc).text();
   const close = document.createElement("button");
-  close.textContent = "✕ Fechar";
+  close.textContent = studioText("✕ Close");
   close.onclick = () => dialog.close();
   dialog.append(frame, close);
   document.body.append(dialog);
@@ -862,18 +948,18 @@ async function present() {
 }
 
 if (root) {
-  root.innerHTML = `<div class="ps-shell">
- <header class="ps-header"><div class="ps-brand"><span class="ps-brand-icon">▧</span><div><strong>Presentation Studio</strong><small>Ideias, em movimento.</small></div></div><input id="ps-title" aria-label="Título da apresentação" placeholder="Minha apresentação"><select id="ps-projects" aria-label="Abrir apresentação"></select><button id="ps-new" class="ps-primary">+ Nova</button><button id="ps-reload" title="Recarregar versão salva">↻</button></header>
- <div class="ps-toolbar"><button id="ps-undo" title="Desfazer">↶</button><button id="ps-redo" title="Refazer">↷</button><span class="ps-divider"></span><select id="ps-layout" aria-label="Layout do novo slide"><option value="title">Capa</option><option value="content">Conteúdo</option><option value="comparison">Comparação</option><option value="image">Imagem</option><option value="chart">Gráfico</option><option value="table">Tabela</option><option value="closing">Encerramento</option></select><button id="ps-add-slide">+ Slide</button><button id="ps-add-text">Texto</button><button id="ps-add-shape">Forma</button><label class="ps-upload">＋ Imagens<input id="ps-upload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label><span class="ps-spacer"></span><button id="ps-play">▶ Apresentar</button><select id="ps-format" aria-label="Formato de exportação"><option value="pdf">PDF</option><option value="pptx">PPTX editável</option><option value="html">HTML animado</option><option value="json">Projeto JSON</option></select><button id="ps-export" class="ps-primary">Exportar ↓</button></div>
- <div class="ps-body"><aside class="ps-slides"><div class="ps-eyebrow">SLIDES <span id="ps-slide-count"></span></div><div id="ps-slides"></div><div class="ps-slide-actions"><button id="ps-move-up" title="Mover slide para cima">↑</button><button id="ps-move-down" title="Mover slide para baixo">↓</button><button id="ps-duplicate" title="Duplicar slide">Duplicar</button><button id="ps-delete-slide" title="Excluir slide">×</button></div><label class="ps-upload ps-import">Importar projeto<input id="ps-import-project" type="file" accept="application/json,.json" hidden></label></aside>
- <main class="ps-center"><div id="ps-viewport" class="ps-viewport"><div id="ps-canvas-wrap"><iframe id="ps-canvas" sandbox="allow-same-origin" title="Slide editável"></iframe></div><div class="ps-canvas-hint">Clique para selecionar · arraste para mover · canto destacado para redimensionar</div></div><div class="ps-note-row"><label>Notas do apresentador<textarea id="ps-notes" rows="2" placeholder="Contexto, fontes e o que você quer dizer…"></textarea></label></div>
- <details class="ps-code"><summary>Código e validação <span>HTML · CSS · JavaScript · JSON</span></summary><div class="ps-code-bar"><select id="ps-code-mode" aria-label="Linguagem"><option value="html">HTML</option><option value="css">CSS</option><option value="js">JavaScript</option><option value="json">Documento JSON</option></select><button id="ps-apply-code">Aplicar código</button><button id="ps-validate">Validar</button><button id="ps-history">Histórico</button></div><textarea id="ps-code" spellcheck="false" aria-label="Código da apresentação"></textarea><pre id="ps-diagnostics"></pre></details></main>
- <aside class="ps-side"><div class="ps-side-tabs"><button data-side="design" class="active">Design</button><button data-side="chat">Chat</button><button data-side="assets">Imagens</button><button data-side="plugins">Plugins</button></div>
- <div id="ps-side-design" class="ps-side-content"><div class="ps-eyebrow">DIREÇÃO VISUAL</div><label>Briefing e animações<textarea id="ps-brief" rows="3" placeholder="Público, referências, tom, cores e movimentos desejados…"></textarea></label><label>Tema<select id="ps-theme"><option value="custom" disabled>Personalizado</option><option value="orbital">Orbital</option><option value="paper">Editorial</option><option value="ocean">Oceano</option><option value="plum">Ameixa</option></select></label><div class="ps-colors">${["background", "foreground", "accent", "muted"].map((k, i) => `<label>${["Fundo", "Texto", "Destaque", "Apoio"][i]}<input id="ps-${k}" type="color"></label>`).join("")}</div><label>Fonte<select id="ps-font">${["Arial", "Georgia", "Verdana", "Helvetica", "Courier New"].map((f) => `<option>${f}</option>`).join("")}</select></label><label class="ps-upload">Importar paleta<input id="ps-palette-file" type="file" accept=".json,.txt,.css" hidden></label><label>Transição do slide<select id="ps-transition"><option value="none">Nenhuma</option><option value="fade">Fade</option><option value="slide">Deslizar</option></select></label><p class="ps-help">Animações no HTML. PDF e PPTX são estáticos.</p><label class="ps-checkbox"><input id="ps-raster" type="checkbox">PPTX como imagens (preserva CSS customizado)</label>
- <hr><div id="ps-inspector-empty" class="ps-help">Selecione um elemento no slide para editar.</div><div id="ps-inspector" hidden><div id="ps-selection" class="ps-eyebrow"></div><label>Texto<textarea id="ps-text" rows="4"></textarea></label><div class="ps-geometry">${["x", "y", "w", "h"].map((k) => `<label>${{ x: "X", y: "Y", w: "Largura", h: "Altura" }[k]}<input id="ps-${k}" type="number" min="0" max="1280"></label>`).join("")}</div><div class="ps-geometry"><label>Tamanho<input id="ps-font-size" type="number" min="10" max="160"></label><label>Cor<input id="ps-text-color" type="color"></label><label>Preenchimento<input id="ps-fill" type="color"></label></div><div class="ps-inline"><button id="ps-bold"><b>B</b></button><button id="ps-align-left">←</button><button id="ps-align-center">↔</button><button id="ps-align-right">→</button><button id="ps-front">Frente</button><button id="ps-delete-element">Excluir</button></div><label>Animação<select id="ps-animation">${["none", "fade", "rise", "slide", "zoom"].map((a) => `<option>${a}</option>`).join("")}</select></label><label>Atraso (ms)<input id="ps-delay" type="number" min="0" max="10000" step="100"></label><label>Dados (JSON)<textarea id="ps-chart-data" rows="5"></textarea></label></div></div>
- <div id="ps-side-chat" class="ps-side-content" hidden><div class="ps-eyebrow">DIREÇÃO DE ARTE COM IA LOCAL</div><select id="ps-model" aria-label="Modelo local"><option>Carregando modelos…</option></select><button id="ps-refresh-models">Atualizar modelos</button><label>O que vamos fazer?<select id="ps-chat-mode"><option value="create">Criar apresentação completa</option><option value="append">Acrescentar slides</option><option value="edit">Refinar apresentação atual</option></select></label><p class="ps-help">Basta uma ideia. A IA planeja a história, compõe cada slide e revisa o resultado. Paleta, briefing e imagens orientam a criação. Em projetos existentes, criar abre uma nova apresentação.</p><div id="ps-creation-progress" class="ps-help" role="status" aria-live="polite"></div><div id="ps-messages"><p class="ps-message">Ex.: “Uma apresentação sobre jardins urbanos.” Vou definir público, roteiro e direção visual. Você pode pedir até 12 slides por vez, escolher um estilo ou pedir animações. A criação completa pode levar alguns minutos no modelo local.</p></div><textarea id="ps-prompt" rows="4" placeholder="Conte sua ideia; eu cuido da composição e dos detalhes." aria-label="Pedido para a IA"></textarea><div class="ps-inline"><button id="ps-send" class="ps-primary">Criar ou refinar ↑</button><button id="ps-cancel" hidden>Cancelar</button></div></div>
- <div id="ps-side-assets" class="ps-side-content" hidden><div class="ps-eyebrow">REFERÊNCIAS E IMAGENS</div><p class="ps-help">Arraste imagens para o editor ou use “＋ Imagens”. Adicione uma descrição para orientar modelos sem visão. Extraia uma cor de destaque com “Paleta”.</p><div id="ps-assets"></div></div>
- <div id="ps-side-plugins" class="ps-side-content" hidden><div class="ps-eyebrow">PLUGINS WASM</div><p class="ps-help">Pacotes locais, com permissões explícitas e execução limitada.</p><div id="ps-plugins"></div><label class="ps-upload">Instalar pacote .mlxplugin.json<input id="ps-install-plugin" type="file" accept=".json" hidden></label><pre id="ps-plugin-review"></pre><button id="ps-confirm-plugin" hidden>Conceder permissões e instalar</button></div>
+  root.innerHTML = studioText`<div class="ps-shell">
+ <header class="ps-header"><div class="ps-brand"><span class="ps-brand-icon">▧</span><div><strong>Presentation Studio</strong><small>Edit and present slides</small></div></div><input id="ps-title" aria-label="Presentation title" placeholder="My presentation"><select id="ps-projects" aria-label="Open presentation"></select><button id="ps-new" class="ps-primary">+ New</button><button id="ps-reload" title="Reload saved version">↻</button></header>
+ <div class="ps-toolbar"><button id="ps-undo" title="Undo">↶</button><button id="ps-redo" title="Redo">↷</button><span class="ps-divider"></span><select id="ps-layout" aria-label="New slide layout"><option value="title">Cover</option><option value="content">Content</option><option value="comparison">Comparison</option><option value="image">Image</option><option value="chart">Chart</option><option value="table">Table</option><option value="closing">Closing</option></select><button id="ps-add-slide">+ Slide</button><button id="ps-add-text">Text</button><button id="ps-add-shape">Shape</button><label class="ps-upload">＋ Images<input id="ps-upload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden></label><span class="ps-spacer"></span><button id="ps-play">▶ Present</button><select id="ps-format" aria-label="Export format"><option value="pdf">PDF</option><option value="pptx">Editable PPTX</option><option value="html">Animated HTML</option><option value="json">Project JSON</option></select><button id="ps-export" class="ps-primary">Export ↓</button></div>
+ <div class="ps-body"><aside class="ps-slides"><div class="ps-eyebrow">SLIDES <span id="ps-slide-count"></span></div><div id="ps-slides"></div><div class="ps-slide-actions"><button id="ps-move-up" title="Move slide up">↑</button><button id="ps-move-down" title="Move slide down">↓</button><button id="ps-duplicate" title="Duplicate slide">Duplicate</button><button id="ps-delete-slide" title="Delete slide">×</button></div><label class="ps-upload ps-import">Import project<input id="ps-import-project" type="file" accept="application/json,.json" hidden></label></aside>
+ <main class="ps-center"><div id="ps-viewport" class="ps-viewport"><div id="ps-canvas-wrap"><iframe id="ps-canvas" sandbox="allow-same-origin" title="Editable slide"></iframe></div><div class="ps-canvas-hint">Click to select · drag to move · drag the highlighted corner to resize</div></div><div class="ps-note-row"><label>Speaker notes<textarea id="ps-notes" rows="2" placeholder="Context, sources, and what you want to say…"></textarea></label></div>
+ <details class="ps-code"><summary>Code and validation <span>HTML · CSS · JavaScript · JSON</span></summary><div class="ps-code-bar"><select id="ps-code-mode" aria-label="Language"><option value="html">HTML</option><option value="css">CSS</option><option value="js">JavaScript</option><option value="json">JSON document</option></select><button id="ps-apply-code">Apply code</button><button id="ps-validate">Validate</button><button id="ps-history">History</button></div><textarea id="ps-code" spellcheck="false" aria-label="Presentation code"></textarea><pre id="ps-diagnostics"></pre></details></main>
+ <aside class="ps-side"><div class="ps-side-tabs"><button data-side="design" class="active">Design</button><button data-side="chat">Chat</button><button data-side="assets">Images</button><button data-side="plugins">Plugins</button></div>
+ <div id="ps-side-design" class="ps-side-content"><div class="ps-eyebrow">VISUAL DESIGN</div><label>Brief and animation<textarea id="ps-brief" rows="3" placeholder="Audience, references, tone, colors, and motion…"></textarea></label><label>Theme<select id="ps-theme"><option value="custom" disabled>Custom</option><option value="orbital">Orbital</option><option value="paper">Editorial</option><option value="ocean">Ocean</option><option value="plum">Plum</option></select></label><div class="ps-colors">${["background", "foreground", "accent", "muted"].map((k, i) => `<label>${[studioText("Background"), studioText("Text"), studioText("Accent"), studioText("Muted")][i]}<input id="ps-${k}" type="color"></label>`).join("")}</div><label>Font<select id="ps-font">${["Arial", "Georgia", "Verdana", "Helvetica", "Courier New"].map((f) => `<option>${f}</option>`).join("")}</select></label><label class="ps-upload">Import palette<input id="ps-palette-file" type="file" accept=".json,.txt,.css" hidden></label><label>Slide transition<select id="ps-transition"><option value="none">None</option><option value="fade">Fade</option><option value="slide">Slide</option></select></label><p class="ps-help">HTML preserves animation. PDF and PPTX are static.</p><label class="ps-checkbox"><input id="ps-raster" type="checkbox">PPTX slides as images (preserves custom CSS)</label>
+ <hr><div id="ps-inspector-empty" class="ps-help">Select an element on the slide to edit it.</div><div id="ps-inspector" hidden><div id="ps-selection" class="ps-eyebrow"></div><label>Text<textarea id="ps-text" rows="4"></textarea></label><div class="ps-geometry">${["x", "y", "w", "h"].map((k) => `<label>${{ x: "X", y: "Y", w: studioText("Width"), h: studioText("Height") }[k]}<input id="ps-${k}" type="number" min="0" max="1280"></label>`).join("")}</div><div class="ps-geometry"><label>Size<input id="ps-font-size" type="number" min="10" max="160"></label><label>Color<input id="ps-text-color" type="color"></label><label>Fill<input id="ps-fill" type="color"></label></div><div class="ps-inline"><button id="ps-bold"><b>B</b></button><button id="ps-align-left">←</button><button id="ps-align-center">↔</button><button id="ps-align-right">→</button><button id="ps-front">Bring to front</button><button id="ps-delete-element">Delete</button></div><label>Animation<select id="ps-animation">${["none", "fade", "rise", "slide", "zoom"].map((a) => `<option>${a}</option>`).join("")}</select></label><label>Delay (ms)<input id="ps-delay" type="number" min="0" max="10000" step="100"></label><label>Data (JSON)<textarea id="ps-chart-data" rows="5"></textarea></label></div></div>
+ <div id="ps-side-chat" class="ps-side-content" hidden><div class="ps-eyebrow">LOCAL AI DESIGN</div><select id="ps-model" aria-label="Local model"><option>Loading models…</option></select><button id="ps-refresh-models">Refresh models</button><label>What would you like to do?<select id="ps-chat-mode"><option value="create">Create a full presentation</option><option value="append">Add slides</option><option value="edit">Refine current presentation</option></select></label><p class="ps-help">The model plans the story, composes each slide, and reviews the result using the palette, brief, and images. Creating a full presentation opens a new project.</p><div id="ps-creation-progress" class="ps-help" role="status" aria-live="polite"></div><div id="ps-messages"><p class="ps-message">Try “Create a presentation about urban gardens.” Request up to 12 slides and specify a style or animation. The local model can take several minutes to create a full presentation.</p></div><textarea id="ps-prompt" rows="4" placeholder="Describe your idea or the changes you want." aria-label="Request for the AI model"></textarea><div class="ps-inline"><button id="ps-send" class="ps-primary">Create or refine ↑</button><button id="ps-cancel" hidden>Cancel</button></div></div>
+ <div id="ps-side-assets" class="ps-side-content" hidden><div class="ps-eyebrow">REFERENCES AND IMAGES</div><p class="ps-help">Drag images into the editor or choose “＋ Images”. Add descriptions for text-only models. Choose “Palette” to extract an accent color.</p><div id="ps-assets"></div></div>
+ <div id="ps-side-plugins" class="ps-side-content" hidden><div class="ps-eyebrow">WASM PLUGINS</div><p class="ps-help">Local packages run with the permissions you grant.</p><div id="ps-plugins"></div><label class="ps-upload">Install .mlxplugin.json package<input id="ps-install-plugin" type="file" accept=".json" hidden></label><pre id="ps-plugin-review"></pre><button id="ps-confirm-plugin" hidden>Grant permissions and install</button></div>
  </aside></div><footer class="ps-footer"><span id="ps-status" role="status">Conectando ao daemon…</span><span>1280 × 720 · 16:9 · local</span></footer></div>`;
   button("new", create);
   button("reload", async () => {
@@ -881,7 +967,7 @@ if (root) {
     if (
       state.dirty &&
       !window.confirm(
-        "Descartar alterações locais e recarregar? Exporte JSON primeiro para guardar uma cópia.",
+        studioText("Discard local changes and reload? Export the project as JSON first to keep a copy."),
       )
     )
       return;
@@ -945,7 +1031,7 @@ if (root) {
   );
   button("delete-slide", () => {
     if (state.doc.slides.length < 2)
-      throw new Error("Mantenha pelo menos um slide.");
+      throw new Error(studioText("Keep at least one slide."));
     change((d) => {
       d.slides.splice(state.index, 1);
       state.selected = null;
@@ -1082,7 +1168,7 @@ if (root) {
       const file = e.target.files[0];
       if (!file) return;
       if (file.size > 24 * 1024 * 1024)
-        throw new Error("Projeto maior que 24 MB.");
+        throw new Error(studioText("Project exceeds the 24 MB limit."));
       const doc = JSON.parse(await file.text());
       await create();
       doc.id = state.doc.id;
@@ -1122,7 +1208,7 @@ if (root) {
     try {
       issues = await inspectPresentation(clone(state.doc), {
         onProgress: (n) =>
-          status(`Conferindo todos os slides · ${Math.round(n * 100)}%`),
+          status(studioText`Checking all slides · ${Math.round(n * 100)}%`),
       });
     } finally {
       state.busy = false;
@@ -1130,19 +1216,19 @@ if (root) {
     $("diagnostics").textContent =
       issues
         .map((x) => `${x.code} · ${x.slide_id}/${x.element_id}: ${x.message}`)
-        .join("\n") || "Documento válido.";
-    status(`${issues.length} observações de layout`);
+        .join("\n") || studioText("Document is valid.");
+    status(studioText`${issues.length} layout notes`);
   });
   button("history", async () => {
     await save();
     const h = await api(`/presentations/${state.doc.id}/history`);
     const answer = window.prompt(
-      `Revisão atual: ${h.current}. Revisões disponíveis: ${h.revisions.join(", ") || "nenhuma"}. Informe a revisão para restaurar:`,
+      studioText`Current revision: ${h.current}. Available revisions: ${h.revisions.join(", ") || studioText("none")}. Enter a revision to restore:`,
     );
     if (!answer) return;
     const revision = Number(answer);
     if (!h.revisions.includes(revision))
-      throw new Error("Revisão indisponível.");
+      throw new Error(studioText("Revision unavailable."));
     const saved = await api(`/presentations/${state.doc.id}/restore`, {
       method: "POST",
       body: JSON.stringify({ revision, base_revision: state.doc.revision }),
@@ -1167,16 +1253,16 @@ if (root) {
   );
   async function loadPlugins() {
     $("plugins").innerHTML =
-      '<p class="ps-help">Instale, abra, ative, desative e remova plugins na central de plugins.</p><button id="ps-open-manager">Abrir central de plugins</button>';
+      studioText('<p class="ps-help">Install, open, enable, disable, and remove plugins in the Plugins panel.</p><button id="ps-open-manager">Open Plugins</button>');
     $("open-manager").onclick = () =>
       document.querySelector('[data-panel="plugins"]').click();
   }
   $("install-plugin").closest("label").hidden = true;
   window.addEventListener("mlx:plugins-changed", ({ detail }) => {
-    const enabled = detail.plugins.some(
-      (p) => p.manifest.id === "presentation" && p.enabled,
-    );
-    if (!enabled) {
+    const enabled = (id) => pluginAvailable(detail.plugins, id);
+    if (!enabled("presentation_templates") || !enabled("presentation"))
+      closeTemplateGallery();
+    if (!enabled("presentation")) {
       clearTimeout(state.saveTimer);
       state.chatController?.abort();
     } else if (!state.doc)
@@ -1214,6 +1300,14 @@ if (root) {
   });
   window.PresentationStudio = {
     getDocument: () => clone(state.doc),
+    openTemplateGallery: () =>
+      openTemplateGallery({
+        models: async () => {
+          await requireTemplatePlugins();
+          return localModels();
+        },
+        generate: createFromTemplate,
+      }),
     save,
     load,
     refreshProjects,

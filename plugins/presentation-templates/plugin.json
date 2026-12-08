@@ -1,0 +1,15 @@
+{
+  "api_version": 1,
+  "id": "presentation_templates",
+  "name": "Template Gallery",
+  "version": "1.0.0",
+  "permissions": ["compute"],
+  "tools": [
+    {
+      "name": "list_templates",
+      "description": "List built-in presentation templates with their palettes, visual direction, and recommended slide layouts.",
+      "export": "list_templates",
+      "parameters": { "type": "object", "additionalProperties": false }
+    }
+  ]
+}

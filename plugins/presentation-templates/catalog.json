@@ -1,0 +1,50 @@
+[
+  {
+    "id": "revista-campo",
+    "name": "Field Journal",
+    "description": "Research and explanations with serif typography and a paper-and-ink palette.",
+    "theme": {
+      "background": "#f7f4ed",
+      "foreground": "#263138",
+      "accent": "#9b3d28",
+      "muted": "#535f65",
+      "font": "Georgia"
+    },
+    "style": "editorial",
+    "motion": "subtle",
+    "density": "reading",
+    "layouts": ["hero", "split", "statement", "closing"]
+  },
+  {
+    "id": "sala-decisao",
+    "name": "Decision Room",
+    "description": "Comparisons, data, and recommendations in deep blue with a bright green accent.",
+    "theme": {
+      "background": "#101b2d",
+      "foreground": "#f6f3eb",
+      "accent": "#baf66d",
+      "muted": "#a5b1c2",
+      "font": "Arial"
+    },
+    "style": "minimal",
+    "motion": "none",
+    "density": "reading",
+    "layouts": ["hero", "comparison", "chart", "closing"]
+  },
+  {
+    "id": "ritmo-oficina",
+    "name": "Workshop Flow",
+    "description": "Workshops and demos with stepped layouts, plum tones, and staggered animation.",
+    "theme": {
+      "background": "#211529",
+      "foreground": "#f8edf5",
+      "accent": "#ffbca6",
+      "muted": "#c6abc5",
+      "font": "Georgia"
+    },
+    "style": "bold",
+    "motion": "expressive",
+    "density": "speaker",
+    "layouts": ["hero", "statement", "steps", "cards", "closing"]
+  }
+]

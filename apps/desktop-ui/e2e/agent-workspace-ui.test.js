@@ -1926,9 +1926,9 @@ test("an available engine leaves the desktop usable while Ollama downloads", asy
   try {
     await flush(10);
     assert.equal(fixture.document.getElementById("runtime-notice").hidden, false);
-    assert.match(fixture.document.getElementById("runtime-notice").textContent, /16%/);
+    assert.match(fixture.document.getElementById("runtime-notice").textContent, /Preparing local runtimes.*16%/);
     assert.ok(fixture.fetchCalls.some(r => r.path === "/agent/config"));
-    assert.equal(fixture.document.getElementById("agent-daemon-status").textContent, "Degradado");
+    assert.equal(fixture.document.getElementById("agent-daemon-status").textContent, "Degraded");
   } finally { fixture.cleanup(); }
 });
 

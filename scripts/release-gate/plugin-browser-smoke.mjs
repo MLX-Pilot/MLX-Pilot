@@ -39,7 +39,7 @@ async function serveDesktop() {
   }
 }
 
-async function verifyExport(format, filename, doc) {
+async function verifyExport(format, filename, doc, studioLanguage) {
   const bytes = await fs.readFile(filename);
   if (format === 'pdf') {
     const pdf = bytes.toString('latin1');
@@ -56,6 +56,8 @@ async function verifyExport(format, filename, doc) {
   } else {
     const html = bytes.toString('utf8');
     assert.match(html, /^<!doctype html>/i);
+    assert.equal(html.match(/<html lang="([^"]+)"/i)?.[1], studioLanguage,
+      'The standalone HTML must declare the Studio language');
     assert.ok(html.includes(`<title>${doc.title}</title>`) && html.includes(book.title));
   }
   return { path: filename, bytes: bytes.length, slides: doc.slides.length };
@@ -98,13 +100,16 @@ export async function runPluginBrowserSmoke({ outputDir = process.env.RELEASE_GA
     const open = card.locator('[data-open]');
     const grant = page.locator('input[name="grant"][value="documents:read"]');
     const saveConfiguration = async () => {
+      const documentReadGranted = await grant.isChecked();
       const [response] = await Promise.all([
         page.waitForResponse(r => r.url() === daemon.baseUrl + pluginApi + '/configuration' && r.request().method() === 'PUT'),
         page.locator('#pm-save-configuration').click(),
       ]);
       assert.equal(response.status(), 200, await response.text());
-      await page.locator('#pm-configuration-status').filter({ hasText: /configuration saved|configuração salva/i }).waitFor();
       await page.locator('#plugin-manager[aria-busy]').waitFor({ state: 'hidden' });
+      const savedConfig = await ok('GET', pluginApi + '/configuration');
+      assert.equal(savedConfig.grants.includes('documents:read'), documentReadGranted);
+      assert.equal(await grant.isChecked(), documentReadGranted);
     };
     const pass = (evidence = {}) => { cases.push({ id: current, status: 'pass', evidence }); current = null; };
     const getDoc = () => ok('GET', `/presentations/${doc.id}`);
@@ -217,13 +222,14 @@ export async function runPluginBrowserSmoke({ outputDir = process.env.RELEASE_GA
     pass({ status: 409, winningRevision: doc.revision });
 
     current = 'exports';
+    const studioLanguage = await page.evaluate(() => window.MLXPilotLocale?.language || 'en-US');
     for (const format of ['pdf', 'pptx', 'html']) {
       await page.locator('#ps-format').selectOption(format);
       const [download] = await Promise.all([page.waitForEvent('download', { timeout: 90_000 }), page.locator('#ps-export').click()]);
       assert.ok(download.suggestedFilename().endsWith(`.${format}`));
       const filename = path.join(dir, `caderno.${format}`);
       await download.saveAs(filename);
-      artifacts.exports[format] = await verifyExport(format, filename, doc);
+      artifacts.exports[format] = await verifyExport(format, filename, doc, studioLanguage);
     }
     pass({ formats: Object.keys(artifacts.exports) });
 

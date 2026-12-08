@@ -1,8 +1,13 @@
-import { palettes } from "./document.js";
+import portugueseCopy from "./locale.pt-BR.js";
+const designText = globalThis.MLXPilotLocale?.createTranslator("design", portugueseCopy["design"]) ??
+  ((message, ...values) => typeof message === "string" ? message : String.raw({ raw: message }, ...values));
+
+import { palettes, WIDTH } from "./document.js";
 
 export const LAYOUTS = Object.freeze([
   "hero",
   "split",
+  "comparison",
   "cards",
   "steps",
   "statement",
@@ -33,27 +38,27 @@ const validId = (value) =>
 function text(value, name, max, required = false, paragraphs = false) {
   if (value == null && !required) return "";
   if (typeof value !== "string")
-    fail(`${name}: forneça texto, não um objeto ou número.`);
+    fail(designText`${name}: Provide a text value.`);
   const result = paragraphs ? value.trim() : value.trim().replace(/\s+/gu, " ");
-  if (required && !result) fail(`${name}: informe um texto com conteúdo.`);
+  if (required && !result) fail(designText`${name}: Enter nonempty text.`);
   if ([...result].length > max)
     fail(
-      `${name}: máximo ${max} caracteres; resuma e mova detalhes para notes. Não corte palavras.`,
+      designText`${name}: Use at most ${max} characters. Condense the text and move details to notes while preserving complete words.`,
     );
   return result;
 }
 
 /** Content contracts are deliberately smaller than the document schema.
  * hero/statement/closing/chart: body and takeaway, no items.
- * cards/steps: 2–3 items. split: 0–2 items, or body with an image.
+ * cards/steps: 2–3 items. comparison: 2 items. split: 0–2 items, or body with an image.
  * Images belong to hero/split/closing; chart values must come from supplied data.
  * Character limits are ceilings, not a promise that every string fits every column.
  * composeSlide reports the field to repair when the actual line budget is exceeded.
  */
 export function validateSlideSpec(value, assets = []) {
-  if (!record(value)) fail("O slide deve ser um objeto JSON.");
+  if (!record(value)) fail(designText("A slide must be a JSON object."));
   if (!LAYOUTS.includes(value.layout))
-    fail(`layout: escolha ${LAYOUTS.join(", ")}.`);
+    fail(designText`layout: Choose from ${LAYOUTS.join(", ")}.`);
   const spec = {
     layout: value.layout,
     eyebrow: text(value.eyebrow, "eyebrow", SLIDE_SPEC_LIMITS.eyebrow),
@@ -65,19 +70,21 @@ export function validateSlideSpec(value, assets = []) {
     asset_id: value.asset_id ?? null,
   };
   if (value.items != null && !Array.isArray(value.items))
-    fail("items: forneça uma lista.");
+    fail(designText("items must be an array."));
   const items = value.items ?? [];
-  const grouped = ["cards", "steps"].includes(spec.layout);
+  const grouped = ["cards", "steps", "comparison"].includes(spec.layout);
+  if (spec.layout === "comparison" && items.length !== 2)
+    fail(designText("comparison requires exactly two items, one on each side."));
   if (grouped && (items.length < 2 || items.length > 3))
-    fail(`${spec.layout}: use exatamente 2 ou 3 items.`);
+    fail(designText`${spec.layout}: Use two or three items.`);
   if (spec.layout === "split" && items.length > 2)
-    fail("split: use no máximo 2 items.");
+    fail(designText("split supports up to two items."));
   if (!grouped && spec.layout !== "split" && items.length)
     fail(
-      `${spec.layout}: não aceita items; use body/takeaway ou mude para cards/steps.`,
+      designText`${spec.layout}: Use body or takeaway, or switch to cards or steps to use items.`,
     );
   spec.items = items.map((item, i) => {
-    if (!record(item)) fail(`items[${i}]: forneça {title, body}.`);
+    if (!record(item)) fail(designText`items[${i}]: Provide {title, body}.`);
     return {
       title: text(
         item.title,
@@ -94,14 +101,14 @@ export function validateSlideSpec(value, assets = []) {
       !assets.some((asset) => asset.id === spec.asset_id)
     )
       fail(
-        "asset_id: selecione um id real da lista de imagens fornecidas, ou null.",
+        designText("asset_id must be an available image ID or null."),
       );
     if (!["hero", "split", "closing"].includes(spec.layout))
       fail(
-        `${spec.layout}: imagens usam hero/split/closing; escolha esse layout ou asset_id:null.`,
+        designText`${spec.layout}: Use an image with hero, split, or closing, or set asset_id to null.`,
       );
     if (spec.items.length)
-      fail("split: use imagem com body, ou items sem imagem.");
+      fail(designText("split supports an image with body text or a list of items."));
   }
   if (
     spec.layout === "split" &&
@@ -110,12 +117,12 @@ export function validateSlideSpec(value, assets = []) {
     !spec.asset_id
   )
     fail(
-      "split: forneça body, items ou uma imagem real para construir a composição.",
+      designText("split requires body text, items, or an available image."),
     );
   if (spec.layout === "chart") {
     if (!record(value.chart))
       fail(
-        "chart: forneça labels, values e source com dados reais do usuário.",
+        designText("chart requires labels, values, and source using the user's data."),
       );
     const { labels, values, source } = value.chart;
     if (
@@ -125,7 +132,7 @@ export function validateSlideSpec(value, assets = []) {
       labels.length > 6 ||
       labels.length !== values.length
     )
-      fail("chart: use 2–6 labels e o mesmo número de values.");
+      fail(designText("chart requires two to six labels and the same number of values."));
     if (
       !values.every(
         (number) =>
@@ -133,7 +140,7 @@ export function validateSlideSpec(value, assets = []) {
       )
     )
       fail(
-        "chart.values: use somente números finitos não negativos fornecidos pelo usuário.",
+        designText("chart.values must be finite, nonnegative numbers supplied by the user."),
       );
     spec.chart = {
       labels: labels.map((label, i) =>
@@ -143,7 +150,7 @@ export function validateSlideSpec(value, assets = []) {
       source: text(source, "chart.source", SLIDE_SPEC_LIMITS.chartSource, true),
     };
   } else if (value.chart != null)
-    fail("chart: dados de gráfico requerem layout:'chart'.");
+    fail(designText("Chart data requires layout:'chart'."));
   return spec;
 }
 
@@ -178,9 +185,8 @@ function onColor(background, foreground) {
       b = luminance(color);
     return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
   };
-  return [foreground, "#101820", "#ffffff"].sort(
-    (a, b) => contrast(b) - contrast(a),
-  )[0];
+  if (contrast(foreground) >= 4.5) return foreground;
+  return contrast("#101820") > contrast("#ffffff") ? "#101820" : "#ffffff";
 }
 
 // Conservative font metrics keep the same composition in the browser and native PPTX.
@@ -220,15 +226,15 @@ function linesOf(value, width, size, font, bold) {
   return lines;
 }
 
-function balancedTitle(value, width, size, font) {
+function balanceTwoLines(value, width, size, font, bold) {
   const words = value.split(" ");
   let result = null,
     difference = Infinity;
   for (let at = 1; at < words.length; at++) {
     const first = words.slice(0, at).join(" "),
       second = words.slice(at).join(" ");
-    const firstWidth = widthOf(first, size, font, true),
-      secondWidth = widthOf(second, size, font, true);
+    const firstWidth = widthOf(first, size, font, bold),
+      secondWidth = widthOf(second, size, font, bold);
     if (firstWidth > width || secondWidth > width) continue;
     const candidate = Math.abs(firstWidth - secondWidth);
     if (candidate < difference) {
@@ -262,10 +268,10 @@ export function composeSlide(
   } = {},
 ) {
   const spec = validateSlideSpec(value, assets);
-  if (!STYLES.includes(style)) fail(`style: escolha ${STYLES.join(", ")}.`);
-  if (!MOTIONS.includes(motion)) fail(`motion: escolha ${MOTIONS.join(", ")}.`);
+  if (!STYLES.includes(style)) fail(designText`style: Choose from ${STYLES.join(", ")}.`);
+  if (!MOTIONS.includes(motion)) fail(designText`motion: Choose from ${MOTIONS.join(", ")}.`);
   if (!validId(id))
-    fail("id: use 1–80 letras, números, hífens ou sublinhados.");
+    fail(designText("id must contain 1–80 letters, numbers, hyphens, or underscores."));
   if (
     !Number.isInteger(index) ||
     !Number.isInteger(total) ||
@@ -275,7 +281,7 @@ export function composeSlide(
     total > 60
   )
     fail(
-      "index/total: informe a posição do slide (base zero) e total entre 1 e 60.",
+      designText("index is the zero-based slide position. total must be between 1 and 60."),
     );
   const t = { ...palettes.orbital, ...theme };
   if (
@@ -283,13 +289,13 @@ export function composeSlide(
       (color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color),
     )
   )
-    fail("theme: as cores devem usar #RRGGBB.");
+    fail(designText("Theme colors must use #RRGGBB."));
   if (
     !["Arial", "Georgia", "Verdana", "Helvetica", "Courier New"].includes(
       t.font,
     )
   )
-    fail("theme.font: fonte não suportada.");
+    fail(designText("theme.font is unsupported."));
   const prefix = id.length <= 54 ? id : `${id.slice(0, 44)}-${hash(id)}`;
   const slide = {
     id,
@@ -298,7 +304,8 @@ export function composeSlide(
     transition:
       motion === "none"
         ? "none"
-        : motion === "expressive" && ["split", "steps"].includes(spec.layout)
+        : motion === "expressive" &&
+            ["split", "comparison", "steps"].includes(spec.layout)
           ? "slide"
           : "fade",
     elements: [],
@@ -328,21 +335,24 @@ export function composeSlide(
       data: null,
       ...content,
     };
-    if (motion !== "none" && kind !== "shape") {
-      element.animation =
-        motion === "subtle"
-          ? kind === "image"
-            ? "fade"
-            : "rise"
-          : kind === "image"
-            ? "zoom"
-            : name.startsWith("item")
-              ? "slide"
-              : "rise";
-      element.delay_ms = Math.min(
-        600,
-        order * (motion === "expressive" ? 75 : 45),
-      );
+    if (motion !== "none" && kind !== "shape" && name !== "page") {
+      const strong = motion === "expressive";
+      const group = /^(?:item|step-number)-(\d+)/.exec(name);
+      const step = group ? Number(group[1]) : 0;
+      const supportDelay = strong ? 150 : 110;
+      if (name === "title") element.animation = "rise";
+      else if (name === "eyebrow") element.animation = "fade";
+      else if (kind === "image") {
+        element.animation = strong ? "zoom" : "fade";
+        element.delay_ms = supportDelay;
+      } else if (group) {
+        element.animation = strong && spec.layout === "steps" ? "slide" : "rise";
+        element.delay_ms =
+          supportDelay + step * 85 + (name.endsWith("-body") ? 45 : 0);
+      } else {
+        element.animation = name === "takeaway" ? "rise" : "fade";
+        element.delay_ms = name === "takeaway" ? 405 : supportDelay;
+      }
     }
     slide.elements.push(element);
     return element;
@@ -365,6 +375,7 @@ export function composeSlide(
       color = t.foreground,
       align = "left",
       field = name,
+      balance = false,
     } = {},
   ) {
     if (!content) return null;
@@ -379,29 +390,31 @@ export function composeSlide(
           "text",
           name,
           { x, y, w, h },
-          { text: lines.join("\n"), style: { fontSize, bold, color, align } },
+          {
+            text:
+              (balance && lines.length === 2 &&
+                balanceTwoLines(content, w, fontSize, t.font, bold)) ||
+              lines.join("\n"),
+            style: { fontSize, bold, color, align },
+          },
         );
     }
     fail(
-      `${field}: texto não cabe em ${Math.min(maxLines, Math.floor((h - 4) / (min * 1.18)))} linhas neste layout. Resuma esse campo, mova detalhes para notes ou escolha outro layout; o texto não foi cortado.`,
+      designText`${field}: Text exceeds the ${Math.min(maxLines, Math.floor((h - 4) / (min * 1.18)))}-line limit. Shorten this field, move details to notes, or choose another layout.`,
     );
   }
   function title(
     y,
     { x = 64, w = 1152, size = 60, h = 148, align = "left" } = {},
   ) {
-    const heading = copy("title", spec.title, x, y, w, h, {
+    return copy("title", spec.title, x, y, w, h, {
       size,
       min: 48,
       maxLines: 2,
       bold: true,
       align,
+      balance: true,
     });
-    if (heading.text.split("\n").length === 2)
-      heading.text =
-        balancedTitle(spec.title, w, heading.style.fontSize, t.font) ||
-        heading.text;
-    return heading;
   }
   function image(x, y, w, h) {
     const asset = assets.find((entry) => entry.id === spec.asset_id);
@@ -417,49 +430,6 @@ export function composeSlide(
         text: asset.description || asset.name || "",
       },
     );
-  }
-  function abstract(x, y, w, h) {
-    // Abstract editorial marks convey rhythm, never pretend to represent data.
-    const offset = (index % 3) * 18;
-    if (style === "minimal") {
-      shape("visual-line", x + 64, y + 24, 2, h - 48, t.accent);
-      shape(
-        "visual-square",
-        x + 116,
-        y + 54,
-        Math.min(120, w - 140),
-        120,
-        surface,
-      );
-      shape(
-        "visual-rule",
-        x + 116,
-        y + 195,
-        Math.min(180, w - 140),
-        3,
-        t.accent,
-      );
-    } else {
-      shape("visual-back", x + 26, y + 6, w - 52, h - 32, surface, {
-        radius: style === "bold" ? 24 : 0,
-      });
-      shape(
-        "visual-block",
-        x + 68 + offset,
-        y + 30,
-        Math.min(180, w - 124),
-        h - 84,
-        t.accent,
-        {
-          opacity: style === "bold" ? 1 : 0.82,
-          radius: style === "bold" ? 20 : 0,
-        },
-      );
-      shape("visual-cut", x + 32, y + h - 86, w - 76, 34, t.background);
-      shape("visual-spine", x + w - 62, y + 68, 2, h - 90, t.foreground, {
-        opacity: 0.5,
-      });
-    }
   }
   function takeaway(
     y = 554,
@@ -499,11 +469,8 @@ export function composeSlide(
   });
 
   if (spec.layout === "hero") {
-    title(spec.asset_id ? 124 : 144, {
-      size: style === "minimal" ? 60 : 68,
-      h: 168,
-    });
     if (spec.asset_id) {
+      title(124, { size: style === "minimal" ? 60 : 68, h: 168 });
       copy("body", spec.body, 64, 320, 568, 192, {
         size: 30,
         min: 24,
@@ -512,36 +479,64 @@ export function composeSlide(
       image(704, 312, 512, 246);
       takeaway(536, 64, 608, 72);
     } else {
-      copy("body", spec.body, 64, 346, 752, 158, {
-        size: 30,
-        min: 24,
-        maxLines: 5,
+      const inset = style === "minimal" ? 64 : 104;
+      const width = WIDTH - 2 * inset;
+      if (style !== "minimal") {
+        shape("cover-panel", 64, 120, 1152, 475, surface, {
+          radius: style === "bold" ? 20 : 0,
+        });
+        shape("cover-edge", 64, 120, style === "bold" ? 12 : 5, 475, t.accent);
+      }
+      title(158, { x: inset, w: width, size: 68, h: 168 });
+      copy("body", spec.body, inset, 366, width, 118, {
+        size: 32,
+        min: 26,
+        maxLines: 3,
+        balance: true,
       });
-      abstract(900, 324, 316, 244);
-      takeaway(538, 64, 752, 72);
+      takeaway(508, inset, width, 72);
     }
   } else if (spec.layout === "split") {
     title(118, { size: 58, h: 140 });
-    copy("body", spec.body, 64, 296, 496, 234, {
-      size: 30,
-      min: 24,
-      maxLines: 7,
-    });
-    shape("column-rule", 608, 292, 2, 240, line);
+    const hasSupport = Boolean(spec.asset_id || spec.items.length);
+    const sideBySide = !spec.body && spec.items.length === 2;
+    const singleItem = !spec.body && spec.items.length === 1;
+    const columnRule = Boolean(spec.asset_id || (spec.body && hasSupport) || sideBySide);
+    if (!hasSupport || singleItem) {
+      shape("explanation-panel", 64, 280, 1152, 246, surface);
+      shape("explanation-edge", 64, 280, 5, 246, t.accent);
+    }
+    copy(
+      "body",
+      spec.body,
+      hasSupport ? 64 : 104,
+      296,
+      hasSupport ? 496 : 1064,
+      212,
+      {
+        size: hasSupport ? 30 : 38,
+        min: 24,
+        maxLines: hasSupport ? 7 : 4,
+      },
+    );
+    if (columnRule) shape("column-rule", 608, 292, 2, 240, line);
     if (spec.asset_id) image(656, 286, 560, 252);
     else if (spec.items.length) {
-      const rowHeight = spec.items.length === 1 ? 252 : 132;
+      const stacked = Boolean(spec.body && spec.items.length === 2);
+      const rowHeight = stacked ? 132 : 232;
       spec.items.forEach((item, i) => {
-        const y = 282 + i * 136;
+        const x = singleItem ? 104 : sideBySide && i === 0 ? 64 : 656;
+        const w = singleItem ? 1064 : sideBySide && i === 0 ? 496 : 560;
+        const y = stacked ? 282 + i * 136 : 304;
         const heading = copy(
           `item-${i}-title`,
           item.title,
-          656,
+          x,
           y,
-          560,
-          spec.items.length === 1 ? 70 : 62,
+          w,
+          stacked ? 62 : 82,
           {
-            size: 28,
+            size: stacked ? 28 : 34,
             min: 24,
             maxLines: 2,
             bold: true,
@@ -555,21 +550,69 @@ export function composeSlide(
         copy(
           `item-${i}-body`,
           item.body,
-          656,
+          x,
           bodyTop,
-          560,
+          w,
           y + rowHeight - bodyTop,
           {
             size: 26,
             min: 24,
-            maxLines: spec.items.length === 1 ? 5 : 2,
+            maxLines: stacked ? 2 : 5,
             color: t.muted,
             field: `items[${i}].body`,
           },
         );
       });
-    } else abstract(656, 286, 560, 252);
+    }
     takeaway(552, 64, 1152, 64);
+  } else if (spec.layout === "comparison") {
+    const heading = title(112, { size: 56, h: 140 });
+    const titleRows = heading.text.split("\n").length;
+    if (!spec.body)
+      heading.h = Math.ceil(titleRows * heading.style.fontSize * 1.18 + 4);
+    copy("body", spec.body, 64, 256, 1152, 66, {
+      size: 26,
+      min: 24,
+      maxLines: 2,
+    });
+    const top = spec.body ? 340 : titleRows === 1 ? 230 : 282;
+    const bottom = spec.takeaway ? 536 : 598;
+    spec.items.forEach((item, i) => {
+      const x = 64 + i * 592;
+      const panel = i === 0 ? surface : mix(t.background, t.accent, 0.1);
+      shape(`comparison-${i}`, x, top, 560, bottom - top, panel, {
+        radius: style === "minimal" ? 0 : 16,
+      });
+      shape(`comparison-rule-${i}`, x + 28, top + 20, 48, 3, t.accent);
+      const heading = copy(
+        `item-${i}-title`,
+        item.title,
+        x + 28,
+        top + 34,
+        504,
+        86,
+        {
+          size: 34,
+          min: 28,
+          maxLines: 2,
+          bold: true,
+          color: onColor(panel, t.foreground),
+          field: `items[${i}].title`,
+        },
+      );
+      heading.h = Math.ceil(
+        heading.text.split("\n").length * heading.style.fontSize * 1.18 + 4,
+      );
+      const bodyTop = top + 44 + heading.h;
+      copy(`item-${i}-body`, item.body, x + 28, bodyTop, 504, bottom - bodyTop - 16, {
+        size: 28,
+        min: 24,
+        maxLines: 5,
+        color: onColor(panel, t.muted),
+        field: `items[${i}].body`,
+      });
+    });
+    takeaway(554, 64, 1152, 64, 24);
   } else if (spec.layout === "cards" || spec.layout === "steps") {
     title(112, { size: 56, h: 140 });
     copy("body", spec.body, 64, 256, 1152, 66, {
@@ -643,6 +686,9 @@ export function composeSlide(
     });
     takeaway(554, 64, 1152, 64, 24);
   } else if (spec.layout === "statement") {
+    shape("statement-panel", 64, 116, 1152, 496, surface, {
+      radius: style === "bold" ? 20 : 0,
+    });
     shape(
       "statement-rule",
       592,

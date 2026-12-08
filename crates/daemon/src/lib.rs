@@ -907,7 +907,7 @@ pub async fn run() -> anyhow::Result<()> {
             post(presentations::host_operation),
         )
         .route(
-            "/agent/wasm-plugins/bundled/presentation",
+            "/agent/wasm-plugins/bundled/{id}",
             post(presentations::restore_plugin),
         )
         .route(
