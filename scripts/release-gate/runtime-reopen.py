@@ -108,7 +108,7 @@ def main():
                     while time.monotonic() < deadline:
                         if desktop_log.exists():
                             log_text = desktop_log.read_text(errors='replace')
-                            if any(f'{prefix} {daemon_base}' in log_text for prefix in ('Connected to', 'Conectado ao')):
+                            if any(f'{prefix} {daemon_base}' in log_text for prefix in ('Connected to', 'Conectado em')):
                                 break
                         time.sleep(.5)
                     else:
