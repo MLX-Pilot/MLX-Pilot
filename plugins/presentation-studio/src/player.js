@@ -1,3 +1,7 @@
+import portugueseCopy from "./locale.pt-BR.js";
+const playerText = globalThis.MLXPilotLocale?.createTranslator("player", portugueseCopy["player"]) ??
+  ((message, ...values) => typeof message === "string" ? message : String.raw({ raw: message }, ...values));
+
 import {
   WIDTH,
   HEIGHT,
@@ -68,7 +72,7 @@ body { background: #101116; }
 @page { size: ${WIDTH}px ${HEIGHT}px; margin: 0; }
 `;
 
-const playerScript = `
+const playerScript = playerText`
 const viewport = document.getElementById('studio-viewport');
 const stage = document.getElementById('studio-stage');
 const pages = [...stage.children];
@@ -118,7 +122,7 @@ notesButton.addEventListener('click', toggleNotes);
 fullscreen.hidden = !document.fullscreenEnabled;
 fullscreen.addEventListener('click', toggleFullscreen);
 document.addEventListener('fullscreenchange', () => {
-  fullscreen.setAttribute('aria-label', document.fullscreenElement ? 'Sair da tela cheia' : 'Tela cheia');
+  fullscreen.setAttribute('aria-label', document.fullscreenElement ? 'Exit full screen' : 'Full screen');
 });
 addEventListener('keydown', (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
@@ -147,8 +151,8 @@ export function exportHtml(doc) {
     )
     .join("\n");
   return new Blob(
-    [`<!doctype html>
-<html lang="pt-BR">
+    [playerText`<!doctype html>
+<html lang="en-US">
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:;">
@@ -159,14 +163,14 @@ export function exportHtml(doc) {
 </head>
 <body tabindex="0">
   <main id="studio-viewport" aria-label="Slides"><div id="studio-stage">${pages}</div></main>
-  <nav id="studio-controls" aria-label="Controles da apresentação">
-    <button id="studio-prev" type="button" aria-label="Slide anterior" title="Slide anterior (←)">←</button>
+  <nav id="studio-controls" aria-label="Presentation controls">
+    <button id="studio-prev" type="button" aria-label="Previous slide" title="Previous slide (←)">←</button>
     <span id="studio-position" aria-live="polite"></span>
-    <button id="studio-next" type="button" aria-label="Próximo slide" title="Próximo slide (→)">→</button>
-    <button id="studio-notes-button" type="button" aria-controls="studio-notes" aria-expanded="false" title="Notas do apresentador (N)">Notas</button>
-    <button id="studio-fullscreen" type="button" aria-label="Tela cheia" title="Tela cheia (F)">⛶</button>
+    <button id="studio-next" type="button" aria-label="Next slide" title="Next slide (→)">→</button>
+    <button id="studio-notes-button" type="button" aria-controls="studio-notes" aria-expanded="false" title="Speaker notes (N)">Notes</button>
+    <button id="studio-fullscreen" type="button" aria-label="Full screen" title="Full screen (F)">⛶</button>
   </nav>
-  <aside id="studio-notes" aria-label="Notas do apresentador" tabindex="0" hidden></aside>
+  <aside id="studio-notes" aria-label="Speaker notes" tabindex="0" hidden></aside>
   <script>${playerScript}</script>
 </body>
 </html>`],

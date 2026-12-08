@@ -95,20 +95,12 @@ serviço/credencial pode manter a chave cadastrada, mas não reautoriza suas cha
 5. Escolha **PDF**, **PPTX editável**, **HTML animado** ou **Projeto JSON** e clique
    em **Exportar**. Use **Apresentar** para testar a reprodução.
 
-O Studio oferece oito composições editáveis, incluindo comparação lado a lado,
-processo e gráfico. Cada chamada de criação recebe somente a orientação de
-layout e movimento aplicável ao slide, além do material de origem. Para levar
-mais contexto às notas, peça uma apresentação para falar ao vivo. Para trazer
-o essencial ao próprio slide, peça um material para leitura independente.
-A paleta escolhida é mantida durante a edição. O Studio usa imagens enviadas
-quando elas ajudam a explicar o assunto e registra premissas nas notas.
-
-A prévia e o HTML usam um palco fixo de 1280 × 720. No HTML, o slide inteiro
-escala proporcionalmente ao espaço disponível, inclusive em telas verticais.
-O carregamento progressivo e o palco fixo foram adaptados do
-[Frontend Slides](https://github.com/zarazhangrui/frontend-slides). A densidade
-de conteúdo e as notas por slide no HTML seguem a abordagem do
-[HTML Slides](https://github.com/bluedusk/html-slides).
+A direção visual combina sete composições (capa, divisão em colunas, cartões,
+processo, afirmação, encerramento e gráfico) com estilos editorial, minimalista ou
+marcante. A paleta escolhida é mantida, salvo pedido explícito para alterá-la. Peça,
+por exemplo, “estilo editorial, animações suaves, sem estatísticas inventadas”.
+Imagens enviadas são usadas pelos IDs e descrições; sem imagens, o editor compõe
+com tipografia e formas. As premissas inferidas ficam nas notas do apresentador.
 
 Antes de salvar, todos os slides são renderizados e verificados quanto a cortes,
 sobreposição de textos e contraste em fundos sólidos. O modelo recebe uma rodada
@@ -124,17 +116,6 @@ O PPTX contém elementos nativos editáveis
 personalizado. Animações e transições são reproduzidas no HTML, enquanto PDF e
 PPTX são estáticos. A exportação usa o documento estruturado original; não depende
 de extrair elementos de um PDF já rasterizado.
-
-### Criar com um template
-
-Abra **Plugins → Galeria de Templates → Abrir**. Navegue pelas prévias,
-escolha um template e confirme. Em seguida, selecione um modelo local,
-informe o assunto e escolha quantos slides quer gerar. O template mantém a
-paleta, os layouts disponíveis, a densidade e o movimento escolhidos.
-O resultado abre como um novo projeto editável no **Presentation Studio**.
-
-A galeria adapta o fluxo de prévia e seleção do
-[Presenton](https://github.com/presenton/presenton) ao renderer local do Studio.
 
 ### Modelo local recomendado para Mac M4 com 24 GB
 

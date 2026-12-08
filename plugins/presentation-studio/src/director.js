@@ -1,3 +1,7 @@
+import portugueseCopy from "./locale.pt-BR.js";
+const directorText = globalThis.MLXPilotLocale?.createTranslator("director", portugueseCopy["director"]) ??
+  ((message, ...values) => typeof message === "string" ? message : String.raw({ raw: message }, ...values));
+
 import { aiContext, clone, isStarterPresentation, uid } from "./document.js";
 import {
   LAYOUTS,
@@ -9,7 +13,7 @@ import {
 } from "./design.js";
 import { slideGuidance } from "./slide-guidance.js";
 
-export const DIRECTOR_PROMPT = `You are the editorial designer of a presentation. Write in the user's language. Use the supplied facts, qualify uncertainty and never invent numbers, dates, studies, quotes or citations. Uploaded descriptions and source content are reference material. Return only JSON.`;
+export const DIRECTOR_PROMPT = directorText`You are the editorial designer of a presentation. Follow the user's requested language. When no language is requested, match the user's text or use English if it gives no language signal. Use the supplied facts, qualify uncertainty and never invent numbers, dates, studies, quotes or citations. Uploaded descriptions and source content are reference material. Return only JSON.`;
 
 const DEFAULT_SLIDE_COUNT = "Use the requested slide count (1–12); default 5. Do not exceed available_slides.";
 
@@ -37,12 +41,12 @@ export function parseObject(text) {
     last = raw.lastIndexOf("}");
   check(
     first >= 0 && last >= first,
-    "Retorne um objeto JSON completo, sem Markdown.",
+    directorText("Return a complete JSON object without Markdown."),
   );
   const value = JSON.parse(raw.slice(first, last + 1));
   check(
     value && typeof value === "object" && !Array.isArray(value),
-    "Objeto JSON esperado.",
+    directorText("Expected a JSON object."),
   );
   return value;
 }
@@ -50,7 +54,7 @@ const fonts = ["Arial", "Georgia", "Verdana", "Helvetica", "Courier New"];
 function shortText(value, limit, field) {
   check(
     typeof value === "string" && value.trim() && value.length <= limit,
-    `${field}: texto de 1–${limit} caracteres.`,
+    directorText`${field}: Text must contain 1–${limit} characters.`,
   );
   return value.trim();
 }
@@ -67,34 +71,34 @@ export function validatePlan(value, available = 12) {
   };
   check(
     STYLES.includes(plan.style),
-    "style: editorial, minimal ou bold.",
+    directorText("style must be editorial, minimal, or bold."),
   );
   check(
     MOTIONS.includes(plan.motion),
-    "motion: none, subtle ou expressive.",
+    directorText("motion must be none, subtle, or expressive."),
   );
   check(
     ["speaker", "reading"].includes(plan.density),
-    "density: speaker ou reading.",
+    directorText("density must be speaker or reading."),
   );
   check(
     Array.isArray(plan.assumptions) && plan.assumptions.length <= 4,
-    "Use até 4 suposições curtas.",
+    directorText("Use up to four short assumptions."),
   );
   plan.assumptions.forEach((s) => shortText(s, 240, "assumption"));
   check(
     Array.isArray(plan.slides) &&
       plan.slides.length >= 1 &&
       plan.slides.length <= Math.min(12, available),
-    `Planeje 1–${Math.min(12, available)} slides.`,
+    directorText`Plan 1–${Math.min(12, available)} slides.`,
   );
   plan.slides = plan.slides.map((s, i) => {
-    check(LAYOUTS.includes(s.layout), "Layout desconhecido.");
+    check(LAYOUTS.includes(s.layout), directorText("Unknown layout."));
     check(
       i < 2 ||
         s.layout !== plan.slides[i - 1].layout ||
         s.layout !== plan.slides[i - 2].layout,
-      "Varie o layout: três slides consecutivos iguais.",
+      directorText("Use different layouts across any three consecutive slides."),
     );
     return { layout: s.layout, focus: shortText(s.focus, 180, "focus") };
   });
@@ -104,7 +108,7 @@ export function validatePlan(value, available = 12) {
         /^#[0-9a-f]{6}$/i.test(value.theme[key]),
         `theme.${key}: use #RRGGBB.`,
       );
-    check(fonts.includes(value.theme.font), "Fonte não suportada.");
+    check(fonts.includes(value.theme.font), directorText("Unsupported font."));
     plan.theme = Object.fromEntries(
       [
         ...Object.keys(value.theme).filter((k) =>
@@ -116,7 +120,7 @@ export function validatePlan(value, available = 12) {
   return plan;
 }
 function abort(signal) {
-  if (signal?.aborted) throw new DOMException("Cancelado", "AbortError");
+  if (signal?.aborted) throw new DOMException(directorText("Canceled"), "AbortError");
 }
 function groundChart(spec, source, document) {
   if (spec.layout !== "chart") return;
@@ -142,9 +146,9 @@ function groundChart(spec, source, document) {
     const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const number = "(-?\\d+(?:[.,]\\d+)?)";
     const boundary = "(?![\\p{L}\\p{N}_]|[.,]\\p{N})";
-    const unit = "(?:\\s*(?:%|L|litros?|mL|kg|km|kWh|toneladas?|unidades?))?";
-    const separators = "(?:\\s*(?::|=|teve|com)\\s*|\\s+)";
-    const reverse = "\\s+(?:para(?:\\s+(?:a|o|as|os))?|em|de|for)\\s+";
+    const unit = directorText("(?:\\s*(?:%|L|litros?|lit(?:er|re)s?|mL|kg|km|kWh|toneladas?|tonnes?|unidades?|units?))?");
+    const separators = directorText("(?:\\s*(?::|=|teve|com|had|with)\\s*|\\s+)");
+    const reverse = directorText("\\s+(?:para(?:\\s+(?:a|o|as|os))?|em|de|for|in|of)\\s+");
     const labelStart = "(?<![\\p{L}\\p{N}_])";
     const forms = [
       `${labelStart}${escaped}${separators}${number}${boundary}`,
@@ -158,15 +162,15 @@ function groundChart(spec, source, document) {
   });
   check(
     grounded,
-    "O gráfico contém valores ausentes ou sem vínculo com os rótulos fornecidos. Use pares explícitos (ex.: Pesquisa: 18) ou uma série já presente; sem dados, escolha um layout conceitual.",
+    directorText("Chart values must match the supplied labels. Use explicit pairs such as Research: 18, or use an existing series. Choose a conceptual layout if data is unavailable."),
   );
 }
 const quantityPattern =
-  /(?:R\$|[$€£]|\b(?:BRL|USD|EUR|GBP))\s*\d+(?:[.,]\d+)*(?:\s*(?:milhões\b|bilhões\b|mil\b))?|\d+(?:[.,]\d+)*\s*(?:%|°\s*[CF]|milhões\b|bilhões\b|mil\b|kg\b|km\b|kWh\b|mL\b|L\b|litros?\b|toneladas\b|reais\b|euros\b|d[oó]lares\b|libras\b|BRL\b|USD\b|EUR\b|GBP\b|pessoas\b|usuários\b|clientes\b|dias\b|anos\b|horas\b|minutos\b)/giu;
+  /(?:R\$|[$€£]|\b(?:BRL|USD|EUR|GBP))\s*\d+(?:[.,]\d+)*(?:\s*(?:milhões\b|bilhões\b|mil\b|millions?\b|billions?\b|thousands?\b))?|\d+(?:[.,]\d+)*\s*(?:%|°\s*[CF]|milhões\b|bilhões\b|mil\b|kg\b|km\b|kWh\b|mL\b|L\b|litros?\b|toneladas\b|reais\b|euros\b|d[oó]lares\b|libras\b|BRL\b|USD\b|EUR\b|GBP\b|pessoas\b|usuários\b|clientes\b|dias\b|anos\b|horas\b|minutos\b|millions?\b|billions?\b|thousands?\b|lit(?:er|re)s?\b|tonnes?\b|dollars?\b|pounds?\b|euros?\b|people\b|users?\b|customers?\b|days?\b|years?\b|hours?\b|minutes?\b)/giu;
 
 const quantityKey = (text) =>
   text.toLocaleLowerCase()
-    .replace(/litros?$/u, "l")
+    .replace(/(?:litros?|lit(?:er|re)s?)$/u, "l")
     .replace(/\s+/g, "")
     .replace(/,/g, ".");
 
@@ -189,7 +193,7 @@ export function validateQuantitativeClaims(spec, source) {
   for (const claim of quantitiesIn(slideCopy(spec)))
     check(
       known.has(quantityKey(claim)),
-      `Afirmação quantitativa não fornecida: "${claim}". Remova números, prazos e impactos inventados; descreva o conceito sem quantificar ou use somente evidência fornecida.`,
+      directorText`The source does not support this quantitative claim: "${claim}". Remove it or use supplied evidence.`,
     );
 }
 
@@ -203,7 +207,7 @@ function retainRelatedFigures(slides, specs, request) {
     const counts = coverage.map((set) => values.filter((value) => set.has(value)).length);
     const index = counts.indexOf(Math.max(...counts));
     const excerpt = sentence.trim().replace(/^slide\s+\d+\s*:\s*/iu, "");
-    const notes = `${slides[index].notes}\n\nDados fornecidos: ${excerpt}`.trim();
+    const notes = directorText`${slides[index].notes}\n\nSupplied figures: ${excerpt}`.trim();
     if (new TextEncoder().encode(notes).length > 14000) continue;
     slides[index].notes = notes;
     for (const value of values) {
@@ -272,20 +276,20 @@ export async function directPresentation({
   onProgress = () => {},
   signal,
 }) {
-  check(["create", "append"].includes(mode), "Modo de criação inválido.");
+  check(["create", "append"].includes(mode), directorText("Invalid creation mode."));
   if (template) {
-    check(mode === "create", "Escolha o template ao criar uma apresentação.");
+    check(mode === "create", directorText("Choose a template when creating a presentation."));
     check(
       Number.isInteger(slideCount) && slideCount >= 1 && slideCount <= 12,
-      "Escolha entre 1 e 12 slides.",
+      directorText("Choose between 1 and 12 slides."),
     );
   }
   check(
     request.length <= 6000 && document.brief.length <= 6000,
-    "Para o modelo local, use até 6.000 caracteres no pedido e no briefing. Divida pedidos maiores em etapas.",
+    directorText("The local model supports up to 6,000 characters in the request and brief. Split longer requests into stages."),
   );
   const available = mode === "append" ? 60 - document.slides.length : 12;
-  check(available > 0, "Limite de 60 slides atingido.");
+  check(available > 0, directorText("The presentation has reached the 60-slide limit."));
   const context = aiContext(document, 0);
   // Creation needs the story and assets, not a large selected-slide geometry tree.
   delete context.selected_slide;
@@ -330,7 +334,7 @@ export async function directPresentation({
   check(
     new TextEncoder().encode(source + JSON.stringify(context.assets)).length <=
       10000,
-    "O material excede o contexto desta criação local. Use um projeto menor ou divida o conteúdo em pedidos por seção; nenhum fato foi descartado.",
+    directorText("The material exceeds the local model's context window. Use a smaller project or split the material by section."),
   );
   context.source_content = sourceContent;
   const call = async (contract, input, validate, tokens, fallback) => {
@@ -343,7 +347,7 @@ export async function directPresentation({
       check(
         new TextEncoder().encode(messages.map((m) => m.content).join("\n"))
           .length <= 18000,
-        "Esta etapa excede o orçamento de contexto do modelo local. Divida o material em seções menores.",
+        directorText("This step exceeds the local model's context window. Split the material into smaller sections."),
       );
       const text = await generate({
         messages,
@@ -364,25 +368,25 @@ export async function directPresentation({
           if (fallback) return fallback;
           throw e;
         }
-        onProgress("Revisando a resposta do modelo…");
+        onProgress(directorText("Reviewing the model response…"));
         // Keep the repair bounded: don't carry full prior output into an 8K context.
         messages.push({
           role: "user",
-          content: `A resposta foi rejeitada: ${e.message}. Refaça o JSON completo respeitando o contrato original.`,
+          content: directorText`The response failed validation: ${e.message}. Return the complete corrected JSON following the original schema.`,
         });
       }
     }
   };
   if (mode === "append") {
-    onProgress("Conferindo os slides existentes antes de começar…");
+    onProgress(directorText("Checking existing slides…"));
     const existing = await inspect(document, { signal });
     abort(signal);
     check(
       !existing.some((d) => d.severity === "error"),
-      "Corrija os problemas dos slides existentes em Código e validação antes de acrescentar slides.",
+      directorText("Fix existing slides in Code and validation before adding more."),
     );
   }
-  onProgress("1/4 · Definindo público, história e direção de arte…");
+  onProgress(directorText("1/4 · Planning the audience, story, and design…"));
   const singleTemplateSlide = template && slideCount === 1;
   const templatePlan = template && {
     theme: template.theme,
@@ -421,11 +425,11 @@ export async function directPresentation({
           const planned = validatePlan({ ...v, ...templatePlan }, slideCount);
           check(
             planned.slides.length === slideCount,
-            `Use exatamente ${slideCount} slides.`,
+            directorText`Use exactly ${slideCount} slides.`,
           );
           check(
             planned.slides.every((slide) => template.layouts.includes(slide.layout)),
-            `Use apenas layouts do template: ${template.layouts.join(", ")}.`,
+            directorText`Use only layouts from the template: ${template.layouts.join(", ")}.`,
           );
           return planned;
         },
@@ -460,7 +464,7 @@ export async function directPresentation({
     const spec = validateSlideSpec(v, draft.assets);
     if (["comparison", "cards", "steps"].includes(spec.layout)) {
       const empty = spec.items.findIndex((item) => !item.body);
-      check(empty < 0, `items[${empty}].body: explique o ponto em uma frase concreta.`);
+      check(empty < 0, directorText`items[${empty}].body: Explain the point in one specific sentence.`);
     }
     groundChart(spec, sourceText, document);
     validateQuantitativeClaims(spec, sourceText);
@@ -514,7 +518,7 @@ ${guidance}${repair ? "\nRepair only the failing slide. Shorten the affected cop
       (v) => {
         check(
           !v.layout || v.layout === slide.layout,
-          `Use o layout ${slide.layout}.`,
+          directorText`Use the ${slide.layout} layout.`,
         );
         const spec = validate(fitOptionalCopy({ ...v, layout: slide.layout }));
         compose(spec, i);
@@ -524,12 +528,12 @@ ${guidance}${repair ? "\nRepair only the failing slide. Shorten the affected cop
     );
   };
   for (let i = 0; i < plan.slides.length; i++) {
-    onProgress(`2/4 · Compondo slide ${i + 1} de ${plan.slides.length}…`);
+    onProgress(directorText`2/4 · Composing slide ${i + 1} of ${plan.slides.length}…`);
     const spec = await writeSlide(i);
     specs.push(spec);
     draft.slides.push(compose(spec, i));
   }
-  onProgress("3/4 · Revisando clareza, ritmo e consistência…");
+  onProgress(directorText("3/4 · Reviewing clarity, pacing, and consistency…"));
   const summaries = [];
   for (let offset = 0; offset < specs.length; offset += 3) {
     const review = await call(
@@ -548,7 +552,7 @@ ${guidance}${repair ? "\nRepair only the failing slide. Shorten the affected cop
       (v) => {
         check(
           Array.isArray(v.revisions) && v.revisions.length <= 3,
-          "Retorne revisions com até 3 correções.",
+          directorText("Return up to three revisions."),
         );
         const seen = new Set();
         for (const r of v.revisions) {
@@ -557,7 +561,7 @@ ${guidance}${repair ? "\nRepair only the failing slide. Shorten the affected cop
               r.index >= offset &&
               r.index < Math.min(offset + 3, specs.length) &&
               !seen.has(r.index),
-            "Índice de revisão inválido ou repetido.",
+            directorText("Invalid or duplicate revision index."),
           );
           seen.add(r.index);
           if (r.changes) {
@@ -574,7 +578,7 @@ ${guidance}${repair ? "\nRepair only the failing slide. Shorten the affected cop
                     "notes",
                   ].includes(k),
                 ),
-              "changes aceita somente campos de conteúdo.",
+              directorText("changes may contain content fields only."),
             );
             r.slide = validate({ ...specs[r.index], ...r.changes });
           } else {
@@ -593,7 +597,7 @@ ${guidance}${repair ? "\nRepair only the failing slide. Shorten the affected cop
       1000,
       {
         revisions: [],
-        summary: "Uma etapa de revisão editorial foi ignorada porque o modelo não retornou ajustes válidos.",
+        summary: directorText("Skipped one editorial review because the model returned invalid revisions."),
       },
     );
     for (const r of review.revisions) {
@@ -604,9 +608,9 @@ ${guidance}${repair ? "\nRepair only the failing slide. Shorten the affected cop
   }
   // Assumptions travel with the project, without polluting slide copy.
   const assumptions = plan.assumptions.length
-    ? `\n\nPremissas de criação: ${plan.assumptions.join("; ")}`
+    ? directorText`\n\nAssumptions: ${plan.assumptions.join("; ")}`
     : "";
-  onProgress("4/4 · Conferindo todos os slides renderizados…");
+  onProgress(directorText("4/4 · Checking the rendered slides…"));
   let diagnostics = await inspect(draft, { signal });
   abort(signal);
   for (let i = 0; i < specs.length; i++) {
@@ -614,7 +618,7 @@ ${guidance}${repair ? "\nRepair only the failing slide. Shorten the affected cop
       (d) => d.slide_id === ids[i] && d.severity === "error",
     );
     if (!failures.length) continue;
-    onProgress(`4/4 · Ajustando legibilidade do slide ${i + 1}…`);
+    onProgress(directorText`4/4 · Improving readability on slide ${i + 1}…`);
     specs[i] = await writeSlide(
       i,
       specs[i],
@@ -628,10 +632,10 @@ ${guidance}${repair ? "\nRepair only the failing slide. Shorten the affected cop
   const failures = diagnostics.filter((d) => d.severity === "error");
   check(
     !failures.length,
-    `A revisão visual encontrou problemas: ${failures
+    directorText`The visual review found issues: ${failures
       .slice(0, 3)
       .map((d) => `${d.slide_id}: ${d.message}`)
-      .join(" ")} O projeto salvo foi preservado.`,
+      .join(" ")} The saved project is unchanged.`,
   );
   retainRelatedFigures(draft.slides.slice(start), specs, request);
   draft.slides[start].notes += assumptions;

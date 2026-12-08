@@ -124,7 +124,7 @@ test("content is preserved without placeholders or silent truncation", () => {
       assert.ok(texts.includes(field), `${layout} must preserve ${field}`);
     assert.equal(slide.notes, input.notes);
     assert.ok(!JSON.stringify(slide).includes("Escreva sua ideia"));
-    assert.ok(!JSON.stringify(slide).includes("Dados de exemplo"));
+    assert.ok(!JSON.stringify(slide).includes("Sample data"));
   }
   assert.throws(
     () => validateSlideSpec(spec("hero", { title: "a".repeat(91) })),
@@ -132,7 +132,7 @@ test("content is preserved without placeholders or silent truncation", () => {
   );
   assert.throws(
     () => composeSlide(spec("hero", { title: "W".repeat(90) })),
-    /title.*não cabe.*não foi cortado/,
+    /title.*exceeds the/,
   );
   assert.throws(
     () =>
@@ -144,7 +144,7 @@ test("content is preserved without placeholders or silent truncation", () => {
           })),
         }),
       ),
-    /items\[0\].body.*não cabe/,
+    /items\[0\].body.*exceeds the/,
   );
 });
 
@@ -172,11 +172,11 @@ test("images retain real references, descriptions, and contain rendering", () =>
   }
   assert.throws(
     () => validateSlideSpec(spec("hero", { asset_id: "invented" })),
-    /id real/,
+    /available image ID/,
   );
   assert.throws(
     () => validateSlideSpec(spec("cards", { asset_id: asset.id }), [asset]),
-    /imagens usam/,
+    /Use an image with/,
   );
   assert.throws(
     () =>
@@ -187,7 +187,7 @@ test("images retain real references, descriptions, and contain rendering", () =>
         }),
         [asset],
       ),
-    /imagem com body/,
+    /image with body text/,
   );
 });
 
@@ -213,23 +213,23 @@ test("charts require explicit sources and retain supplied numerical data exactly
       validateSlideSpec(
         spec("chart", { chart: { ...chart, values: [1, -2, 3] } }),
       ),
-    /não negativos/,
+    /nonnegative/,
   );
   assert.throws(
     () =>
       validateSlideSpec(
         spec("chart", { chart: { ...chart, values: [1, Infinity, 3] } }),
       ),
-    /finitos/,
+    /finite/,
   );
   assert.throws(
     () =>
       validateSlideSpec(spec("chart", { chart: { ...chart, values: [1] } })),
-    /mesmo número/,
+    /same number/,
   );
   assert.throws(
     () => validateSlideSpec(spec("hero", { chart })),
-    /requerem layout/,
+    /requires layout/,
   );
 });
 
@@ -277,7 +277,7 @@ test("composition is deterministic, respects themes, and leaves inputs unchanged
   );
   assert.throws(
     () => composeSlide(input, { index: 2, total: 2 }),
-    /index\/total/,
+    /zero-based slide position/,
   );
   assert.throws(
     () => composeSlide(input, { theme: { ...theme, accent: "red" } }),
@@ -294,20 +294,20 @@ test("layouts have distinct geometry and conflicting content receives actionable
   assert.equal(new Set(signatures).size, LAYOUTS.length);
   assert.throws(
     () => validateSlideSpec(spec("hero", { items: [{ title: "A" }] })),
-    /não aceita items/,
+    /switch to cards or steps/,
   );
   assert.throws(
     () => validateSlideSpec(spec("cards", { items: [{ title: "A" }] })),
-    /2 ou 3/,
+    /two or three/,
   );
   assert.throws(
     () =>
       validateSlideSpec(spec("split", { body: "", items: [], asset_id: null })),
-    /forneça body/,
+    /requires body text/,
   );
   assert.throws(
     () => validateSlideSpec(spec("hero", { body: { text: "Wrong" } })),
-    /body.*texto/,
+    /body.*text value/,
   );
 });
 

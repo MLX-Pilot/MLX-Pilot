@@ -27,7 +27,7 @@ const gallery = bundled("presentation_templates", "Galeria de Templates", ["comp
 const studio = bundled("presentation", "Presentation Studio", ["documents:read", "documents:write"]);
 
 function fixture({ enabled = false, put, builtinPlugins = [] } = {}) {
-  const dom = new JSDOM('<!doctype html><button data-panel="plugins">Plugins</button><button data-panel="presentations">Apresentações</button><div id="plugin-manager"></div><div id="presentation-studio"></div>', {
+  const dom = new JSDOM('<!doctype html><button data-panel="plugins">Plugins</button><button data-panel="presentations">Presentations</button><div id="plugin-manager"></div><div id="presentation-studio"></div>', {
     url: "http://localhost/", runScripts: "outside-only",
   });
   const { window } = dom;
@@ -152,7 +152,7 @@ test("disabled plugins can configure individual permissions, services and docume
     await f.configure();
     assert.equal(f.$("[data-open]").disabled, true);
     assert.equal(f.$("[data-configure]").disabled, false);
-    assert.equal(f.$("#pm-configuration-title").textContent, "Configurar Pesquisa <segura>");
+    assert.equal(f.$("#pm-configuration-title").textContent, "Configure Pesquisa <segura>");
     assert.equal(f.$("#pm-configuration img"), null);
     assert.match(f.$(".pm-service h3").textContent, /<img/);
     assert.equal(f.$("[data-service-secret]").type, "password");
@@ -166,7 +166,7 @@ test("disabled plugins can configure individual permissions, services and docume
     f.$('input[name="document"][value="second"]').checked = true;
     f.$("#pm-allow-create").checked = true;
     f.submit();
-    await until(() => /Configuração salva/.test(f.$("#pm-configuration-status")?.textContent || "") && !f.$("#plugin-manager").hasAttribute("aria-busy"));
+    await until(() => /Settings saved/.test(f.$("#pm-configuration-status")?.textContent || "") && !f.$("#plugin-manager").hasAttribute("aria-busy"));
     const saved = f.calls.find((call) => call.method === "PUT").body;
     assert.deepEqual(saved.grants, []);
     assert.deepEqual(saved.services.api, { enabled: false, base_url: "http://127.0.0.1:3000/api", allow_private_network: true, credential: "private-write-only-token" });
@@ -247,11 +247,11 @@ test("installation review shows service destinations, methods and credential del
     f.$("#pm-file").dispatchEvent(new f.window.Event("change"));
     await until(() => !f.$("#pm-review").hidden && !f.$("#plugin-manager").hasAttribute("aria-busy"));
     const review = f.$("#pm-review").textContent;
-    for (const detail of ["Pesquisa externa", "https://search.example.com/v1", "GET, POST", "Authorization", "Bearer", "search-key", "Configurar"])
+    for (const detail of ["Pesquisa externa", "https://search.example.com/v1", "GET, POST", "Authorization", "Bearer", "search-key", "Configure"])
       assert.ok(review.includes(detail), `Review should explain ${detail}`);
     assert.equal(f.$("#pm-review").querySelectorAll("input:checked").length, 0);
     f.$("#pm-install").click();
-    await until(() => /Conceda as permissões/.test(f.$("#pm-status").textContent));
+    await until(() => /Grant the requested permissions/.test(f.$("#pm-status").textContent));
     assert.ok(!f.calls.some((call) => call.method === "POST"));
   } finally { f.dom.window.close(); }
 });
@@ -274,7 +274,7 @@ test("saving reloads an open authorized frontend and closes it after revocation"
     assert.equal(f.$("#pm-frame iframe"), null);
     assert.equal(f.$("[data-open]").disabled, true);
     assert.equal(f.$("[data-configure]").disabled, false);
-    assert.equal(f.$(".pm-badge").textContent, "Permissões revogadas");
+    assert.equal(f.$(".pm-badge").textContent, "Permissions revoked");
     assert.equal(f.calls.filter((call) => call.path.endsWith("/frontend")).length, 2);
   } finally { f.dom.window.close(); }
 });
@@ -288,6 +288,7 @@ test("the isolated bridge accepts only scoped broker operations and preserves to
     const frame = f.$("#pm-frame iframe");
     assert.equal(frame.getAttribute("sandbox"), "allow-scripts");
     assert.match(frame.srcdoc, /connect-src 'none'/);
+    assert.match(frame.srcdoc, /<html lang="en">/);
     assert.ok(!frame.getAttribute("sandbox").includes("allow-same-origin"));
     const replies = [];
     frame.contentWindow.postMessage = (message) => replies.push(copy(message));
@@ -312,7 +313,7 @@ test("the isolated bridge accepts only scoped broker operations and preserves to
     assert.ok(replies.find((reply) => reply.requestId === "ambiguous").error);
     assert.ok(!replies.some((reply) => reply.requestId === "forged-window"));
     assert.ok(!replies.some((reply) => reply.requestId === "other-document"));
-    assert.match(replies.find((reply) => reply.requestId === "too-big").error, /grande/);
+    assert.match(replies.find((reply) => reply.requestId === "too-big").error, /size limit/);
   } finally { f.dom.window.close(); }
 });
 
@@ -327,13 +328,13 @@ test("navigation disconnects the bridge and reopening issues a new document toke
     const replies = [];
     frame.contentWindow.postMessage = (message) => replies.push(copy(message));
     f.window.dispatchEvent(new f.window.MessageEvent("message", { source: frame.contentWindow, data: { channel: "mlx-plugin-v1", requestId: "legacy", tool: "summarize", input: {} } }));
-    assert.match(replies[0].error, /SDK atualizado/);
+    assert.match(replies[0].error, /latest SDK/);
     assert.equal(Object.hasOwn(replies[0], "bridgeToken"), false);
     assert.ok(!f.calls.some((call) => call.path.endsWith("/tools/summarize")));
     frame.dispatchEvent(new f.window.Event("load"));
     if (frame.isConnected) frame.dispatchEvent(new f.window.Event("load"));
     assert.equal(f.$("#pm-frame iframe"), null);
-    assert.match(f.$("#pm-status").textContent, /mudou de página/);
+    assert.match(f.$("#pm-status").textContent, /navigated away/);
     f.$("[data-open]").click();
     await until(() => f.$("#pm-frame iframe") && !f.$("#plugin-manager").hasAttribute("aria-busy"));
     const next = f.$("#pm-frame iframe");

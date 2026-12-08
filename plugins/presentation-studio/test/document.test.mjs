@@ -90,7 +90,7 @@ test("PPTX contains native editable text, a chart and a table", async () => {
   assert.equal(slides.length, 6);
   assert.ok(
     (await zip.file("ppt/slides/slide1.xml").async("string")).includes(
-      "Uma ideia que merece",
+      "Presentation title",
     ),
   );
   assert.ok(

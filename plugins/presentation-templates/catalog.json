@@ -1,8 +1,8 @@
 [
   {
     "id": "revista-campo",
-    "name": "Revista de Campo",
-    "description": "Pesquisa e explicações com tipografia serifada e contraste de papel e tinta.",
+    "name": "Field Journal",
+    "description": "Research and explanations with serif typography and a paper-and-ink palette.",
     "theme": {
       "background": "#f7f4ed",
       "foreground": "#263138",
@@ -17,8 +17,8 @@
   },
   {
     "id": "sala-decisao",
-    "name": "Sala de Decisão",
-    "description": "Comparações, dados e recomendações em azul profundo com destaque cítrico.",
+    "name": "Decision Room",
+    "description": "Comparisons, data, and recommendations in deep blue with a bright green accent.",
     "theme": {
       "background": "#101b2d",
       "foreground": "#f6f3eb",
@@ -33,8 +33,8 @@
   },
   {
     "id": "ritmo-oficina",
-    "name": "Ritmo de Oficina",
-    "description": "Oficinas e demonstrações com etapas marcadas, tons de ameixa e movimento em sequência.",
+    "name": "Workshop Flow",
+    "description": "Workshops and demos with stepped layouts, plum tones, and staggered animation.",
     "theme": {
       "background": "#211529",
       "foreground": "#f8edf5",

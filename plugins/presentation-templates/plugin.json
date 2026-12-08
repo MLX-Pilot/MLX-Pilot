@@ -1,7 +1,7 @@
 {
   "api_version": 1,
   "id": "presentation_templates",
-  "name": "Galeria de Templates",
+  "name": "Template Gallery",
   "version": "1.0.0",
   "permissions": ["compute"],
   "tools": [

@@ -1,3 +1,7 @@
+import portugueseCopy from "./locale.pt-BR.js";
+const designText = globalThis.MLXPilotLocale?.createTranslator("design", portugueseCopy["design"]) ??
+  ((message, ...values) => typeof message === "string" ? message : String.raw({ raw: message }, ...values));
+
 import { palettes, WIDTH } from "./document.js";
 
 export const LAYOUTS = Object.freeze([
@@ -34,12 +38,12 @@ const validId = (value) =>
 function text(value, name, max, required = false, paragraphs = false) {
   if (value == null && !required) return "";
   if (typeof value !== "string")
-    fail(`${name}: forneça texto, não um objeto ou número.`);
+    fail(designText`${name}: Provide a text value.`);
   const result = paragraphs ? value.trim() : value.trim().replace(/\s+/gu, " ");
-  if (required && !result) fail(`${name}: informe um texto com conteúdo.`);
+  if (required && !result) fail(designText`${name}: Enter nonempty text.`);
   if ([...result].length > max)
     fail(
-      `${name}: máximo ${max} caracteres; resuma e mova detalhes para notes. Não corte palavras.`,
+      designText`${name}: Use at most ${max} characters. Condense the text and move details to notes while preserving complete words.`,
     );
   return result;
 }
@@ -52,9 +56,9 @@ function text(value, name, max, required = false, paragraphs = false) {
  * composeSlide reports the field to repair when the actual line budget is exceeded.
  */
 export function validateSlideSpec(value, assets = []) {
-  if (!record(value)) fail("O slide deve ser um objeto JSON.");
+  if (!record(value)) fail(designText("A slide must be a JSON object."));
   if (!LAYOUTS.includes(value.layout))
-    fail(`layout: escolha ${LAYOUTS.join(", ")}.`);
+    fail(designText`layout: Choose from ${LAYOUTS.join(", ")}.`);
   const spec = {
     layout: value.layout,
     eyebrow: text(value.eyebrow, "eyebrow", SLIDE_SPEC_LIMITS.eyebrow),
@@ -66,21 +70,21 @@ export function validateSlideSpec(value, assets = []) {
     asset_id: value.asset_id ?? null,
   };
   if (value.items != null && !Array.isArray(value.items))
-    fail("items: forneça uma lista.");
+    fail(designText("items must be an array."));
   const items = value.items ?? [];
   const grouped = ["cards", "steps", "comparison"].includes(spec.layout);
   if (spec.layout === "comparison" && items.length !== 2)
-    fail("comparison: use exatamente 2 items, um para cada lado.");
+    fail(designText("comparison requires exactly two items, one on each side."));
   if (grouped && (items.length < 2 || items.length > 3))
-    fail(`${spec.layout}: use exatamente 2 ou 3 items.`);
+    fail(designText`${spec.layout}: Use two or three items.`);
   if (spec.layout === "split" && items.length > 2)
-    fail("split: use no máximo 2 items.");
+    fail(designText("split supports up to two items."));
   if (!grouped && spec.layout !== "split" && items.length)
     fail(
-      `${spec.layout}: não aceita items; use body/takeaway ou mude para cards/steps.`,
+      designText`${spec.layout}: Use body or takeaway, or switch to cards or steps to use items.`,
     );
   spec.items = items.map((item, i) => {
-    if (!record(item)) fail(`items[${i}]: forneça {title, body}.`);
+    if (!record(item)) fail(designText`items[${i}]: Provide {title, body}.`);
     return {
       title: text(
         item.title,
@@ -97,14 +101,14 @@ export function validateSlideSpec(value, assets = []) {
       !assets.some((asset) => asset.id === spec.asset_id)
     )
       fail(
-        "asset_id: selecione um id real da lista de imagens fornecidas, ou null.",
+        designText("asset_id must be an available image ID or null."),
       );
     if (!["hero", "split", "closing"].includes(spec.layout))
       fail(
-        `${spec.layout}: imagens usam hero/split/closing; escolha esse layout ou asset_id:null.`,
+        designText`${spec.layout}: Use an image with hero, split, or closing, or set asset_id to null.`,
       );
     if (spec.items.length)
-      fail("split: use imagem com body, ou items sem imagem.");
+      fail(designText("split supports an image with body text or a list of items."));
   }
   if (
     spec.layout === "split" &&
@@ -113,12 +117,12 @@ export function validateSlideSpec(value, assets = []) {
     !spec.asset_id
   )
     fail(
-      "split: forneça body, items ou uma imagem real para construir a composição.",
+      designText("split requires body text, items, or an available image."),
     );
   if (spec.layout === "chart") {
     if (!record(value.chart))
       fail(
-        "chart: forneça labels, values e source com dados reais do usuário.",
+        designText("chart requires labels, values, and source using the user's data."),
       );
     const { labels, values, source } = value.chart;
     if (
@@ -128,7 +132,7 @@ export function validateSlideSpec(value, assets = []) {
       labels.length > 6 ||
       labels.length !== values.length
     )
-      fail("chart: use 2–6 labels e o mesmo número de values.");
+      fail(designText("chart requires two to six labels and the same number of values."));
     if (
       !values.every(
         (number) =>
@@ -136,7 +140,7 @@ export function validateSlideSpec(value, assets = []) {
       )
     )
       fail(
-        "chart.values: use somente números finitos não negativos fornecidos pelo usuário.",
+        designText("chart.values must be finite, nonnegative numbers supplied by the user."),
       );
     spec.chart = {
       labels: labels.map((label, i) =>
@@ -146,7 +150,7 @@ export function validateSlideSpec(value, assets = []) {
       source: text(source, "chart.source", SLIDE_SPEC_LIMITS.chartSource, true),
     };
   } else if (value.chart != null)
-    fail("chart: dados de gráfico requerem layout:'chart'.");
+    fail(designText("Chart data requires layout:'chart'."));
   return spec;
 }
 
@@ -264,10 +268,10 @@ export function composeSlide(
   } = {},
 ) {
   const spec = validateSlideSpec(value, assets);
-  if (!STYLES.includes(style)) fail(`style: escolha ${STYLES.join(", ")}.`);
-  if (!MOTIONS.includes(motion)) fail(`motion: escolha ${MOTIONS.join(", ")}.`);
+  if (!STYLES.includes(style)) fail(designText`style: Choose from ${STYLES.join(", ")}.`);
+  if (!MOTIONS.includes(motion)) fail(designText`motion: Choose from ${MOTIONS.join(", ")}.`);
   if (!validId(id))
-    fail("id: use 1–80 letras, números, hífens ou sublinhados.");
+    fail(designText("id must contain 1–80 letters, numbers, hyphens, or underscores."));
   if (
     !Number.isInteger(index) ||
     !Number.isInteger(total) ||
@@ -277,7 +281,7 @@ export function composeSlide(
     total > 60
   )
     fail(
-      "index/total: informe a posição do slide (base zero) e total entre 1 e 60.",
+      designText("index is the zero-based slide position. total must be between 1 and 60."),
     );
   const t = { ...palettes.orbital, ...theme };
   if (
@@ -285,13 +289,13 @@ export function composeSlide(
       (color) => typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color),
     )
   )
-    fail("theme: as cores devem usar #RRGGBB.");
+    fail(designText("Theme colors must use #RRGGBB."));
   if (
     !["Arial", "Georgia", "Verdana", "Helvetica", "Courier New"].includes(
       t.font,
     )
   )
-    fail("theme.font: fonte não suportada.");
+    fail(designText("theme.font is unsupported."));
   const prefix = id.length <= 54 ? id : `${id.slice(0, 44)}-${hash(id)}`;
   const slide = {
     id,
@@ -396,7 +400,7 @@ export function composeSlide(
         );
     }
     fail(
-      `${field}: texto não cabe em ${Math.min(maxLines, Math.floor((h - 4) / (min * 1.18)))} linhas neste layout. Resuma esse campo, mova detalhes para notes ou escolha outro layout; o texto não foi cortado.`,
+      designText`${field}: Text exceeds the ${Math.min(maxLines, Math.floor((h - 4) / (min * 1.18)))}-line limit. Shorten this field, move details to notes, or choose another layout.`,
     );
   }
   function title(

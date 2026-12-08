@@ -1,3 +1,7 @@
+import portugueseCopy from "./locale.pt-BR.js";
+const qualityText = globalThis.MLXPilotLocale?.createTranslator("quality", portugueseCopy["quality"]) ??
+  ((message, ...values) => typeof message === "string" ? message : String.raw({ raw: message }, ...values));
+
 const WIDTH = 1280,
   HEIGHT = 720;
 
@@ -96,7 +100,7 @@ export function auditSlide(doc, slide, frameDocument) {
     report(
       "DENSE_SLIDE",
       null,
-      `Slide com ${wordCount} palavras; mova detalhes às notas ou divida o conteúdo.`,
+      qualityText`This slide has ${wordCount} words. Move details to notes or split the content.`,
       "warning",
     );
 
@@ -129,7 +133,7 @@ export function auditSlide(doc, slide, frameDocument) {
       report(
         "OUT_OF_BOUNDS",
         element,
-        "Elemento fora do slide; ajuste posição e tamanho.",
+        qualityText("Element extends beyond the slide. Adjust its position or size."),
       );
     if (
       node &&
@@ -139,7 +143,7 @@ export function auditSlide(doc, slide, frameDocument) {
       report(
         "TEXT_OVERFLOW",
         element,
-        "Conteúdo cortado; aumente a área ou reduza o texto.",
+        qualityText("Content is clipped. Enlarge the area or shorten the text."),
       );
     if (element.kind !== "text" || !element.text?.trim()) continue;
 
@@ -164,7 +168,7 @@ export function auditSlide(doc, slide, frameDocument) {
       report(
         "INVISIBLE_TEXT",
         element,
-        "Texto invisível; reveja opacidade e visibilidade.",
+        qualityText("Text is invisible. Check opacity and visibility."),
       );
       continue;
     }
@@ -172,21 +176,21 @@ export function auditSlide(doc, slide, frameDocument) {
       report(
         "SMALL_TEXT",
         element,
-        `Texto com ${fontSize}px; use pelo menos 18px para leitura confortável.`,
+        qualityText`Text size is ${fontSize}px. Use at least 18px for readability.`,
         "warning",
       );
     if (element.text.length > 350)
       report(
         "DENSE_TEXT",
         element,
-        "Bloco de texto extenso; reduza a redação ou use notas do apresentador.",
+        qualityText("Shorten this text block or move details to the speaker notes."),
         "warning",
       );
     if (customCss) {
       report(
         "CONTRAST_UNVERIFIED",
         element,
-        "CSS personalizado pode alterar fundos e composição; confira o contraste na prévia renderizada.",
+        qualityText("Custom CSS can affect backgrounds and layout. Check contrast in the rendered preview."),
         "warning",
       );
       continue;
@@ -198,7 +202,7 @@ export function auditSlide(doc, slide, frameDocument) {
       report(
         "CONTRAST_UNVERIFIED",
         element,
-        "Fundo variável sob o texto; confira o contraste sobre toda a área.",
+        qualityText("The background varies beneath the text. Check contrast across the area."),
         "warning",
       );
       continue;
@@ -213,7 +217,7 @@ export function auditSlide(doc, slide, frameDocument) {
       report(
         "LOW_CONTRAST",
         element,
-        `Contraste ${ratio.toFixed(2)}:1; mínimo ${threshold}:1. Ajuste texto ou fundo.`,
+        qualityText`Contrast is ${ratio.toFixed(2)}:1. Adjust text or background to reach ${threshold}:1.`,
       );
   }
   for (let index = 0; index < texts.length; index++) {
@@ -227,7 +231,7 @@ export function auditSlide(doc, slide, frameDocument) {
         report(
           "TEXT_OVERLAP",
           other,
-          `Caixa de texto sobreposta a ${first.id}; separe os blocos.`,
+          qualityText`This text box overlaps ${first.id}. Separate the blocks.`,
         );
     }
   }

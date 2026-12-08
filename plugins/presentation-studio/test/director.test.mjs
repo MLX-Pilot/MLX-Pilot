@@ -285,7 +285,7 @@ test("a malformed plan is repaired once before any slide is generated", async ()
   assert.equal(model.calls.length, 5);
   assert.equal(inspections, 1);
   assert.equal(model.calls[1].messages.length, 3);
-  assert.match(model.calls[1].messages[2].content, /resposta foi rejeitada/i);
+  assert.match(model.calls[1].messages[2].content, /response failed validation/i);
   assert.deepEqual(
     model.calls[1].messages.slice(0, 2),
     model.calls[0].messages,
@@ -307,7 +307,7 @@ test("a second invalid plan ends the run with the original project intact", asyn
         return [];
       },
     }),
-    /Planeje/,
+    /Plan/,
   );
 
   assert.equal(model.calls.length, 2);
@@ -405,7 +405,7 @@ test("invented chart values are rejected even when those numbers appear only in 
             return [];
           },
         }),
-        /valores ausentes|dados reais|dados fornecidos/,
+        /match the supplied labels|user.s data/,
       );
 
       assert.equal(model.calls.length, 3);
@@ -545,7 +545,7 @@ test("persistent rendering errors fail instead of returning a candidate with cli
         ];
       },
     }),
-    /Texto ainda cortado.*projeto salvo foi preservado/s,
+    /Texto ainda cortado.*saved project is unchanged/s,
   );
 
   assert.equal(inspections, 2);
@@ -728,7 +728,7 @@ test("oversized input is refused before contacting the model and without changin
             return [];
           },
         }),
-        /contexto|material|caracteres|limite|orçamento/i,
+        /context|material|characters|limit/i,
       );
 
       assert.equal(modelCalls, 0);
@@ -842,7 +842,7 @@ test("unsupported temperatures, percentages and deadlines are rejected in slide 
             slide("hero", "Explore alternativas", { [field]: claim }),
             "Use design para melhorar o conforto urbano.",
           ),
-        /quantitativa não fornecida/i,
+        /source does not support this quantitative claim/i,
         `${field} must not contain the unsupported claim: ${claim}`,
       );
     }
@@ -862,7 +862,7 @@ test("unsupported temperatures, percentages and deadlines are rejected in slide 
           }),
           "Compare opções de projeto.",
         ),
-      /quantitativa não fornecida/i,
+      /source does not support this quantitative claim/i,
       `items.${field} must not bypass quantitative grounding`,
     );
   }
@@ -876,7 +876,7 @@ test("quantitative grounding handles spacing, letter case and underscore emphasi
           slide("hero", "Explore alternativas", { notes: claim }),
           "Dados quantitativos não foram fornecidos.",
         ),
-      /quantitativa não fornecida/i,
+      /source does not support this quantitative claim/i,
       `Formatting must not hide the unsupported claim: ${claim}`,
     );
   }
@@ -909,7 +909,7 @@ test("a quantity is not grounded by appearing as a substring of a different sour
           slide("hero", "Explore alternativas", { body: claim }),
           source,
         ),
-      /quantitativa não fornecida/i,
+      /source does not support this quantitative claim/i,
       `${source} does not substantiate ${claim}`,
     );
   }
@@ -946,7 +946,7 @@ test("an invented temperature introduced by visual repair fails before any candi
         ];
       },
     }),
-    /quantitativa não fornecida/i,
+    /source does not support this quantitative claim/i,
   );
 
   assert.equal(model.calls.length, 6);
@@ -980,7 +980,7 @@ test("slide counts and years in a request cannot be repurposed as chart values",
         return [];
       },
     }),
-    /vínculo com os rótulos|pares explícitos|valores ausentes/i,
+    /match the supplied labels|explicit pairs/i,
   );
 
   assert.equal(model.calls.length, 3);
@@ -1083,7 +1083,7 @@ test("currency prefixes and currency units require supplied monetary evidence", 
     assert.throws(
       () =>
         validateQuantitativeClaims(spec, "Dados financeiros não fornecidos."),
-      /quantitativa não fornecida/i,
+      /source does not support this quantitative claim/i,
       `Unsupported money must be rejected: ${claim}`,
     );
     assert.doesNotThrow(() =>
@@ -1096,7 +1096,7 @@ test("currency prefixes and currency units require supplied monetary evidence", 
         slide("hero", "Resultados", { notes: "Receita de R$ 1.500,50." }),
         "Receita informada de R$ 1.500,00.",
       ),
-    /quantitativa não fornecida/i,
+    /source does not support this quantitative claim/i,
     "Different cents must not match a shared currency prefix",
   );
 });
@@ -1143,7 +1143,7 @@ test("append rejects existing visual defects before spending model calls", async
       },
       inspect: async () => [{ code: "TEXT_OVERFLOW", severity: "error" }],
     }),
-    /slides existentes/,
+    /existing slides/,
   );
   assert.equal(called, false);
   assert.deepEqual(original, before);
@@ -1249,7 +1249,7 @@ test("unusable review responses preserve valid slides and still run rendered ins
   });
   assert.equal(model.calls.length, 5);
   assert.equal(inspected, true);
-  assert.match(result.summary, /não retornou ajustes válidos/);
+  assert.match(result.summary, /returned invalid revisions/);
 });
 
 test("planning a fresh project does not inherit the starter title or placeholder slide", async () => {
@@ -1360,7 +1360,7 @@ test("a chosen template fixes the theme, layout family, motion and requested sli
     inspect: async () => [],
   });
   assert.match(model.calls[0].messages[0].content, /exactly 2 slides.*hero, closing/);
-  assert.match(model.calls[1].messages[2].content, /Use exatamente 2 slides/);
+  assert.match(model.calls[1].messages[2].content, /Use exactly 2 slides/);
   assert.deepEqual(result.document.theme, template.theme);
   assert.equal(result.plan.style, template.style);
   assert.equal(result.plan.density, template.density);

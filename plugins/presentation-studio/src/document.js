@@ -1,3 +1,7 @@
+import portugueseCopy from "./locale.pt-BR.js";
+const documentText = globalThis.MLXPilotLocale?.createTranslator("document", portugueseCopy["document"]) ??
+  ((message, ...values) => typeof message === "string" ? message : String.raw({ raw: message }, ...values));
+
 export const WIDTH = 1280,
   HEIGHT = 720;
 export const clone = (value) => JSON.parse(JSON.stringify(value));
@@ -48,7 +52,7 @@ export function element(kind = "text", overrides = {}) {
     y: 170,
     w: 1100,
     h: 180,
-    text: kind === "text" ? "Escreva sua ideia" : "",
+    text: kind === "text" ? documentText("Write your idea") : "",
     style: { fontSize: 32 },
     animation: "none",
     delay_ms: 0,
@@ -62,7 +66,7 @@ export function template(layout = "title", index = 1) {
     y: 80,
     h: 120,
     text:
-      layout === "title" ? "Uma ideia que merece ser vista" : "Título do slide",
+      layout === "title" ? documentText("Presentation title") : documentText("Slide title"),
     style: { fontSize: 56, bold: true },
   });
   let elements = [title];
@@ -74,7 +78,7 @@ export function template(layout = "title", index = 1) {
       element("text", {
         y: 445,
         h: 90,
-        text: "Subtítulo · contexto · autoria",
+        text: documentText("Subtitle · context · presenter"),
         style: { fontSize: 28 },
       }),
     );
@@ -85,7 +89,7 @@ export function template(layout = "title", index = 1) {
         y: 245,
         w: 1060,
         h: 310,
-        text: "Uma mensagem principal.\n\nContexto, evidência e próximo passo.",
+        text: documentText("One main point.\n\nAdd context, evidence, and a next step."),
         style: { fontSize: 32 },
       }),
     );
@@ -95,7 +99,7 @@ export function template(layout = "title", index = 1) {
         y: 230,
         w: 500,
         h: 360,
-        text: "Antes\n\nDescreva o cenário atual.",
+        text: documentText("Before\n\nDescribe the current situation."),
         style: { fontSize: 32 },
       }),
       element("text", {
@@ -103,7 +107,7 @@ export function template(layout = "title", index = 1) {
         y: 230,
         w: 510,
         h: 360,
-        text: "Depois\n\nMostre a mudança desejada.",
+        text: documentText("After\n\nShow the change you want to make."),
         style: { fontSize: 32 },
       }),
     );
@@ -114,7 +118,7 @@ export function template(layout = "title", index = 1) {
         h: 370,
         w: 1070,
         data: { labels: ["A", "B", "C"], values: [25, 60, 85] },
-        text: "Dados de exemplo — substitua pelos seus",
+        text: documentText("Sample data. Replace with your own values."),
         style: { fontSize: 26 },
       }),
     );
@@ -125,9 +129,9 @@ export function template(layout = "title", index = 1) {
         h: 350,
         data: {
           rows: [
-            ["Categoria", "Resultado", "Observação"],
-            ["Item A", "—", "Adicione dados reais"],
-            ["Item B", "—", "Adicione dados reais"],
+            [documentText("Category"), documentText("Result"), documentText("Note")],
+            ["Item A", "—", documentText("Add real data")],
+            ["Item B", "—", documentText("Add real data")],
           ],
         },
         style: { fontSize: 27 },
@@ -139,18 +143,18 @@ export function template(layout = "title", index = 1) {
         y: 260,
         w: 480,
         h: 280,
-        text: "Insira uma imagem e conte sua história.",
+        text: documentText("Insert an image and tell your story."),
         style: { fontSize: 34 },
       }),
     );
   if (layout === "closing") {
     title.y = 210;
-    title.text = "Próximos passos";
+    title.text = documentText("Next steps");
     elements.push(
       element("text", {
         y: 365,
         h: 180,
-        text: "O que acontece agora?\nQuem participa e qual é o prazo?",
+        text: documentText("What happens next?\nWho is involved, and when is it due?"),
         style: { fontSize: 32 },
       }),
     );
@@ -180,7 +184,7 @@ export function safeCss(css = "") {
     /@import|url\s*\(|expression\s*\(|<|>|@font-face|\\/i.test(css)
   )
     throw new Error(
-      "CSS permite estilos locais. Imports, URLs e escapes não são permitidos.",
+      documentText("Use local CSS styles. Remove imports, URLs, and escapes."),
     );
   return css;
 }
@@ -272,18 +276,18 @@ export function sourceHtml(doc) {
     .join("\n\n");
 }
 export function parseSource(html, doc, Parser = DOMParser) {
-  if (html.length > 512000) throw new Error("HTML muito grande.");
+  if (html.length > 512000) throw new Error(documentText("HTML exceeds the size limit."));
   const root = new Parser().parseFromString(html, "text/html");
   if (root.querySelector("script,iframe,object,embed,link,style,svg,form,base"))
     throw new Error(
-      "Use HTML dos slides, CSS na aba CSS e JavaScript na aba JS.",
+      documentText("Use slide HTML here. Enter CSS and JavaScript in their respective tabs."),
     );
   const sections = [...root.body.children];
   if (
     !sections.length ||
     sections.some((s) => !s.matches("section[data-slide-id]"))
   )
-    throw new Error('Cada slide precisa de <section data-slide-id="...">.');
+    throw new Error(documentText('Each slide requires a <section data-slide-id="...">.'));
   const next = clone(doc);
   next.slides = sections.map((s) => {
     const old = doc.slides.find((x) => x.id === s.dataset.slideId);
@@ -294,12 +298,12 @@ export function parseSource(html, doc, Parser = DOMParser) {
         [...n.attributes].some((a) => /^on/i.test(a.name))
       )
         throw new Error(
-          "Elementos devem ser divs com data-id/data-kind e conteúdo de texto. Imagens usam data-asset.",
+          documentText("Use div elements with data-id, data-kind, and text. Use data-asset for images."),
         );
       const num = (k) => {
         const raw = n.style[k];
         if (!/^\d+(\.\d+)?px$/.test(raw))
-          throw new Error(`Informe ${k} em px.`);
+          throw new Error(documentText`Set ${k} in pixels.`);
         return Number.parseFloat(raw);
       };
       return {
@@ -343,7 +347,7 @@ export function validateLayout(doc, frameDocument) {
           code: "DENSE_TEXT",
           slide_id: s.id,
           element_id: e.id,
-          message: "Texto extenso; divida em mais slides.",
+          message: documentText("Split this long text across slides."),
         });
       const node = frameDocument?.querySelector(
         `[data-slide-id="${s.id}"] [data-id="${e.id}"]`,
@@ -357,7 +361,7 @@ export function validateLayout(doc, frameDocument) {
           code: "TEXT_OVERFLOW",
           slide_id: s.id,
           element_id: e.id,
-          message: "Conteúdo cortado; aumente a área ou reduza o texto.",
+          message: documentText("Content is clipped. Enlarge the area or shorten the text."),
         });
     }
   return issues;
@@ -371,7 +375,7 @@ export function extractJson(text) {
     last = raw.lastIndexOf("}");
   if (first < 0 || last < first)
     throw new Error(
-      "O modelo não retornou JSON. Tente um pedido menor, sobre um slide.",
+      documentText("The model did not return JSON. Try a shorter request about one slide."),
     );
   const result = JSON.parse(raw.slice(first, last + 1));
   if (
@@ -379,7 +383,7 @@ export function extractJson(text) {
     !result.operations.length ||
     result.operations.length > 20
   )
-    throw new Error("O modelo deve retornar 1–20 operações.");
+    throw new Error(documentText("The model must return 1–20 operations."));
   return result;
 }
 export function slideTitle(slide) {
