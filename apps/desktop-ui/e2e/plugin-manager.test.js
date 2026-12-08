@@ -13,7 +13,20 @@ async function until(predicate) {
   assert.ok(predicate(), "The UI did not finish its pending operation");
 }
 
-function fixture({ enabled = false, put } = {}) {
+function bundled(id, name, permissions) {
+  return {
+    manifest: { id, name, version: "1.0.0", permissions, tools: [{ name: "list" }] },
+    grants: [...permissions],
+    enabled: true,
+    has_frontend: true,
+    bundled: true,
+  };
+}
+
+const gallery = bundled("presentation_templates", "Galeria de Templates", ["compute"]);
+const studio = bundled("presentation", "Presentation Studio", ["documents:read", "documents:write"]);
+
+function fixture({ enabled = false, put, builtinPlugins = [] } = {}) {
   const dom = new JSDOM('<!doctype html><button data-panel="plugins">Plugins</button><button data-panel="presentations">Apresentações</button><div id="plugin-manager"></div><div id="presentation-studio"></div>', {
     url: "http://localhost/", runScripts: "outside-only",
   });
@@ -30,6 +43,7 @@ function fixture({ enabled = false, put } = {}) {
     grants: ["network:request", "credentials:use", "documents:read", "documents:write"],
     enabled, has_frontend: true, bundled: false,
   };
+  let inventory = [plugin, ...copy(builtinPlugins)];
   let configuration = {
     grants: [...plugin.grants],
     services: { api: { enabled: true, base_url: "https://example.com/v1", allow_private_network: false, credential_set: true } },
@@ -46,7 +60,21 @@ function fixture({ enabled = false, put } = {}) {
     const body = options.body ? JSON.parse(options.body) : undefined;
     const call = { path, method: options.method || "GET", body };
     calls.push(call);
-    if (path === "/agent/wasm-plugins") return response([plugin]);
+    if (path === "/agent/wasm-plugins") return response(inventory);
+    const reinstalls = [gallery, studio].find((entry) => path === `/agent/wasm-plugins/bundled/${entry.manifest.id}`);
+    if (reinstalls && call.method === "POST") {
+      inventory.push(copy(reinstalls));
+      return response(inventory);
+    }
+    const bundledEntry = inventory.find((entry) => entry.bundled && path === `/agent/wasm-plugins/${entry.manifest.id}`);
+    if (bundledEntry && call.method === "PATCH") {
+      bundledEntry.enabled = body.enabled;
+      return response(inventory);
+    }
+    if (bundledEntry && call.method === "DELETE") {
+      inventory = inventory.filter((entry) => entry !== bundledEntry);
+      return response(inventory);
+    }
     if (path.endsWith("/configuration")) {
       if (call.method === "PUT") {
         if (put) await put(body);
@@ -78,6 +106,45 @@ function fixture({ enabled = false, put } = {}) {
   const submit = () => $("#pm-configuration-form").dispatchEvent(new window.Event("submit", { bubbles: true, cancelable: true }));
   return { window, dom, $, calls, ready, configure, submit, configuration: () => configuration };
 }
+
+test("the gallery opens natively and has an independent disable, removal and restore lifecycle", async () => {
+  const f = fixture({ builtinPlugins: [gallery] });
+  try {
+    await f.ready();
+    let openings = 0;
+    let studioPanelClicks = 0;
+    let catalog;
+    f.window.PresentationStudio = { openTemplateGallery() { openings++; } };
+    f.$('[data-panel="presentations"]').addEventListener("click", () => studioPanelClicks++);
+    f.window.addEventListener("mlx:plugins-changed", (event) => { catalog = event.detail.plugins; });
+    f.$('[data-open="presentation_templates"]').click();
+    await until(() => openings === 1 && !f.$("#plugin-manager").hasAttribute("aria-busy"));
+    assert.equal(studioPanelClicks, 0);
+    assert.ok(!f.calls.some(({ path }) => path.endsWith("/presentation_templates/frontend")));
+
+    f.$('[data-restore="presentation"]').click();
+    await until(() => f.$('[data-open="presentation"]') && !f.$("#plugin-manager").hasAttribute("aria-busy"));
+    f.$('[data-toggle="presentation_templates"]').click();
+    await until(() => f.$('[data-open="presentation_templates"]').disabled && !f.$("#plugin-manager").hasAttribute("aria-busy"));
+    assert.equal(catalog.find(({ manifest }) => manifest.id === gallery.manifest.id).enabled, false);
+    assert.equal(f.$('[data-open="presentation"]').disabled, false);
+    f.$('[data-remove="presentation_templates"]').click();
+    await until(() => f.$('[data-restore="presentation_templates"]') && !f.$("#plugin-manager").hasAttribute("aria-busy"));
+    assert.equal(f.$('[data-restore="presentation"]'), null);
+    f.$('[data-restore="presentation_templates"]').click();
+    await until(() => f.$('[data-open="presentation_templates"]') && !f.$("#plugin-manager").hasAttribute("aria-busy"));
+    assert.equal(f.$('[data-open="presentation_templates"]').disabled, false);
+  } finally { f.dom.window.close(); }
+});
+
+test("the gallery open button respects its own grants", async () => {
+  const f = fixture({ builtinPlugins: [studio, { ...gallery, grants: [] }] });
+  try {
+    await f.ready();
+    assert.equal(f.$('[data-open="presentation_templates"]').disabled, true);
+    assert.equal(f.$('[data-open="presentation"]').disabled, false);
+  } finally { f.dom.window.close(); }
+});
 
 test("disabled plugins can configure individual permissions, services and document access", async () => {
   const f = fixture();

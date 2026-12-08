@@ -33,6 +33,50 @@ fn error(e: impl ToString) -> (StatusCode, Json<Value>) {
     (status, Json(json!({"error":message})))
 }
 
+struct BundledPlugin {
+    id: &'static str,
+    manifest_json: &'static str,
+    wasm: &'static [u8],
+}
+
+static BUNDLED_PLUGINS: [BundledPlugin; 2] = [
+    BundledPlugin {
+        id: "presentation",
+        manifest_json: include_str!("../../../plugins/presentation-studio/plugin.json"),
+        wasm: include_bytes!("../../../plugins/presentation-studio/plugin.wasm"),
+    },
+    BundledPlugin {
+        id: "presentation_templates",
+        manifest_json: include_str!("../../../plugins/presentation-templates/plugin.json"),
+        wasm: include_bytes!("../../../plugins/presentation-templates/plugin.wasm"),
+    },
+];
+
+fn bundled_plugin(id: &str) -> Option<&'static BundledPlugin> {
+    BUNDLED_PLUGINS.iter().find(|plugin| plugin.id == id)
+}
+
+impl BundledPlugin {
+    fn manifest(&self) -> anyhow::Result<Manifest> {
+        let manifest: Manifest = serde_json::from_str(self.manifest_json)?;
+        anyhow::ensure!(manifest.id == self.id, "Invalid bundled plugin ID");
+        Ok(manifest)
+    }
+
+    fn update(&self, previous: Option<&Package>) -> anyhow::Result<Package> {
+        let manifest = self.manifest()?;
+        let grants = manifest
+            .permissions
+            .iter()
+            .filter(|permission| previous.is_none_or(|p| p.grants.contains(*permission)))
+            .cloned()
+            .collect();
+        let mut package = Package::new(manifest, self.wasm.to_vec(), grants)?;
+        package.enabled = previous.is_none_or(|p| p.enabled);
+        Ok(package)
+    }
+}
+
 pub struct StudioService {
     root: PathBuf,
     gate: Mutex<()>,
@@ -41,9 +85,10 @@ pub struct StudioService {
 }
 impl StudioService {
     pub fn new(root: PathBuf) -> anyhow::Result<Self> {
-        std::fs::create_dir_all(root.join("plugins"))?;
+        let directory = root.join("plugins");
+        std::fs::create_dir_all(&directory)?;
         let mut packages = BTreeMap::new();
-        for entry in std::fs::read_dir(root.join("plugins"))? {
+        for entry in std::fs::read_dir(&directory)? {
             let path = entry?.path();
             if path.extension().is_some_and(|x| x == "json") {
                 match Package::load(&path) {
@@ -54,26 +99,25 @@ impl StudioService {
                 }
             }
         }
-        let bundled = include_bytes!("../../../plugins/presentation-studio/plugin.wasm");
-        let bundled_hash = format!("{:x}", Sha256::digest(bundled));
-        if !root.join("plugins/presentation.removed").exists()
-            && packages
-                .get("presentation")
-                .is_none_or(|p: &Package| p.sha256 != bundled_hash)
-        {
-            let manifest: Manifest = serde_json::from_str(include_str!(
-                "../../../plugins/presentation-studio/plugin.json"
-            ))?;
-            let wasm = include_bytes!("../../../plugins/presentation-studio/plugin.wasm").to_vec();
-            let grants = packages
-                .get("presentation")
-                .map(|p| p.grants.clone())
-                .unwrap_or_else(|| manifest.permissions.iter().cloned().collect());
-            let enabled = packages.get("presentation").is_none_or(|p| p.enabled);
-            let mut p = Package::new(manifest, wasm, grants)?;
-            p.enabled = enabled;
-            p.save(&root.join("plugins/presentation.json"))?;
-            packages.insert("presentation".into(), p);
+        for bundled in &BUNDLED_PLUGINS {
+            if directory.join(format!("{}.removed", bundled.id)).exists() {
+                packages.remove(bundled.id);
+                continue;
+            }
+            let previous = packages.get(bundled.id);
+            let current_manifest = previous
+                .map(|p| serde_json::to_value(&p.manifest))
+                .transpose()?;
+            let expected_manifest = serde_json::to_value(bundled.manifest()?)?;
+            let bundled_hash = format!("{:x}", Sha256::digest(bundled.wasm));
+            if previous.is_some_and(|p| p.sha256 == bundled_hash)
+                && current_manifest.as_ref() == Some(&expected_manifest)
+            {
+                continue;
+            }
+            let package = bundled.update(previous)?;
+            package.save(&directory.join(format!("{}.json", bundled.id)))?;
+            packages.insert(bundled.id.into(), package);
         }
         Ok(Self {
             root,
@@ -166,9 +210,10 @@ impl StudioService {
             .map(|p| {
                 let mut manifest = serde_json::to_value(&p.manifest).unwrap();
                 manifest.as_object_mut().unwrap().remove("frontend");
+                let bundled = bundled_plugin(&p.manifest.id).is_some();
                 json!({"manifest":manifest,"enabled":p.enabled,"grants":p.grants,"sha256":p.sha256,
-                "has_frontend":p.manifest.frontend.is_some() || p.manifest.id == "presentation",
-                "bundled":p.manifest.id == "presentation"})
+                "has_frontend":p.manifest.frontend.is_some() || bundled,
+                "bundled":bundled})
             })
             .collect::<Vec<_>>())
     }
@@ -186,7 +231,7 @@ impl StudioService {
         wasm: Vec<u8>,
         grants: BTreeSet<String>,
     ) -> Result<Value, String> {
-        if m.id == "presentation" {
+        if bundled_plugin(&m.id).is_some() {
             return Err("bundled plugin cannot be replaced by third-party packages".into());
         }
         let _access = self.host_gate.lock().map_err(|e| e.to_string())?;
@@ -228,9 +273,12 @@ impl StudioService {
         let _access = self.host_gate.lock().map_err(|e| e.to_string())?;
         let _guard = self.gate.lock().map_err(|e| e.to_string())?;
         self.package(id)?;
-        if id == "presentation" {
-            std::fs::write(self.root.join("plugins/presentation.removed"), b"removed")
-                .map_err(|e| e.to_string())?;
+        if bundled_plugin(id).is_some() {
+            std::fs::write(
+                self.root.join("plugins").join(format!("{id}.removed")),
+                b"removed",
+            )
+            .map_err(|e| e.to_string())?;
         }
         std::fs::remove_file(self.root.join("plugins").join(format!("{id}.json")))
             .map_err(|e| e.to_string())?;
@@ -238,29 +286,19 @@ impl StudioService {
         self.remove_plugin_access(id)?;
         Ok(self.inventory())
     }
-    pub fn restore_bundled(&self) -> Result<Value, String> {
+    pub fn restore_bundled(&self, id: &str) -> Result<Value, String> {
+        let bundled = bundled_plugin(id).ok_or("unknown bundled plugin")?;
+        let _access = self.host_gate.lock().map_err(|e| e.to_string())?;
         let _guard = self.gate.lock().map_err(|e| e.to_string())?;
-        let manifest: Manifest = serde_json::from_str(include_str!(
-            "../../../plugins/presentation-studio/plugin.json"
-        ))
-        .map_err(|e| e.to_string())?;
-        let grants = manifest.permissions.iter().cloned().collect();
-        let p = Package::new(
-            manifest,
-            include_bytes!("../../../plugins/presentation-studio/plugin.wasm").to_vec(),
-            grants,
-        )
-        .map_err(|e| e.to_string())?;
-        p.save(&self.root.join("plugins/presentation.json"))
+        let directory = self.root.join("plugins");
+        let p = bundled.update(None).map_err(|e| e.to_string())?;
+        p.save(&directory.join(format!("{id}.json")))
             .map_err(|e| e.to_string())?;
-        let marker = self.root.join("plugins/presentation.removed");
+        let marker = directory.join(format!("{id}.removed"));
         if marker.exists() {
             std::fs::remove_file(marker).map_err(|e| e.to_string())?;
         }
-        self.packages
-            .write()
-            .unwrap()
-            .insert("presentation".into(), p);
+        self.packages.write().unwrap().insert(id.into(), p);
         Ok(self.inventory())
     }
     pub fn frontend(&self, id: &str) -> Result<Value, String> {
@@ -509,9 +547,9 @@ pub(crate) async fn toggle(
 pub(crate) async fn uninstall(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult {
     s.studio.remove(&id).map(Json).map_err(error)
 }
-pub(crate) async fn restore_plugin(State(s): State<AppState>) -> ApiResult {
+pub(crate) async fn restore_plugin(State(s): State<AppState>, Path(id): Path<String>) -> ApiResult {
     let service = s.studio.clone();
-    tokio::task::spawn_blocking(move || service.restore_bundled())
+    tokio::task::spawn_blocking(move || service.restore_bundled(&id))
         .await
         .map_err(error)?
         .map(Json)
@@ -749,8 +787,73 @@ mod tests {
         let service = StudioService::new(root).unwrap();
         assert!(service.package("presentation").is_err());
         assert!(service.remove("../escape").is_err());
-        service.restore_bundled().unwrap();
+        service.restore_bundled("presentation").unwrap();
         assert_eq!(service.get(dir.path(), "kept").unwrap().title, "Preserved");
+    }
+    #[test]
+    fn template_gallery_catalog_and_lifecycle_are_independent_of_studio() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("state");
+        let id = "presentation_templates";
+        let service = Arc::new(StudioService::new(root.clone()).unwrap());
+        let gallery = service.package(id).unwrap();
+        let record = service
+            .inventory()
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["manifest"]["id"] == id)
+            .unwrap()
+            .clone();
+        assert_eq!(record["bundled"], true);
+        assert_eq!(record["has_frontend"], true);
+        assert_eq!(record["grants"], json!(["compute"]));
+        assert!(service
+            .install(gallery.manifest, gallery.wasm, gallery.grants)
+            .unwrap_err()
+            .contains("bundled plugin"));
+        let catalog: Value = serde_json::from_str(include_str!(
+            "../../../plugins/presentation-templates/catalog.json"
+        ))
+        .unwrap();
+        assert_eq!(
+            service
+                .invoke_plugin(dir.path(), id, "list_templates", &json!({}), false)
+                .unwrap(),
+            json!({"templates": catalog})
+        );
+        assert!(service
+            .readonly_tool_names()
+            .contains("presentation_templates__list_templates"));
+
+        service.enable(id, false).unwrap();
+        drop(service);
+        let service = Arc::new(StudioService::new(root.clone()).unwrap());
+        assert!(!service.package(id).unwrap().enabled);
+        assert!(service.package("presentation").unwrap().enabled);
+        assert!(!service
+            .readonly_tool_names()
+            .contains("presentation_templates__list_templates"));
+        assert!(service
+            .invoke_plugin(dir.path(), id, "list_templates", &json!({}), false)
+            .is_err());
+        let stored_gallery = service.package(id).unwrap();
+        service.remove(id).unwrap();
+        // A restart must respect a removal marker even if the old file survives.
+        stored_gallery
+            .save(&root.join("plugins/presentation_templates.json"))
+            .unwrap();
+        drop(service);
+        let service = StudioService::new(root).unwrap();
+        assert!(service.package(id).is_err());
+        assert!(service.list(dir.path()).is_ok());
+        service.restore_bundled(id).unwrap();
+        assert!(service.package(id).unwrap().enabled);
+        service.remove("presentation").unwrap();
+        assert!(service.package(id).unwrap().enabled);
+        assert!(service.restore_bundled("../escape").is_err());
+        service.restore_bundled("presentation").unwrap();
+        assert!(service.package("presentation").unwrap().enabled);
     }
     #[test]
     fn frontend_requires_enabled_package_and_grants() {

@@ -1,4 +1,6 @@
 import {
+  WIDTH,
+  HEIGHT,
   clone,
   uid,
   element,
@@ -11,6 +13,7 @@ import {
   validateLayout,
   extractJson,
   aiContext,
+  isStarterPresentation,
   escapeHtml,
   slideTitle,
 } from "./document.js";
@@ -22,6 +25,10 @@ import {
   inspectPresentation,
 } from "./export.js";
 import { directPresentation } from "./director.js";
+import {
+  closeTemplateGallery,
+  openTemplateGallery,
+} from "../../presentation-templates/src/gallery.js";
 import "./studio.css";
 
 const root = document.getElementById("presentation-studio");
@@ -348,12 +355,14 @@ function renderCanvas() {
 }
 function scaleCanvas() {
   const viewport = $("viewport");
-  const scale = Math.min(
-    (viewport.clientWidth - 32) / 1280,
-    (viewport.clientHeight - 32) / 720,
+  const scale = Math.max(
+    0,
+    Math.min(
+      (viewport.clientWidth - 32) / WIDTH,
+      (viewport.clientHeight - 32) / HEIGHT,
+    ),
   );
-  $("canvas-wrap").style.width = `${1280 * scale}px`;
-  $("canvas-wrap").style.height = `${720 * scale}px`;
+  $("canvas-wrap").style.width = `${WIDTH * scale}px`;
   $("canvas").style.transform = `scale(${scale})`;
 }
 function startDrag(event, node, resize = false) {
@@ -572,6 +581,86 @@ function chatMessage(text, who = "assistant") {
   $("messages").append(p);
   $("messages").scrollTop = $("messages").scrollHeight;
 }
+async function generateCopy(model, { messages, options, signal }) {
+  const response = await api("/chat", {
+    method: "POST",
+    signal,
+    body: JSON.stringify({ model_id: model, messages, options }),
+  });
+  return response.message?.content || "";
+}
+
+function pluginAvailable(plugins, id) {
+  return plugins.some(
+    (plugin) =>
+      plugin.manifest.id === id &&
+      plugin.enabled &&
+      plugin.manifest.permissions.every((permission) => plugin.grants.includes(permission)),
+  );
+}
+
+async function requireTemplatePlugins(signal) {
+  const plugins = await api("/agent/wasm-plugins", { signal });
+  if (!pluginAvailable(plugins, "presentation_templates"))
+    throw new Error("Reative a Galeria de Templates na central de plugins.");
+  if (!pluginAvailable(plugins, "presentation"))
+    throw new Error("Ative o Presentation Studio na central de plugins para gerar um projeto.");
+}
+
+async function createFromTemplate({ template, model, request, count, signal, onProgress }) {
+  if (state.busy) throw new Error("Há uma operação em andamento no Studio.");
+  state.busy = true;
+  try {
+    await requireTemplatePlugins(signal);
+    if (state.dirty || state.savePromise) await save();
+    signal.throwIfAborted();
+    const result = await directPresentation({
+      document: {
+        schema_version: 1,
+        id: uid("deck"),
+        revision: 0,
+        title: template.name,
+        brief: "",
+        theme: clone(template.theme),
+        assets: [],
+        css: "",
+        script: "",
+        slides: [],
+      },
+      request,
+      template,
+      slideCount: count,
+      signal,
+      onProgress,
+      inspect: inspectPresentation,
+      generate: (input) => generateCopy(model, input),
+    });
+    const saved = await api("/presentations", {
+      method: "POST",
+      signal,
+      body: JSON.stringify({ document: result.document }),
+    });
+    state.loadSequence++;
+    state.doc = saved;
+    state.index = 0;
+    state.selected = null;
+    state.undo = [];
+    state.redo = [];
+    state.dirty = false;
+    render();
+    $("chat-mode").value = "edit";
+    $("creation-progress").textContent = "";
+    $("diagnostics").textContent =
+      result.diagnostics.map((d) => `${d.code}: ${d.message}`).join("\n") ||
+      "Todos os slides passaram pela verificação visual automática.";
+    document.querySelector('[data-panel="presentations"]')?.click();
+    status(`Template ${template.name} aplicado · revisão ${saved.revision}`);
+    refreshProjects().catch(report);
+  } finally {
+    state.busy = false;
+  }
+}
+
 async function sendChat() {
   if (state.busy) return;
   const prompt = $("prompt").value.trim(),
@@ -609,14 +698,7 @@ async function sendChat() {
         signal: state.chatController.signal,
         onProgress: progress,
         inspect: inspectPresentation,
-        generate: async ({ messages, options, signal }) => {
-          const response = await api("/chat", {
-            method: "POST",
-            signal,
-            body: JSON.stringify({ model_id: model, messages, options }),
-          });
-          return response.message?.content || "";
-        },
+        generate: (input) => generateCopy(model, input),
       });
       if (
         state.doc.id !== projectId ||
@@ -624,11 +706,7 @@ async function sendChat() {
         state.dirty
       )
         throw new Error("O documento mudou. Reenvie o pedido após salvar.");
-      const initial =
-        state.doc.slides.length === 1 &&
-        state.doc.slides[0].elements.length === 1 &&
-        state.doc.slides[0].elements[0].text === state.doc.title;
-      const separate = mode === "create" && !initial;
+      const separate = mode === "create" && !isStarterPresentation(state.doc);
       const saved = await api(
         separate ? "/presentations" : `/presentations/${projectId}`,
         {
@@ -764,18 +842,22 @@ async function sendChat() {
     });
   }
 }
+async function localModels() {
+  const groups = await api("/models/all");
+  return groups
+    .filter((group) => group.kind !== "cloud")
+    .flatMap((group) => group.models || [])
+    .map(({ id, label }) => ({ id, label: label || id }));
+}
 async function models() {
   try {
-    const groups = await api("/models/all");
+    const choices = await localModels();
     $("model").innerHTML = '<option value="">Selecione o modelo local</option>';
-    for (const group of groups) {
-      if (group.kind === "cloud") continue;
-      for (const model of group.models || []) {
-        const opt = document.createElement("option");
-        opt.value = model.id;
-        opt.textContent = model.label || model.id;
-        $("model").append(opt);
-      }
+    for (const model of choices) {
+      const opt = document.createElement("option");
+      opt.value = model.id;
+      opt.textContent = model.label;
+      $("model").append(opt);
     }
     const preferred = [...$("model").options].find((o) =>
       o.value.includes("qwen3.5:9b"),
@@ -1173,10 +1255,10 @@ if (root) {
   }
   $("install-plugin").closest("label").hidden = true;
   window.addEventListener("mlx:plugins-changed", ({ detail }) => {
-    const enabled = detail.plugins.some(
-      (p) => p.manifest.id === "presentation" && p.enabled,
-    );
-    if (!enabled) {
+    const enabled = (id) => pluginAvailable(detail.plugins, id);
+    if (!enabled("presentation_templates") || !enabled("presentation"))
+      closeTemplateGallery();
+    if (!enabled("presentation")) {
       clearTimeout(state.saveTimer);
       state.chatController?.abort();
     } else if (!state.doc)
@@ -1214,6 +1296,14 @@ if (root) {
   });
   window.PresentationStudio = {
     getDocument: () => clone(state.doc),
+    openTemplateGallery: () =>
+      openTemplateGallery({
+        models: async () => {
+          await requireTemplatePlugins();
+          return localModels();
+        },
+        generate: createFromTemplate,
+      }),
     save,
     load,
     refreshProjects,

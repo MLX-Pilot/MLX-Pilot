@@ -16,13 +16,18 @@ const spec = (layout, patch = {}) => ({
   eyebrow: "ESTRATÉGIA DE PRODUTO",
   title: "Uma ideia clara transforma a conversa",
   body: "Comece pelo que importa para o público.",
-  items: ["cards", "steps"].includes(layout)
+  items: layout === "comparison"
     ? [
-        { title: "Escutar", body: "Entenda o contexto." },
-        { title: "Criar", body: "Dê forma à ideia." },
-        { title: "Aprender", body: "Teste com pessoas." },
+        { title: "Entrevistas", body: "Explore causas e exemplos." },
+        { title: "Enquetes", body: "Compare respostas em escala." },
       ]
-    : [],
+    : ["cards", "steps"].includes(layout)
+      ? [
+          { title: "Escutar", body: "Entenda o contexto." },
+          { title: "Criar", body: "Dê forma à ideia." },
+          { title: "Aprender", body: "Teste com pessoas." },
+        ]
+      : [],
   takeaway: "O próximo passo precisa ser simples.",
   notes: "Apresente o contexto antes de mostrar a solução.",
   asset_id: null,
@@ -484,4 +489,18 @@ test("professional layouts export native editable text, shapes, and real chart s
   const chart = await zip.file("ppt/charts/chart1.xml").async("string");
   assert.ok(chart.includes("<c:v>14</c:v>"));
   assert.ok(chart.includes("<c:v>21</c:v>"));
+});
+
+test("split lays out a pair of items across both columns when no central copy is needed", () => {
+  const slide = composeSlide(spec("split", {
+    body: "",
+    items: [
+      { title: "Primeiro trajeto", body: "Registre o percurso pela manhã." },
+      { title: "Segundo trajeto", body: "Repita no meio da tarde." },
+    ],
+  }));
+  const first = slide.elements.find((element) => element.id.includes("-item-0-title-"));
+  const second = slide.elements.find((element) => element.id.includes("-item-1-title-"));
+  assert.ok(first.x + first.w < second.x);
+  assert.equal(first.y, second.y);
 });

@@ -222,6 +222,8 @@
   padding-bottom: 25px;
 }
 #ps-canvas-wrap {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
   box-shadow: 0 18px 55px #0006;
   flex-shrink: 0;
 }

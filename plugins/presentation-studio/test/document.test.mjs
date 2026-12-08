@@ -103,8 +103,24 @@ test("PPTX contains native editable text, a chart and a table", async () => {
   );
 });
 test("HTML export is offline and contains a working player script", async () => {
-  const text = await exportHtml(document()).text();
+  const doc = document();
+  doc.slides[0].notes = "Show the citation <https://example.org> & the findings.";
+  const text = await exportHtml(doc).text();
+  const player = new Parser().parseFromString(text, "text/html");
   assert.ok(text.includes("</script>"));
   assert.ok(text.includes("addEventListener('keydown'"));
   assert.ok(!text.includes('src="http'));
+  assert.equal(
+    player.querySelectorAll("#studio-stage > .studio-page").length,
+    doc.slides.length,
+  );
+  assert.equal(
+    player.querySelectorAll("#studio-stage > [hidden]").length,
+    doc.slides.length - 1,
+  );
+  assert.equal(
+    player.querySelector("template").content.textContent,
+    doc.slides[0].notes,
+  );
+  assert.ok(player.querySelector("#studio-notes").hidden);
 });

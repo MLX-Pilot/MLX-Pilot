@@ -2,6 +2,18 @@
 (() => {
   const root = document.getElementById("plugin-manager");
   if (!root) return;
+  const bundledPlugins = [
+    {
+      id: "presentation",
+      name: "Presentation Studio",
+      description: "Crie e edite apresentações. Exporte PDF, PPTX e HTML.",
+    },
+    {
+      id: "presentation_templates",
+      name: "Galeria de Templates",
+      description: "Explore estilos e escolha um ponto de partida para sua apresentação.",
+    },
+  ];
   const esc = (s) =>
     String(s).replace(
       /[&<>"']/g,
@@ -95,9 +107,12 @@
           },
         )
         .join("") +
-      (packages.some((p) => p.bundled)
-        ? ""
-        : `<article class="pm-card"><span class="pm-icon">▧</span><h2>Presentation Studio</h2><p>Crie apresentações com chat, código e mouse. Exporte PDF, PPTX e HTML.</p><button id="pm-restore">Reinstalar Presentation Studio</button></article>`);
+      bundledPlugins
+        .filter(({ id }) => !packages.some((p) => p.manifest.id === id))
+        .map(({ id, name, description }) =>
+          `<article class="pm-card"><span class="pm-icon">▧</span><h2>${esc(name)}</h2><p>${esc(description)}</p><button data-restore="${esc(id)}">Reinstalar ${esc(name)}</button></article>`,
+        )
+        .join("");
     root.querySelectorAll("[data-toggle]").forEach(
       (b) =>
         (b.onclick = () =>
@@ -137,13 +152,14 @@
         (button.onclick = () =>
           action(() => configure(button.dataset.configure))),
     );
-    if ($("restore"))
-      $("restore").onclick = () =>
-        action(async () => {
-          await api("/bundled/presentation", { method: "POST" });
-          await refresh();
-          status("Presentation Studio reinstalado.");
-        });
+    root.querySelectorAll("[data-restore]").forEach((button) => {
+      button.onclick = () => action(async () => {
+        const plugin = bundledPlugins.find(({ id }) => id === button.dataset.restore);
+        await api(`/bundled/${encodeURIComponent(plugin.id)}`, { method: "POST" });
+        await refresh();
+        status(`${plugin.name} disponível novamente.`);
+      });
+    });
     syncStudio();
     if (configured && !packages.some((p) => p.manifest.id === configured))
       closeConfiguration();
@@ -285,8 +301,23 @@
     }
   }
   async function open(id) {
+    const plugin = packages.find((p) => p.manifest.id === id);
+    if (
+      !plugin?.enabled ||
+      !plugin.has_frontend ||
+      !plugin.manifest.permissions.every((permission) => plugin.grants.includes(permission))
+    ) {
+      throw new Error("A interface deste plugin está indisponível.");
+    }
     if (id === "presentation") {
       document.querySelector('[data-panel="presentations"]').click();
+      return;
+    }
+    if (id === "presentation_templates") {
+      if (typeof window.PresentationStudio?.openTemplateGallery !== "function") {
+        throw new Error("A Galeria de Templates ainda está carregando.");
+      }
+      await window.PresentationStudio.openTemplateGallery();
       return;
     }
     const ui = await api("/" + id + "/frontend");
@@ -295,7 +326,7 @@
     const bridgeToken = crypto.randomUUID();
     openedBridgeToken = bridgeToken;
     const frame = document.createElement("iframe");
-    frame.title = packages.find((p) => p.manifest.id === id).manifest.name;
+    frame.title = plugin.manifest.name;
     frame.setAttribute("sandbox", "allow-scripts");
     frame.referrerPolicy = "no-referrer";
     const payload = JSON.stringify(ui).replace(/</g, "\\u003c");

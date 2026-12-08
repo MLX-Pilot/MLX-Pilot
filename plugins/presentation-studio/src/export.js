@@ -1,14 +1,9 @@
 import pptxgen from "pptxgenjs";
 import { jsPDF } from "jspdf";
 import { toPng } from "html-to-image";
-import {
-  previewHtml,
-  baseCss,
-  slideMarkup,
-  safeCss,
-  escapeHtml,
-} from "./document.js";
+import { previewHtml, WIDTH, HEIGHT } from "./document.js";
 import { auditDocument, auditSlide } from "./quality.js";
+export { exportHtml } from "./player.js";
 const color = (s) => (s || "#000000").slice(1);
 function abortError() {
   return new DOMException("Operação cancelada.", "AbortError");
@@ -45,7 +40,7 @@ export async function renderFrame(doc, slide, { signal } = {}) {
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-same-origin");
   frame.style.cssText =
-    "position:fixed;left:-15000px;top:0;width:1280px;height:720px;border:0;";
+    `position:fixed;left:-15000px;top:0;width:${WIDTH}px;height:${HEIGHT}px;border:0;`;
   let timeout;
   const ready = new Promise((resolve, reject) => {
     frame.onload = resolve;
@@ -106,8 +101,8 @@ export async function inspectPresentation(
 export async function screenshot(frame) {
   return toPng(frame.contentDocument.querySelector(".slide"), {
     pixelRatio: 2,
-    width: 1280,
-    height: 720,
+    width: WIDTH,
+    height: HEIGHT,
     skipFonts: true,
     cacheBust: false,
   });
@@ -122,7 +117,7 @@ export async function exportPdf(doc, onProgress = () => {}, { signal } = {}) {
   const pdf = new jsPDF({
     orientation: "landscape",
     unit: "px",
-    format: [1280, 720],
+    format: [WIDTH, HEIGHT],
     hotfixes: ["px_scaling"],
     compress: true,
   });
@@ -132,8 +127,8 @@ export async function exportPdf(doc, onProgress = () => {}, { signal } = {}) {
     try {
       const png = await screenshot(frame);
       checkAbort(signal);
-      if (i) pdf.addPage([1280, 720], "landscape");
-      pdf.addImage(png, "PNG", 0, 0, 1280, 720, undefined, "FAST");
+      if (i) pdf.addPage([WIDTH, HEIGHT], "landscape");
+      pdf.addImage(png, "PNG", 0, 0, WIDTH, HEIGHT, undefined, "FAST");
     } finally {
       frame.remove();
     }
@@ -185,7 +180,7 @@ export async function buildPptx(
     bodyFontFace: doc.theme.font,
     lang: "pt-BR",
   };
-  const scale = 13.333333 / 1280;
+  const scale = 13.333333 / WIDTH;
   for (let i = 0; i < doc.slides.length; i++) {
     checkAbort(signal);
     const s = doc.slides[i],
@@ -309,15 +304,6 @@ export async function buildPptx(
   }
   checkAbort(signal);
   return pptx;
-}
-export function exportHtml(doc) {
-  const pages = doc.slides.map((s) => slideMarkup(s, doc, true)).join("\n");
-  return new Blob(
-    [
-      `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:;"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(doc.title)}</title><style>${baseCss}\n${safeCss(doc.css || "")}body{background:#111;overflow:hidden}.slide{display:none;transform-origin:top left}.slide.active{display:block}.slide.active[data-transition=fade]{animation:studio-fade .4s both}.slide.active[data-transition=slide]{animation:studio-page .4s both}@keyframes studio-page{from{opacity:0;margin-left:35px}}@media(prefers-reduced-motion:reduce){.slide.active{animation:none!important}}#hint{position:fixed;bottom:8px;right:15px;color:#aaa;font:12px Arial}@media print{body{overflow:visible}.slide{display:block!important;page-break-after:always;transform:none!important}#hint{display:none}}@page{size:1280px 720px;margin:0}</style></head><body tabindex="0">${pages}<div id="hint">← → slides · F tela cheia · Esc sair</div><script>const slides=[...document.querySelectorAll('.slide')];let index=0;function show(n){index=Math.max(0,Math.min(slides.length-1,n));slides.forEach((s,i)=>{s.classList.toggle('active',i===index);s.style.transform='scale('+Math.min(innerWidth/1280,innerHeight/720)+')';});}addEventListener('keydown',e=>{if(['ArrowRight',' ','PageDown'].includes(e.key))show(index+1);if(['ArrowLeft','PageUp'].includes(e.key))show(index-1);if(e.key.toLowerCase()==='f')document.documentElement.requestFullscreen?.().catch(()=>{});});addEventListener('resize',()=>show(index));show(0);document.body.focus();<\/script></body></html>`,
-    ],
-    { type: "text/html" },
-  );
 }
 export function download(blob, name) {
   const url = URL.createObjectURL(blob),

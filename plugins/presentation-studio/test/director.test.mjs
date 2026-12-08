@@ -445,6 +445,32 @@ test("a chart can use numeric values actually supplied in the request", async ()
   assert.deepEqual(element.data.labels, ["Pesquisa", "Protótipo"]);
 });
 
+test("a chart can ground values stated before the labels with units", async () => {
+  const chart = slide("chart", "Distribuição da água", {
+    body: "Para irrigar, foram separados 45,5 litros.",
+    chart: {
+      labels: ["irrigação", "limpeza"],
+      values: [45.5, 12],
+      source: "Medição informada pelo usuário",
+    },
+  });
+  const model = scriptedGenerator([
+    plan({
+      slides: [{ layout: "chart", focus: "Mostre a distribuição." }],
+    }),
+    chart,
+    review(),
+  ]);
+  const result = await directPresentation({
+    document: document(),
+    request: "A medição registrou 45,5 L para a irrigação e 12 litros para a limpeza.",
+    generate: model.generate,
+    inspect: async () => [],
+  });
+  const element = result.document.slides[0].elements.find((e) => e.kind === "chart");
+  assert.deepEqual(element.data.values, [45.5, 12]);
+});
+
 test("rendering errors trigger a targeted slide repair and a second full inspection", async () => {
   const original = document();
   const before = copy(original);
@@ -780,7 +806,14 @@ test("a twelve-slide deck is reviewed in bounded batches with absolute indices a
     batches.map((batch) => batch.slides.length),
     [3, 3, 3, 3],
   );
-  assert.ok(batches.every((batch) => batch.outline.length === 12));
+  for (const batch of batches) {
+    assert.equal(batch.outline, undefined);
+    assert.deepEqual(batch.slides.map((s) => s.index), [
+      batch.index_offset,
+      batch.index_offset + 1,
+      batch.index_offset + 2,
+    ]);
+  }
   assert.ok(
     model.calls.every(
       (call) =>
@@ -1143,4 +1176,236 @@ test("editorial review can patch copy without regenerating geometry, assets or n
     result.document.slides[0].elements.some((e) => e.asset_id === "brand-logo"),
   );
   assert.ok(result.document.slides[0].notes.startsWith(first.notes));
+});
+
+test("a slide receives only its layout, density and motion guidance", async () => {
+  const model = scriptedGenerator([
+    plan({
+      density: "reading",
+      motion: "expressive",
+      slides: [
+        { layout: "comparison", focus: "Compare métodos de pesquisa." },
+        { layout: "closing", focus: "Escolha o primeiro teste." },
+      ],
+    }),
+    {
+      title: "A escolha depende da pergunta",
+      items: [
+        { title: "Entrevistas", body: "Explore os motivos das escolhas." },
+        { title: "Enquetes", body: "Compare preferências de um grupo." },
+      ],
+      notes: "Escolha o método a partir da pergunta de pesquisa.",
+    },
+    closing(),
+    review(),
+  ]);
+  const result = await directPresentation({
+    document: document(),
+    request: "Crie uma comparação de dois slides para ler depois.",
+    generate: model.generate,
+    inspect: async () => [],
+  });
+
+  const [comparison, closingCall] = model.calls.slice(1, 3);
+  for (const fragment of [
+    "Compare exactly two alternatives",
+    "Make the slide understandable without a presenter",
+    "The two sides reveal in order",
+  ])
+    assert.ok(comparison.messages[0].content.includes(fragment));
+  assert.doesNotMatch(
+    comparison.messages[0].content,
+    /supplied label\/value pairs|Make the next action specific/,
+  );
+  assert.doesNotMatch(
+    closingCall.messages[0].content,
+    /Compare exactly two alternatives/,
+  );
+  assert.equal(JSON.parse(comparison.messages[1].content).assets, undefined);
+  assert.equal(JSON.parse(comparison.messages[1].content).plan, undefined);
+  assert.equal(
+    JSON.parse(closingCall.messages[1].content).assets[0].id,
+    "brand-logo",
+  );
+  assert.equal(result.plan.density, "reading");
+  assert.ok(
+    result.document.slides[0].elements.some((e) => e.id.includes("-comparison-")),
+  );
+});
+
+test("unusable review responses preserve valid slides and still run rendered inspection", async () => {
+  const model = scriptedGenerator([plan(), slide(), closing(), {}, {}]);
+  let inspected = false;
+  const result = await directPresentation({
+    document: document(),
+    request: "Crie dois slides com notas.",
+    generate: model.generate,
+    inspect: async (candidate) => {
+      inspected = true;
+      assert.ok(slideHasText(candidate.slides[0], slide().title));
+      assert.ok(slideHasText(candidate.slides[1], closing().title));
+      return [];
+    },
+  });
+  assert.equal(model.calls.length, 5);
+  assert.equal(inspected, true);
+  assert.match(result.summary, /não retornou ajustes válidos/);
+});
+
+test("planning a fresh project does not inherit the starter title or placeholder slide", async () => {
+  const fresh = document();
+  fresh.slides[0].notes = "";
+  fresh.slides[0].elements[0].text = fresh.title;
+  const model = scriptedGenerator([plan(), slide(), closing(), review()]);
+  const result = await directPresentation({
+    document: fresh,
+    request: "Crie dois slides sobre IA no design.",
+    generate: model.generate,
+    inspect: async () => [],
+  });
+  const planningContext = JSON.parse(model.calls[0].messages[1].content).context;
+  assert.equal(planningContext.title, undefined);
+  assert.deepEqual(planningContext.outline, []);
+  assert.deepEqual(planningContext.source_content, []);
+  assert.equal(result.document.title, plan().title);
+});
+
+test("oversized optional copy is reallocated without losing the message or calling the model again", async () => {
+  const kicker = "Uma frase que o modelo devolveu como rótulo e que não cabe no cabeçalho";
+  const takeaway =
+    "Registre a quantidade de água disponível antes e depois da atividade para que a turma consiga comparar as duas medições.";
+  const model = scriptedGenerator([
+    plan(),
+    slide("hero", "Meça a água disponível", { eyebrow: kicker, body: "", takeaway }),
+    closing(),
+    review(),
+  ]);
+  const result = await directPresentation({
+    document: document(),
+    request: "Crie dois slides para uma aula.",
+    generate: model.generate,
+    inspect: async () => [],
+  });
+  assert.equal(model.calls.length, 4);
+  assert.ok(slideHasText(result.document.slides[0], takeaway));
+  assert.ok(result.document.slides[0].notes.includes(kicker));
+});
+
+test("a related volume omitted by the model is retained verbatim on the relevant slide", async () => {
+  const comparison = {
+    ...slide("comparison", "Divida a água captada"),
+    items: [
+      { title: "45 L para irrigação", body: "Regue a horta." },
+      { title: "25 litros de reserva", body: "Guarde para mais tarde." },
+    ],
+  };
+  const model = scriptedGenerator([
+    plan({
+      slides: [
+        { layout: "hero", focus: "Apresente a captação." },
+        { layout: "comparison", focus: "Compare os usos." },
+      ],
+    }),
+    slide(),
+    comparison,
+    review(),
+  ]);
+  const result = await directPresentation({
+    document: document(),
+    request: "Apresente a coleta. Slide 2: compare 45 L para irrigação e 25 L de reserva dos 70 L captados.",
+    generate: model.generate,
+    inspect: async () => [],
+  });
+  assert.doesNotMatch(result.document.slides[0].notes, /70 L/);
+  assert.match(result.document.slides[1].notes, /45 L para irrigação e 25 L de reserva dos 70 L captados/);
+});
+
+test("explicit slide instructions reach only their corresponding composition call", async () => {
+  const model = scriptedGenerator([plan(), slide(), closing(), review()]);
+  await directPresentation({
+    document: document(),
+    request: "Crie dois slides para estudantes. Slide 1: explique o problema. Slide 2: conclua com uma ação. Inclua notas de fala.",
+    generate: model.generate,
+    inspect: async () => [],
+  });
+  const inputs = model.calls.slice(1, 3).map((c) => JSON.parse(c.messages[1].content));
+  assert.equal(inputs[0].slide_request, "explique o problema.");
+  assert.equal(inputs[1].slide_request, "conclua com uma ação.");
+  assert.equal(inputs[0].request, "Crie dois slides para estudantes. Inclua notas de fala.");
+  assert.equal(inputs[1].request, inputs[0].request);
+});
+
+test("a chosen template fixes the theme, layout family, motion and requested slide count", async () => {
+  const template = {
+    name: "Sala de Decisão",
+    theme: palettes.paper,
+    style: "minimal",
+    motion: "none",
+    density: "reading",
+    layouts: ["hero", "closing"],
+  };
+  const model = scriptedGenerator([
+    plan({ slides: [{ layout: "hero", focus: "Enquadre a decisão." }] }),
+    plan({ theme: palettes.plum, style: "bold", motion: "expressive" }),
+    slide(),
+    closing(),
+    review(),
+  ]);
+  const result = await directPresentation({
+    document: document(),
+    request: "Mostre a decisão em dois slides.",
+    template,
+    slideCount: 2,
+    generate: model.generate,
+    inspect: async () => [],
+  });
+  assert.match(model.calls[0].messages[0].content, /exactly 2 slides.*hero, closing/);
+  assert.match(model.calls[1].messages[2].content, /Use exatamente 2 slides/);
+  assert.deepEqual(result.document.theme, template.theme);
+  assert.equal(result.plan.style, template.style);
+  assert.equal(result.plan.density, template.density);
+  assert.equal(result.document.slides.length, 2);
+  assert.ok(result.document.slides.every((slide) => slide.transition === "none"));
+});
+
+test("model details for a non-list layout are preserved in the speaker notes", async () => {
+  const extra = { title: "Registre a próxima rega", body: "Compare o volume antes e depois de regar." };
+  const model = scriptedGenerator([
+    plan(),
+    slide(),
+    { ...closing(), items: [extra] },
+    review(),
+  ]);
+  const result = await directPresentation({
+    document: document(),
+    request: "Crie dois slides para uma aula.",
+    generate: model.generate,
+    inspect: async () => [],
+  });
+  assert.equal(model.calls.length, 4);
+  assert.match(result.document.slides[1].notes, /Compare o volume antes e depois/);
+});
+
+test("a one-slide template uses a standalone composition instead of planning multiple slides", async () => {
+  const template = {
+    name: "Revista de Campo",
+    theme: palettes.paper,
+    style: "editorial",
+    motion: "subtle",
+    density: "reading",
+    layouts: ["hero", "split", "closing"],
+  };
+  const model = scriptedGenerator([slide("hero", "A textura vem da luz"), review()]);
+  const result = await directPresentation({
+    document: document(),
+    request: "Explique a luz sobre um papel em um slide.",
+    template,
+    slideCount: 1,
+    generate: model.generate,
+    inspect: async () => [],
+  });
+  assert.equal(model.calls.length, 2);
+  assert.equal(JSON.parse(model.calls[0].messages[1].content).slide_index, 0);
+  assert.equal(result.document.title, "A textura vem da luz");
+  assert.equal(result.document.slides.length, 1);
 });
