@@ -35,6 +35,18 @@
   }
 
   function localizePage() {
+    if (language === "en-US") {
+      const startupLabels = {
+        "startup-cancel": "Cancel",
+        "startup-open": "Continue while runtimes prepare",
+        "startup-retry": "Retry",
+        "runtime-retry": "Retry",
+      };
+      for (const [id, label] of Object.entries(startupLabels)) {
+        const button = document.getElementById(id);
+        if (button) button.textContent = label;
+      }
+    }
     if (language === "pt-BR") {
       const translate = createTranslator("index");
       const textNodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {

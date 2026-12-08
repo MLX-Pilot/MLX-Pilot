@@ -23,6 +23,7 @@ test("desktop starts in English and remembers the language picked in the top bar
   assert.equal(document.documentElement.lang, "en-US");
   assert.equal(picker.value, "en-US");
   assert.equal(picker.getAttribute("aria-label"), "Interface language");
+  assert.equal(document.getElementById("startup-retry").textContent, "Retry");
   picker.value = "pt-BR";
   picker.dispatchEvent(new Event("change"));
   assert.equal(localStorage.getItem("mlxPilotLanguage"), "pt-BR");
