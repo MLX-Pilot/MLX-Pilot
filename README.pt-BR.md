@@ -699,14 +699,14 @@ Artefatos esperados:
 
 ## Instalar o MLX Pilot
 
-Baixe o instalador da [versão 0.1.1](https://github.com/MLX-Pilot/MLX-Pilot/releases/tag/v0.1.1) para o seu sistema.
+Baixe o instalador da [versão mais recente](https://github.com/MLX-Pilot/MLX-Pilot/releases/latest) para o seu sistema.
 
 | Sistema | Arquivo |
 | --- | --- |
-| macOS com Apple Silicon | `MLX-Pilot-0.1.1-macos-arm64.dmg` |
-| Windows x64 | `MLX-Pilot-0.1.1-windows-x64-setup.exe` |
-| Debian ou Ubuntu x64 | `MLX-Pilot-0.1.1-linux-amd64.deb` |
-| Debian ou Ubuntu ARM64 | `MLX-Pilot-0.1.1-linux-arm64.deb` |
+| macOS com Apple Silicon | `MLX-Pilot-<version>-macos-arm64.dmg` |
+| Windows x64 | `MLX-Pilot-<version>-windows-x64-setup.exe` |
+| Debian ou Ubuntu x64 | `MLX-Pilot-<version>-linux-amd64.deb` |
+| Debian ou Ubuntu ARM64 | `MLX-Pilot-<version>-linux-arm64.deb` |
 
 A página da versão inclui `SHA256SUMS.txt` para conferir o arquivo baixado e um ZIP com relatórios e gravações da validação. As instruções para compilar o aplicativo estão no [guia de desenvolvimento](README_DEV.pt-BR.md).
 
@@ -774,3 +774,7 @@ curl -X POST http://127.0.0.1:11435/chat \
 - UI desktop: `apps/desktop-ui`
 - Execucao dev no Windows: dois terminais (`cargo run` + `cargo tauri dev`)
 - Distribuicao final: `cargo tauri build` + publicacao dos instaladores
+
+## Licença
+
+O MLX Pilot está disponível sob a [licença MIT](LICENSE). Os componentes de terceiros distribuídos com o app mantêm seus próprios avisos de licença.

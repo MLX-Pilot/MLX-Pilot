@@ -224,7 +224,7 @@ The build writes these artifacts.
 
 ## Distribution and validation
 
-The [0.1.1 release](https://github.com/MLX-Pilot/MLX-Pilot/releases/tag/v0.1.1) includes a DMG for macOS Apple Silicon, a Windows x64 installer, and AMD64 and ARM64 Debian/Ubuntu packages. SHA-256 checksums and test reports are included. [PR #73](https://github.com/MLX-Pilot/MLX-Pilot/pull/73) contains the source revision used to build the packages.
+The [latest release](https://github.com/MLX-Pilot/MLX-Pilot/releases/latest) includes a DMG for macOS Apple Silicon, a Windows x64 installer, and AMD64 and ARM64 Debian/Ubuntu packages. SHA-256 checksums and test reports are included. The release notes link to the source revision and validation runs.
 
 To reproduce validation, see the [release gate guide](scripts/release-gate/README.md) and [release gate report](docs/release-gate-report.md).
 
