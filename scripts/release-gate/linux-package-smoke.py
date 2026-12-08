@@ -42,6 +42,26 @@ def stop(proc):
             proc.wait()
 
 
+def document_portal_is_mounted(portal):
+    target = os.fsencode(portal).replace(b"\\", b"\\134").replace(b" ", b"\\040")
+    target = target.replace(b"\t", b"\\011").replace(b"\n", b"\\012")
+    with open("/proc/self/mountinfo", "rb") as mounts:
+        for line in mounts:
+            fields, filesystem = line.split(b" - ", 1)
+            if fields.split()[4] == target and filesystem.split()[0] == b"fuse.portal":
+                return True
+    return False
+
+
+def unmount_document_portal(runtime):
+    portal = Path(runtime) / "doc"
+    if document_portal_is_mounted(portal):
+        # The session bus can exit before the portal detaches its FUSE mount.
+        result = subprocess.run(["sudo", "-n", "umount", "--no-canonicalize", "--lazy", "--", portal])
+        if result.returncode and document_portal_is_mounted(portal):
+            result.check_returncode()
+
+
 def exercise(binary, evidence, state, report, model):
     import pyatspi
     import gi
@@ -247,8 +267,11 @@ def main():
                    "XDG_SESSION_TYPE": "x11", "GDK_BACKEND": "x11", "LIBGL_ALWAYS_SOFTWARE": "1"}
             for key in ("WAYLAND_DISPLAY", "SESSION_MANAGER", "AT_SPI_BUS_ADDRESS", "DESKTOP_STARTUP_ID"):
                 env.pop(key, None)
-            subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1440x1000x24 -noreset", "dbus-run-session",
-                            "--", sys.executable, __file__, *sys.argv[1:], "--session"], check=True, env=env)
+            try:
+                subprocess.run(["xvfb-run", "-a", "-s", "-screen 0 1440x1000x24 -noreset", "dbus-run-session",
+                                "--", sys.executable, __file__, *sys.argv[1:], "--session"], check=True, env=env)
+            finally:
+                unmount_document_portal(runtime)
         return
     name = output("dpkg-deb", "-f", package, "Package")
     binary, = [p for p in output("dpkg-query", "-L", name).splitlines()
