@@ -505,6 +505,8 @@ globalThis.MLXPilotLocaleCatalog = {
       "Check compatibility": "Verificar",
       "local provider unavailable": "provider local indisponivel",
       "Preparing local providers": "Preparando providers locais",
+      "Preparing local runtimes": "Preparando runtimes locais",
+      "Chat becomes available for each model when its runtime is ready.": "O chat estará disponível para cada modelo quando seu runtime estiver pronto.",
       "Checking": "Verificando",
       "ready": "pronto",
       "not applicable": "nao aplicavel",

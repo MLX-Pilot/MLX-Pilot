@@ -964,7 +964,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       notice.hidden = !preparing && !failures.length;
       const text = document.getElementById('runtime-notice-text');
       if (text) text.textContent = preparing
-        ? `Preparando runtimes locais · ${snapshot.message || snapshot.phase}${determinate ? ` · ${Math.round(percent)}%` : ''}. O chat estará disponível para cada modelo quando seu runtime estiver pronto.`
+        ? `${appText('Preparing local runtimes')} · ${snapshot.message || snapshot.phase}${determinate ? ` · ${Math.round(percent)}%` : ''}. ${appText('Chat becomes available for each model when its runtime is ready.')}`
         : failures.map(p => `${startupProviderLabel(p.provider)}: ${p.error}`).join(' · ');
       const resume = document.getElementById('runtime-retry');
       if (resume) resume.hidden = preparing || !failures.length;
