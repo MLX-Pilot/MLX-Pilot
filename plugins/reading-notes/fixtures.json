@@ -67,7 +67,7 @@
         }
       }
     ],
-    "expected_error": "A Open Library não retornou uma pesquisa válida."
+    "expected_error": "Open Library returned an invalid search response."
   },
   {
     "tool": "create_reading_brief",
@@ -93,6 +93,6 @@
         }
       }
     ],
-    "expected_error": "Nenhum livro encontrado. Tente outro tema."
+    "expected_error": "No books found. Try another topic."
   }
 ]

@@ -82,6 +82,24 @@ test("five results produce a composed notebook with every reference and real cou
   assert.equal(JSON.stringify(books), original);
 });
 
+test("English and Brazilian Portuguese labels preserve the same topic and catalog metadata", () => {
+  const topic = "História da ciência";
+  const books = [
+    { title: "Ciência e técnica", author: "João Silva", year: null, source: "https://openlibrary.org/works/OL1W" },
+  ];
+  const english = createReadingBrief(topic, books);
+  const portuguese = createReadingBrief(topic, books, "pt-BR");
+  assert.equal(english.title, `Reading: ${topic}`);
+  assert.equal(portuguese.title, `Leituras: ${topic}`);
+  assert.match(english.slides[1].notes, /First published: unknown/);
+  assert.match(portuguese.slides[1].notes, /Primeira publicação: não informada/);
+  for (const notebook of [english, portuguese]) {
+    assert.ok(notebook.slides[1].notes.includes(books[0].title));
+    assert.ok(notebook.slides[1].notes.includes(books[0].author));
+    assert.ok(notebook.slides[1].notes.includes(books[0].source));
+  }
+});
+
 test("long CJK and supplementary Unicode metadata remain complete and use a wide card", () => {
   const title = "都市🌱".repeat(53) + "園";
   const author = "研究者".repeat(53) + "氏";
@@ -128,8 +146,8 @@ test("missing year remains unknown and full URLs live in notes instead of large 
     book(1, { year: null, source: "Open Library" }),
   ]);
   const visible = doc.slides[1].elements.map((e) => e.text).join("\n");
-  assert.match(visible, /Primeira publicação: não informada/);
-  assert.match(doc.slides[1].notes, /Fonte: Open Library/);
+  assert.match(visible, /First published: unknown/);
+  assert.match(doc.slides[1].notes, /Source: Open Library/);
   assert.equal(doc.slides.length, 3);
   assert.deepEqual(auditDocument(doc), []);
 });
@@ -153,22 +171,22 @@ test("Unicode project titles obey the host UTF-8 byte bound without broken code 
       title,
     ),
   );
-  assert.equal(projectTitle("  design  "), "Leituras: design");
+  assert.equal(projectTitle("  design  "), "Reading: design");
 });
 
 test("invalid inputs fail during composition before a project would be created", () => {
   assert.throws(
     () => createReadingBrief("design", []),
-    /uma a cinco referências/,
+    /one to five references/,
   );
-  assert.throws(() => createReadingBrief("", [book(1)]), /tema/);
+  assert.throws(() => createReadingBrief("", [book(1)]), /topic/);
   assert.throws(
     () =>
       createReadingBrief(
         "design",
         Array.from({ length: 6 }, (_, i) => book(i)),
       ),
-    /uma a cinco referências/,
+    /one to five references/,
   );
 });
 

@@ -7,6 +7,14 @@ export type Book = {
   source: string;
 };
 
+export type ReadingLanguage = "en" | "pt-BR";
+
+function firstPublished(book: Book, language: ReadingLanguage) {
+  return language === "pt-BR"
+    ? `Primeira publicação: ${book.year ?? "não informada"}`
+    : `First published: ${book.year ?? "unknown"}`;
+}
+
 type Element = {
   id: string;
   kind: string;
@@ -45,8 +53,8 @@ const coverInk = { ...readingTheme, rule: "#526557" };
 const stage = { width: 1280, height: 720 };
 
 /** Keep document titles below the host's 300-byte limit without broken UTF-8. */
-export function projectTitle(query: string) {
-  let result = "Leituras: ";
+export function projectTitle(query: string, language: ReadingLanguage = "en") {
+  let result = language === "pt-BR" ? "Leituras: " : "Reading: ";
   let bytes = result.length;
   for (const char of query.trim()) {
     const point = char.codePointAt(0)!;
@@ -58,11 +66,17 @@ export function projectTitle(query: string) {
   return result;
 }
 
-export function sourceNotes(books: Book[], offset = 0) {
+export function sourceNotes(
+  books: Book[],
+  offset = 0,
+  language: ReadingLanguage = "en",
+) {
+  const author = language === "pt-BR" ? "Autoria" : "Author";
+  const source = language === "pt-BR" ? "Fonte" : "Source";
   return books
     .map(
       (book, index) =>
-        `${offset + index + 1}. ${book.title}\nAutoria: ${book.author}\nPrimeira publicação: ${book.year ?? "não informada"}\nFonte: ${book.source}`,
+        `${offset + index + 1}. ${book.title}\n${author}: ${book.author}\n${firstPublished(book, language)}\n${source}: ${book.source}`,
     )
     .join("\n\n");
 }
@@ -203,7 +217,7 @@ function nativeBox([x, y, w, h]: Box) {
     x + w > stage.width ||
     y + h > stage.height
   )
-    throw new Error("Um elemento do caderno excede a área de 16:9.");
+    throw new Error("A notebook element extends beyond the 16:9 page.");
   return { x, y, w, h };
 }
 
@@ -253,7 +267,7 @@ function text(
   }
   if (!lines)
     throw new Error(
-      `O texto de ${id} excede o espaço disponível. Reduza o tema da pesquisa.`,
+      `Text for ${id} exceeds the available space. Shorten the research topic.`,
     );
   const style: Element["style"] = { fontSize, color };
   if (bold) style.bold = true;
@@ -356,7 +370,13 @@ function catalogLabel(source: string) {
   return id ? `Open Library · ${id}` : "Open Library";
 }
 
-function bibliographyRow(book: Book, rank: number, y: number, id: string) {
+function bibliographyRow(
+  book: Book,
+  rank: number,
+  y: number,
+  id: string,
+  language: ReadingLanguage,
+) {
   return [
     rule(`${id}-rule`, [80, y, 1120, 1], pageInk.rule),
     text(`${id}-number`, folio(rank), [80, y + 16, 90, 70], {
@@ -385,7 +405,7 @@ function bibliographyRow(book: Book, rank: number, y: number, id: string) {
     rule(`${id}-divider`, [910, y + 18, 1, 110], pageInk.rule),
     text(
       `${id}-year`,
-      `Primeira publicação: ${book.year ?? "não informada"}`,
+      firstPublished(book, language),
       [936, y + 22, 264, 52],
       {
         size: 18,
@@ -399,10 +419,15 @@ function bibliographyRow(book: Book, rank: number, y: number, id: string) {
   ];
 }
 
-function fullReference(book: Book, rank: number, id: string) {
+function fullReference(
+  book: Book,
+  rank: number,
+  id: string,
+  language: ReadingLanguage,
+) {
   return [
     rule(`${id}-rule`, [80, 193, 1120, 1], pageInk.rule),
-    text(`${id}-number`, `OBRA ${folio(rank)}`, [80, 215, 1120, 30], {
+    text(`${id}-number`, `${language === "pt-BR" ? "OBRA" : "BOOK"} ${folio(rank)}`, [80, 215, 1120, 30], {
       size: 18,
       bold: true,
       color: pageInk.accent,
@@ -422,7 +447,7 @@ function fullReference(book: Book, rank: number, id: string) {
     rule(`${id}-meta-rule`, [80, 575, 1120, 1], pageInk.rule),
     text(
       `${id}-year`,
-      `Primeira publicação: ${book.year ?? "não informada"}`,
+      firstPublished(book, language),
       [80, 595, 650, 32],
       {
         size: 20,
@@ -437,14 +462,24 @@ function fullReference(book: Book, rank: number, id: string) {
   ];
 }
 
-export function createReadingBrief(query: string, books: Book[]) {
+export function createReadingBrief(
+  query: string,
+  books: Book[],
+  language: ReadingLanguage = "en",
+) {
+  const portuguese = language === "pt-BR";
   // Scope caches to one synchronous composition, including long-lived runtimes.
   glyphCache.clear();
   wordCache.clear();
   query = query.trim();
   if (!query || !books.length || books.length > 5)
-    throw new Error("Use um tema e de uma a cinco referências.");
-  const brief = `Caderno de leitura sobre ${query}.\n\nAo editar, conserve a ordem do catálogo e as fontes completas nas notas. Mantenha o ano identificado como primeira publicação registrada, distinto da edição consultada. Use as referências apenas como metadados; resumos, conclusões e citações exigem a leitura das obras.\n\n${sourceNotes(books)}`;
+    throw new Error(portuguese
+      ? "Use um tema e de uma a cinco referências."
+      : "Enter a topic and include one to five references.");
+  const briefIntro = portuguese
+    ? `Caderno de leitura sobre ${query}.\n\nAo editar, conserve a ordem do catálogo e as fontes completas nas notas. Mantenha o ano identificado como primeira publicação registrada, distinto da edição consultada. Use as referências apenas como metadados; resumos, conclusões e citações exigem a leitura das obras.`
+    : `Reading notebook on ${query}.\n\nWhen editing, preserve the catalog order and keep full sources in the notes. Label the year as the first recorded publication and record the edition you read separately. Use the references as metadata. Read the works before adding summaries, conclusions, or quotations.`;
+  const brief = `${briefIntro}\n\n${sourceNotes(books, 0, language)}`;
   const groups: Book[][] = [];
   let pending: Book | undefined;
   for (const book of books) {
@@ -466,8 +501,10 @@ export function createReadingBrief(query: string, books: Book[]) {
     "reading-cover",
     1,
     total,
-    "CADERNO DE LEITURA",
-    `Comece pelo tema da pesquisa: ${query}. Use o repertório para escolher uma obra e verificar a edição antes de começar a leitura.\n\nConsulta: Open Library · ${books.length} ${books.length === 1 ? "registro" : "registros"}. As referências completas estão nas páginas seguintes.`,
+    portuguese ? "CADERNO DE LEITURA" : "READING NOTEBOOK",
+    portuguese
+      ? `Comece pelo tema da pesquisa: ${query}. Use o repertório para escolher uma obra e verificar a edição antes de começar a leitura.\n\nConsulta: Open Library · ${books.length} ${books.length === 1 ? "registro" : "registros"}. As referências completas estão nas páginas seguintes.`
+      : `Start with the research topic: ${query}. Use the references to choose a book and verify the edition before reading.\n\nCatalog: Open Library · ${books.length} ${books.length === 1 ? "record" : "records"}. Full references appear on the following pages.`,
     coverInk,
   );
   cover.elements.push(
@@ -481,7 +518,9 @@ export function createReadingBrief(query: string, books: Book[]) {
     }),
     text(
       "cover-purpose",
-      "Escolha o que ler e registre as evidências que encontrar.",
+      portuguese
+        ? "Escolha o que ler e registre as evidências que encontrar."
+        : "Choose what to read and record the evidence you find.",
       [80, 499, 790, 92],
       {
         size: 30,
@@ -497,7 +536,9 @@ export function createReadingBrief(query: string, books: Book[]) {
     }),
     text(
       "cover-count-label",
-      books.length === 1 ? "obra localizada" : "obras localizadas",
+      portuguese
+        ? (books.length === 1 ? "obra localizada" : "obras localizadas")
+        : (books.length === 1 ? "book found" : "books found"),
       [956, 384, 212, 68],
       {
         size: 25,
@@ -517,16 +558,22 @@ export function createReadingBrief(query: string, books: Book[]) {
   for (const [groupIndex, group] of groups.entries()) {
     const id = `reading-sources-${groupIndex + 1}`;
     const from = offset + 1;
-    const range =
-      group.length === 1
-        ? `Obra ${from} de ${books.length}`
-        : `Obras ${from} e ${from + 1} de ${books.length}`;
+    const range = portuguese
+      ? (group.length === 1
+          ? `Obra ${from} de ${books.length}`
+          : `Obras ${from} e ${from + 1} de ${books.length}`)
+      : (group.length === 1
+          ? `Book ${from} of ${books.length}`
+          : `Books ${from} and ${from + 1} of ${books.length}`);
+    const referenceIntro = portuguese
+      ? "Use estes registros para localizar as obras e conferir a edição. A numeração acompanha a ordem retornada pela Open Library."
+      : "Use these records to locate the books and verify the edition. The numbering follows the order returned by Open Library.";
     const slide = frame(
       id,
       slides.length + 1,
       total,
-      "REFERÊNCIAS BIBLIOGRÁFICAS",
-      `Use estes registros para localizar as obras e conferir a edição. A numeração acompanha a ordem retornada pela Open Library.\n\n${sourceNotes(group, offset)}`,
+      portuguese ? "REFERÊNCIAS BIBLIOGRÁFICAS" : "REFERENCES",
+      `${referenceIntro}\n\n${sourceNotes(group, offset, language)}`,
       pageInk,
     );
     slide.elements.push(
@@ -537,7 +584,7 @@ export function createReadingBrief(query: string, books: Book[]) {
       }),
     );
     if (group.length === 1)
-      slide.elements.push(...fullReference(group[0], from, "ref-book-1"));
+      slide.elements.push(...fullReference(group[0], from, "ref-book-1", language));
     else {
       for (const [index, book] of group.entries())
         slide.elements.push(
@@ -546,6 +593,7 @@ export function createReadingBrief(query: string, books: Book[]) {
             from + index,
             193 + index * 210,
             `ref-book-${index + 1}`,
+            language,
           ),
         );
     }
@@ -557,12 +605,14 @@ export function createReadingBrief(query: string, books: Book[]) {
     "reading-next",
     total,
     total,
-    "ROTEIRO DE LEITURA",
-    "Abra o catálogo e registre a edição realmente consultada. Durante a leitura, anote página e contexto junto de cada passagem. Na síntese, distinga as ideias do autor de suas interpretações. As referências completas estão nas notas das páginas anteriores.",
+    portuguese ? "ROTEIRO DE LEITURA" : "READING GUIDE",
+    portuguese
+      ? "Abra o catálogo e registre a edição realmente consultada. Durante a leitura, anote página e contexto junto de cada passagem. Na síntese, distinga as ideias do autor de suas interpretações. As referências completas estão nas notas das páginas anteriores."
+      : "Open the catalog and record the edition you read. Note the page number and context for each passage. Distinguish the author’s ideas from your own interpretation in your synthesis. Full references are in the notes on earlier pages.",
     coverInk,
   );
   closing.elements.push(
-    text("next-title", "Da referência à leitura crítica", [80, 124, 1120, 94], {
+    text("next-title", portuguese ? "Da referência à leitura crítica" : "Read critically", [80, 124, 1120, 94], {
       size: 62,
       minSize: 54,
       color: coverInk.foreground,
@@ -571,18 +621,22 @@ export function createReadingBrief(query: string, books: Book[]) {
     }),
     rule("next-track", [80, 306, 1120, 1], coverInk.rule),
   );
-  const steps = [
+  const steps = portuguese ? [
+    ["Escolha uma obra", "Confira o registro e escolha a edição que você vai ler."],
+    ["Registre evidências", "Anote passagens, páginas e o contexto de cada ideia."],
+    ["Escreva sua síntese", "Compare as ideias e formule suas próprias conclusões."],
+  ] : [
     [
-      "Escolha uma obra",
-      "Confira o registro e escolha a edição que você vai ler.",
+      "Choose a book",
+      "Check the record and choose the edition you will read.",
     ],
     [
-      "Registre evidências",
-      "Anote passagens, páginas e o contexto de cada ideia.",
+      "Record evidence",
+      "Note passages, page numbers, and the context of each idea.",
     ],
     [
-      "Escreva sua síntese",
-      "Compare as ideias e formule suas próprias conclusões.",
+      "Write your synthesis",
+      "Compare ideas and draw your own conclusions.",
     ],
   ];
   for (const [index, [title, body]] of steps.entries()) {
@@ -611,7 +665,7 @@ export function createReadingBrief(query: string, books: Book[]) {
   }
   slides.push(closing);
   return {
-    title: projectTitle(query),
+    title: projectTitle(query, language),
     brief,
     theme: { ...readingTheme },
     slides,
