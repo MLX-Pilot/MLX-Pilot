@@ -2,48 +2,51 @@
   <img src="apps/desktop-ui/ui/assets/mlxpilot-banner.svg" alt="MLX Pilot — Orbital Command" width="720" />
 </p>
 
-# MLX Pilot (Arquitetura Multi-Provider)
+# MLX Pilot development guide
 
-Projeto em Rust para execucao local de LLMs com roteamento multi-provider:
+English · [Português (Brasil)](README_DEV.pt-BR.md)
+
+[App documentation](README.md) · [Interface language](README.md#interface-language)
+
+MLX Pilot runs local language models with a multi-provider Rust backend.
 - MLX (Apple Silicon)
-- llama.cpp embutido (cross-platform via `llama-server` gerenciado pelo daemon)
-- Ollama (compatibilidade)
+- Bundled llama.cpp (cross-platform through a daemon-managed `llama-server`)
+- Ollama (compatibility provider)
 
-Tambem oferece descoberta/download de modelos e interface desktop (Tauri).
+It also offers model discovery and downloads and a Tauri desktop interface.
 
-Consulte a [identidade visual Orbital Command](docs/brand-identity.md) para usar
-as fontes locais e regenerar os SVGs, PNGs e ícones nativos.
+The [Orbital Command visual identity guide](docs/brand-identity.md) covers local fonts and generation of SVGs, PNGs, and native icons.
 
 ---
 
-## Conceitos principais
+## Core concepts
 
-### O que e um daemon?
+### What is a daemon?
 
-Um daemon e um programa que roda em segundo plano (sem janela), esperando requisicoes.
-Neste projeto, o daemon e um servidor HTTP local (por padrao `127.0.0.1:11435`) que expoe endpoints como `/health`, `/models`, `/chat` e `/catalog/...`.
+A daemon is a background process that waits for requests. In this project, the daemon serves local HTTP at `127.0.0.1:11435` by default and exposes endpoints including `/health`, `/models`, `/chat`, and `/catalog/...`.
 
-### Camadas do projeto
+### Project layers
 
 1. Backend (Rust)
-- Servidor HTTP com endpoints de saude, modelos, chat e catalogo.
-- Roteamento dinamico para providers de inferencia.
+   - HTTP server with health, model, chat, and catalog endpoints.
+   - Dynamic routing to inference providers.
 
-2. Catalogo remoto
-- Integracao com Hugging Face para busca, detalhes e downloads.
+2. Remote catalog
+   - Hugging Face integration for search, model details, and downloads.
 
-3. Interface desktop (Tauri)
-- App nativo com abas de Chat e Descobrir Modelos.
+3. Desktop interface (Tauri)
+   - Native application with Chat and Discover Models tabs.
 
-### Workspace Cargo
+### Cargo workspace
 
-O repositorio e um workspace Rust com multiplas crates (core, providers e daemon), alem do app desktop.
+The repository contains a Rust workspace with core, provider, and daemon crates, alongside the desktop app.
 
 ---
 
-## O que esta fase entrega
+## Core API and providers
 
-- Daemon HTTP em Rust com endpoints:
+The Rust HTTP daemon exposes these endpoints.
+
 - `GET /health`
 - `GET /models`
 - `POST /chat`
@@ -53,14 +56,14 @@ O repositorio e um workspace Rust com multiplas crates (core, providers e daemon
 - `POST /catalog/downloads`
 - `GET /catalog/downloads`
 - `GET /catalog/downloads/{job_id}`
-- Provider MLX para modelos locais via CLI (`python3 -m mlx_lm.generate`, por padrao).
-- Provider llama.cpp embutido com `llama-server` gerenciado pelo daemon.
-- Provider Ollama para compatibilidade.
-- UI desktop (Tauri + frontend estatico).
+
+The MLX provider runs local models through its CLI, `python3 -m mlx_lm.generate` by default.
+The bundled llama.cpp provider uses a daemon-managed `llama-server`.
+An Ollama compatibility provider and a Tauri desktop interface with a static frontend are also included.
 
 ---
 
-## Estrutura do repositorio
+## Repository structure
 
 ```text
 mlx-ollama-pilot/
@@ -79,55 +82,56 @@ mlx-ollama-pilot/
 '-- scripts/
 ```
 
-| Pasta | Papel |
+| Path | Responsibility |
 |---|---|
-| `crates/core` | Contratos de dominio (tipos, erros, trait `ModelProvider`). |
-| `crates/providers/mlx` | Provider MLX. |
-| `crates/providers/llamacpp` | Provider llama.cpp embutido. |
-| `crates/providers/ollama` | Provider Ollama. |
-| `crates/daemon` | Servidor HTTP principal. |
-| `apps/desktop-ui` | App desktop Tauri e frontend. |
-| `scripts` | Scripts de conveniencia (`run-desktop.sh`, `stop-daemon.sh`) para macOS/Linux. |
+| `crates/core` | Domain contracts, including types, errors, and the `ModelProvider` trait. |
+| `crates/providers/mlx` | MLX provider. |
+| `crates/providers/llamacpp` | Bundled llama.cpp provider. |
+| `crates/providers/ollama` | Ollama provider. |
+| `crates/daemon` | Main HTTP server. |
+| `apps/desktop-ui` | Tauri desktop app and frontend. |
+| `scripts` | Convenience scripts for macOS and Linux (`run-desktop.sh` and `stop-daemon.sh`). |
 
 ---
 
-## Requisitos
+## Requirements
 
-### Requisitos gerais
+### General requirements
 
-- Rust (toolchain estavel via `rustup`)
-- Python com `mlx-lm` no ambiente usado pelo daemon (quando for usar MLX)
-- Modelos locais
+- Rust (stable toolchain via `rustup`)
+- For MLX, Python with `mlx-lm` in the daemon's environment
+- Local models
 
 ### Windows
 
-Instale Rust e Build Tools:
+Install Rust and Visual Studio Build Tools.
 
 ```powershell
 winget install -e --id Rustlang.Rustup
 winget install -e --id Microsoft.VisualStudio.2022.BuildTools
 ```
 
-No instalador do Visual Studio Build Tools, selecione:
+Select the following components in the Visual Studio Build Tools installer.
+
 - `Desktop development with C++`
 - `MSVC v143`
 - `Windows 10/11 SDK`
 
-Validacao:
+Verify the installation.
 
 ```powershell
 rustup --version
 cargo --version
 ```
 
-Se `cargo` nao estiver no PATH:
+If `cargo` is missing from PATH, add the Cargo binaries.
 
 ```powershell
 $env:Path += ";$env:USERPROFILE\.cargo\bin"
 cargo --version
 ```
 
-Instale a CLI do Tauri:
+Install the Tauri CLI.
 
 ```powershell
 cargo install tauri-cli --locked
@@ -136,38 +140,38 @@ cargo install tauri-cli --locked
 ### macOS/Linux
 
 - Rust (`rustup`)
-- Ferramentas de build nativas do sistema
-- (Opcional) `scripts/run-desktop.sh` e `scripts/stop-daemon.sh` para fluxo rapido
+- Native system build tools
+- Optional helper scripts `scripts/run-desktop.sh` and `scripts/stop-daemon.sh`
 
 ---
 
-## Como rodar (desenvolvimento)
+## Run from source
 
-### Opcao A: somente daemon (API)
+### Daemon only
 
 ```bash
 cargo run -p mlx-ollama-daemon
 ```
 
-### Opcao B: daemon + desktop
+### Daemon and desktop
 
 #### Windows (PowerShell)
 
-Terminal 1:
+In the first terminal, start the daemon.
 
 ```powershell
 cd g:\ai\mlx-ollama-pilot
 cargo run -p mlx-ollama-daemon
 ```
 
-Terminal 2:
+In the second terminal, start the desktop app.
 
 ```powershell
 cd g:\ai\mlx-ollama-pilot\apps\desktop-ui\src-tauri
 cargo tauri dev
 ```
 
-Se estiver no **Developer Command Prompt for VS 2022** (`cmd`), use:
+In the **Developer Command Prompt for VS 2022** (`cmd`), use these commands in separate terminals.
 
 ```cmd
 cd /d g:\ai\mlx-ollama-pilot
@@ -179,7 +183,7 @@ cd /d g:\ai\mlx-ollama-pilot\apps\desktop-ui\src-tauri
 cargo tauri dev
 ```
 
-No `cmd`, `cd g:\...` pode nao trocar a unidade. Use `cd /d ...` (ou rode `g:` antes).
+In `cmd`, use `cd /d ...` to change drives as well as directories, or switch drives with `g:` first.
 
 #### macOS/Linux
 
@@ -187,7 +191,7 @@ No `cmd`, `cd g:\...` pode nao trocar a unidade. Use `cd /d ...` (ou rode `g:` a
 ./scripts/run-desktop.sh
 ```
 
-Para parar o daemon:
+To stop the daemon, run the shutdown script.
 
 ```bash
 ./scripts/stop-daemon.sh
@@ -195,7 +199,7 @@ Para parar o daemon:
 
 ---
 
-## Build de release
+## Build a release
 
 ### Daemon
 
@@ -210,66 +214,59 @@ cd apps/desktop-ui/src-tauri
 cargo tauri build
 ```
 
-Artefatos esperados:
+The build writes these artifacts.
+
 - Daemon (Windows): `target\release\mlx-ollama-daemon.exe`
 - Daemon (Unix): `target/release/mlx-ollama-daemon`
-- Bundle desktop: `apps/desktop-ui/src-tauri/target/release/bundle/...` (ex.: `.msi`, `.exe`, `.dmg`, `.deb`, `.AppImage`)
+- Bundle desktop: `apps/desktop-ui/src-tauri/target/release/bundle/...` (such as `.msi`, `.exe`, `.dmg`, `.deb`, and `.AppImage`)
 
 ---
 
-## Distribuicao para usuario final (instalador pronto)
+## Distribution and validation
 
-Para o usuario nao precisar instalar Rust/Cargo:
+The [0.1.1 release](https://github.com/MLX-Pilot/MLX-Pilot/releases/tag/v0.1.1) includes a DMG for macOS Apple Silicon, a Windows x64 installer, and AMD64 and ARM64 Debian/Ubuntu packages. SHA-256 checksums and test reports are included. [PR #73](https://github.com/MLX-Pilot/MLX-Pilot/pull/73) contains the source revision used to build the packages.
 
-1. Gere os artefatos de release (`cargo build --release` e `cargo tauri build`).
-2. Publique os instaladores por plataforma (Windows/macOS/Linux).
-3. Distribua em GitHub Releases com versionamento semantico.
-4. Recomenda-se assinatura de codigo dos instaladores.
-
-Fluxo de produto recomendado:
-- O app desktop inicia o daemon automaticamente (sidecar/processo filho).
-- O instalador entrega app ja compilado.
-- Atualizacoes podem ser manuais (nova release) ou automaticas via updater do Tauri.
+To reproduce validation, see the [release gate guide](scripts/release-gate/README.md) and [release gate report](docs/release-gate-report.md).
 
 ---
 
-## Configuracao via variaveis de ambiente (daemon)
+## Daemon environment variables
 
-| Variavel | Padrao | Descricao |
+| Variable | Default | Description |
 |---|---|---|
-| `APP_BIND_ADDR` | `127.0.0.1:11435` | Endereco e porta do daemon |
-| `APP_LOCAL_PROVIDER` | `auto` | `auto`, `mlx`, `llamacpp` ou `ollama` |
-| `APP_MODELS_DIR` | `/Users/kaike/models` | Pasta raiz de modelos locais |
-| `APP_MLX_COMMAND` | `python3` | Comando base para inferencia |
-| `APP_MLX_PREFIX_ARGS` | `-m mlx_lm.generate` | Args antes do modelo/prompt |
-| `APP_MLX_SUFFIX_ARGS` | vazio | Args apos o prompt |
-| `APP_MLX_TIMEOUT_SECS` | `900` | Timeout da inferencia |
-| `APP_LLAMACPP_SERVER_BINARY` | `llama-server` | Binario do llama.cpp |
-| `APP_LLAMACPP_BASE_URL` | `http://127.0.0.1:11439` | URL do servidor llama.cpp |
-| `APP_LLAMACPP_AUTO_START` | `true` | Sobe `llama-server` automaticamente |
-| `APP_LLAMACPP_AUTO_INSTALL` | `true` | Tenta instalar llama.cpp automaticamente |
+| `APP_BIND_ADDR` | `127.0.0.1:11435` | Daemon address and port |
+| `APP_LOCAL_PROVIDER` | `auto` | `auto`, `mlx`, `llamacpp`, or `ollama` |
+| `APP_MODELS_DIR` | `/Users/kaike/models` | Local model directory |
+| `APP_MLX_COMMAND` | `python3` | Base inference command |
+| `APP_MLX_PREFIX_ARGS` | `-m mlx_lm.generate` | Arguments before the model and prompt |
+| `APP_MLX_SUFFIX_ARGS` | empty | Arguments after the prompt |
+| `APP_MLX_TIMEOUT_SECS` | `900` | Inference timeout in seconds |
+| `APP_LLAMACPP_SERVER_BINARY` | `llama-server` | llama.cpp server binary |
+| `APP_LLAMACPP_BASE_URL` | `http://127.0.0.1:11439` | llama.cpp server URL |
+| `APP_LLAMACPP_AUTO_START` | `true` | Automatically starts `llama-server` |
+| `APP_LLAMACPP_AUTO_INSTALL` | `true` | Attempts to install llama.cpp automatically |
 | `APP_LLAMACPP_CONTEXT_SIZE` | `16384` | Context window |
-| `APP_LLAMACPP_GPU_LAYERS` | `999` | Camadas na GPU |
-| `APP_OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | URL do Ollama |
-| `APP_REMOTE_DOWNLOADS_DIR` | `/Users/kaike/models` | Destino dos downloads do catalogo |
-| `APP_HF_API_BASE` | `https://huggingface.co` | Base da API Hugging Face |
-| `APP_HF_PYTHON` | venv ou `python3` | Python para ferramentas HF |
-| `APP_HF_TOKEN` | vazio | Token HF (modelos privados/gated) |
-| `APP_CATALOG_SEARCH_LIMIT` | `18` | Limite da busca |
-| `APP_CATALOG_DOWNLOAD_TIMEOUT_SECS` | `21600` | Timeout de download |
+| `APP_LLAMACPP_GPU_LAYERS` | `999` | Layers on the GPU |
+| `APP_OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | Ollama URL |
+| `APP_REMOTE_DOWNLOADS_DIR` | `/Users/kaike/models` | Catalog download directory |
+| `APP_HF_API_BASE` | `https://huggingface.co` | Hugging Face API base URL |
+| `APP_HF_PYTHON` | venv or `python3` | Python interpreter for Hugging Face tooling |
+| `APP_HF_TOKEN` | empty | Hugging Face token for private or gated models |
+| `APP_CATALOG_SEARCH_LIMIT` | `18` | Search result limit |
+| `APP_CATALOG_DOWNLOAD_TIMEOUT_SECS` | `21600` | Download timeout in seconds |
 
 ---
 
-## Testar API rapidamente
+## Test the API
 
-Com o daemon rodando:
+With the daemon running, check its health and list models.
 
 ```bash
 curl http://127.0.0.1:11435/health
 curl http://127.0.0.1:11435/models
 ```
 
-Exemplo de chat:
+Send a chat request.
 
 ```bash
 curl -X POST http://127.0.0.1:11435/chat \
@@ -283,36 +280,25 @@ curl -X POST http://127.0.0.1:11435/chat \
 
 ---
 
-## Validar a apresentação offline
+## Verify the offline presentation
 
-O job independente **Offline Presentation** de `.github/workflows/rust.yml`
-roda em pushes e pull requests para `main`, usando Node.js 22. Para repetir
-localmente, execute na raiz do repositório:
+The **Offline Presentation** job in `.github/workflows/rust.yml` runs on pushes and pull requests to `main` using Node.js 22. To reproduce it, run the checks from the repository root.
 
 ```bash
 node docs/apresentacao-plugins/verify.mjs
 node --test scripts/tests/presentation-verifier.test.mjs
 ```
 
-Não é necessário instalar pacotes npm, fazer build ou iniciar o MLX-Pilot.
-O verificador confere recursos locais, referências executáveis offline e VTT,
-retornando código diferente de zero quando encontra falhas. Os testes usam cópias
-temporárias, sem alterar as mídias originais, para verificar o pacote válido,
-MP4 ausente, script remoto e tempo inválido de legenda. A revisão visual e a
-reprodução no navegador continuam necessárias; veja o
-[guia da apresentação](docs/apresentacao-plugins/README.md).
+The checks run without npm dependencies, a build, or a running app. The verifier checks local assets, offline executable references, and VTT captions, and exits with a nonzero status on failure. Tests use temporary copies to cover a valid bundle, a missing MP4, a remote script, and invalid caption timing. For visual review and playback, see the [presentation guide](docs/apresentacao-plugins/README.md).
 
 ---
 
-## Resumo rapido
+## Quick reference
 
-Para a auditoria de autorização, rede, documentos, WASM e ponte de plugins,
-consulte o [guia do release gate](scripts/release-gate/README.md). O comando
-`node scripts/release-gate/plugin-security-smoke.mjs` usa um daemon isolado;
-aprovar esse bloco não equivale a aprovar o release completo.
+The [release gate guide](scripts/release-gate/README.md) covers authorization, networking, documents, WASM, and the plugin bridge. Run `node scripts/release-gate/plugin-security-smoke.mjs` to exercise the plugin security block against an isolated daemon. The full gate evaluates release readiness.
 
 - Backend: `crates/daemon`
 - Providers: `crates/providers/*`
-- UI desktop: `apps/desktop-ui`
-- Execucao dev no Windows: dois terminais (`cargo run` + `cargo tauri dev`)
-- Distribuicao final: `cargo tauri build` + publicacao dos instaladores
+- Desktop UI: `apps/desktop-ui`
+- Windows development: two terminals (`cargo run` + `cargo tauri dev`)
+- Distribution: `cargo tauri build` and publish installers.

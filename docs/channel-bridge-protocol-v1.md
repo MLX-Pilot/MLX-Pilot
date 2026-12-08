@@ -1,21 +1,18 @@
 # Channel Protocol v1
 
-Este documento formaliza o contrato `v1` usado pelo runtime de canais.
+English · [Português (Brasil)](channel-bridge-protocol-v1.pt-BR.md)
+
+This document specifies the `v1` contract used by the channel runtime.
 
 ## Negotiation
 
-Requisição:
+- The request can include `x-channel-protocol-version: v1`. The header is recommended.
+- Successful responses include `protocol_version: "v1"` in the body.
+- A compatibility error returns `error_code: "protocol_version_mismatch"`.
 
-- header opcional, porém recomendado: `x-channel-protocol-version: v1`
+## Error envelope
 
-Resposta:
-
-- sucesso: campo `protocol_version: "v1"` no body
-- erro de compatibilidade: `error_code: "protocol_version_mismatch"`
-
-## Envelope de erro
-
-Todos os transports retornam erros canônicos no formato:
+All transports return a canonical error object.
 
 ```json
 {
@@ -25,32 +22,11 @@ Todos os transports retornam erros canônicos no formato:
 }
 ```
 
-Valores válidos:
-
-- `invalid_request`
-- `auth_error`
-- `permission_error`
-- `rate_limited`
-- `network_error`
-- `invalid_target`
-- `provider_error`
-- `protocol_version_mismatch`
+Valid error codes are `invalid_request`, `auth_error`, `permission_error`, `rate_limited`, `network_error`, `invalid_target`, `provider_error`, and `protocol_version_mismatch`.
 
 ## `bridge_http_v1`
 
-Usado por:
-
-- `signal`
-- `imessage`
-- `bluebubbles`
-- `nostr`
-- `nextcloud-talk`
-- `line`
-- `zalo`
-- `zalouser`
-- `tlon`
-
-Schema resumido:
+This transport serves Signal, iMessage, BlueBubbles, Nostr, Nextcloud Talk, LINE, Zalo, Zalo User, and Tlon. The abbreviated schema lists required fields for each operation.
 
 ```json
 {
@@ -106,7 +82,7 @@ Schema resumido:
 }
 ```
 
-Exemplo `send`:
+A `send` request can look like this.
 
 ```json
 {
@@ -119,15 +95,7 @@ Exemplo `send`:
 
 ## `webhook_http_v1`
 
-Usado por:
-
-- `googlechat`
-- `feishu`
-- `msteams`
-- `mattermost`
-- `synology-chat`
-
-Credencial validada em runtime:
+This transport serves Google Chat, Feishu, Microsoft Teams, Mattermost, and Synology Chat. The runtime validates these credential fields.
 
 ```json
 {
@@ -135,28 +103,15 @@ Credencial validada em runtime:
 }
 ```
 
-Operações suportadas:
+Supported operations are `login`, `logout`, `probe`, `resolve`, `send`, and `status`.
 
-- `login`
-- `logout`
-- `probe`
-- `resolve`
-- `send`
-- `status`
-
-Semântica:
-
-- `probe`: faz request real ao webhook configurado e valida resposta HTTP
-- `resolve`: devolve target informado quando o provedor não expõe lookup
-- `send`: texto puro obrigatório
+- `probe` requests the configured webhook and validates its HTTP response.
+- `resolve` returns the supplied target when the provider has no lookup.
+- `send` requires plain text.
 
 ## `irc_tcp_v1`
 
-Usado por:
-
-- `irc`
-
-Credencial validada em runtime:
+This transport serves IRC. The runtime validates the following credentials.
 
 ```json
 {
@@ -168,22 +123,18 @@ Credencial validada em runtime:
 }
 ```
 
-Operações:
-
-- `login`: abre socket e inicializa sessão IRC da conta
-- `logout`: envia `QUIT`
-- `probe`: valida handshake/socket
-- `resolve`: normaliza `#channel` ou `nick`
-- `send`: envia `PRIVMSG`
-- `status`: lê health persistido da conta
+| Operation | Behavior |
+| --- | --- |
+| `login` | Opens the socket and initializes the account's IRC session. |
+| `logout` | Sends `QUIT`. |
+| `probe` | Validates the socket and handshake. |
+| `resolve` | Normalizes a `#channel` or nickname. |
+| `send` | Sends `PRIVMSG`. |
+| `status` | Reads the stored account health. |
 
 ## `matrix_http_v1`
 
-Usado por:
-
-- `matrix`
-
-Credencial validada em runtime:
+This transport serves Matrix. The runtime validates the following credentials.
 
 ```json
 {
@@ -192,36 +143,27 @@ Credencial validada em runtime:
 }
 ```
 
-Operações:
+Supported operations are `login`, `logout`, `probe`, `resolve`, `send`, and `status`.
 
-- `login`
-- `logout`
-- `probe`
-- `resolve`
-- `send`
-- `status`
+## Bridge channel compatibility mapping
 
-## Compat mapping por canal bridge
-
-| Canal | Capabilities | Normalização de target |
+| Channel | Capabilities | Target normalization |
 | --- | --- | --- |
-| signal | `probe`, `resolve`, `send` | `@user` ou target retornado pelo bridge |
-| imessage | `probe`, `resolve`, `send` | handle/room ID retornado pelo bridge |
-| bluebubbles | `probe`, `resolve`, `send`, `media` | chat GUID canônico |
-| nostr | `probe`, `resolve`, `send` | npub/nprofile/event target |
-| nextcloud-talk | `probe`, `resolve`, `send` | room token |
-| line | `probe`, `resolve`, `send` | user/group ID |
-| zalo | `probe`, `resolve`, `send` | user/thread ID |
-| zalouser | `probe`, `resolve`, `send` | user/thread ID |
-| tlon | `probe`, `resolve`, `send` | bridge-defined ID |
+| signal | `probe`, `resolve`, `send` | `@user` or the target returned by the bridge |
+| imessage | `probe`, `resolve`, `send` | Handle or room ID returned by the bridge |
+| bluebubbles | `probe`, `resolve`, `send`, `media` | Canonical chat GUID |
+| nostr | `probe`, `resolve`, `send` | npub, nprofile, or event target |
+| nextcloud-talk | `probe`, `resolve`, `send` | Room token |
+| line | `probe`, `resolve`, `send` | User or group ID |
+| zalo | `probe`, `resolve`, `send` | User or thread ID |
+| zalouser | `probe`, `resolve`, `send` | User or thread ID |
+| tlon | `probe`, `resolve`, `send` | Bridge-defined ID |
 
-## Rejeição de payload inválido
+## Invalid payloads
 
-Exemplos de validação em runtime:
+`upsert-account` validates the account before persisting it. These missing fields return `invalid_request`.
 
-- `bridge_http_v1` sem `base_url` -> `invalid_request`
-- `webhook_http_v1` sem `webhook_url` -> `invalid_request`
-- `matrix_http_v1` sem `homeserver` ou `token` -> `invalid_request`
-- `irc_tcp_v1` sem `server` ou `nick` -> `invalid_request`
-
-Essas validações são executadas em `upsert-account` antes da persistência.
+- `base_url` for `bridge_http_v1`
+- `webhook_url` for `webhook_http_v1`
+- `homeserver` or `token` for `matrix_http_v1`
+- `server` or `nick` for `irc_tcp_v1`
