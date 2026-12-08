@@ -562,14 +562,14 @@ The build writes these artifacts.
 
 ## Install MLX Pilot
 
-Download the [version 0.1.1 installer](https://github.com/MLX-Pilot/MLX-Pilot/releases/tag/v0.1.1) for your system.
+Download the [latest installer](https://github.com/MLX-Pilot/MLX-Pilot/releases/latest) for your system.
 
 | System | File |
 | --- | --- |
-| macOS on Apple Silicon | `MLX-Pilot-0.1.1-macos-arm64.dmg` |
-| Windows x64 | `MLX-Pilot-0.1.1-windows-x64-setup.exe` |
-| Debian or Ubuntu x64 | `MLX-Pilot-0.1.1-linux-amd64.deb` |
-| Debian or Ubuntu ARM64 | `MLX-Pilot-0.1.1-linux-arm64.deb` |
+| macOS on Apple Silicon | `MLX-Pilot-<version>-macos-arm64.dmg` |
+| Windows x64 | `MLX-Pilot-<version>-windows-x64-setup.exe` |
+| Debian or Ubuntu x64 | `MLX-Pilot-<version>-linux-amd64.deb` |
+| Debian or Ubuntu ARM64 | `MLX-Pilot-<version>-linux-arm64.deb` |
 
 The release includes `SHA256SUMS.txt` to verify the download and a ZIP with validation reports and recordings. For build instructions, see the [development guide](README_DEV.md).
 
@@ -637,3 +637,7 @@ curl -X POST http://127.0.0.1:11435/chat \
 - Desktop UI: `apps/desktop-ui`
 - Windows development: two terminals (`cargo run` + `cargo tauri dev`)
 - Distribution: `cargo tauri build` and publish installers.
+
+## License
+
+MLX Pilot is available under the [MIT License](LICENSE). Bundled third-party components retain their own license notices.

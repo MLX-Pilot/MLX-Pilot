@@ -1,8 +1,6 @@
-name: Runtime release v0.1.1
+name: Runtime release
 
 on:
-  push:
-    branches: ["fix/runtime-first-launch"]
   workflow_dispatch:
 
 permissions:
@@ -12,8 +10,21 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  version:
+    name: Read the installer version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.manifest.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: manifest
+        run: |
+          version="$(jq -er '.version | strings | select(test("^[0-9]+[.][0-9]+[.][0-9]+([+-][A-Za-z0-9.+-]+)?$"))' apps/desktop-ui/src-tauri/tauri.conf.json)"
+          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+
   linux:
     name: Linux ${{ matrix.arch }} installer and runtime reopen
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -42,7 +53,17 @@ jobs:
         working-directory: apps/desktop-ui
         run: npm exec --yes --package=@tauri-apps/cli@2.10.0 -- tauri build --bundles deb -- --locked
       - name: Install and exercise the native UI
-        run: /usr/bin/python3 scripts/release-gate/linux-package-smoke.py apps/desktop-ui/src-tauri/target/release/bundle/deb/*.deb "${{ runner.temp }}/native-ui"
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          installers=(apps/desktop-ui/src-tauri/target/release/bundle/deb/*.deb)
+          test "${#installers[@]}" = 1
+          installer="${installers[0]}"
+          test "$(dpkg-deb -f "$installer" Version)" = "$RELEASE_VERSION"
+          /usr/bin/python3 scripts/release-gate/linux-package-smoke.py "$installer" "$RUNNER_TEMP/native-ui"
+          package="$(dpkg-deb -f "$installer" Package)"
+          license_path="$(dpkg-query -L "$package" | awk '/\/LICENSE$/')"
+          cmp LICENSE "$license_path"
       - name: Download managed runtime, answer and reopen from cache
         run: |
           lscpu > "${{ runner.temp }}/cpu-info.txt"
@@ -60,7 +81,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: linux-${{ matrix.arch }}-v0.1.1
+          name: linux-${{ matrix.arch }}-v${{ needs.version.outputs.version }}
           path: |
             apps/desktop-ui/src-tauri/target/release/bundle/deb/*.deb
             ${{ runner.temp }}/native-ui/
@@ -78,6 +99,7 @@ jobs:
 
   windows:
     name: Windows x64 installer and runtime reopen
+    needs: version
     runs-on: windows-2025
     timeout-minutes: 90
     steps:
@@ -98,17 +120,22 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Tauri failed to build the installer' }
       - name: Install desktop and exercise managed runtime twice
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
           $cpu = Get-CimInstance Win32_Processor | Select-Object Name, Architecture, NumberOfCores, NumberOfLogicalProcessors, VirtualizationFirmwareEnabled
           @{ processor = $cpu; avx = [System.Runtime.Intrinsics.X86.Avx]::IsSupported; avx2 = [System.Runtime.Intrinsics.X86.Avx2]::IsSupported; avx512f = [System.Runtime.Intrinsics.X86.Avx512F]::IsSupported; fma = [System.Runtime.Intrinsics.X86.Fma]::IsSupported } | ConvertTo-Json -Depth 4 | Set-Content "$env:RUNNER_TEMP/cpu-info.txt"
           $package, $remaining = @(Get-ChildItem apps/desktop-ui/src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
           if (!$package -or $remaining) { throw 'Expected exactly one installer' }
+          if ($package.Name -notlike "*_${env:RELEASE_VERSION}_x64-setup.exe") { throw 'Installer version or architecture differs' }
           $installDir = Join-Path $env:RUNNER_TEMP 'mlx-pilot-install'
           $installer = Start-Process -FilePath $package.FullName -ArgumentList "/S /D=$installDir" -Wait -PassThru
           if ($installer.ExitCode -ne 0) { throw "Installer exited $($installer.ExitCode)" }
           $binary = Join-Path $installDir 'mlx-ollama-desktop.exe'
           if (!(Test-Path $binary)) { throw 'Installed executable missing' }
+          $installedLicense = Join-Path $installDir 'LICENSE'
+          if ((Get-FileHash $installedLicense).Hash -ne (Get-FileHash LICENSE).Hash) { throw 'Installed MIT license differs' }
           if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
             $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1.zip'
             $url = 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip'
@@ -145,7 +172,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-x64-v0.1.1
+          name: windows-x64-v${{ needs.version.outputs.version }}
           path: |
             apps/desktop-ui/src-tauri/target/release/bundle/nsis/*-setup.exe
             ${{ runner.temp }}/runtime-reopen/report.json

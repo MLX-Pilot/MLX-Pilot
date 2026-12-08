@@ -106,8 +106,10 @@ def main():
                     current['ready_after_seconds'] = round(time.monotonic() - started, 2)
                     deadline = time.monotonic() + 30
                     while time.monotonic() < deadline:
-                        if desktop_log.exists() and 'Conectado' in desktop_log.read_text(errors='replace'):
-                            break
+                        if desktop_log.exists():
+                            log_text = desktop_log.read_text(errors='replace')
+                            if any(f'{prefix} {daemon_base}' in log_text for prefix in ('Connected to', 'Conectado ao')):
+                                break
                         time.sleep(.5)
                     else:
                         raise AssertionError('Native WebView did not connect to the embedded daemon')
