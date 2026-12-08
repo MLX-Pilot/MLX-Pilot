@@ -7,6 +7,14 @@ export type Book = {
   source: string;
 };
 
+export type ReadingLanguage = "en" | "pt-BR";
+
+function firstPublished(book: Book, language: ReadingLanguage) {
+  return language === "pt-BR"
+    ? `Primeira publicação: ${book.year ?? "não informada"}`
+    : `First published: ${book.year ?? "unknown"}`;
+}
+
 type Element = {
   id: string;
   kind: string;
@@ -14,10 +22,10 @@ type Element = {
   y: number;
   w: number;
   h: number;
-  text: string;
+  text?: string;
   style: Record<string, unknown>;
-  animation: string;
-  delay_ms: number;
+  animation?: string;
+  delay_ms?: number;
 };
 type Slide = {
   id: string;
@@ -28,18 +36,25 @@ type Slide = {
 };
 
 export const readingTheme = {
-  background: "#0a0e17",
-  foreground: "#e8edf5",
-  accent: "#00d4ff",
-  muted: "#a4b3c9",
-  font: "Arial",
+  background: "#132a25",
+  foreground: "#f8f4e8",
+  accent: "#b5dd9b",
+  muted: "#c2d0bb",
+  font: "Georgia",
 };
-const panel = "#141c2b";
-const violet = "#a391ff";
+const pageInk = {
+  background: "#f8f4e8",
+  foreground: "#1c2921",
+  accent: "#456444",
+  muted: "#546258",
+  rule: "#cdd3c5",
+};
+const coverInk = { ...readingTheme, rule: "#526557" };
+const stage = { width: 1280, height: 720 };
 
 /** Keep document titles below the host's 300-byte limit without broken UTF-8. */
-export function projectTitle(query: string) {
-  let result = "Leituras: ";
+export function projectTitle(query: string, language: ReadingLanguage = "en") {
+  let result = language === "pt-BR" ? "Leituras: " : "Reading: ";
   let bytes = result.length;
   for (const char of query.trim()) {
     const point = char.codePointAt(0)!;
@@ -51,16 +66,23 @@ export function projectTitle(query: string) {
   return result;
 }
 
-export function sourceNotes(books: Book[]) {
+export function sourceNotes(
+  books: Book[],
+  offset = 0,
+  language: ReadingLanguage = "en",
+) {
+  const author = language === "pt-BR" ? "Autoria" : "Author";
+  const source = language === "pt-BR" ? "Fonte" : "Source";
   return books
     .map(
       (book, index) =>
-        `${index + 1}. ${book.title}\nAutoria: ${book.author}\nPrimeira publicação: ${book.year ?? "não informada"}\nFonte: ${book.source}`,
+        `${offset + index + 1}. ${book.title}\n${author}: ${book.author}\n${firstPublished(book, language)}\n${source}: ${book.source}`,
     )
     .join("\n\n");
 }
 
-type Word = { value: string; units: number };
+type WordBreak = { offset: number; units: number };
+type Word = { value: string; units: number; breaks?: WordBreak[] };
 const glyphCache = new Map<string, number>();
 const wordCache = new Map<string, Word[]>();
 
@@ -68,15 +90,18 @@ function glyphWidth(char: string): number {
   const cached = glyphCache.get(char);
   if (cached !== undefined) return cached;
   const point = char.codePointAt(0)!;
-  let width = 0.6;
+  let width = 0.67;
   // QuickJS executes inside the WASM fuel budget. Avoid Unicode-property regexes
   // in this hot path; classify each distinct glyph once, with ASCII first.
   if (point < 128) {
-    if (point <= 32) width = 0.3;
-    else if ("ilIjtfr.,:;'!|".includes(char)) width = 0.36;
-    else if ("MW@%&".includes(char)) width = 1.02;
-    else if (char === "m" || char === "w") width = 0.9;
-    else if (point >= 65 && point <= 90) width = 0.8;
+    if (point <= 32) width = 0.32;
+    else if ("ilj.,:;'!|".includes(char)) width = 0.38;
+    else if ("Ift".includes(char)) width = 0.46;
+    else if (char === "W") width = 1.15;
+    else if ("Mm@".includes(char)) width = 1.06;
+    else if ("Hw%&".includes(char)) width = 0.94;
+    else if (point >= 65 && point <= 90) width = 0.87;
+    else if ("bdhknopqu0".includes(char)) width = 0.72;
   } else if (
     point === 0x200d ||
     point === 0xfe0f ||
@@ -88,9 +113,9 @@ function glyphWidth(char: string): number {
   )
     width = 0;
   else if (point > 0x2e7f) width = 1.08;
-  else if (char === "—") width = 1.02;
+  else if ("ŒÆœæ—…".includes(char)) width = 1.14;
   else if (char.toUpperCase() === char && char.toLowerCase() !== char)
-    width = 0.8;
+    width = 0.93;
   glyphCache.set(char, width);
   return width;
 }
@@ -111,6 +136,20 @@ function wordsOf(value: string) {
   return words;
 }
 
+function wordBreaks(word: Word) {
+  if (word.breaks) return word.breaks;
+  const points = [{ offset: 0, units: 0 }];
+  let offset = 0;
+  let units = 0;
+  for (const char of word.value) {
+    offset += char.length;
+    units += glyphWidth(char);
+    points.push({ offset, units });
+  }
+  word.breaks = points;
+  return points;
+}
+
 // Conservative metrics plus explicit breaks keep HTML and editable PPTX aligned.
 // Long unspaced titles (including CJK) wrap without dropping any code points.
 function wrap(value: string, width: number, size: number, bold: boolean) {
@@ -119,7 +158,7 @@ function wrap(value: string, width: number, size: number, bold: boolean) {
   let line = "";
   let lineUnits = 0;
   for (const word of wordsOf(value)) {
-    const nextUnits = lineUnits + (line ? 0.3 : 0) + word.units;
+    const nextUnits = lineUnits + (line ? 0.32 : 0) + word.units;
     if (nextUnits <= limit) {
       line = line ? `${line} ${word.value}` : word.value;
       lineUnits = nextUnits;
@@ -135,74 +174,124 @@ function wrap(value: string, width: number, size: number, bold: boolean) {
       lineUnits = word.units;
       continue;
     }
-    for (const char of word.value) {
-      const units = glyphWidth(char);
-      if (line && lineUnits + units > limit) {
-        lines.push(line);
-        line = "";
-        lineUnits = 0;
+    const points = wordBreaks(word);
+    const last = points.length - 1;
+    let start = 0;
+    while (start < last) {
+      const base = points[start].units;
+      let end = start + 1;
+      let high = last;
+      while (end < high) {
+        const mid = Math.ceil((end + high) / 2);
+        if (points[mid].units - base <= limit) end = mid;
+        else high = mid - 1;
       }
-      line += char;
-      lineUnits += units;
+      const chunk = word.value.slice(points[start].offset, points[end].offset);
+      if (end === last) {
+        line = chunk;
+        lineUnits = points[end].units - base;
+      } else lines.push(chunk);
+      start = end;
     }
   }
   if (line) lines.push(line);
   return lines;
 }
 
+type Box = [x: number, y: number, width: number, height: number];
+type TextStyle = {
+  size: number;
+  color: string;
+  bold?: boolean;
+  minSize?: number;
+  delay?: number;
+  align?: "left" | "right";
+};
+
+function nativeBox([x, y, w, h]: Box) {
+  if (
+    x < 0 ||
+    y < 0 ||
+    w <= 0 ||
+    h <= 0 ||
+    x + w > stage.width ||
+    y + h > stage.height
+  )
+    throw new Error("A notebook element extends beyond the 16:9 page.");
+  return { x, y, w, h };
+}
+
+function fittedLines(
+  value: string,
+  width: number,
+  height: number,
+  size: number,
+  bold: boolean,
+) {
+  const lines = wrap(value, width - 6, size, bold);
+  return lines.length * size * 1.18 + 3 <= height ? lines : null;
+}
+
 function text(
   id: string,
   value: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  size = 24,
-  color = readingTheme.foreground,
-  bold = false,
-  minSize = size,
+  box: Box,
+  {
+    size,
+    color,
+    bold = false,
+    minSize = size,
+    delay = 0,
+    align = "left",
+  }: TextStyle,
 ): Element {
-  for (let fontSize = size; fontSize >= minSize; fontSize -= 2) {
-    const lines = wrap(value, w - 4, fontSize, bold);
-    if (lines.length * fontSize * 1.18 + 3 <= h)
-      return {
-        id,
-        kind: "text",
-        x,
-        y,
-        w,
-        h,
-        text: lines.join("\n"),
-        style: { fontSize, color, bold },
-        animation: "rise",
-        delay_ms: 80,
-      };
+  const bounds = nativeBox(box);
+  const fit = (fontSize: number) =>
+    fittedLines(value, bounds.w, bounds.h, fontSize, bold);
+  let fontSize = size;
+  let lines = fit(fontSize);
+  if (!lines) {
+    // Bound fitting passes on long Unicode records in the WASM guest.
+    let low = 0;
+    let high = Math.ceil((size - minSize) / 2) - 1;
+    while (low <= high) {
+      const step = Math.floor((low + high) / 2);
+      const candidate = minSize + 2 * step;
+      const fitted = fit(candidate);
+      if (fitted) {
+        lines = fitted;
+        fontSize = candidate;
+        low = step + 1;
+      } else high = step - 1;
+    }
   }
-  throw new Error(
-    `O texto de ${id} excede o espaço disponível. Reduza o tema da pesquisa.`,
-  );
+  if (!lines)
+    throw new Error(
+      `Text for ${id} exceeds the available space. Shorten the research topic.`,
+    );
+  const style: Element["style"] = { fontSize, color };
+  if (bold) style.bold = true;
+  if (align === "right") style.align = align;
+  const element: Element = {
+    id,
+    kind: "text",
+    ...bounds,
+    text: lines.join("\n"),
+    style,
+  };
+  if (delay) {
+    element.animation = "rise";
+    element.delay_ms = delay;
+  }
+  return element;
 }
 
-function shape(
-  id: string,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  fill: string,
-  radius = 0,
-): Element {
+function rule(id: string, box: Box, fill: string): Element {
   return {
     id,
     kind: "shape",
-    x,
-    y,
-    w,
-    h,
-    text: "",
-    style: { fill, radius },
-    animation: "none",
-    delay_ms: 0,
+    ...nativeBox(box),
+    style: { fill },
   };
 }
 
@@ -212,346 +301,371 @@ function frame(
   total: number,
   label: string,
   notes: string,
+  ink: typeof pageInk,
 ): Slide {
   return {
     id,
-    background: readingTheme.background,
+    background: ink.background,
     transition: "fade",
     notes,
     elements: [
-      shape(`${id}-rule`, 72, 48, 48, 4, readingTheme.accent),
-      text(`${id}-eyebrow`, label, 136, 34, 1000, 32, 18, readingTheme.accent),
-      shape(`${id}-footer-rule`, 72, 644, 1136, 1, "#344157"),
-      text(
-        `${id}-footer`,
-        "READING NOTES  /  OPEN LIBRARY",
-        72,
-        665,
-        940,
-        28,
-        18,
-        readingTheme.muted,
-      ),
+      rule(`${id}-rule`, [80, 55, 34, 3], ink.accent),
+      text(`${id}-eyebrow`, label, [128, 45, 950, 28], {
+        size: 18,
+        color: ink.accent,
+        bold: true,
+      }),
+      rule(`${id}-footer-rule`, [80, 644, 1120, 1], ink.rule),
+      text(`${id}-footer`, "READING NOTES", [80, 660, 900, 28], {
+        size: 18,
+        color: ink.muted,
+      }),
       text(
         `${id}-page`,
-        `${String(page).padStart(2, "0")} / ${String(total).padStart(2, "0")}`,
-        1108,
-        665,
-        100,
-        28,
-        18,
-        readingTheme.muted,
+        `${folio(page)} / ${folio(total)}`,
+        [1088, 660, 112, 28],
+        {
+          size: 18,
+          color: ink.muted,
+          align: "right",
+        },
       ),
     ],
   };
 }
 
+const folio = (value: number) => String(value).padStart(2, "0");
+const titleStyle = {
+  size: 40,
+  minSize: 34,
+  color: pageInk.foreground,
+  bold: true,
+};
+const authorStyle = { size: 24, minSize: 20, color: pageInk.muted };
+const compactWidth = 700;
+const compactTitleHeight = 94;
+const compactAuthorHeight = 58;
+
 function compactBook(book: Book) {
   return (
-    wrap(book.title, 496, 22, true).length * 22 * 1.18 + 3 <= 174 &&
-    wrap(book.author, 496, 18, false).length * 18 * 1.18 + 3 <= 82
+    fittedLines(
+      book.title,
+      compactWidth,
+      compactTitleHeight,
+      titleStyle.minSize,
+      true,
+    ) &&
+    fittedLines(
+      book.author,
+      compactWidth,
+      compactAuthorHeight,
+      authorStyle.minSize,
+      false,
+    )
   );
 }
 
-export function createReadingBrief(query: string, books: Book[]) {
+function catalogLabel(source: string) {
+  const id = source.match(/^https:\/\/openlibrary\.org\/works\/(OL\d+W)$/)?.[1];
+  return id ? `Open Library · ${id}` : "Open Library";
+}
+
+function bibliographyRow(
+  book: Book,
+  rank: number,
+  y: number,
+  id: string,
+  language: ReadingLanguage,
+) {
+  return [
+    rule(`${id}-rule`, [80, y, 1120, 1], pageInk.rule),
+    text(`${id}-number`, folio(rank), [80, y + 16, 90, 70], {
+      size: 50,
+      bold: true,
+      color: pageInk.accent,
+    }),
+    text(
+      `${id}-title`,
+      book.title,
+      [180, y + 16, compactWidth, compactTitleHeight],
+      {
+        ...titleStyle,
+        delay: 90,
+      },
+    ),
+    text(
+      `${id}-author`,
+      book.author,
+      [180, y + 112, compactWidth, compactAuthorHeight],
+      {
+        ...authorStyle,
+        delay: 150,
+      },
+    ),
+    rule(`${id}-divider`, [910, y + 18, 1, 110], pageInk.rule),
+    text(
+      `${id}-year`,
+      firstPublished(book, language),
+      [936, y + 22, 264, 52],
+      {
+        size: 18,
+        color: pageInk.muted,
+      },
+    ),
+    text(`${id}-source`, catalogLabel(book.source), [936, y + 82, 264, 46], {
+      size: 18,
+      color: pageInk.accent,
+    }),
+  ];
+}
+
+function fullReference(
+  book: Book,
+  rank: number,
+  id: string,
+  language: ReadingLanguage,
+) {
+  return [
+    rule(`${id}-rule`, [80, 193, 1120, 1], pageInk.rule),
+    text(`${id}-number`, `${language === "pt-BR" ? "OBRA" : "BOOK"} ${folio(rank)}`, [80, 215, 1120, 30], {
+      size: 18,
+      bold: true,
+      color: pageInk.accent,
+    }),
+    text(`${id}-title`, book.title, [80, 255, 1120, 188], {
+      ...titleStyle,
+      size: 58,
+      minSize: 28,
+      delay: 90,
+    }),
+    text(`${id}-author`, book.author, [80, 453, 1120, 104], {
+      ...authorStyle,
+      size: 28,
+      minSize: 18,
+      delay: 150,
+    }),
+    rule(`${id}-meta-rule`, [80, 575, 1120, 1], pageInk.rule),
+    text(
+      `${id}-year`,
+      firstPublished(book, language),
+      [80, 595, 650, 32],
+      {
+        size: 20,
+        color: pageInk.muted,
+      },
+    ),
+    text(`${id}-source`, catalogLabel(book.source), [750, 595, 450, 32], {
+      size: 20,
+      color: pageInk.accent,
+      align: "right",
+    }),
+  ];
+}
+
+export function createReadingBrief(
+  query: string,
+  books: Book[],
+  language: ReadingLanguage = "en",
+) {
+  const portuguese = language === "pt-BR";
   // Scope caches to one synchronous composition, including long-lived runtimes.
   glyphCache.clear();
   wordCache.clear();
   query = query.trim();
   if (!query || !books.length || books.length > 5)
-    throw new Error("Use um tema e de uma a cinco referências.");
-  const notes = sourceNotes(books);
-  const brief = `Prepare uma apresentação sobre leituras relacionadas a ${query}.\n\nOs itens abaixo são metadados de catálogo fornecidos pela Open Library, na ordem retornada pela pesquisa. Não invente o conteúdo, conclusões ou citações dos livros. O ano é o da primeira publicação registrada, não necessariamente o da edição consultada. A consulta não é uma recomendação ou avaliação das obras.\n\n${notes}`;
+    throw new Error(portuguese
+      ? "Use um tema e de uma a cinco referências."
+      : "Enter a topic and include one to five references.");
+  const briefIntro = portuguese
+    ? `Caderno de leitura sobre ${query}.\n\nAo editar, conserve a ordem do catálogo e as fontes completas nas notas. Mantenha o ano identificado como primeira publicação registrada, distinto da edição consultada. Use as referências apenas como metadados; resumos, conclusões e citações exigem a leitura das obras.`
+    : `Reading notebook on ${query}.\n\nWhen editing, preserve the catalog order and keep full sources in the notes. Label the year as the first recorded publication and record the edition you read separately. Use the references as metadata. Read the works before adding summaries, conclusions, or quotations.`;
+  const brief = `${briefIntro}\n\n${sourceNotes(books, 0, language)}`;
   const groups: Book[][] = [];
+  let pending: Book | undefined;
   for (const book of books) {
-    const last = groups[groups.length - 1];
-    if (last?.length === 1 && compactBook(last[0]) && compactBook(book))
-      last.push(book);
-    else groups.push([book]);
+    if (compactBook(book)) {
+      if (pending) {
+        groups.push([pending, book]);
+        pending = undefined;
+      } else pending = book;
+    } else {
+      if (pending) groups.push([pending]);
+      groups.push([book]);
+      pending = undefined;
+    }
   }
+  if (pending) groups.push([pending]);
+
   const total = groups.length + 2;
   const cover = frame(
     "reading-cover",
     1,
     total,
-    "CADERNO DE PESQUISA",
-    `${brief}\n\nConsulta: ${query}`,
+    portuguese ? "CADERNO DE LEITURA" : "READING NOTEBOOK",
+    portuguese
+      ? `Comece pelo tema da pesquisa: ${query}. Use o repertório para escolher uma obra e verificar a edição antes de começar a leitura.\n\nConsulta: Open Library · ${books.length} ${books.length === 1 ? "registro" : "registros"}. As referências completas estão nas páginas seguintes.`
+      : `Start with the research topic: ${query}. Use the references to choose a book and verify the edition before reading.\n\nCatalog: Open Library · ${books.length} ${books.length === 1 ? "record" : "records"}. Full references appear on the following pages.`,
+    coverInk,
   );
   cover.elements.push(
-    shape("cover-orbit", 1008, 136, 200, 250, panel, 24),
-    text(
-      "cover-query",
-      query,
-      72,
-      136,
-      872,
-      248,
-      58,
-      readingTheme.foreground,
-      true,
-      28,
-    ),
-    text(
-      "cover-count",
-      String(books.length).padStart(2, "0"),
-      1040,
-      152,
-      148,
-      152,
-      112,
-      readingTheme.accent,
-      true,
-    ),
-    text(
-      "cover-count-label",
-      books.length === 1 ? "obra localizada" : "obras localizadas",
-      1040,
-      304,
-      142,
-      64,
-      22,
-      readingTheme.muted,
-    ),
+    rule("cover-rail", [920, 154, 280, 416], "#243e33"),
+    text("cover-query", query, [80, 166, 790, 304], {
+      size: 82,
+      minSize: 30,
+      color: coverInk.foreground,
+      bold: true,
+      delay: 90,
+    }),
     text(
       "cover-purpose",
-      "Referências para orientar sua próxima leitura.",
-      72,
-      420,
-      790,
-      100,
-      32,
-      readingTheme.foreground,
-      false,
+      portuguese
+        ? "Escolha o que ler e registre as evidências que encontrar."
+        : "Choose what to read and record the evidence you find.",
+      [80, 499, 790, 92],
+      {
+        size: 30,
+        color: coverInk.muted,
+        delay: 200,
+      },
     ),
+    text("cover-count", folio(books.length), [952, 208, 216, 158], {
+      size: 116,
+      color: coverInk.accent,
+      bold: true,
+      delay: 140,
+    }),
     text(
-      "cover-source-label",
-      "CATÁLOGO CONSULTADO",
-      916,
-      440,
-      292,
-      30,
-      18,
-      violet,
+      "cover-count-label",
+      portuguese
+        ? (books.length === 1 ? "obra localizada" : "obras localizadas")
+        : (books.length === 1 ? "book found" : "books found"),
+      [956, 384, 212, 68],
+      {
+        size: 25,
+        color: coverInk.foreground,
+        delay: 200,
+      },
     ),
-    text(
-      "cover-source",
-      "Open Library",
-      916,
-      482,
-      292,
-      52,
-      36,
-      readingTheme.foreground,
-      true,
-    ),
-    text(
-      "cover-scope",
-      "Metadados bibliográficos. Ideias, resumos e citações exigem consulta às obras.",
-      72,
-      562,
-      1136,
-      54,
-      22,
-      readingTheme.muted,
-    ),
+    rule("cover-rail-rule", [956, 472, 212, 1], coverInk.rule),
+    text("cover-source", "Open Library", [956, 502, 212, 40], {
+      size: 22,
+      color: coverInk.muted,
+    }),
   );
+
   const slides = [cover];
   let offset = 0;
   for (const [groupIndex, group] of groups.entries()) {
     const id = `reading-sources-${groupIndex + 1}`;
+    const from = offset + 1;
+    const range = portuguese
+      ? (group.length === 1
+          ? `Obra ${from} de ${books.length}`
+          : `Obras ${from} e ${from + 1} de ${books.length}`)
+      : (group.length === 1
+          ? `Book ${from} of ${books.length}`
+          : `Books ${from} and ${from + 1} of ${books.length}`);
+    const referenceIntro = portuguese
+      ? "Use estes registros para localizar as obras e conferir a edição. A numeração acompanha a ordem retornada pela Open Library."
+      : "Use these records to locate the books and verify the edition. The numbering follows the order returned by Open Library.";
     const slide = frame(
       id,
       slides.length + 1,
       total,
-      "REFERÊNCIAS BIBLIOGRÁFICAS",
-      sourceNotes(group),
+      portuguese ? "REFERÊNCIAS BIBLIOGRÁFICAS" : "REFERENCES",
+      `${referenceIntro}\n\n${sourceNotes(group, offset, language)}`,
+      pageInk,
     );
     slide.elements.push(
-      text(
-        `${id}-title`,
-        "Um repertório para explorar",
-        72,
-        92,
-        1136,
-        62,
-        44,
-        readingTheme.foreground,
-        true,
-      ),
-      text(
-        `${id}-range`,
-        `Registros ${offset + 1}${group.length > 1 ? `–${offset + group.length}` : ""} de ${books.length} · ordem retornada pelo catálogo`,
-        72,
-        159,
-        1136,
-        36,
-        20,
-        readingTheme.muted,
-      ),
+      text(`${id}-title`, range, [80, 97, 1120, 75], {
+        size: 50,
+        color: pageInk.foreground,
+        bold: true,
+      }),
     );
-    for (const [index, book] of group.entries()) {
-      const single = group.length === 1;
-      const x = single ? 72 : 72 + index * 584;
-      const width = single ? 1136 : 552;
-      const inner = width - 48;
-      const prefix = `${id}-book-${index + 1}`;
-      const source = book.source.startsWith("https://openlibrary.org/works/")
-        ? `openlibrary.org · ${book.source.split("/").pop()}`
-        : "Open Library · registro sem identificador";
-      slide.elements.push(
-        shape(`${prefix}-panel`, x, 216, width, 402, panel, 18),
-        shape(
-          `${prefix}-accent`,
-          x,
-          240,
-          4,
-          48,
-          index ? violet : readingTheme.accent,
-        ),
-        text(
-          `${prefix}-number`,
-          `REFERÊNCIA ${String(offset + index + 1).padStart(2, "0")}`,
-          x + 24,
-          238,
-          inner,
-          28,
-          18,
-          index ? violet : readingTheme.accent,
-        ),
-        text(
-          `${prefix}-title`,
-          book.title,
-          x + 24,
-          282,
-          inner,
-          174,
-          single ? 40 : 34,
-          readingTheme.foreground,
-          true,
-          single ? 26 : 22,
-        ),
-        text(
-          `${prefix}-author`,
-          book.author,
-          x + 24,
-          466,
-          inner,
-          82,
-          22,
-          readingTheme.muted,
-          false,
-          18,
-        ),
-        text(
-          `${prefix}-year`,
-          `Primeira publicação: ${book.year ?? "não informada"}`,
-          x + 24,
-          555,
-          inner,
-          28,
-          18,
-          readingTheme.muted,
-        ),
-        text(
-          `${prefix}-source`,
-          source,
-          x + 24,
-          586,
-          inner,
-          26,
-          18,
-          readingTheme.accent,
-        ),
-      );
+    if (group.length === 1)
+      slide.elements.push(...fullReference(group[0], from, "ref-book-1", language));
+    else {
+      for (const [index, book] of group.entries())
+        slide.elements.push(
+          ...bibliographyRow(
+            book,
+            from + index,
+            193 + index * 210,
+            `ref-book-${index + 1}`,
+            language,
+          ),
+        );
     }
     offset += group.length;
     slides.push(slide);
   }
+
   const closing = frame(
     "reading-next",
     total,
     total,
-    "PRÓXIMAS LEITURAS",
-    "Roteiro de trabalho sugerido. Não descreve nem avalia o conteúdo das obras. Consulte as referências completas nas notas das páginas anteriores.",
+    portuguese ? "ROTEIRO DE LEITURA" : "READING GUIDE",
+    portuguese
+      ? "Abra o catálogo e registre a edição realmente consultada. Durante a leitura, anote página e contexto junto de cada passagem. Na síntese, distinga as ideias do autor de suas interpretações. As referências completas estão nas notas das páginas anteriores."
+      : "Open the catalog and record the edition you read. Note the page number and context for each passage. Distinguish the author’s ideas from your own interpretation in your synthesis. Full references are in the notes on earlier pages.",
+    coverInk,
   );
   closing.elements.push(
-    text(
-      "next-title",
-      "Da referência à leitura crítica",
-      72,
-      102,
-      1136,
-      76,
-      48,
-      readingTheme.foreground,
-      true,
-    ),
-    text(
-      "next-intro",
-      "Transforme a pesquisa em anotações próprias, com contexto e fontes.",
-      72,
-      192,
-      1136,
-      74,
-      26,
-      readingTheme.muted,
-    ),
+    text("next-title", portuguese ? "Da referência à leitura crítica" : "Read critically", [80, 124, 1120, 94], {
+      size: 62,
+      minSize: 54,
+      color: coverInk.foreground,
+      bold: true,
+      delay: 80,
+    }),
+    rule("next-track", [80, 306, 1120, 1], coverInk.rule),
   );
-  const steps = [
+  const steps = portuguese ? [
+    ["Escolha uma obra", "Confira o registro e escolha a edição que você vai ler."],
+    ["Registre evidências", "Anote passagens, páginas e o contexto de cada ideia."],
+    ["Escreva sua síntese", "Compare as ideias e formule suas próprias conclusões."],
+  ] : [
     [
-      "Escolha uma obra",
-      "Abra o registro no catálogo e confirme a edição disponível para leitura.",
+      "Choose a book",
+      "Check the record and choose the edition you will read.",
     ],
     [
-      "Registre evidências",
-      "Ao ler, anote ideias, páginas e citações com o contexto original.",
+      "Record evidence",
+      "Note passages, page numbers, and the context of each idea.",
     ],
     [
-      "Construa sua síntese",
-      "Compare o que você leu e acrescente suas conclusões às notas.",
+      "Write your synthesis",
+      "Compare ideas and draw your own conclusions.",
     ],
   ];
   for (const [index, [title, body]] of steps.entries()) {
-    const x = 72 + index * 388;
+    const x = 80 + index * 382;
+    const delay = 130 + index * 90;
     closing.elements.push(
-      shape(`next-${index}-panel`, x, 296, 360, 310, panel, 18),
-      text(
-        `next-${index}-number`,
-        `0${index + 1}`,
-        x + 24,
-        320,
-        312,
-        46,
-        32,
-        index === 1 ? violet : readingTheme.accent,
-        true,
-      ),
-      text(
-        `next-${index}-title`,
-        title,
-        x + 24,
-        382,
-        312,
-        76,
-        28,
-        readingTheme.foreground,
-        true,
-      ),
-      text(
-        `next-${index}-body`,
-        body,
-        x + 24,
-        474,
-        312,
-        112,
-        22,
-        readingTheme.muted,
-      ),
+      rule(`next-${index}-marker`, [x, 300, 12, 12], coverInk.accent),
+      text(`next-${index}-number`, folio(index + 1), [x, 333, 332, 58], {
+        size: 42,
+        color: coverInk.accent,
+        delay,
+      }),
+      text(`next-${index}-title`, title, [x, 413, 332, 57], {
+        size: 28,
+        minSize: 24,
+        color: coverInk.foreground,
+        bold: true,
+        delay,
+      }),
+      text(`next-${index}-body`, body, [x, 489, 332, 112], {
+        size: 24,
+        color: coverInk.muted,
+        delay: delay + 60,
+      }),
     );
   }
   slides.push(closing);
   return {
-    title: projectTitle(query),
+    title: projectTitle(query, language),
     brief,
     theme: { ...readingTheme },
     slides,

@@ -1,40 +1,38 @@
 <main>
   <p class="eyebrow">OPEN LIBRARY × PRESENTATION STUDIO</p>
-  <h1>Da pesquisa ao caderno de leitura.</h1>
-  <p>
-    Pesquise livros e crie um caderno de leitura editável, com referências
-    diagramadas e fontes preservadas. Os dados vêm do catálogo, sem resumos
-    inventados.
+  <h1 data-copy="heading">Create a reading notebook</h1>
+  <p data-copy="intro">
+    Find books in Open Library and create an editable notebook with formatted
+    references and full source details.
   </p>
   <form id="search-form">
-    <label for="query">Tema da pesquisa</label>
+    <label for="query" data-copy="topic">Research topic</label>
     <input
       id="query"
       name="query"
       maxlength="160"
-      placeholder="Ex.: design sustentável"
+      placeholder="e.g., sustainable design"
       required
     />
     <div class="actions">
-      <button id="search" type="button">Pesquisar livros</button
-      ><button id="create" type="button" class="secondary">
-        Criar caderno de leitura
+      <button id="search" type="button" data-copy="search">Search books</button
+      ><button id="create" type="button" class="secondary" data-copy="create">
+        Create reading notebook
       </button>
     </div>
   </form>
   <p id="status" role="status" aria-live="polite"></p>
-  <section id="results" aria-label="Livros encontrados"></section>
+  <section id="results" aria-label="Search results"></section>
   <footer>
-    <button id="projects" class="secondary" type="button">
-      Ver projetos permitidos
+    <button id="projects" class="secondary" type="button" data-copy="projects">
+      View authorized projects
     </button>
-    <p>
-      Para criar um briefing, permita a criação de documentos nas configurações
-      deste plugin.
+    <p data-copy="permission">
+      Allow document creation in this plugin’s settings to create a notebook.
     </p>
-    <p>
-      Depois, abra o caderno no Presentation Studio para editar pelo chat,
-      código ou mouse e exportar em PDF, PPTX ou HTML.
+    <p data-copy="open">
+      Open the notebook in Presentation Studio to edit it on the canvas, in code,
+      or through chat, and export it as PDF, PPTX, or HTML.
     </p>
   </footer>
 </main>
