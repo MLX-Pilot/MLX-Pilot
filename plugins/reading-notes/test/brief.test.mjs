@@ -49,10 +49,25 @@ test("five results produce a composed notebook with every reference and real cou
     "05",
   );
   assert.equal(
-    doc.slides[0].elements.find((e) => e.id === "cover-query").text,
+    doc.slides[0].elements
+      .find((e) => e.id === "cover-query")
+      .text.replace(/\s+/gu, " "),
     "jardins urbanos",
   );
   assert.ok(doc.slides.every((slide) => slide.elements.length > 10));
+  assert.match(doc.slides[2].notes, /^3\. Obra de referência 3/m);
+  assert.equal(
+    doc.slides[1].elements.filter((e) => /book-\d-title$/.test(e.id)).length,
+    2,
+  );
+  assert.equal(
+    doc.slides[3].elements.find((e) => e.id.endsWith("book-1-title")).w,
+    1120,
+  );
+  assert.ok(
+    doc.slides.at(-1).elements.find((e) => e.id === "next-2-title").delay_ms >
+      doc.slides.at(-1).elements.find((e) => e.id === "next-0-title").delay_ms,
+  );
   for (const record of books) {
     assert.ok(doc.brief.includes(record.title));
     assert.ok(doc.brief.includes(record.author));
@@ -72,16 +87,21 @@ test("long CJK and supplementary Unicode metadata remain complete and use a wide
   const author = "研究者".repeat(53) + "氏";
   assert.equal([...title].length, 160);
   const doc = document("都市🌱".repeat(53) + "園", [
-    book(1, { title, author }),
+    book(1),
+    book(2, { title, author }),
+    book(3),
+    book(4),
   ]);
-  const rendered = doc.slides[1].elements;
+  assert.equal(doc.slides.length, 5);
+  assert.match(doc.slides[2].notes, /^2\. 都市/m);
+  const rendered = doc.slides[2].elements;
   const heading = rendered.find((e) => e.id.endsWith("book-1-title"));
   const byline = rendered.find((e) => e.id.endsWith("book-1-author"));
   assert.equal(heading.text.replaceAll("\n", ""), title);
   assert.equal(byline.text.replaceAll("\n", ""), author);
   assert.ok(heading.w > 1000);
   assert.ok(doc.brief.includes(title));
-  assert.ok(doc.slides[1].notes.includes(author));
+  assert.ok(doc.slides[2].notes.includes(author));
   assert.deepEqual(auditDocument(doc), []);
 });
 
@@ -207,7 +227,7 @@ test("mutating tool creates once and applies the composed notebook with the retu
           );
           assert.ok(
             operations.some(
-              (op) => op.type === "set_theme" && op.theme.accent === "#00d4ff",
+              (op) => op.type === "set_theme" && op.theme.font === "Georgia",
             ),
           );
           assert.ok(

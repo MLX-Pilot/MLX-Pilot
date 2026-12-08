@@ -17,12 +17,14 @@ Na interface, informe um tema e clique em **Pesquisar livros** ou **Criar cadern
 
 ## O que é gerado
 
-- Capa 16:9 com a consulta, quantidade real de registros e catálogo de origem.
-- Páginas de referências, com até duas obras por página. Títulos ou autorias extensos recebem uma página inteira; o texto muda de linha e ajusta a tipografia dentro de limites legíveis.
-- Fechamento com um roteiro de leitura: escolher a obra, registrar evidências e construir uma síntese própria.
+- Capa editorial 16:9 com a consulta, quantidade real de registros e catálogo de origem.
+- Páginas de referências numeradas na ordem do catálogo. Uma página usa duas linhas quando títulos e autorias cabem nos seus espaços de leitura. Uma referência longa recebe uma página inteira, com mais largura para a tipografia e uma faixa separada para os metadados.
+- Fechamento com três etapas para escolher a edição, registrar evidências e construir uma síntese própria. As notas de cada página ajudam a apresentar ou retomar o caderno.
 - Briefing e notas contendo título, autoria, primeiro ano de publicação e URL completa de cada referência. Os cartões mostram uma identificação curta da fonte para preservar a legibilidade.
 
-O tema usa navy, ciano e violeta, com texto de alto contraste, objetos nativos, entradas suaves e fonte Arial disponível offline. O projeto contém entre três e sete slides para uma a cinco obras. A composição é determinística e usa os metadados recebidos, sem inferência e sem imagens de capa inventadas. A busca conserva a ordem do catálogo, limita títulos/autorias a 160 pontos de código e inclui até três autores; esses limites também se aplicam ao retorno das ferramentas. O ano representa a primeira publicação registrada, não a edição consultada. Campo ausente fica explicitamente não informado. A seleção não é um ranking ou recomendação de leitura.
+O tema usa papel claro e verde escuro, com fonte Georgia, objetos editáveis e entradas em sequência. O projeto contém entre três e sete slides para uma a cinco obras. O compositor valida todos os objetos em uma tela fixa de 1280 × 720 e usa os metadados recebidos, sem inferência. A busca conserva a ordem do catálogo, limita títulos e autorias a 160 pontos de código e inclui até três autores. Esses limites também se aplicam ao retorno das ferramentas. O ano representa a primeira publicação registrada. A edição consultada pode ser anotada no roteiro de leitura.
+
+O desenho foi adaptado do palco fixo e das entradas em sequência de [frontend-slides](https://github.com/zarazhangrui/frontend-slides), e da paginação por densidade e das notas por slide de [html-slides](https://github.com/bluedusk/html-slides). O caderno usa os elementos nativos do Presentation Studio para manter a edição e a exportação.
 
 O documento é montado antes da primeira gravação e aplicado por um lote de operações com revisão otimista. A criação e a edição são duas chamadas do host: uma falha de acesso, transporte ou gravação após a criação ainda pode deixar o projeto padrão, que pode ser removido no Studio. A edição de slides é atômica; o plugin não altera projetos anteriores.
 
