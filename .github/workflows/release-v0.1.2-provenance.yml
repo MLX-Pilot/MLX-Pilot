@@ -1,0 +1,102 @@
+name: Attest MLX Pilot v0.1.2
+
+on:
+  push:
+    branches: [release/v0.1.2-provenance]
+    paths: [.github/workflows/release-v0.1.2-provenance.yml]
+
+permissions:
+  actions: read
+  contents: read
+  id-token: write
+  attestations: write
+
+jobs:
+  attest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      RELEASE_TAG: v0.1.2
+      RELEASE_COMMIT: b9ea5e504be96e1895d732bbd1b7b1b8432971f4
+      CHECKSUMS_SHA256: 1a868a53f81a561a452a28e0015ac929341e7c61ea80015a995b208caa734b86
+      BUILD_RUN: '48150474754'
+    steps:
+      - name: Check the release and original build outputs
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="$GITHUB_REPOSITORY"
+          test "$(gh api "repos/$repo/git/ref/tags/$RELEASE_TAG" --jq '.object.sha')" = "$RELEASE_COMMIT"
+          gh api "repos/$repo/actions/runs/$BUILD_RUN" | jq -e --arg commit "$RELEASE_COMMIT" '
+            .head_sha == $commit and .conclusion == "success" and .path == ".github/workflows/runtime-release.yml"
+          '
+
+          gh release download "$RELEASE_TAG" --repo "$repo" --dir release \
+            --pattern 'MLX-Pilot-0.1.2-*' --pattern SHA256SUMS.txt
+          (
+            cd release
+            printf '%s  SHA256SUMS.txt\n' "$CHECKSUMS_SHA256" | sha256sum --check --strict
+            sha256sum --check --strict SHA256SUMS.txt
+            {
+              cat SHA256SUMS.txt
+              sha256sum SHA256SUMS.txt
+            } > ../subjects.sha256
+          )
+
+          gh run download "$BUILD_RUN" --repo "$repo" --dir build \
+            --name "linux-amd64-$RELEASE_TAG" --name "linux-arm64-$RELEASE_TAG" --name "windows-x64-$RELEASE_TAG"
+          shopt -s globstar nullglob
+          for arch in amd64 arm64; do
+            files=(build/linux-"$arch-$RELEASE_TAG"/**/*.deb)
+            test "${#files[@]}" = 1
+            cmp "${files[0]}" "release/MLX-Pilot-0.1.2-linux-$arch.deb"
+          done
+          files=(build/windows-x64-"$RELEASE_TAG"/**/*-setup.exe)
+          test "${#files[@]}" = 1
+          cmp "${files[0]}" release/MLX-Pilot-0.1.2-windows-x64-setup.exe
+
+          mac_digest="$(sha256sum release/MLX-Pilot-0.1.2-macos-arm64.dmg | cut -d ' ' -f 1)"
+          unzip -p release/MLX-Pilot-0.1.2-testes.zip macos-arm64/package.json > macos-package.json
+          jq -e --arg commit "$RELEASE_COMMIT" --arg digest "$mac_digest" '
+            .commit == $commit and .installer_sha256 == $digest and .arch == "arm64" and .version == "0.1.2"
+          ' macos-package.json
+
+      - name: Record the original release evidence
+        shell: bash
+        run: |
+          jq -n \
+            --arg repo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --arg tag "$RELEASE_TAG" --arg commit "$RELEASE_COMMIT" --arg run "$BUILD_RUN" \
+            --slurpfile macos macos-package.json '
+              {
+                kind: "retrospective-release-provenance",
+                release: {uri: "\($repo)/releases/tag/\($tag)", tag: $tag},
+                source: {repository: $repo, commit: $commit},
+                githubActionsBuild: {
+                  run: "\($repo)/actions/runs/\($run)",
+                  verification: "byte-for-byte comparison with archived workflow outputs",
+                  assets: {
+                    "MLX-Pilot-0.1.2-linux-amd64.deb": "linux-amd64-\($tag)",
+                    "MLX-Pilot-0.1.2-linux-arm64.deb": "linux-arm64-\($tag)",
+                    "MLX-Pilot-0.1.2-windows-x64-setup.exe": "windows-x64-\($tag)"
+                  }
+                },
+                localBuild: {
+                  asset: "MLX-Pilot-0.1.2-macos-arm64.dmg",
+                  platform: "macOS Apple Silicon",
+                  verification: "source revision and SHA-256 match the original packaging report",
+                  report: "MLX-Pilot-0.1.2-testes.zip#macos-arm64/package.json",
+                  package: $macos[0]
+                },
+                validationArchive: "MLX-Pilot-0.1.2-testes.zip",
+                checksumManifest: "SHA256SUMS.txt"
+              }
+            ' > release-provenance.json
+
+      - name: Sign and register release provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: subjects.sha256
+          predicate-type: https://github.com/MLX-Pilot/MLX-Pilot/attestations/release-provenance/v1
+          predicate-path: release-provenance.json
