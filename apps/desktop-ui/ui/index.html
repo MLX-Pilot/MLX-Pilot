@@ -1048,6 +1048,11 @@
               <div class="settings-card" id="strata-runtime-card">
                 <h3>Strata</h3>
                 <p class="settings-field" id="strata-runtime-status" role="status"></p>
+                <div class="settings-field">
+                  <label for="strata-context-size">Context size (tokens)</label>
+                  <input type="number" id="strata-context-size" class="input" min="4096" max="131072" step="1" placeholder="Automatic" aria-describedby="strata-context-note" />
+                  <small id="strata-context-note">Larger contexts can use more RAM and VRAM. Stop Strata before starting with a different context.</small>
+                </div>
                 <div class="settings-row" id="strata-runtime-actions">
                   <button type="button" class="action-btn" data-strata-action="install" disabled>Install or update</button>
                   <button type="button" class="action-btn" data-strata-action="start" disabled>Start selected model</button>

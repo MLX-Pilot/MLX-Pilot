@@ -1900,9 +1900,17 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     document.getElementById('strata-telemetry').hidden = true;
     let errorMessage = '';
     try {
+      const start = { model_id: modelId };
+      if (action === 'start') {
+        const context = document.getElementById('strata-context-size');
+        if (!context.validity.valid) {
+          throw new Error(appText('Enter a whole-number context size between 4096 and 131072.'));
+        }
+        if (context.value !== '') start.context_size = context.valueAsNumber;
+      }
       strataRuntime = await api(`/runtime/strata/${action}`, {
         method: 'POST',
-        body: action === 'start' ? JSON.stringify({ model_id: modelId }) : undefined,
+        body: action === 'start' ? JSON.stringify(start) : undefined,
         timeoutMs: 900000,
       });
       invalidateModels();

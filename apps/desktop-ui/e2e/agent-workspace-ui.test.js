@@ -1216,6 +1216,7 @@ test("desktop installs and controls Strata and saves an installed model's engine
     details.querySelector('button').click();
     await flush(4);
     assert.match(details.querySelector('[role="status"]').textContent, /Model ready/);
+    assert.deepEqual(fetchCalls.find(call => call.path === '/runtime/strata/start').body, { model_id: modelId });
 
     modelRow.querySelector('[data-act="chat"]').click();
     document.getElementById('chat-input').value = 'Say hello.';
@@ -1246,6 +1247,19 @@ test("desktop installs and controls Strata and saves an installed model's engine
     assert.match(document.getElementById('strata-runtime-status').textContent, /Stopped/);
     assert.equal(telemetry.hidden, true);
     assert.ok(fetchCalls.some(call => call.path === '/runtime/strata/stop' && call.method === 'POST'));
+
+    const contextSize = document.getElementById('strata-context-size');
+    contextSize.value = '4096.5';
+    action('start').click();
+    await flush(4);
+    assert.match(document.getElementById('strata-runtime-status').textContent, /whole-number context size/);
+    assert.equal(fetchCalls.filter(call => call.path === '/runtime/strata/start').length, 1);
+    contextSize.value = '16384';
+    action('start').click();
+    await flush(4);
+    assert.deepEqual(fetchCalls.filter(call => call.path === '/runtime/strata/start').at(-1).body, {
+      model_id: modelId, context_size: 16384,
+    });
   } finally {
     fixture.cleanup();
   }

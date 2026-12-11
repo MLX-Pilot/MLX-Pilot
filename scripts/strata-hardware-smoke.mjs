@@ -3,7 +3,7 @@
 // With the MLX-Pilot daemon running and the GGUF installed:
 // node scripts/strata-hardware-smoke.mjs --daemon http://127.0.0.1:11436 --model path/model.gguf --repeats 5
 // Repeat --model for more Strata models. Add --compare llama::path/model.gguf for an existing engine.
-// Use --prompt-file for longer contexts and --max-tokens to set the output limit.
+// Use --context 16384 to set Strata's context limit, --prompt-file for longer prompts, and --max-tokens for output.
 // Writes JSON to stdout. Runs one warm-up per model. Stops Strata before the comparison runs, if requested.
 
 import { readFile } from "node:fs/promises";
@@ -85,12 +85,13 @@ async function main() {
     model: { type: "string", multiple: true },
     compare: { type: "string", multiple: true, default: [] },
     repeats: { type: "string", default: "3" },
+    context: { type: "string" },
     "prompt-file": { type: "string" },
     "max-tokens": { type: "string", default: "512" },
     help: { type: "boolean", short: "h" },
   } });
   if (values.help) {
-    console.log("node scripts/strata-hardware-smoke.mjs --model path/model.gguf [--daemon http://127.0.0.1:11436] [--compare llama::path/model.gguf] [--repeats 3] [--prompt-file file.txt] [--max-tokens 512]");
+    console.log("node scripts/strata-hardware-smoke.mjs --model path/model.gguf [--daemon http://127.0.0.1:11436] [--compare llama::path/model.gguf] [--repeats 3] [--context 4096..131072] [--prompt-file file.txt] [--max-tokens 512]");
     return;
   }
   if (!values.model?.length) throw new Error("Pass at least one installed Strata model with --model");
@@ -101,6 +102,10 @@ async function main() {
   }
   const repeats = positiveInteger(values.repeats, "--repeats");
   const maxTokens = positiveInteger(values["max-tokens"], "--max-tokens");
+  const contextSize = values.context === undefined ? undefined : positiveInteger(values.context, "--context");
+  if (contextSize !== undefined && (contextSize < 4096 || contextSize > 131072)) {
+    throw new Error("--context must be between 4096 and 131072 tokens");
+  }
   const prompt = values["prompt-file"] ? await readFile(values["prompt-file"], "utf8") : defaultPrompt;
   if (!prompt.trim()) throw new Error("The benchmark prompt is empty");
 
@@ -123,7 +128,9 @@ async function main() {
     if (artifact !== undefined) {
       const previous = await (await request(daemon.origin, "/runtime/strata")).json();
       const started = performance.now();
-      const current = await (await request(daemon.origin, "/runtime/strata/start", { model_id: artifact })).json();
+      const current = await (await request(daemon.origin, "/runtime/strata/start", {
+        model_id: artifact, context_size: contextSize,
+      })).json();
       if (current.phase !== "ready") throw new Error(current.message || `Strata did not become ready for ${artifact}`);
       strataActive = true;
       result.strata_start = { elapsed_ms: Math.round(performance.now() - started), previous_phase: previous.phase, version: current.version };
@@ -147,7 +154,7 @@ async function main() {
     results.push(result);
   }
 
-  console.log(JSON.stringify({ repeats, max_tokens: maxTokens, prompt_bytes: Buffer.byteLength(prompt), results }, null, 2));
+  console.log(JSON.stringify({ repeats, max_tokens: maxTokens, strata_context_size: contextSize, prompt_bytes: Buffer.byteLength(prompt), results }, null, 2));
 }
 
 main().catch(error => {
