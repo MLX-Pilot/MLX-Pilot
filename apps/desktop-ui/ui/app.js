@@ -5680,26 +5680,14 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   // -- Atmosphere ---------------------------------------------
   const atmCanvas = document.getElementById('atmosphere');
-  const atmosphere = atmCanvas?.getContext('2d');
-  if (atmosphere) {
-    function drawAtmosphere() {
-      atmCanvas.width = window.innerWidth;
-      atmCanvas.height = window.innerHeight;
-      const count = Math.min(40, Math.floor(window.innerWidth / 30));
-      for (let index = 0; index < count; index += 1) {
-        const x = Math.random() * atmCanvas.width;
-        const y = Math.random() * atmCanvas.height;
-        const radius = Math.random() * 1.2 + 0.3;
-        const opacity = Math.random() * 0.15 + 0.03;
-        atmosphere.beginPath();
-        atmosphere.arc(x, y, radius, 0, Math.PI * 2);
-        atmosphere.fillStyle = `rgba(0,212,255,${opacity})`;
-        atmosphere.fill();
-      }
-    }
-    // Decorative frames contend with local inference on the display GPU.
-    drawAtmosphere();
-    window.addEventListener('resize', drawAtmosphere);
+  if (atmCanvas) {
+    const ctx = atmCanvas.getContext('2d');
+    let ap = [];
+    function resizeA() { atmCanvas.width = window.innerWidth; atmCanvas.height = window.innerHeight; }
+    function mkA() { ap = []; for (let i = 0; i < Math.min(40, Math.floor(window.innerWidth / 30)); i++) ap.push({ x: Math.random() * atmCanvas.width, y: Math.random() * atmCanvas.height, vx: (Math.random() - 0.5) * 0.15, vy: (Math.random() - 0.5) * 0.1, size: Math.random() * 1.2 + 0.3, opacity: Math.random() * 0.15 + 0.03 }); }
+    function loopA() { ctx.clearRect(0, 0, atmCanvas.width, atmCanvas.height); ap.forEach(p => { p.x += p.vx; p.y += p.vy; if (p.x < 0) p.x = atmCanvas.width; if (p.x > atmCanvas.width) p.x = 0; if (p.y < 0) p.y = atmCanvas.height; if (p.y > atmCanvas.height) p.y = 0; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fillStyle = `rgba(0,212,255,${p.opacity})`; ctx.fill(); }); requestAnimationFrame(loopA); }
+    resizeA(); mkA(); loopA();
+    window.addEventListener('resize', () => { resizeA(); mkA(); });
   }
   // -- Agent: New Session / Export -----------------------------
   document.getElementById('btn-new-session')?.addEventListener('click', async () => {

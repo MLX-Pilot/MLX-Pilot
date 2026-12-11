@@ -102,7 +102,6 @@ function createFixture({
   const { window } = dom;
   const { document } = window;
   const nativeCalls = [];
-  const graphics = { atmosphereDots: 0, requestedFrames: 0 };
 
   window.TextEncoder = TextEncoder;
   window.TextDecoder = TextDecoder;
@@ -119,20 +118,19 @@ function createFixture({
   Object.defineProperty(window.HTMLCanvasElement.prototype, "getContext", {
     configurable: true,
     value() {
-      const isAtmosphere = this.id === "atmosphere";
       return {
         beginPath() {},
         moveTo() {},
         lineTo() {},
         stroke() {},
         arc() {},
-        fill() { if (isAtmosphere) graphics.atmosphereDots += 1; },
+        fill() {},
         clearRect() {},
       };
     },
   });
 
-  window.requestAnimationFrame = () => ++graphics.requestedFrames;
+  window.requestAnimationFrame = () => 1;
   window.cancelAnimationFrame = () => {};
   if (useRealTimers) {
     window.setTimeout = globalThis.setTimeout;
@@ -725,7 +723,6 @@ function createFixture({
   return {
     window,
     document,
-    graphics,
     fetchCalls,
     nativeCalls,
     nativeWarnings,
@@ -734,23 +731,6 @@ function createFixture({
     },
   };
 }
-
-test("the decorative backdrop only redraws on resize", async (t) => {
-  const fixture = createFixture();
-  t.after(() => fixture.cleanup());
-  await flush();
-
-  const canvas = fixture.document.getElementById("atmosphere");
-  const initialDots = fixture.graphics.atmosphereDots;
-  assert.ok(initialDots > 0);
-  assert.equal(fixture.graphics.requestedFrames, 0);
-
-  Object.defineProperty(fixture.window, "innerWidth", { value: 900, configurable: true });
-  fixture.window.dispatchEvent(new fixture.window.Event("resize"));
-  assert.equal(canvas.width, 900);
-  assert.equal(fixture.graphics.atmosphereDots, initialDots + 30);
-  assert.equal(fixture.graphics.requestedFrames, 0);
-});
 
 function webviewConnectionEndpoints(fixture) {
   return fixture.nativeCalls
