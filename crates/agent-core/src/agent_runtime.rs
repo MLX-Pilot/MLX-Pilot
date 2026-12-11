@@ -478,6 +478,7 @@ fn ooda_response(
     outcome: &crate::ooda::OodaOutcome,
 ) -> AgentResponse {
     AgentResponse {
+        generation_tps: None,
         session_id: session_id.to_string(),
         content: outcome.final_response.clone(),
         iterations: outcome.cycles.len(),

@@ -362,6 +362,8 @@ struct OllamaChatResponseBody {
     prompt_eval_count: Option<usize>,
     #[serde(default)]
     eval_count: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    eval_duration: Option<u64>,
     #[serde(default)]
     total_duration: Option<u64>,
 }

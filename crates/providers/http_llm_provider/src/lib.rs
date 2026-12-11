@@ -606,6 +606,8 @@ struct OpenAiResponseBody {
     choices: Vec<OpenAiChoice>,
     #[serde(default)]
     usage: Option<OpenAiUsage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    timings: Option<Value>,
 }
 
 #[derive(Debug, Deserialize, Serialize)]

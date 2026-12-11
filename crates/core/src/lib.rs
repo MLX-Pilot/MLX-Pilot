@@ -171,6 +171,25 @@ pub struct ChatResponse {
     pub raw_output: Option<String>,
 }
 
+impl ChatResponse {
+    pub fn generation_tps(&self) -> Option<f32> {
+        let payload = serde_json::from_str(self.raw_output.as_deref()?).ok()?;
+        generation_tps_from_payload(&payload)
+    }
+}
+
+pub fn generation_tps_from_payload(payload: &serde_json::Value) -> Option<f32> {
+    let rate = payload
+        .pointer("/timings/predicted_per_second")
+        .and_then(serde_json::Value::as_f64)
+        .or_else(|| {
+            let tokens = payload.get("eval_count")?.as_u64()?;
+            let nanoseconds = payload.get("eval_duration")?.as_u64()?;
+            (nanoseconds > 0).then(|| tokens as f64 * 1_000_000_000.0 / nanoseconds as f64)
+        })? as f32;
+    (rate.is_finite() && rate > 0.0).then_some(rate)
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ModelDescriptor {
     pub id: String,

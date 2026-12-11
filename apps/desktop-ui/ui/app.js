@@ -2541,7 +2541,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       if (rendered.answer) {
         state.messages.push({ role: 'assistant', content: rendered.answer });
       }
-      if (res?.usage) addMetrics(el, { prompt_tokens: res.usage.prompt_tokens, completion_tokens: res.usage.completion_tokens, total_tokens: res.usage.total_tokens, latency_ms: res.latency_ms });
+      addMetrics(el, { ...res?.usage, latency_ms: res?.latency_ms, generation_tps: res?.generation_tps });
     } catch (e) {
       updateAnswer(el, appText`Error: ${e.message}`);
     }
@@ -2758,6 +2758,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
           pushConsoleEntry('warn', 'agent-tool', appText`Denied: ${evt.tool || '?'}${preview}`);
           streamedThinking = joinThinkingSections(streamedThinking, appText`Tool '${evt.tool || '?'} denied${preview}`);
           renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+        } else if (evt.event === 'metrics') {
+          metrics = { ...metrics, ...evt };
         } else if (evt.event === 'done') {
           metrics = { ...metrics, ...evt };
           pushConsoleEntry('info', 'agent', appText`Completed: tokens=${evt.total_tokens ?? '-'} latency=${evt.latency_ms ?? '-'}ms session=${evt.session_id || payload.session_id || '-'}`);
@@ -2772,22 +2774,26 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (rendered.answer) {
       state.messages.push({ role: 'assistant', content: rendered.answer });
     }
-    if (metrics?.total_tokens) addMetrics(assistantEl, metrics);
+    addMetrics(assistantEl, metrics);
     return { answer: rendered.answer, metrics, session_id: metrics?.session_id || payload.session_id || null };
   }
 
   function addMetrics(el, m) {
     const body = el?.querySelector('.msg-body');
     if (!body) return;
-    const div = document.createElement('div');
-    div.className = 'msg-metrics';
     let h = '';
     if (m.total_tokens != null) h += `<span class="metric"><span class="metric-label">Tokens</span> <span class="metric-value">${fmtNum(m.total_tokens)}</span></span>`;
     if (m.latency_ms != null) h += appText`<span class="metric"><span class="metric-label">Time</span> <span class="metric-value">${(m.latency_ms / 1000).toFixed(1)}s</span></span>`;
-    if (m.generation_tps != null) h += `<span class="metric"><span class="metric-label">TPS</span> <span class="metric-value">${m.generation_tps.toFixed(1)}</span></span>`;
+    if (Number.isFinite(m.generation_tps) && m.generation_tps > 0) {
+      const rate = m.generation_tps.toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+      h += `<span class="metric"><span class="metric-value">${rate}</span> <span class="metric-label">tokens/s</span></span>`;
+    }
     if (m.airllm_used) h += appText`<span class="metric"><span class="metric-label">AIRLLM</span> <span class="metric-value">Active</span></span>`;
     if (m.iterations != null) h += appText`<span class="metric"><span class="metric-label">Iterations</span> <span class="metric-value">${m.iterations}</span></span>`;
     if (m.tool_calls_made != null) h += `<span class="metric"><span class="metric-label">Tools</span> <span class="metric-value">${m.tool_calls_made}</span></span>`;
+    if (!h) return;
+    const div = document.createElement('div');
+    div.className = 'msg-metrics';
     div.innerHTML = h;
     body.appendChild(div);
   }
@@ -5386,7 +5392,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       if (res) {
         const content = res?.final_response || appText('No response.');
         renderAssistantOutput(agDiv, { rawAnswer: content, finalize: true });
-        if (res?.total_tokens) addMetrics(agDiv, res);
+        addMetrics(agDiv, res);
         pushConsoleEntry('info', 'agent', appText`Run completed: tokens=${res.total_tokens ?? '-'} latency=${res.latency_ms ?? '-'}ms session=${res.session_id || '-'}`);
       }
     } catch (e) {

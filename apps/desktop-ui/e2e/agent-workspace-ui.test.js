@@ -69,6 +69,8 @@ function createFixture({
   initialDownloads,
   startupResponse,
   strataHandler,
+  chatStreamRates = [],
+  agentStreamMetrics = { total_tokens: 128, latency_ms: 900 },
   unavailableHealthChecks = 0,
   healthResponse = () => jsonResponse(healthOk),
   language,
@@ -649,10 +651,12 @@ function createFixture({
     }
 
     if (path === "/chat/stream" && method === "POST") {
+      const index = fetchCalls.filter(call => call.path === path).length - 1;
       return streamingResponse([
         JSON.stringify({ event: "status", status: "thinking" }),
         JSON.stringify({ event: "thinking_delta", delta: "Mapeando estado inicial..." }),
         JSON.stringify({ event: "answer_delta", delta: "<think>Consolidando contexto interno.</think>\n## Diagnostico\n- Runtime conectado\n- Cache aquecido\n\n```js\nconsole.log('ok');\n```\n\n[Leitura](https://example.org/busca?q=\"livros\"&edicao=2) · [Anexo](file:///material) · <nota>" }),
+        JSON.stringify({ event: "metrics", generation_tps: chatStreamRates[index] }),
         JSON.stringify({ event: "done", status: "completed", total_tokens: 64, latency_ms: 320 }),
       ]);
     }
@@ -678,7 +682,7 @@ function createFixture({
         JSON.stringify({ event: "tool_call_started", tool: "read_file", session_id: body?.session_id || "sess-1" }),
         JSON.stringify({ event: "tool_call_completed", tool: "read_file", message: "ok", session_id: body?.session_id || "sess-1" }),
         JSON.stringify({ event: "answer_delta", delta: "<think>Validando politica final.</think>\n## Resposta do agent\n- Ajuste aplicado", session_id: body?.session_id || "sess-1" }),
-        JSON.stringify({ event: "done", status: "completed", session_id: body?.session_id || "sess-1", total_tokens: 128, latency_ms: 900 }),
+        JSON.stringify({ event: "done", status: "completed", session_id: body?.session_id || "sess-1", ...agentStreamMetrics }),
       ]);
     }
 
@@ -997,7 +1001,7 @@ test("agent workspace shortcuts render deterministic diagnostics", async () => {
 });
 
 test("agent workspace freeform submits runs and creates sessions", async () => {
-  const fixture = createFixture();
+  const fixture = createFixture({ agentStreamMetrics: { generation_tps: 22.4 } });
 
   try {
     await flush();
@@ -1020,6 +1024,7 @@ test("agent workspace freeform submits runs and creates sessions", async () => {
     const agentAssistantHtml = fixture.document.querySelector("#agent-chat-messages .assistant-message .msg-content")?.innerHTML || "";
     assert.match(agentAssistantHtml, /<h2>Resposta do agent<\/h2>/);
     assert.match(agentAssistantHtml, /<li>Ajuste aplicado<\/li>/);
+    assert.equal(fixture.document.querySelector("#agent-chat-messages .assistant-message .msg-metrics")?.textContent, "22.4 tokens/s");
 
     fixture.document.getElementById("btn-new-session")?.click();
     await flush();
@@ -1032,7 +1037,7 @@ test("agent workspace freeform submits runs and creates sessions", async () => {
 });
 
 test("chat stream shows thinking and renders markdown output", async () => {
-  const fixture = createFixture();
+  const fixture = createFixture({ chatStreamRates: [24.56] });
 
   try {
     await flush();
@@ -1064,6 +1069,16 @@ test("chat stream shows thinking and renders markdown output", async () => {
     assert.equal(attachment.getAttribute("href"), "#");
     assert.equal(answer.querySelector("nota"), null);
     assert.ok(answer.textContent.includes("<nota>"));
+    const firstFooter = answer.closest(".msg-body").querySelector(".msg-metrics");
+    assert.match(firstFooter?.textContent || "", /24\.6 tokens\/s/);
+
+    input.value = "Mostre outra resposta.";
+    fixture.document.getElementById("send-btn")?.click();
+    await flush(6);
+    const footers = fixture.document.querySelectorAll("#chat-messages .assistant-message .msg-metrics");
+    assert.equal(footers.length, 2);
+    assert.match(footers[0].textContent, /24\.6 tokens\/s/);
+    assert.doesNotMatch(footers[1].textContent, /tokens\/s/);
   } finally {
     fixture.cleanup();
   }

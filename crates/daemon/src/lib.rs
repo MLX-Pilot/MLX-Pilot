@@ -1525,16 +1525,27 @@ fn normalize_mlx_model_id(model_id: &str) -> String {
     trimmed.to_string()
 }
 
+#[derive(Serialize)]
+struct ChatReply {
+    #[serde(flatten)]
+    response: ChatResponse,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    generation_tps: Option<f32>,
+}
+
 async fn chat(
     State(state): State<AppState>,
     Json(request): Json<ChatRequest>,
-) -> Result<Json<ChatResponse>, AppError> {
+) -> Result<Json<ChatReply>, AppError> {
     let response = chat_with_routing(&state, request).await.map_err(|error| {
         error!("chat request failed: {error}");
         AppError::Provider(error)
     })?;
 
-    Ok(Json(response))
+    Ok(Json(ChatReply {
+        generation_tps: response.generation_tps(),
+        response,
+    }))
 }
 
 async fn chat_stream(
@@ -1835,7 +1846,9 @@ fn spawn_ollama_stream(
                                     completion_tokens: Some(completion_tokens),
                                     total_tokens: Some(prompt_tokens + completion_tokens),
                                     prompt_tps: None,
-                                    generation_tps: None,
+                                    generation_tps: mlx_ollama_core::generation_tps_from_payload(
+                                        &payload,
+                                    ),
                                     peak_memory_gb: None,
                                     latency_ms: Some(total_latency_ms),
                                     raw_metrics: None,
@@ -2183,7 +2196,7 @@ fn spawn_provider_compat_stream(
                     completion_tokens: Some(response.usage.completion_tokens),
                     total_tokens: Some(response.usage.total_tokens),
                     prompt_tps: None,
-                    generation_tps: None,
+                    generation_tps: response.generation_tps(),
                     peak_memory_gb: None,
                     latency_ms: Some(latency_ms),
                     raw_metrics: None,

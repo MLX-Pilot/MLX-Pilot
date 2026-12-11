@@ -268,6 +268,8 @@ pub struct AgentRunResponse {
     pub prompt_tokens: usize,
     pub completion_tokens: usize,
     pub total_tokens: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generation_tps: Option<f32>,
     pub latency_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_budget: Option<mlx_agent_core::ContextBudgetTelemetry>,
@@ -297,6 +299,8 @@ struct AgentStreamFrame {
     completion_tokens: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     total_tokens: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    generation_tps: Option<f32>,
     /// Modelo que está produzindo a resposta.
     ///
     /// Vai em todo frame para a UI poder mostrar quem está respondendo desde o primeiro
@@ -332,6 +336,7 @@ impl AgentStreamFrame {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
+            generation_tps: None,
             model_id: None,
             provider: None,
         }
@@ -349,6 +354,7 @@ impl AgentStreamFrame {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
+            generation_tps: None,
             model_id: None,
             provider: None,
         }
@@ -366,6 +372,7 @@ impl AgentStreamFrame {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
+            generation_tps: None,
             model_id: None,
             provider: None,
         }
@@ -383,6 +390,7 @@ impl AgentStreamFrame {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
+            generation_tps: None,
             model_id: None,
             provider: None,
         }
@@ -400,6 +408,7 @@ impl AgentStreamFrame {
             prompt_tokens: Some(response.prompt_tokens),
             completion_tokens: Some(response.completion_tokens),
             total_tokens: Some(response.total_tokens),
+            generation_tps: response.generation_tps,
             model_id: None,
             provider: None,
         }
@@ -417,6 +426,7 @@ impl AgentStreamFrame {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
+            generation_tps: None,
             model_id: None,
             provider: None,
         }
@@ -3883,6 +3893,7 @@ async fn run_agent_once(
         prompt_tokens: response.usage.prompt_tokens,
         completion_tokens: response.usage.completion_tokens,
         total_tokens: response.usage.total_tokens,
+        generation_tps: response.generation_tps,
         latency_ms: response.latency_ms,
         context_budget: Some(response.budget),
         ooda: ooda_outcome,
@@ -4033,6 +4044,7 @@ pub(crate) async fn execute_agent_request(
             prompt_tokens: 0,
             completion_tokens: 0,
             total_tokens: 0,
+            generation_tps: None,
             latency_ms: started_at.elapsed().as_millis() as u64,
             context_budget: None,
             ooda: None,

@@ -319,6 +319,9 @@ fn translate_delta(
             .and_then(|n| n.try_into().ok())
             .or(done.total_tokens);
     }
+    if let Some(rate) = mlx_ollama_core::generation_tps_from_payload(&payload) {
+        done.generation_tps = Some(rate);
+    }
     if let Some(reason) = payload
         .pointer("/choices/0/finish_reason")
         .and_then(Value::as_str)
@@ -685,7 +688,7 @@ mod tests {
     #[test]
     fn upstream_sse_separates_reasoning_and_counts_only_upstream_usage() {
         let mut done = ChatStreamEvent::status("done");
-        let deltas = translate_delta(json!({"choices":[{"delta":{"reasoning_content":"think", "content":"answer"},"finish_reason":"stop"}], "usage":{"total_tokens":4}}), &mut done).unwrap();
+        let deltas = translate_delta(json!({"choices":[{"delta":{"reasoning_content":"think", "content":"answer"},"finish_reason":"stop"}], "usage":{"total_tokens":4}, "timings":{"predicted_per_second":42.5}}), &mut done).unwrap();
         assert_eq!(
             deltas
                 .iter()
@@ -694,6 +697,7 @@ mod tests {
             ["thinking_delta", "answer_delta"]
         );
         assert_eq!(done.total_tokens, Some(4));
+        assert_eq!(done.generation_tps, Some(42.5));
         assert_eq!(done.message.as_deref(), Some("stop"));
         assert!(translate_delta(json!({"error":{"message":"overloaded"}}), &mut done).is_err());
     }
