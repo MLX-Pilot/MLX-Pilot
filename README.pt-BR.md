@@ -20,6 +20,14 @@ as fontes locais e a geração dos ícones do aplicativo.
 
 O aplicativo abre em inglês por padrão. Use **Language / Idioma** na barra superior para alternar entre inglês e português do Brasil. A preferência é mantida após reiniciar. A interface recarrega ao trocar o idioma e o trabalho salvo continua disponível.
 
+## Executar um modelo com o Strata
+
+1. Abra **Configurações → Strata** e instale o motor. O MLX Pilot baixa e verifica a versão fixada do Strata sob demanda.
+2. Em **Descobrir → Instalados**, abra as opções de motor de um modelo local. A verificação do Strata inspeciona o conjunto de arquivos GGUF ou o pacote nativo instalado e informa se o reconhece.
+3. Selecione **Strata** para o modelo e inicie o motor. Use o mesmo modelo no Chat ou no Agente. Os controles e a telemetria ficam em Configurações.
+
+O Strata usa os artefatos compatíveis no local em que já estão armazenados. Mantenha as partes do modelo e os arquivos auxiliares obrigatórios juntos. Consulte o [guia de integração e testes de hardware](docs/strata-integration.md) para os requisitos e as plataformas validadas.
+
 ## Presentation Studio e plugins WASM
 
 A aba **Plugins** é a central de ferramentas: cada plugin pode ter backend WASM,

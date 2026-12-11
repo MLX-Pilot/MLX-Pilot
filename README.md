@@ -16,6 +16,14 @@ The [Orbital Command visual identity guide](docs/brand-identity.md) covers the l
 
 The desktop opens in English by default. Use **Language / Idioma** in the top bar to switch between English and Brazilian Portuguese. Your choice persists across restarts. The desktop interface reloads when you switch, and your saved work remains available.
 
+## Run a model with Strata
+
+1. Open **Settings → Strata** and install the runtime. MLX Pilot downloads and verifies the pinned Strata release on demand.
+2. Open **Discover → Installed** and expand the inference engine options on a local model. The Strata check inspects the installed GGUF or native pack and reports whether it recognizes the file set.
+3. Select **Strata** for that model and start it. Use the same model in Chat or Agent. Runtime controls and live telemetry are available in Settings.
+
+Strata uses supported artifacts in place. Keep the model shards and any required companion files together. Read the [Strata integration and hardware test guide](docs/strata-integration.md) for requirements and validated platforms.
+
 ## Presentation Studio and WASM plugins
 
 Use the **Plugins** tab to manage packages with WASM tools and optional HTML, CSS, and JavaScript frontends. The bundled **Presentation Studio** opens under **Presentations**.
