@@ -138,8 +138,8 @@ jobs:
           if ((Get-FileHash $installedLicense).Hash -ne (Get-FileHash LICENSE).Hash) { throw 'Installed MIT license differs' }
           if (!(Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
             $archive = Join-Path $env:RUNNER_TEMP 'ffmpeg-9.1.zip'
-            $url = 'https://www.gyan.dev/ffmpeg/builds/packages/ffmpeg-9.1-essentials_build.zip'
-            curl.exe --fail --location --retry 3 --output $archive $url
+            $url = 'https://github.com/GyanD/codexffmpeg/releases/download/9.1/ffmpeg-9.1-essentials_build.zip'
+            curl.exe --fail --location --connect-timeout 15 --max-time 180 --retry 3 --retry-max-time 240 --output $archive $url
             if ($LASTEXITCODE -ne 0) { throw 'Could not download the test recorder' }
             $expected = 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd'
             if ((Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) { throw 'Test recorder checksum differs' }
