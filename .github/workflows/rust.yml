@@ -163,6 +163,8 @@ jobs:
       - run: node --check apps/desktop-ui/ui/plugin-manager.js
       - name: Test desktop workflows and plugin integration
         run: node --test apps/desktop-ui/e2e/*.test.js
+      - name: Test installed desktop readiness evidence
+        run: python3 -m unittest discover -s scripts/release-gate -p test_runtime_reopen.py -v
       - run: npm ci --prefix plugins/reading-notes
       - name: Test connected plugin example
         working-directory: plugins/reading-notes

@@ -10,10 +10,12 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import time
 from urllib.request import Request, urlopen
+from uuid import uuid4
 
 
 def port():
@@ -37,6 +39,22 @@ def stop(process):
         except subprocess.TimeoutExpired:
             process.kill()
             process.wait()
+
+
+def webview_connected(log_text, daemon_base, launch_id):
+    expected = {'event': 'webview_daemon_connected', 'endpoint': daemon_base, 'launch_id': launch_id}
+    # The app may be writing the final line while the gate reads the file.
+    for line in log_text.split('\n')[:-1]:
+        match = re.fullmatch(r'[0-9]+ \[INFO\] event: (.+)', line)
+        if not match:
+            continue
+        try:
+            fields = json.loads(match[1], object_pairs_hook=tuple)
+        except (ValueError, RecursionError):
+            continue
+        if isinstance(fields, tuple) and len(fields) == len(expected) and dict(fields) == expected:
+            return True
+    return False
 
 
 def main():
@@ -76,7 +94,9 @@ def main():
             env['APP_BIND_ADDR'] = daemon_base.removeprefix('http://')
             desktop_log = evidence / f'desktop-{attempt}.log'
             env['MLX_PILOT_DESKTOP_LOG'] = str(desktop_log)
-            current = {'attempt': attempt, 'phases': []}
+            launch_id = uuid4().hex
+            env['MLX_PILOT_DESKTOP_LAUNCH_ID'] = launch_id
+            current = {'attempt': attempt, 'phases': [], 'launch_id': launch_id}
             results['launches'].append(current)
             with (evidence / f'console-{attempt}.log').open('w') as log:
                 app = subprocess.Popen([str(binary)], env=env, cwd=state, stdout=log, stderr=log)
@@ -106,9 +126,10 @@ def main():
                     current['ready_after_seconds'] = round(time.monotonic() - started, 2)
                     deadline = time.monotonic() + 30
                     while time.monotonic() < deadline:
+                        assert app.poll() is None, f'Desktop exited with {app.returncode}'
                         if desktop_log.exists():
                             log_text = desktop_log.read_text(errors='replace')
-                            if any(f'{prefix} {daemon_base}' in log_text for prefix in ('Connected to', 'Conectado em')):
+                            if webview_connected(log_text, daemon_base, launch_id):
                                 break
                         time.sleep(.5)
                     else:

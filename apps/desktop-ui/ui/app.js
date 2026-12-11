@@ -161,7 +161,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     error: console.error.bind(console),
   };
 
-  function nativeInvoke(command, args = {}) {
+  async function nativeInvoke(command, args = {}) {
     const invoke = window.__TAURI__?.core?.invoke || window.__TAURI__?.tauri?.invoke;
     if (typeof invoke !== 'function') {
       return Promise.reject(new Error(appText('Tauri runtime unavailable')));
@@ -1190,16 +1190,26 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch(url + '/health', {
+      const healthUrl = new URL(url + '/health');
+      if (!['http:', 'https:'].includes(healthUrl.protocol) || healthUrl.username ||
+          healthUrl.password || healthUrl.search || healthUrl.hash) return null;
+
+      const response = await fetch(healthUrl.href, {
         method: 'GET',
         headers: { Accept: 'application/json' },
         signal: controller.signal,
+        cache: 'no-store',
+        redirect: 'error',
       });
 
-      if (!response.ok) return null;
-      const text = await response.text();
-      if (!text) return null;
-      return JSON.parse(text);
+      if (response.status !== 200 || response.redirected || response.url !== healthUrl.href) return null;
+
+      const health = JSON.parse(await response.text());
+      // All daemon health phases prove connectivity, even if no provider is ready.
+      if (!['ok', 'starting', 'degraded', 'failed'].includes(health?.status) ||
+          typeof health.provider !== 'string' || !health.provider.trim() ||
+          typeof health.provider_ready !== 'boolean' || typeof health.degraded !== 'boolean') return null;
+      return { health, endpoint: healthUrl.href.slice(0, -'/health'.length) };
     } catch {
       return null;
     } finally {
@@ -1222,16 +1232,23 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     );
 
     for (const candidate of candidates) {
-      let health = await probeDaemon(candidate);
-      // The embedded daemon starts on a separate thread and may bind after WKWebView loads.
-      if (!health && injectedUrl && candidate === injectedUrl) {
+      let connection = await probeDaemon(candidate);
+      // The embedded daemon starts on a separate thread and may bind after the WebView loads.
+      if (!connection && injectedUrl && candidate === injectedUrl) {
         for (const waitMs of [200, 400, 800, 1200, 1600]) {
           await new Promise(resolve => setTimeout(resolve, waitMs));
-          health = await probeDaemon(candidate);
-          if (health) break;
+          connection = await probeDaemon(candidate);
+          if (connection) break;
         }
       }
-      if (!health) continue;
+      if (!connection) continue;
+      const { health, endpoint } = connection;
+      if (window.__TAURI__) {
+        // The native logger acknowledges persistence. A logger failure must not block the UI.
+        void nativeInvoke('desktop_webview_daemon_connected', { endpoint }).catch(error => {
+          originalConsole.warn('Could not record WebView daemon connection:', error);
+        });
+      }
 
       state.daemonUrl = candidate;
       state.healthOk = health?.status === 'ok';
