@@ -101,3 +101,20 @@ A primeira carga com MTP levou 37,619 s para preparar o perfil e 31,203 s até a
 ## Validação e pendências
 
 Após as correções, passaram 104 testes do daemon, 63 testes do desktop, a verificação de formatação, Clippy com avisos como erros e o build de release Tauri no Windows. O benchmark de 16K na execução direta com 2.048 tokens tem duas amostras. A calibração dos especialistas variou entre partidas. O MTP foi medido somente em 8K. Sem hardware Metal disponível para esta rodada.
+
+## Verificação com o ranking de especialistas idêntico em 32K
+
+O mesmo arquivo inicial de ranking foi copiado para dois catálogos isolados. O SHA-256 `95b784e228636a86a8af3e07d07ad69db8a78694bfcc3bac9b8981f975c91555` foi verificado em ambas as partidas, antes e depois da prontidão. CUDA 13, engine `0.1.77`, KV `int8`, PLE Q4 em RAM e os argumentos de contexto e reservas foram iguais. O prompt teve 32.077 tokens e todas as amostras incluídas geraram 512. A saída foi idêntica byte a byte. O engine direto e o gerenciado iniciaram com 8.270 e 8.265 especialistas em VRAM, ambos ocupando 6,64 GiB.
+
+| Processo do Strata | Estado da janela | Decode nativo mediano | Amostras |
+| --- | --- | ---: | ---: |
+| Direto | Janela fechada | 109,5 tokens/s | 3 |
+| Direto | MLX Pilot aberto com o fundo animado | 98,6 tokens/s | 2 |
+| Direto | MLX Pilot aberto com renderização por software para diagnóstico | 105,2 tokens/s | 2 |
+| Gerenciado | Fundo animado | 98,3 tokens/s | 3 |
+| Gerenciado | Fundo estático aplicado durante o teste | 100,8 tokens/s | 3 |
+| Gerenciado | Janela minimizada | 101,2 tokens/s | 2 |
+
+O ensaio direto alternou os estados da janela mantendo o mesmo processo do Strata e o mesmo caminho HTTP. Abrir a janela reproduziu a queda durante o decode, sem passar pelo proxy do MLX Pilot. No processo gerenciado, a alternância do fundo e a minimização recuperaram parte da diferença. A correção tornou estáticos o fundo e o indicador de conexão ocioso. O canvas do fundo ainda é redesenhado ao redimensionar a janela. O teste automatizado verifica que ele deixou de agendar frames contínuos.
+
+A renderização por software serviu para isolar a disputa entre o WebView2 e a inferência. A aceleração normal do WebView2 permanece habilitada. Permanece uma diferença residual na medição controlada. A intervenção de fundo estático foi validada no mesmo processo pela janela instrumentada e as 64 verificações do desktop passaram. [Orientação de desempenho do WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/performance)
