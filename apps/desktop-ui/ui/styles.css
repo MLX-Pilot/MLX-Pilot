@@ -422,14 +422,9 @@ code { font-family: var(--font-mono); }
 .status-dot.online {
   background: var(--green);
   box-shadow: 0 0 8px rgba(46, 196, 182, 0.5);
-  animation: statusPulse 3s ease-in-out infinite;
 }
 .status-dot.offline {
   background: var(--text-tertiary);
-}
-@keyframes statusPulse {
-  0%, 100% { box-shadow: 0 0 4px rgba(46, 196, 182, 0.4); }
-  50% { box-shadow: 0 0 12px rgba(46, 196, 182, 0.7); }
 }
 .status-text {
   font-size: 12px;
