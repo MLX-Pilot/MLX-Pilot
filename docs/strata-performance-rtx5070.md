@@ -46,24 +46,24 @@ Cada célula de decode é a mediana em tokens/s, seguida pelo número de amostra
 | 4K | 92 | 512 | 117,3 (3) | 108,5 (3) | 99,7 (3) | 100,9 (3) |
 | 4K | 3.405 | 512 | 106,0 (3) | 111,6 (3) | 99,8 (3) | 100,7 (3) |
 | 4K | 1.869 | 2.048 | 109,6 (3) | — | 97,6 (3) | 99,2 (3) |
-| 8K | 7.501 | 512 | 110,4 (3) | — | — | — |
-| 8K | 5.965 | 2.048 | 105,3 (3) | — | — | — |
-| 16K | 15.693 | 512 | 104,3 (3) | — | — | — |
-| 16K | 14.157 | 2.048 | 106,8 (2) | — | — | — |
-| 32K | — | 512 | — | — | — | — |
-| 32K | — | 2.048 | — | — | — | — |
+| 8K | 7.501 | 512 | 110,4 (3) | — | 102,9 (3) | 102,1 (3) |
+| 8K | 5.965 | 2.048 | 105,3 (3) | — | 102,4 (3) | 101,8 (3) |
+| 16K | 15.693 | 512 | 104,3 (3) | — | 100,2 (3) | 103,4 (3) |
+| 16K | 14.157 | 2.048 | 106,8 (2) | — | 99,6 (3) | 102,5 (3) |
+| 32K | 32.077 | 512 | 113,3 (3) | — | 100,3 (3) | 101,0 (3) |
+| 32K | 30.541 | 2.048 | 112,2 (3) | — | 100,7 (3) | 100,7 (3) |
 
 | Contexto | Entrada | Saída | TTFT C (ms) | Prefill B (ms) | Decode B (s) | E2E C (s) | E2E D no DOM (s) | Resíduo C (ms) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | 4K | 92 | 512 | 86 | 79,1 | 5,136 | 5,222 | — | 6,7 |
 | 4K | 3.405 | 512 | 1.456 | 1.431,3 | 5,131 | 6,567 | — | 12,4 |
 | 4K | 1.869 | 2.048 | 841 | 834,9 | 20,993 | 21,835 | 21,364 | 6,7 |
-| 8K | 7.501 | 512 | — | — | — | — | — | — |
-| 8K | 5.965 | 2.048 | — | — | — | — | — | — |
-| 16K | 15.693 | 512 | — | — | — | — | — | — |
-| 16K | 14.157 | 2.048 | — | — | — | — | — | — |
-| 32K | — | 512 | — | — | — | — | — | — |
-| 32K | — | 2.048 | — | — | — | — | — | — |
+| 8K | 7.501 | 512 | 2.983 | 2.975,1 | 4,975 | 7,958 | 8,044 | 8,4 |
+| 8K | 5.965 | 2.048 | 2.442 | 2.435,4 | 19,993 | 22,371 | 22,548 | 7,1 |
+| 16K | 15.693 | 512 | 6.297 | 6.271,0 | 5,109 | 11,437 | 11,235 | 26,2 |
+| 16K | 14.157 | 2.048 | 5.673 | 5.648,0 | 20,570 | 26,203 | 25,703 | 25,3 |
+| 32K | 32.077 | 512 | 12.618 | 12.563,2 | 5,103 | 17,730 | 17,674 | 50,3 |
+| 32K | 30.541 | 2.048 | 12.083 | 12.031,8 | 20,343 | 32,426 | 32,412 | 52,3 |
 
 Nas duas amostras de 2.048 tokens que registraram o instante final dentro do DOM, o rodapé ficou pronto em 21,193 s e 21,535 s, entre 9 e 10 ms após a duração reportada pelo daemon. O resíduo de C é o tempo integral do cliente menos prefill e decode nativos e inclui SDK, fila, transporte e encaminhamento. Em 4K, o resíduo observado foi de 7 a 12 ms nas medianas.
 
@@ -71,6 +71,33 @@ A preparação de perfil gerenciado a 4K levou 9,561 s e o processo ficou pronto
 
 A faixa inicialmente observada no MLX Pilot com o jogo aberto foi de 9,5 a 13,4 tokens/s. Com espaço em RAM para manter o PLE, a janela sustentou medianas de 99,2 a 100,9 tokens/s em 4K. Esse ganho observado ocorreu após a mudança da carga da máquina. Os conjuntos do fabricante são referência externa.
 
+## Continuação em 8K, 16K e 32K
+
+Cada combinação teve três repetições finalizadas na API e na janela Tauri. Em 16K, a janela registrou uma falha de conexão durante uma troca de conversa automatizada. A tentativa foi descartada e repetida. Os prompts foram os mesmos em todas as camadas, com temperatura zero e o mesmo limite de saída.
+
+O tempo entre o envio HTTP e a conclusão, descontados prefill e decode nativos, ficou entre 7,1 e 52,3 ms nas medianas. Na janela, o rodapé ficou entre 13,3 e 48,0 ms depois da duração medida pelo daemon. Os contextos maiores aumentaram o prefill e o tempo até o primeiro token, enquanto o decode ficou perto de 100 tokens/s.
+
+| Contexto | Preparação do perfil | Processo até prontidão |
+| --- | ---: | ---: |
+| 8K | 8,324 s | 40,312 s |
+| 16K | 7,957 s | 24,358 s |
+| 32K | 7,824 s | 25,147 s |
+
+O CUDA 13 continuou ativo com PLE Q4 em RAM (10,7 GiB). O runtime manteve entre 6,64 e 6,68 GiB de especialistas em VRAM e entre 1,32 e 1,36 GiB fixados na RAM do host. Em 32K, a reserva de KV virtual subiu para 0,35 GiB em 40 pools.
+
+O Control oficial em 32K levou 22,185 s até a prontidão. Sua mediana de decode foi de 113,3 tokens/s com 512 tokens gerados e 112,2 tokens/s com 2.048. O daemon reportou 100,3 e 100,7 tokens/s pelo relógio nativo do engine. A diferença nativa de 10,2% a 11,5% apareceu antes do transporte HTTP. O processo gerenciado e o direto iniciaram com rankings de 28.987 e 28.982 tokens e 8.321 e 8.315 especialistas em VRAM, respectivamente. As duas execuções usaram os mesmos pesos, classe de engine, amostragem e reserva de KV. O custo da integração HTTP e da renderização ficou abaixo de 5% nas amostras, enquanto a diferença de decode nativo A/B em 32K permanece acima da meta.
+
+## MTP em 8K
+
+O Control recebeu o artefato oficial de rascunho em um catálogo de teste separado e ativou `mtp_auto`. O comando real do engine incluiu `--mtp` e `--spec 2`. O engine registrou propostas e aceitações em todas as seis gerações.
+
+| Saída | Sem MTP (tokens/s) | Com MTP (tokens/s) | Variação | Rascunhos aceitos |
+| ---: | ---: | ---: | ---: | ---: |
+| 512 | 102,9 | 60,3 | -41,4% | 215 / 440 (48,9%) |
+| 2.048 | 102,4 | 66,5 | -35,1% | 942 / 1.722 (54,7%) |
+
+A primeira carga com MTP levou 37,619 s para preparar o perfil e 31,203 s até a prontidão do processo. O catálogo de uso normal continuou com os arquivos originais e o modo automático do Strata.
+
 ## Validação e pendências
 
-Passaram 104 testes do daemon, 78 testes do desktop, `cargo fmt --all --check`, Clippy do daemon com `-D warnings` e o build de release Tauri no Windows. A rodada foi interrompida a pedido do usuário para liberar o app para teste manual. A matriz 32K, as medições gerenciadas em 8K e 16K, o isolamento da calibração para a repetição direta e a comparação experimental com MTP ficaram pendentes. Não houve máquina Metal disponível.
+Após as correções, passaram 104 testes do daemon, 63 testes do desktop, a verificação de formatação, Clippy com avisos como erros e o build de release Tauri no Windows. O benchmark de 16K na execução direta com 2.048 tokens tem duas amostras. A calibração dos especialistas variou entre partidas. O MTP foi medido somente em 8K. Sem hardware Metal disponível para esta rodada.
