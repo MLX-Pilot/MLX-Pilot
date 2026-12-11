@@ -69,7 +69,7 @@ function createFixture({
   initialDownloads,
   startupResponse,
   strataHandler,
-  chatStreamRates = [],
+  chatStreamMetrics = [],
   agentStreamMetrics = { total_tokens: 128, latency_ms: 900 },
   unavailableHealthChecks = 0,
   healthResponse = () => jsonResponse(healthOk),
@@ -656,7 +656,7 @@ function createFixture({
         JSON.stringify({ event: "status", status: "thinking" }),
         JSON.stringify({ event: "thinking_delta", delta: "Mapeando estado inicial..." }),
         JSON.stringify({ event: "answer_delta", delta: "<think>Consolidando contexto interno.</think>\n## Diagnostico\n- Runtime conectado\n- Cache aquecido\n\n```js\nconsole.log('ok');\n```\n\n[Leitura](https://example.org/busca?q=\"livros\"&edicao=2) · [Anexo](file:///material) · <nota>" }),
-        JSON.stringify({ event: "metrics", generation_tps: chatStreamRates[index] }),
+        JSON.stringify({ event: "metrics", ...chatStreamMetrics[index] }),
         JSON.stringify({ event: "done", status: "completed", total_tokens: 64, latency_ms: 320 }),
       ]);
     }
@@ -1024,7 +1024,7 @@ test("agent workspace freeform submits runs and creates sessions", async () => {
     const agentAssistantHtml = fixture.document.querySelector("#agent-chat-messages .assistant-message .msg-content")?.innerHTML || "";
     assert.match(agentAssistantHtml, /<h2>Resposta do agent<\/h2>/);
     assert.match(agentAssistantHtml, /<li>Ajuste aplicado<\/li>/);
-    assert.equal(fixture.document.querySelector("#agent-chat-messages .assistant-message .msg-metrics")?.textContent, "22.4 tokens/s");
+    assert.equal(fixture.document.querySelector("#agent-chat-messages .assistant-message .msg-metrics")?.textContent, "Decode 22.4 tokens/s");
 
     fixture.document.getElementById("btn-new-session")?.click();
     await flush();
@@ -1037,11 +1037,19 @@ test("agent workspace freeform submits runs and creates sessions", async () => {
 });
 
 test("chat stream shows thinking and renders markdown output", async () => {
-  const fixture = createFixture({ chatStreamRates: [24.56] });
+  const fixture = createFixture({ chatStreamMetrics: [
+    { generation_tps: 24.56, reasoning_tokens: 3, model_load_duration_ms: 0,
+      time_to_first_token_ms: 120, prefill_duration_ms: 95, decode_duration_ms: 163,
+      prompt_tps: 549.4, end_to_end_tps: 12.5 },
+    { end_to_end_tps: 10.4 },
+  ] });
 
   try {
     await flush();
 
+    const changes = [];
+    const observer = new fixture.window.MutationObserver(records => changes.push(...records));
+    observer.observe(fixture.document.getElementById("chat-messages"), { childList: true, subtree: true });
     const input = fixture.document.getElementById("chat-input");
     input.value = "Diagnostique o runtime atual";
     fixture.document.getElementById("send-btn")?.click();
@@ -1069,8 +1077,20 @@ test("chat stream shows thinking and renders markdown output", async () => {
     assert.equal(attachment.getAttribute("href"), "#");
     assert.equal(answer.querySelector("nota"), null);
     assert.ok(answer.textContent.includes("<nota>"));
+    observer.disconnect();
+    assert.equal(changes.filter(record => record.target === answer && [...record.addedNodes].some(node => node.tagName === "H2")).length, 1);
+    const thinking = answer.closest(".msg-body").querySelector(".thinking-content");
+    assert.equal(changes.filter(record => record.target === thinking).length, 2);
     const firstFooter = answer.closest(".msg-body").querySelector(".msg-metrics");
-    assert.match(firstFooter?.textContent || "", /24\.6 tokens\/s/);
+    assert.match(firstFooter?.textContent || "", /Decode 24\.6 tokens\/s/);
+    const details = firstFooter.querySelector("details");
+    assert.equal(details.open, false);
+    const timings = Object.fromEntries([...details.querySelectorAll("dt")].map(term => [term.textContent, term.nextElementSibling.textContent]));
+    assert.deepEqual(timings, {
+      "Reasoning tokens": "3", "Model load": "0 ms", "Time to first token": "120 ms",
+      "Prefill time": "95 ms", "Prefill speed": "549.4 tokens/s", "Decode time": "163 ms",
+      "End-to-end speed": "12.5 tokens/s",
+    });
 
     input.value = "Mostre outra resposta.";
     fixture.document.getElementById("send-btn")?.click();
@@ -1078,7 +1098,8 @@ test("chat stream shows thinking and renders markdown output", async () => {
     const footers = fixture.document.querySelectorAll("#chat-messages .assistant-message .msg-metrics");
     assert.equal(footers.length, 2);
     assert.match(footers[0].textContent, /24\.6 tokens\/s/);
-    assert.doesNotMatch(footers[1].textContent, /tokens\/s/);
+    assert.doesNotMatch(footers[1].textContent, /Decode|Prefill|Time to first token|Reasoning/);
+    assert.equal(footers[1].querySelector("dd")?.textContent, "10.4 tokens/s");
   } finally {
     fixture.cleanup();
   }
@@ -2073,11 +2094,15 @@ test("startup renders real download telemetry and cancellation", async () => {
   }
 });
 
-test("degraded Ollama blocks only models routed to Ollama", async () => {
+test("the daemon stays Online when only the selected backend is unavailable", async () => {
   const fixture = createFixture({
+    modelsResponse: [
+      { id: "ollama::qwen3.5:9b", name: "Qwen", provider: "ollama", is_available: true },
+      { id: "llama::ready.gguf", name: "Ready GGUF", provider: "llamacpp", is_available: true },
+    ],
     startupResponse: {
-      phase: "degraded",
-      step: "degraded",
+      phase: "ready",
+      step: "ready",
       message: "Aplicacao pronta em modo degradado",
       progress_percent: null,
       bytes_downloaded: 0,
@@ -2123,7 +2148,15 @@ test("degraded Ollama blocks only models routed to Ollama", async () => {
     await flush(3);
     assert.ok(!fixture.fetchCalls.some((entry) => entry.path === "/chat/stream"));
     assert.match(fixture.document.getElementById("chat-messages")?.textContent || "", /Ollama is not ready/);
-    assert.equal(fixture.document.getElementById("agent-daemon-status")?.textContent, "Degraded");
+    assert.equal(fixture.document.getElementById("agent-daemon-status")?.textContent, "Online");
+    assert.equal(fixture.document.getElementById("selected-runtime-status")?.textContent, "Ollama · Not ready");
+    assert.match(fixture.document.getElementById("runtime-notice-text")?.textContent || "", /Ollama iniciou somente em CPU/);
+    fixture.document.querySelector('[data-model="llama::ready.gguf"]').click();
+    assert.equal(fixture.document.getElementById("selected-runtime-status")?.textContent, "llama.cpp · Ready");
+    input.value = "Ola";
+    fixture.document.getElementById("send-btn").click();
+    await flush(3);
+    assert.equal(fixture.fetchCalls.find(entry => entry.path === "/chat/stream")?.body.model_id, "llama::ready.gguf");
   } finally {
     fixture.cleanup();
   }

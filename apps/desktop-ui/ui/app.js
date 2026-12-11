@@ -110,6 +110,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     webSearchEnabled: false,
     airllmEnabled: false,
     healthOk: false,
+    healthBackends: [],
     provider: '',
     runtimeStartup: null,
     daemonConfig: null,
@@ -895,7 +896,23 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function runtimeProviderStatus(modelId, fallbackProvider = '') {
     const provider = inferModelProvider(modelId, fallbackProvider);
     const normalized = provider === 'llama' || provider === 'llama.cpp' ? 'llamacpp' : provider;
-    return state.runtimeStartup?.providers?.find(entry => entry.provider === normalized) || null;
+    const snapshot = state.runtimeStartup?.providers;
+    const providers = Array.isArray(snapshot) ? snapshot : state.healthBackends;
+    return providers.find(entry => entry?.provider === normalized) || null;
+  }
+
+  function updateSelectedRuntimeStatus() {
+    const agent = isAgentPanelActive();
+    const model = agent ? activeAgentModelId() : activeModelId();
+    const runtime = model ? runtimeProviderStatus(model, agent ? state.agentConfig?.provider : '') : null;
+    const readiness = runtime?.ready ? appText('Ready') : runtimePending({ providers: [runtime].filter(Boolean) })
+      ? appText('Starting') : appText('Not ready');
+    const description = runtime ? `${startupProviderLabel(runtime.provider)} · ${readiness}` : '';
+    const status = document.getElementById('selected-runtime-status');
+    const trigger = document.getElementById('model-trigger');
+    if (status && status.textContent !== description) status.textContent = description;
+    if (trigger) trigger.title = [description, runtime?.error].filter(Boolean).join(' — ');
+    return description;
   }
 
   function ensureRuntimeReadyForModel(modelId, fallbackProvider = '') {
@@ -919,6 +936,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function renderStartupStatus(snapshot) {
     if (!snapshot) return;
     state.runtimeStartup = snapshot;
+    updateSelectedRuntimeStatus();
     const message = document.getElementById('startup-message');
     const meta = document.getElementById('startup-meta');
     const progress = document.getElementById('startup-progress');
@@ -1257,6 +1275,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       state.daemonUrl = candidate;
       state.healthOk = health?.status === 'ok';
       state.provider = health?.provider || 'auto';
+      state.healthBackends = Array.isArray(health?.backends) ? health.backends : [];
       localStorage.setItem('mlxPilotDaemonUrl', candidate);
       updateSidebarDaemonUrl();
       updateStatusBadge(state.healthOk, health?.status);
@@ -1267,6 +1286,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     state.daemonUrl = candidates[0] || DEFAULT_DAEMON_URL;
     state.healthOk = false;
     state.provider = '';
+    state.healthBackends = [];
     updateSidebarDaemonUrl(appText`Daemon ${state.daemonUrl.replace(/^https?:\/\//, '')} unavailable`);
     updateStatusBadge(false, 'offline');
     pushConsoleEntry('warn', 'daemon', appText`No daemon responded. Tried: ${candidates.join(', ')}`);
@@ -1462,9 +1482,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       policyControl.title = policyDescription;
       policyControl.setAttribute('aria-label', policyDescription);
     }
+    const selectedRuntime = updateSelectedRuntimeStatus();
     const modelControl = document.getElementById('agent-model-control');
     if (modelControl) {
-      modelControl.title = appText`Select a model · ${providerLabel}`;
+      modelControl.title = [appText`Select a model · ${providerLabel}`, selectedRuntime].filter(Boolean).join(' · ');
       modelControl.setAttribute('aria-label', appText`Select a model: ${modelLabel}`);
     }
     setText('agent-channel-count', String(state.channels.length));
@@ -2541,7 +2562,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       if (rendered.answer) {
         state.messages.push({ role: 'assistant', content: rendered.answer });
       }
-      addMetrics(el, { ...res?.usage, latency_ms: res?.latency_ms, generation_tps: res?.generation_tps });
+      addMetrics(el, { ...res?.usage, ...res });
     } catch (e) {
       updateAnswer(el, appText`Error: ${e.message}`);
     }
@@ -2602,11 +2623,20 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     }
   }
 
+  const renderedMarkdown = new WeakMap();
+
+  function writeMessageMarkdown(element, text) {
+    if (renderedMarkdown.get(element) === text) return;
+    element.innerHTML = renderMarkdown(text);
+    renderedMarkdown.set(element, text);
+  }
+
   function updateStreamStatus(el, status) {
     const c = el?.querySelector('.msg-content');
-    if (!c) return;
+    if (!c || !['thinking', 'answering'].includes(status)) return;
+    renderedMarkdown.delete(c);
     if (status === 'thinking') c.innerHTML = appText('<div class="thinking-indicator"><span>Thinking</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>');
-    else if (status === 'answering') c.innerHTML = '';
+    else c.innerHTML = '';
   }
 
   function updateThinking(el, text) {
@@ -2636,12 +2666,12 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       body.insertBefore(block, body.firstChild);
       body.insertBefore(toggle, block);
     }
-    block.querySelector('.thinking-content').innerHTML = renderMarkdown(normalized);
+    writeMessageMarkdown(block.querySelector('.thinking-content'), normalized);
   }
 
   function updateAnswer(el, text) {
     const c = el?.querySelector('.msg-content');
-    if (c) c.innerHTML = renderMarkdown(text);
+    if (c) writeMessageMarkdown(c, text);
   }
 
   function joinThinkingSections(...sections) {
@@ -2781,16 +2811,34 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function addMetrics(el, m) {
     const body = el?.querySelector('.msg-body');
     if (!body) return;
+    const locale = document.documentElement.lang;
+    const measured = value => Number.isFinite(value) && value >= 0;
+    const number = (value, digits = 2) => value.toLocaleString(locale, { maximumFractionDigits: digits });
+    const count = value => measured(value) ? number(value, 0) : '';
+    const duration = value => measured(value) ? (value < 1000 ? `${number(value)} ms` : `${number(value / 1000)} s`) : '';
+    const rate = value => Number.isFinite(value) && value > 0
+      ? `${value.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} tokens/s` : '';
+    const metric = (label, value) => value === '' ? ''
+      : `<span class="metric"><span class="metric-label">${appText(label)}</span> <span class="metric-value">${value}</span></span>`;
     let h = '';
-    if (m.total_tokens != null) h += `<span class="metric"><span class="metric-label">Tokens</span> <span class="metric-value">${fmtNum(m.total_tokens)}</span></span>`;
-    if (m.latency_ms != null) h += appText`<span class="metric"><span class="metric-label">Time</span> <span class="metric-value">${(m.latency_ms / 1000).toFixed(1)}s</span></span>`;
-    if (Number.isFinite(m.generation_tps) && m.generation_tps > 0) {
-      const rate = m.generation_tps.toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-      h += `<span class="metric"><span class="metric-value">${rate}</span> <span class="metric-label">tokens/s</span></span>`;
-    }
+    h += metric('Decode', rate(m.generation_tps));
+    h += metric('Total tokens', count(m.total_tokens));
+    h += metric('End-to-end time', duration(m.latency_ms));
     if (m.airllm_used) h += appText`<span class="metric"><span class="metric-label">AIRLLM</span> <span class="metric-value">Active</span></span>`;
-    if (m.iterations != null) h += appText`<span class="metric"><span class="metric-label">Iterations</span> <span class="metric-value">${m.iterations}</span></span>`;
-    if (m.tool_calls_made != null) h += `<span class="metric"><span class="metric-label">Tools</span> <span class="metric-value">${m.tool_calls_made}</span></span>`;
+    h += metric('Iterations', count(m.iterations));
+    h += metric('Tools', count(m.tool_calls_made));
+    const rows = [
+      ['Prompt tokens', count(m.prompt_tokens)],
+      ['Generated tokens', count(m.completion_tokens)],
+      ['Reasoning tokens', count(m.reasoning_tokens)],
+      ['Model load', duration(m.model_load_duration_ms)],
+      ['Time to first token', duration(m.time_to_first_token_ms)],
+      ['Prefill time', duration(m.prefill_duration_ms)],
+      ['Prefill speed', rate(m.prompt_tps)],
+      ['Decode time', duration(m.decode_duration_ms)],
+      ['End-to-end speed', rate(m.end_to_end_tps)],
+    ].filter(([, value]) => value !== '').map(([label, value]) => `<dt>${appText(label)}</dt><dd>${value}</dd>`).join('');
+    if (rows) h += `<details class="msg-timing-details"><summary>${appText('Performance details')}</summary><dl>${rows}</dl></details>`;
     if (!h) return;
     const div = document.createElement('div');
     div.className = 'msg-metrics';
@@ -5031,6 +5079,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (menuHadFocus) (secondary ? sectionsToggle : tab).focus();
     syncShellLayout(target);
     renderModelPicker();
+    updateSelectedRuntimeStatus();
 
     if (target === 'discover') {
       searchCatalog('llama');

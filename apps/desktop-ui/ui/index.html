@@ -194,11 +194,12 @@
 
         <div class="topbar-right">
           <div class="model-picker" id="model-picker">
-            <button class="model-trigger" id="model-trigger">
+            <button class="model-trigger" id="model-trigger" aria-describedby="selected-runtime-status">
               <span class="model-dot"></span>
               <span class="model-name" id="current-model">Select a model</span>
               <span class="model-caret">&#x25BE;</span>
             </button>
+            <span class="model-runtime-description" id="selected-runtime-status" role="status"></span>
             <div class="model-menu hidden" id="model-menu">
               <div class="model-menu-item" style="pointer-events:none;color:var(--text-tertiary)">Connecting to the daemon...</div>
             </div>
@@ -210,7 +211,7 @@
               <option value="pt-BR" lang="pt-BR">Português (Brasil)</option>
             </select>
           </label>
-          <div class="status-badge" id="status-badge">
+          <div class="status-badge" id="status-badge" role="status">
             <span class="badge-dot offline"></span>
             <span>Offline</span>
           </div>
