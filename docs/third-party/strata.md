@@ -1,0 +1,7 @@
+# Strata attribution
+
+MLX-Pilot provisions Strata Control from the pinned `v0.2.29` upstream release and uses its signed feed for the native engine. Strata is copyright © 2026 Niko1221 and the Strata contributors. Its MIT license is installed beside Control. [Strata source](https://github.com/Niko1221/Strata/tree/v0.2.29) · [MIT license](Strata-LICENSE.txt)
+
+The portable bundles preserve their upstream files, including CPython's PSF license and the license metadata of the shipped Python wheels such as NumPy, Pillow, Requests and Textual. The Strata source tree includes license files and attribution for vendored components such as ggml, the GGUF reader and converters, stb and the DPCT headers. GPU engine artifacts and libraries keep their respective upstream notices. [Vendored native components](https://github.com/Niko1221/Strata/tree/v0.2.29/engine/third_party) · [Upstream credits](https://github.com/Niko1221/Strata/blob/v0.2.29/docs/DETAILS.md#credits-and-licenses) · [Portable release archives](https://github.com/Niko1221/Strata/releases/tag/v0.2.29)
+
+The installed engine and model weights are acquired separately from their upstream hosts. The Qwen4 Compact model pack used for validation is available under Apache-2.0. Check each model's published license if distributing or deploying other weights. [Qwen4 model card and license](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata)
