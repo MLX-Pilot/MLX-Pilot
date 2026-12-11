@@ -326,6 +326,16 @@ struct HealthBody {
     provider: &'static str,
     provider_ready: bool,
     degraded: bool,
+    daemon_ready: bool,
+    backends: Vec<BackendHealth>,
+}
+
+#[derive(Serialize)]
+struct BackendHealth {
+    provider: String,
+    phase: String,
+    ready: bool,
+    applicable: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -1033,8 +1043,6 @@ fn health_body(mode: LocalProviderMode, startup: &startup::StartupSnapshot) -> H
     HealthBody {
         status: if !startup.app_ready {
             "starting".to_string()
-        } else if startup.degraded {
-            "degraded".to_string()
         } else if startup.phase == "failed" {
             "failed".to_string()
         } else {
@@ -1043,6 +1051,17 @@ fn health_body(mode: LocalProviderMode, startup: &startup::StartupSnapshot) -> H
         provider: mode.label(),
         provider_ready,
         degraded: startup.degraded,
+        daemon_ready: startup.app_ready,
+        backends: startup
+            .providers
+            .iter()
+            .map(|p| BackendHealth {
+                provider: p.provider.clone(),
+                phase: p.phase.clone(),
+                ready: p.ready,
+                applicable: p.applicable,
+            })
+            .collect(),
     }
 }
 
@@ -1529,21 +1548,23 @@ fn normalize_mlx_model_id(model_id: &str) -> String {
 struct ChatReply {
     #[serde(flatten)]
     response: ChatResponse,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    generation_tps: Option<f32>,
+    #[serde(flatten)]
+    timings: mlx_ollama_core::InferenceTiming,
 }
 
 async fn chat(
     State(state): State<AppState>,
     Json(request): Json<ChatRequest>,
 ) -> Result<Json<ChatReply>, AppError> {
-    let response = chat_with_routing(&state, request).await.map_err(|error| {
+    let started = Instant::now();
+    let mut response = chat_with_routing(&state, request).await.map_err(|error| {
         error!("chat request failed: {error}");
         AppError::Provider(error)
     })?;
 
+    response.latency_ms = started.elapsed().as_millis() as u64;
     Ok(Json(ChatReply {
-        generation_tps: response.generation_tps(),
+        timings: response.timings(),
         response,
     }))
 }
@@ -1618,7 +1639,8 @@ mod tests {
             let body = crate::health_body(mode, &snapshot);
             assert_eq!(body.provider, mode.label());
             assert_eq!(body.provider_ready, expected, "{mode:?}");
-            assert_eq!(body.status, "degraded");
+            assert_eq!(body.status, "ok");
+            assert!(body.daemon_ready);
         }
         let ollama = snapshot
             .providers
@@ -1845,10 +1867,16 @@ fn spawn_ollama_stream(
                                     prompt_tokens: Some(prompt_tokens),
                                     completion_tokens: Some(completion_tokens),
                                     total_tokens: Some(prompt_tokens + completion_tokens),
-                                    prompt_tps: None,
-                                    generation_tps: mlx_ollama_core::generation_tps_from_payload(
-                                        &payload,
-                                    ),
+                                    timings: {
+                                        let mut timing =
+                                            mlx_ollama_core::InferenceTiming::default();
+                                        timing.record_native(&payload);
+                                        timing.record_elapsed(
+                                            mlx_ollama_core::reported_completion_tokens(&payload),
+                                            started.elapsed().as_secs_f64(),
+                                        );
+                                        timing
+                                    },
                                     peak_memory_gb: None,
                                     latency_ms: Some(total_latency_ms),
                                     raw_metrics: None,
@@ -1918,8 +1946,7 @@ fn spawn_ollama_stream(
                             prompt_tokens: Some(prompt_tokens),
                             completion_tokens: Some(completion_tokens),
                             total_tokens: Some(prompt_tokens + completion_tokens),
-                            prompt_tps: None,
-                            generation_tps: None,
+                            timings: Default::default(),
                             peak_memory_gb: None,
                             latency_ms: Some(total_latency_ms),
                             raw_metrics: None,
@@ -2195,8 +2222,7 @@ fn spawn_provider_compat_stream(
                     prompt_tokens: Some(response.usage.prompt_tokens),
                     completion_tokens: Some(response.usage.completion_tokens),
                     total_tokens: Some(response.usage.total_tokens),
-                    prompt_tps: None,
-                    generation_tps: response.generation_tps(),
+                    timings: response.timings(),
                     peak_memory_gb: None,
                     latency_ms: Some(latency_ms),
                     raw_metrics: None,

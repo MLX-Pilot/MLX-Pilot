@@ -43,10 +43,8 @@ pub struct ChatStreamEvent {
     pub completion_tokens: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_tokens: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub prompt_tps: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub generation_tps: Option<f32>,
+    #[serde(flatten)]
+    pub timings: mlx_ollama_core::InferenceTiming,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub peak_memory_gb: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -69,8 +67,7 @@ impl ChatStreamEvent {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
-            prompt_tps: None,
-            generation_tps: None,
+            timings: Default::default(),
             peak_memory_gb: None,
             latency_ms: None,
             raw_metrics: None,
@@ -88,8 +85,7 @@ impl ChatStreamEvent {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
-            prompt_tps: None,
-            generation_tps: None,
+            timings: Default::default(),
             peak_memory_gb: None,
             latency_ms: None,
             raw_metrics: None,
@@ -107,8 +103,7 @@ impl ChatStreamEvent {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
-            prompt_tps: None,
-            generation_tps: None,
+            timings: Default::default(),
             peak_memory_gb: None,
             latency_ms: None,
             raw_metrics: None,
@@ -126,8 +121,11 @@ impl ChatStreamEvent {
             prompt_tokens: metrics.prompt_tokens,
             completion_tokens: metrics.generation_tokens,
             total_tokens: None,
-            prompt_tps: metrics.prompt_tps,
-            generation_tps: metrics.generation_tps,
+            timings: mlx_ollama_core::InferenceTiming {
+                prompt_tps: metrics.prompt_tps,
+                generation_tps: metrics.generation_tps,
+                ..Default::default()
+            },
             peak_memory_gb: metrics.peak_memory_gb,
             latency_ms: None,
             raw_metrics: metrics
@@ -155,8 +153,11 @@ impl ChatStreamEvent {
             prompt_tokens: Some(prompt_tokens),
             completion_tokens: Some(completion_tokens),
             total_tokens: Some(prompt_tokens + completion_tokens),
-            prompt_tps: metrics.prompt_tps,
-            generation_tps: metrics.generation_tps,
+            timings: mlx_ollama_core::InferenceTiming {
+                prompt_tps: metrics.prompt_tps,
+                generation_tps: metrics.generation_tps,
+                ..Default::default()
+            },
             peak_memory_gb: metrics.peak_memory_gb,
             latency_ms: Some(latency_ms),
             raw_metrics: metrics
@@ -177,8 +178,7 @@ impl ChatStreamEvent {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
-            prompt_tps: None,
-            generation_tps: None,
+            timings: Default::default(),
             peak_memory_gb: None,
             latency_ms: None,
             raw_metrics: None,
@@ -196,8 +196,7 @@ impl ChatStreamEvent {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
-            prompt_tps: None,
-            generation_tps: None,
+            timings: Default::default(),
             peak_memory_gb: None,
             latency_ms: None,
             raw_metrics: None,

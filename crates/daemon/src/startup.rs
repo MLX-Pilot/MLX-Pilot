@@ -227,13 +227,19 @@ impl StartupCoordinator {
         let any_ready = applicable.iter().any(|provider| provider.ready);
         let app_ready = terminal || any_ready;
         let degraded = any_ready
-            && (!failures.is_empty()
-                || applicable
-                    .iter()
-                    .any(|provider| provider.phase == "degraded"));
+            && applicable
+                .iter()
+                .filter(|provider| provider.ready)
+                .all(|provider| provider.phase == "degraded");
         let failed = terminal && !any_ready;
 
-        let (phase, step, message) = if !terminal {
+        let (phase, step, message) = if any_ready && !degraded {
+            (
+                "ready".to_string(),
+                "ready".to_string(),
+                "Pronto".to_string(),
+            )
+        } else if !terminal && !any_ready {
             (
                 ollama_status_phase(&ollama_status),
                 ollama_status.step.clone(),
@@ -339,9 +345,9 @@ mod tests {
         let ollama = OllamaProvider::new(OllamaProviderConfig::default());
         let status = startup.snapshot(&ollama, false).await;
         assert!(status.app_ready);
-        assert!(status.degraded);
+        assert!(!status.degraded);
         assert_eq!(status.providers.iter().filter(|p| p.ready).count(), 1);
-        assert_eq!(status.phase, "checking");
+        assert_eq!(status.phase, "ready");
         assert_eq!(status.providers[0].gpu_detected, None);
     }
 
@@ -353,5 +359,20 @@ mod tests {
         assert!(!status.app_ready);
         assert!(!status.providers.iter().any(|p| p.ready));
         assert!(!status.degraded);
+    }
+
+    #[tokio::test]
+    async fn healthy_strata_does_not_inherit_optional_backend_failures() {
+        let startup = StartupCoordinator::default();
+        *startup.llamacpp.write().await =
+            ProviderStartupStatus::unavailable("llamacpp", "not installed".into(), true);
+        let ollama = OllamaProvider::new(OllamaProviderConfig::default());
+        let status = startup.snapshot(&ollama, true).await;
+        assert_eq!(status.phase, "ready");
+        assert!(!status.degraded);
+        assert!(status
+            .providers
+            .iter()
+            .any(|p| p.provider == "llamacpp" && p.phase == "failed"));
     }
 }

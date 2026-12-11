@@ -640,6 +640,8 @@ struct OpenAiResponseToolCallFunction {
 
 #[derive(Debug, Deserialize, Serialize)]
 struct OpenAiUsage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    completion_tokens_details: Option<serde_json::Value>,
     #[serde(default)]
     prompt_tokens: usize,
     #[serde(default)]

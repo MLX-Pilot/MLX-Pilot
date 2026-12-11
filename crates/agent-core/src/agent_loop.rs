@@ -121,7 +121,7 @@ pub struct AgentResponse {
     pub iterations: usize,
     pub tool_calls_made: usize,
     pub usage: TokenUsage,
-    pub generation_tps: Option<f32>,
+    pub timings: mlx_ollama_core::InferenceTiming,
     pub latency_ms: u64,
     pub budget: ContextBudgetTelemetry,
     pub summary_artifacts: Vec<ContextSummaryArtifact>,
@@ -539,13 +539,16 @@ impl AgentLoop {
                 })
                 .await;
 
+                let mut timings = response.timings();
+                // The run latency also covers tools and earlier model calls.
+                timings.end_to_end_tps = None;
                 return Ok(AgentResponse {
                     session_id,
                     content: assistant_msg.content,
                     iterations,
                     tool_calls_made: total_tool_calls,
                     usage: total_usage,
-                    generation_tps: response.generation_tps(),
+                    timings,
                     latency_ms: elapsed_ms_u64(started),
                     budget: last_budget,
                     summary_artifacts: last_summary_artifacts,

@@ -265,7 +265,10 @@ impl StrataProvider {
                     event_data.extend_from_slice(data.strip_prefix(b" ").unwrap_or(data));
                 } else if line.is_empty() && !event_data.is_empty() {
                     if event_data == b"[DONE]" {
-                        done.latency_ms = Some(started.elapsed().as_millis() as u64);
+                        let elapsed = started.elapsed();
+                        done.latency_ms = Some(elapsed.as_millis() as u64);
+                        done.timings
+                            .record_elapsed(done.completion_tokens, elapsed.as_secs_f64());
                         let _ = tx.send(done).await;
                         return Ok(());
                     }
@@ -273,6 +276,9 @@ impl StrataProvider {
                         .map_err(|_| unavailable("Invalid Strata SSE payload"))?;
                     event_data.clear();
                     for delta in translate_delta(payload, &mut done)? {
+                        done.timings
+                            .time_to_first_token_ms
+                            .get_or_insert_with(|| started.elapsed().as_secs_f64() * 1_000.0);
                         if tx.send(delta).await.is_err() {
                             return Ok(());
                         }
@@ -319,9 +325,7 @@ fn translate_delta(
             .and_then(|n| n.try_into().ok())
             .or(done.total_tokens);
     }
-    if let Some(rate) = mlx_ollama_core::generation_tps_from_payload(&payload) {
-        done.generation_tps = Some(rate);
-    }
+    done.timings.record_native(&payload);
     if let Some(reason) = payload
         .pointer("/choices/0/finish_reason")
         .and_then(Value::as_str)
@@ -688,7 +692,7 @@ mod tests {
     #[test]
     fn upstream_sse_separates_reasoning_and_counts_only_upstream_usage() {
         let mut done = ChatStreamEvent::status("done");
-        let deltas = translate_delta(json!({"choices":[{"delta":{"reasoning_content":"think", "content":"answer"},"finish_reason":"stop"}], "usage":{"total_tokens":4}, "timings":{"predicted_per_second":42.5}}), &mut done).unwrap();
+        let deltas = translate_delta(json!({"choices":[{"delta":{"reasoning_content":"think", "content":"answer"},"finish_reason":"stop"}], "usage":{"total_tokens":4,"completion_tokens":3,"completion_tokens_details":{"reasoning_tokens":1}}, "timings":{"predicted_per_second":42.5,"prompt_per_second":500.0,"prompt_ms":2.0,"predicted_ms":70.6,"draft_n":5,"draft_n_accepted":3}}), &mut done).unwrap();
         assert_eq!(
             deltas
                 .iter()
@@ -697,7 +701,14 @@ mod tests {
             ["thinking_delta", "answer_delta"]
         );
         assert_eq!(done.total_tokens, Some(4));
-        assert_eq!(done.generation_tps, Some(42.5));
+        done.timings.record_elapsed(done.completion_tokens, 0.5);
+        translate_delta(json!({"choices":[]}), &mut done).unwrap();
+        assert_eq!(done.timings.generation_tps, Some(42.5));
+        assert_eq!(done.timings.end_to_end_tps, Some(6.0));
+        assert_eq!(done.timings.prefill_duration_ms, Some(2.0));
+        assert_eq!(done.timings.decode_duration_ms, Some(70.6));
+        assert_eq!(done.timings.reasoning_tokens, Some(1));
+        assert_eq!(done.timings.accepted_draft_tokens, Some(3));
         assert_eq!(done.message.as_deref(), Some("stop"));
         assert!(translate_delta(json!({"error":{"message":"overloaded"}}), &mut done).is_err());
     }

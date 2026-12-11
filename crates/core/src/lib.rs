@@ -172,22 +172,100 @@ pub struct ChatResponse {
 }
 
 impl ChatResponse {
-    pub fn generation_tps(&self) -> Option<f32> {
-        let payload = serde_json::from_str(self.raw_output.as_deref()?).ok()?;
-        generation_tps_from_payload(&payload)
+    pub fn timings(&self) -> InferenceTiming {
+        let mut timing = InferenceTiming::default();
+        if let Some(payload) = self
+            .raw_output
+            .as_deref()
+            .and_then(|raw| serde_json::from_str(raw).ok())
+        {
+            timing.record_native(&payload);
+            timing.record_elapsed(
+                reported_completion_tokens(&payload),
+                self.latency_ms as f64 / 1_000.0,
+            );
+        }
+        timing
     }
 }
 
-pub fn generation_tps_from_payload(payload: &serde_json::Value) -> Option<f32> {
-    let rate = payload
-        .pointer("/timings/predicted_per_second")
-        .and_then(serde_json::Value::as_f64)
-        .or_else(|| {
-            let tokens = payload.get("eval_count")?.as_u64()?;
-            let nanoseconds = payload.get("eval_duration")?.as_u64()?;
-            (nanoseconds > 0).then(|| tokens as f64 * 1_000_000_000.0 / nanoseconds as f64)
-        })? as f32;
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct InferenceTiming {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt_tps: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generation_tps: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_to_first_token_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_load_duration_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefill_duration_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decode_duration_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_to_end_tps: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cached_prompt_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draft_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted_draft_tokens: Option<u64>,
+}
+
+impl InferenceTiming {
+    pub fn record_native(&mut self, payload: &serde_json::Value) {
+        let ms = |path| {
+            payload
+                .pointer(path)
+                .and_then(serde_json::Value::as_f64)
+                .filter(|n| n.is_finite() && *n >= 0.0)
+        };
+        let native_rate = |path| ms(path).and_then(positive_rate);
+        let count = |path| payload.pointer(path).and_then(serde_json::Value::as_u64);
+        let ns_to_ms = |path| count(path).map(|n| n as f64 / 1_000_000.0);
+        let ollama_rate = |tokens, duration| {
+            positive_rate(count(tokens)? as f64 * 1_000_000_000.0 / count(duration)? as f64)
+        };
+        self.prefill_duration_ms = ms("/timings/prompt_ms")
+            .or_else(|| ns_to_ms("/prompt_eval_duration"))
+            .or(self.prefill_duration_ms);
+        self.decode_duration_ms = ms("/timings/predicted_ms")
+            .or_else(|| ns_to_ms("/eval_duration"))
+            .or(self.decode_duration_ms);
+        self.prompt_tps = native_rate("/timings/prompt_per_second")
+            .or_else(|| ollama_rate("/prompt_eval_count", "/prompt_eval_duration"))
+            .or(self.prompt_tps);
+        self.generation_tps = native_rate("/timings/predicted_per_second")
+            .or_else(|| ollama_rate("/eval_count", "/eval_duration"))
+            .or(self.generation_tps);
+        self.reasoning_tokens =
+            count("/usage/completion_tokens_details/reasoning_tokens").or(self.reasoning_tokens);
+        self.model_load_duration_ms = ns_to_ms("/load_duration").or(self.model_load_duration_ms);
+        self.cached_prompt_tokens = count("/timings/cache_n").or(self.cached_prompt_tokens);
+        self.draft_tokens = count("/timings/draft_n").or(self.draft_tokens);
+        self.accepted_draft_tokens =
+            count("/timings/draft_n_accepted").or(self.accepted_draft_tokens);
+    }
+
+    pub fn record_elapsed(&mut self, completion_tokens: Option<usize>, seconds: f64) {
+        self.end_to_end_tps = completion_tokens.and_then(|n| positive_rate(n as f64 / seconds));
+    }
+}
+
+fn positive_rate(rate: f64) -> Option<f32> {
+    let rate = rate as f32;
     (rate.is_finite() && rate > 0.0).then_some(rate)
+}
+
+pub fn reported_completion_tokens(payload: &serde_json::Value) -> Option<usize> {
+    payload
+        .pointer("/usage/completion_tokens")
+        .or_else(|| payload.get("eval_count"))
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|value| value.try_into().ok())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
