@@ -687,6 +687,18 @@ impl AppConfig {
         let content = serde_json::to_vec_pretty(&normalized)?;
         let mut pending = tempfile::NamedTempFile::new_in(parent)?;
         pending.write_all(&content)?;
+        #[cfg(windows)]
+        for _ in 0..20 {
+            // Windows can briefly deny replacement while another handle has the destination open.
+            match pending.persist(&destination) {
+                Ok(_) => return Ok(()),
+                Err(error) if matches!(error.error.raw_os_error(), Some(5 | 32)) => {
+                    pending = error.file;
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
         pending.persist(&destination)?;
         Ok(())
     }
