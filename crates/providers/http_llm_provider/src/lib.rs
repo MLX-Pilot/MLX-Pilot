@@ -60,6 +60,15 @@ impl HttpLlmProvider {
         Self { cfg, client }
     }
 
+    pub fn new_local(cfg: HttpLlmProviderConfig) -> Result<Self, reqwest::Error> {
+        let client = reqwest::Client::builder()
+            .timeout(cfg.timeout)
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .build()?;
+        Ok(Self { cfg, client })
+    }
+
     fn merge_runtime(&self, runtime: Option<RuntimeProviderConfig>) -> EffectiveRuntime {
         let mut base_url = self.cfg.base_url.clone();
         let mut api_key = self.cfg.api_key.clone();
@@ -173,9 +182,11 @@ impl HttpLlmProvider {
         }
     }
 
-    fn map_network_error(error: reqwest::Error) -> ProviderError {
+    fn map_network_error(&self, error: reqwest::Error) -> ProviderError {
         if error.is_timeout() {
-            return ProviderError::Timeout { seconds: 120 };
+            return ProviderError::Timeout {
+                seconds: self.cfg.timeout.as_secs(),
+            };
         }
         ProviderError::Io {
             context: "http llm network failure".to_string(),
@@ -195,11 +206,14 @@ impl HttpLlmProvider {
             .headers(headers)
             .send()
             .await
-            .map_err(Self::map_network_error)?;
+            .map_err(|error| self.map_network_error(error))?;
 
         if !response.status().is_success() {
             let status = response.status();
-            let _body = response.text().await.unwrap_or_default();
+            let body = response.text().await.unwrap_or_default();
+            if self.cfg.default_models.is_empty() {
+                return Err(Self::parse_error(status, &body));
+            }
             debug!(
                 provider = %self.cfg.provider_name,
                 status = %status,
@@ -253,15 +267,28 @@ impl HttpLlmProvider {
             .collect()
     }
 
-    async fn do_openai_chat(
+    async fn send_openai_chat(
         &self,
-        request: ChatToolsRequest,
+        request: &ChatToolsRequest,
         runtime: &EffectiveRuntime,
-    ) -> Result<ChatResponse, ProviderError> {
+        stream: bool,
+    ) -> Result<reqwest::Response, ProviderError> {
         let endpoint = Self::endpoint(&runtime.base_url, "/chat/completions");
         let headers = self.build_headers(runtime, true)?;
-        let started = Instant::now();
-        let payload = map_openai_request(&request);
+        let mut payload = map_openai_request(request);
+        payload.stream = stream;
+        payload.stream_options = stream.then(|| json!({"include_usage": true}));
+        if self.cfg.provider_name == "strata" {
+            payload.response_format = request
+                .options
+                .json_mode
+                .filter(|enabled| *enabled)
+                .map(|_| json!({"type": "json_object"}));
+            payload.chat_template_kwargs = request
+                .options
+                .thinking
+                .map(|enabled| json!({"enable_thinking": enabled}));
+        }
 
         let response = self
             .client
@@ -270,13 +297,32 @@ impl HttpLlmProvider {
             .json(&payload)
             .send()
             .await
-            .map_err(Self::map_network_error)?;
+            .map_err(|error| self.map_network_error(error))?;
 
         if !response.status().is_success() {
             let status = response.status();
             let body = response.text().await.unwrap_or_default();
             return Err(Self::parse_error(status, &body));
         }
+        Ok(response)
+    }
+
+    pub async fn openai_chat_stream(
+        &self,
+        request: &ChatToolsRequest,
+        runtime: RuntimeProviderConfig,
+    ) -> Result<reqwest::Response, ProviderError> {
+        self.send_openai_chat(request, &self.merge_runtime(Some(runtime)), true)
+            .await
+    }
+
+    async fn do_openai_chat(
+        &self,
+        request: ChatToolsRequest,
+        runtime: &EffectiveRuntime,
+    ) -> Result<ChatResponse, ProviderError> {
+        let started = Instant::now();
+        let response = self.send_openai_chat(&request, runtime, false).await?;
 
         let body: OpenAiResponseBody = response.json().await.map_err(|e| ProviderError::Io {
             context: "failed to parse chat/completions".to_string(),
@@ -326,7 +372,7 @@ impl HttpLlmProvider {
                 content: choice.message.content.unwrap_or_default(),
                 tool_calls,
                 tool_call_id: None,
-                reasoning: None,
+                reasoning: choice.message.reasoning_content,
             },
             usage,
             latency_ms: started.elapsed().as_millis() as u64,
@@ -351,7 +397,7 @@ impl HttpLlmProvider {
             .json(&payload)
             .send()
             .await
-            .map_err(Self::map_network_error)?;
+            .map_err(|error| self.map_network_error(error))?;
 
         if !response.status().is_success() {
             let status = response.status();
@@ -505,6 +551,12 @@ struct OpenAiRequestBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_choice: Option<String>,
     stream: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stream_options: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    response_format: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    chat_template_kwargs: Option<Value>,
 }
 
 #[derive(Debug, Serialize)]
@@ -563,6 +615,8 @@ struct OpenAiChoice {
 struct OpenAiResponseMessage {
     #[serde(default)]
     content: Option<String>,
+    #[serde(default, alias = "reasoning", skip_serializing_if = "Option::is_none")]
+    reasoning_content: Option<String>,
     #[serde(default)]
     tool_calls: Option<Vec<OpenAiResponseToolCall>>,
 }
@@ -656,6 +710,9 @@ fn map_openai_request(request: &ChatToolsRequest) -> OpenAiRequestBody {
         },
         tools,
         stream: false,
+        stream_options: None,
+        response_format: None,
+        chat_template_kwargs: None,
     }
 }
 
