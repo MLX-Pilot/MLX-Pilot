@@ -64,6 +64,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     { value: 'ollama', label: 'Ollama (local)' },
     { value: 'mlx', label: 'MLX (local)' },
     { value: 'llamacpp', label: 'llama.cpp (local)' },
+    { value: 'strata', label: 'Strata (local)' },
     { value: 'openai', label: 'OpenAI' },
     { value: 'anthropic', label: 'Anthropic' },
     { value: 'openrouter', label: 'OpenRouter' },
@@ -213,12 +214,12 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function stripModelDecoration(value) {
     return String(value || '')
       .trim()
-      .replace(/\s+\[(Ollama|MLX|llama\.cpp)\]$/i, '')
+      .replace(/\s+\[(Ollama|MLX|llama\.cpp|Strata)\]$/i, '')
       .trim();
   }
 
   function humanizeModelLabel(value) {
-    return stripModelDecoration(value).replace(/^(ollama|mlx|llama)::/i, '').trim();
+    return stripModelDecoration(value).replace(/^(ollama|mlx|llama|strata)::/i, '').trim();
   }
 
   function normalizeProviderId(provider) {
@@ -246,6 +247,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       || normalized === 'ollama'
       || normalized === 'mlx'
       || normalized === 'llamacpp'
+      || normalized === 'strata'
       || normalized === 'local'
       || normalized === 'auto';
   }
@@ -269,21 +271,22 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (normalized.includes('ollama')) return 'ollama::';
     if (normalized === 'mlx' || normalized.includes('mlx')) return 'mlx::';
     if (normalized.includes('llama')) return 'llama::';
+    if (normalized === 'strata') return 'strata::';
     return '';
   }
 
   function inferModelProvider(modelId, fallback = '') {
     const raw = String(modelId || '').trim().toLowerCase();
-    const fallbackPrefix = providerPrefix(fallback);
-    if (raw.startsWith('ollama::') || fallbackPrefix === 'ollama::') return 'ollama';
-    if (raw.startsWith('mlx::') || fallbackPrefix === 'mlx::') return 'mlx';
-    if (raw.startsWith('llama::') || fallbackPrefix === 'llama::') return 'llamacpp';
-    return fallback || state.agentConfig?.provider || state.provider || 'configured';
+    const prefix = /^(ollama|mlx|llama|strata)::/.exec(raw)?.[1] || providerPrefix(fallback).slice(0, -2);
+    return normalizeProviderId(prefix) || fallback || state.agentConfig?.provider || state.provider || 'configured';
   }
 
   function resolveModelId(candidate, provider = '') {
     const raw = stripModelDecoration(candidate);
     if (!raw) return '';
+
+    const prefix = providerPrefix(provider);
+    if (prefix === 'strata::' && !raw.includes('::')) return `${prefix}${raw}`;
 
     const exact = state.models.find(model =>
       model.id === raw
@@ -298,7 +301,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       if (suffixMatch) return suffixMatch.id;
     }
 
-    const prefix = providerPrefix(provider);
     if (prefix && !raw.startsWith(prefix) && !raw.includes('::') && !raw.includes('/') && !raw.includes('\\')) {
       return `${prefix}${raw}`;
     }
@@ -754,6 +756,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (inferredProvider === 'ollama') return raw.replace(/^ollama::/i, '');
     if (inferredProvider === 'mlx') return raw.replace(/^mlx::/i, '');
     if (inferredProvider === 'llamacpp') return raw.replace(/^llama::/i, '');
+    if (inferredProvider === 'strata') return raw.replace(/^strata::/i, '');
     return raw;
   }
 
@@ -909,6 +912,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       ollama: 'Ollama',
       llamacpp: 'llama.cpp',
       mlx: 'MLX',
+      strata: 'Strata',
     }[provider] || provider;
   }
 
@@ -1804,6 +1808,122 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   });
 
   // -- Models -------------------------------------------------
+  let strataRuntime = null;
+  let strataActionPending = false;
+
+  function renderStrataRuntime(message = '') {
+    const phase = strataRuntime?.phase;
+    const phaseLabels = {
+      not_installed: 'Not installed', installing: 'Installing', stopped: 'Stopped',
+      starting: 'Starting', ready: 'Ready', busy: 'Busy', stopping: 'Stopping',
+      failed: 'Failed', updating: 'Updating', unsupported: 'Unavailable',
+    };
+    const phaseLabel = phase ? appText(phaseLabels[phase] || phase) : '';
+    const status = document.getElementById('strata-runtime-status');
+    status.textContent = message || [phaseLabel, strataRuntime?.version, strataRuntime?.model_id, strataRuntime?.message]
+      .filter(Boolean).join(' · ');
+
+    const running = phase === 'ready' || phase === 'busy';
+    const changing = ['installing', 'starting', 'stopping', 'updating'].includes(phase);
+    const unavailable = !phase || phase === 'unsupported' || changing;
+    const actions = document.getElementById('strata-runtime-actions');
+    actions.querySelector('[data-strata-action="install"]').disabled = strataActionPending || unavailable || running;
+    actions.querySelector('[data-strata-action="start"]').disabled = strataActionPending || unavailable || phase === 'not_installed' || running || !activeModelId();
+    actions.querySelector('[data-strata-action="stop"]').disabled = strataActionPending || !(running || phase === 'starting');
+    actions.querySelector('[data-strata-action="refresh"]').disabled = strataActionPending;
+  }
+
+  async function loadStrataMetrics(runtime) {
+    const panel = document.getElementById('strata-telemetry');
+    const list = document.getElementById('strata-metrics');
+    panel.hidden = true;
+    if (!['ready', 'busy'].includes(runtime?.phase)) return;
+    const snapshot = await api('/runtime/strata/metrics').catch(() => null);
+    if (strataRuntime !== runtime || strataActionPending) return;
+
+    list.replaceChildren();
+    const valid = value => Number.isFinite(value) && value >= 0;
+    const append = text => {
+      const row = document.createElement('li');
+      row.textContent = text;
+      list.appendChild(row);
+    };
+    const number = (label, value, format) => {
+      if (valid(value)) append(`${label} · ${format(value)}`);
+    };
+    const memory = (label, used, total) => {
+      if (valid(used) || valid(total)) {
+        append(`${label} · ${valid(used) ? fmtBytes(used) : '—'} / ${valid(total) ? fmtBytes(total) : '—'}`);
+      }
+    };
+    const localNumber = value => value.toLocaleString(document.documentElement.lang, { maximumFractionDigits: 3 });
+
+    if (snapshot?.schema_version === 1) {
+      const rate = value => `${localNumber(value)} tok/s`;
+      number(appText('Answer speed'), snapshot.rates?.answer_tok_s, rate);
+      number(appText('Prefill speed'), snapshot.rates?.prefill_tok_s, rate);
+      number(appText('Context limit'), snapshot.model?.context, value => `${localNumber(value)} ${appText('tokens')}`);
+      number(appText('Active requests'), snapshot.work?.active, localNumber);
+      number(appText('Queued requests'), snapshot.work?.queued, localNumber);
+      if (Array.isArray(snapshot.recent)) {
+        number(appText('First engine token (last request)'), snapshot.recent[0]?.first_engine_token_s, value => `${localNumber(value)} s`);
+      }
+      memory('RAM', snapshot.ram?.used, snapshot.ram?.total);
+      if (Array.isArray(snapshot.devices)) {
+        for (const device of snapshot.devices.slice(0, 16)) {
+          const name = typeof device?.name === 'string' && device.name ? device.name : 'GPU';
+          memory(`${name} VRAM`, device?.mem_used, device?.mem_total);
+          number(`${name} ${appText('utilization')}`, device?.util, value => `${localNumber(value)}%`);
+        }
+      }
+    }
+    if (!list.childElementCount) append(appText('Strata telemetry is unavailable.'));
+    panel.hidden = false;
+  }
+
+  async function loadStrataRuntime() {
+    try {
+      const runtime = await api('/runtime/strata');
+      if (strataActionPending) return;
+      strataRuntime = runtime;
+      renderStrataRuntime();
+      void loadStrataMetrics(runtime);
+    } catch (error) {
+      if (!strataActionPending) renderStrataRuntime(error.message);
+    }
+  }
+
+  async function runStrataAction(action, modelId) {
+    if (strataActionPending) throw new Error(appText('A Strata operation is already in progress.'));
+    strataActionPending = true;
+    renderStrataRuntime(appText('Strata operation in progress…'));
+    document.getElementById('strata-telemetry').hidden = true;
+    let errorMessage = '';
+    try {
+      strataRuntime = await api(`/runtime/strata/${action}`, {
+        method: 'POST',
+        body: action === 'start' ? JSON.stringify({ model_id: modelId }) : undefined,
+        timeoutMs: 900000,
+      });
+      invalidateModels();
+      if (state.activePanel !== 'discover') refreshModelsInBackground();
+      return strataRuntime;
+    } catch (error) {
+      errorMessage = error.message;
+      throw error;
+    } finally {
+      strataActionPending = false;
+      renderStrataRuntime(errorMessage);
+      if (state.activePanel === 'settings') void loadStrataMetrics(strataRuntime);
+    }
+  }
+
+  document.getElementById('strata-runtime-actions')?.addEventListener('click', (event) => {
+    const action = event.target.closest('button[data-strata-action]')?.dataset.strataAction;
+    if (action === 'refresh') void loadStrataRuntime();
+    else if (action) void runStrataAction(action, activeModelId()).catch(() => {});
+  });
+
   async function loadModels({ force = false } = {}) {
     if (state.modelsLoading) return state.modelsPromise;
     if (!force && state.modelsLoaded && !state.modelsStale) return state.models;
@@ -1910,6 +2030,85 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (persistAgentConfig) void persistAgentModelSelection(state.currentModel);
   }
 
+  function renderModelBackends(container, modelId, { selected, choices }) {
+    const compatibilityLabels = {
+      Compatible: 'Compatible', CompatibleWithWarnings: 'Compatible with warnings',
+      RequiresConversion: 'Requires conversion', RequiresAdditionalArtifacts: 'Requires additional files',
+      InsufficientMemory: 'Insufficient memory', UnsupportedArchitecture: 'Unsupported architecture',
+      UnsupportedQuantization: 'Unsupported quantization', BackendUnavailable: 'Unavailable', Unknown: 'Unknown',
+    };
+    const compatible = choice => ['Compatible', 'CompatibleWithWarnings'].includes(choice.state);
+    const engineChoices = choices.filter(choice => choice.backend !== 'auto');
+    const options = engineChoices.map(choice =>
+      `<option value="${esc(choice.backend)}"${compatible(choice) ? '' : ' disabled'}>${esc(startupProviderLabel(choice.backend))}</option>`
+    ).join('');
+    const descriptions = engineChoices.map(choice => {
+      const label = appText(compatibilityLabels[choice.state] || 'Unknown');
+      const description = [startupProviderLabel(choice.backend), label, choice.reason].filter(Boolean).join(' · ');
+      return `<li>${esc(description)}</li>`;
+    }).join('');
+    const strataChoice = engineChoices.find(choice => choice.backend === 'strata');
+    container.innerHTML = `
+      <select class="input" aria-label="${appText('Preferred inference engine')}"><option value="auto">${appText('Automatic')}</option>${options}</select>
+      <ul class="model-backend-choices">${descriptions}</ul>
+      <button type="button" class="action-btn"${strataChoice && compatible(strataChoice) ? '' : ' disabled'}>${appText('Start with Strata')}</button>
+      <p role="status"></p>`;
+
+    const select = container.querySelector('select');
+    const status = container.querySelector('[role="status"]');
+    select.value = selected || 'auto';
+    const selectedLabel = select.selectedOptions[0]?.textContent;
+    container.previousElementSibling.textContent = [appText('Inference engine'), selectedLabel].filter(Boolean).join(' · ');
+    select.addEventListener('change', async () => {
+      container.dataset.loading = 'true';
+      select.disabled = true;
+      try {
+        const updated = await api('/models/backend', {
+          method: 'POST', body: JSON.stringify({ model_id: modelId, backend: select.value }), timeoutMs: 50000,
+        });
+        renderModelBackends(container, modelId, updated);
+        container.querySelector('select').focus();
+        container.querySelector('[role="status"]').textContent = appText('Inference engine saved.');
+      } catch (error) {
+        select.value = selected || 'auto';
+        select.disabled = false;
+        status.textContent = error.message;
+      } finally {
+        delete container.dataset.loading;
+      }
+    });
+
+    const start = container.querySelector('button');
+    start.addEventListener('click', async () => {
+      start.disabled = true;
+      status.textContent = appText('Starting Strata…');
+      try {
+        const runtime = await runStrataAction('start', modelId);
+        status.textContent = runtime?.message || appText('Strata status updated.');
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        start.disabled = false;
+      }
+    });
+  }
+
+  async function loadModelBackends(details, modelId) {
+    const container = details.querySelector('.model-backend-panel');
+    if (!details.open || container.dataset.loading) return;
+    container.dataset.loading = 'true';
+    container.textContent = appText('Checking inference engines…');
+    try {
+      const params = new URLSearchParams({ model_id: modelId });
+      const report = await api(`/models/backend?${params}`, { timeoutMs: 50000 });
+      renderModelBackends(container, modelId, report);
+    } catch (error) {
+      container.textContent = error.message;
+    } finally {
+      delete container.dataset.loading;
+    }
+  }
+
   function renderInstalledModels() {
     const list = document.getElementById('installed-list');
     const count = document.getElementById('installed-count');
@@ -1937,18 +2136,23 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       const item = document.createElement('div');
       item.className = 'installed-item';
       const ic = modelIcon(m.id);
-      item.innerHTML = appText`
+      const provider = inferModelProvider(m.id, m.provider);
+      const canCheckBackend = m.is_available !== false && isLocalProvider(provider);
+      item.innerHTML = `
         <span class="installed-icon ${ic}">${(m.name || m.id)[0].toUpperCase()}</span>
         <div class="installed-info">
           <span class="installed-name">${esc(m.name || m.id)}</span>
           <span class="installed-meta">${esc(m.provider || '')} &middot; ${m.is_available ? appText('Available') : appText('Unavailable')}</span>
           <span class="installed-capability"><span class="model-capability-badge ${badge.tone}" title="${esc(modelCapabilityReason(m))}">${badge.label}</span></span>
+          ${canCheckBackend ? `<details class="model-backends"><summary>${appText('Inference engine')}</summary><div class="model-backend-panel" aria-live="polite"></div></details>` : ''}
         </div>
         <div class="installed-actions">
           <button class="action-btn" data-act="chat" data-id="${esc(m.id)}">Chat</button>
-          <button class="action-btn danger" data-act="del" data-id="${esc(m.id)}">Remove</button>
+          ${provider === 'strata' ? '' : `<button class="action-btn danger" data-act="del" data-id="${esc(m.id)}">${appText('Remove')}</button>`}
         </div>`;
       list.appendChild(item);
+      const details = item.querySelector('.model-backends');
+      details?.addEventListener('toggle', () => void loadModelBackends(details, m.id));
     });
     list.querySelectorAll('[data-act="chat"]').forEach(b => b.addEventListener('click', () => { selectModel(b.dataset.id); switchTab('chat'); }));
     list.querySelectorAll('[data-act="del"]').forEach(b => b.addEventListener('click', async () => {
@@ -4827,6 +5031,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (target === 'workflows') void initFlowsPanel();
     if (target === 'ai-interaction') initAICanvas();
     if (target === 'console') void loadConsoleSnapshot();
+    if (target === 'settings') void loadStrataRuntime();
   }
 
   navigationButtons.forEach(tab => tab.addEventListener('click', () => switchTab(tab.dataset.panel)));

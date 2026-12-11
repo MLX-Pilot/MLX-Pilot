@@ -68,6 +68,7 @@ function createFixture({
   mcpServersResponse,
   initialDownloads,
   startupResponse,
+  strataHandler,
   unavailableHealthChecks = 0,
   healthResponse = () => jsonResponse(healthOk),
   language,
@@ -184,6 +185,10 @@ function createFixture({
     const body = options.body ? JSON.parse(options.body) : null;
 
     fetchCalls.push({ method, path, body, url: requestUrl.toString() });
+
+    if (strataHandler && (/^\/runtime\/strata(?:\/|$)/.test(path) || requestUrl.pathname === '/models/backend')) {
+      return strataHandler({ method, requestUrl, body });
+    }
 
     if (path === "/health") {
       if (unavailableHealthChecks-- > 0) throw new Error("The embedded daemon is starting");
@@ -1126,6 +1131,121 @@ test("catalog shows download percentage and supports cancellation", async () => 
     ));
     assert.match(fixture.document.getElementById("catalog-download-list")?.textContent || "", /Canceled 37%/);
     assert.equal(fixture.document.querySelector(".download-cancel-btn"), null);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("desktop installs and controls Strata and saves an installed model's engine", async () => {
+  const modelId = 'llama::owner/Qwen-GGUF';
+  let selected = 'auto';
+  let runtime = { phase: 'not_installed', version: 'v-test', message: 'Installation required' };
+  const choices = [
+    { backend: 'llamacpp', state: 'Compatible' },
+    { backend: 'mlx', state: 'RequiresConversion', reason: 'MLX weights required' },
+    { backend: 'strata', state: 'CompatibleWithWarnings', reason: 'Vision projector absent' },
+  ];
+  const fixture = createFixture({
+    modelsResponse: [{ id: modelId, name: 'Qwen GGUF', provider: 'llamacpp', is_available: true }],
+    strataHandler({ method, requestUrl, body }) {
+      switch (requestUrl.pathname) {
+        case '/runtime/strata': return jsonResponse(runtime);
+        case '/runtime/strata/metrics': return jsonResponse({
+          schema_version: 1,
+          rates: { answer_tok_s: 17.3, prefill_tok_s: null },
+          model: { context: 8192 },
+          ram: { used: 8e9, total: 32e9 },
+          work: { active: 0, queued: 0 },
+          devices: [{ name: 'Test GPU', mem_used: 5e9, mem_total: 12e9, util: 43 }],
+          recent: [{ first_engine_token_s: 0.14 }],
+        });
+        case '/runtime/strata/install':
+        case '/runtime/strata/stop':
+          runtime = { ...runtime, phase: 'stopped', message: 'Strata stopped' };
+          return jsonResponse(runtime);
+        case '/runtime/strata/start':
+          assert.equal(body.model_id, modelId);
+          runtime = { ...runtime, phase: 'ready', message: 'Model ready' };
+          return jsonResponse(runtime);
+        case '/models/backend':
+          if (method === 'POST') {
+            assert.equal(body.model_id, modelId);
+            selected = body.backend;
+          } else {
+            assert.equal(requestUrl.searchParams.get('model_id'), modelId);
+          }
+          return jsonResponse({ selected, choices });
+        default: assert.fail(`unexpected Strata request ${requestUrl.pathname}`);
+      }
+    },
+  });
+
+  try {
+    await flush(12);
+    const { document, window, fetchCalls } = fixture;
+    const action = name => document.querySelector(`[data-strata-action="${name}"]`);
+    const settings = document.querySelector('[data-panel="settings"]');
+    settings.click();
+    await flush(4);
+    assert.match(document.getElementById('strata-runtime-status').textContent, /Not installed/);
+    assert.equal(action('start').disabled, true);
+    action('install').click();
+    await flush(4);
+    assert.match(document.getElementById('strata-runtime-status').textContent, /Stopped/);
+    assert.ok(fetchCalls.some(call => call.path === '/runtime/strata/install' && call.method === 'POST'));
+
+    document.querySelector('.tab[data-panel="discover"]').click();
+    document.querySelector('[data-dtab="installed"]').click();
+    const modelRow = document.querySelector(`[data-act="chat"][data-id="${modelId}"]`).closest('.installed-item');
+    const details = modelRow.querySelector('details');
+    assert.ok(!fetchCalls.some(call => call.path.startsWith('/models/backend')));
+    details.open = true;
+    details.dispatchEvent(new window.Event('toggle'));
+    await flush(4);
+    const selector = details.querySelector('select');
+    assert.equal(selector.value, 'auto');
+    assert.ok(selector.querySelector('[value="mlx"]').disabled);
+    assert.match(details.textContent, /Requires conversion · MLX weights required/);
+    assert.match(details.textContent, /Compatible with warnings · Vision projector absent/);
+    selector.value = 'strata';
+    selector.dispatchEvent(new window.Event('change'));
+    await flush(4);
+    assert.equal(details.querySelector('select').value, 'strata');
+    assert.match(details.querySelector('summary').textContent, /Strata/);
+    assert.equal(selected, 'strata');
+    details.querySelector('button').click();
+    await flush(4);
+    assert.match(details.querySelector('[role="status"]').textContent, /Model ready/);
+
+    modelRow.querySelector('[data-act="chat"]').click();
+    document.getElementById('chat-input').value = 'Say hello.';
+    document.getElementById('send-btn').click();
+    await flush(4);
+    assert.equal(fetchCalls.find(call => call.path === '/chat/stream')?.body.model_id, modelId);
+
+    document.querySelector('.tab[data-panel="agent"]').click();
+    document.querySelector(`[data-model="${modelId}"]`).click();
+    await flush(4);
+    document.getElementById('agent-command-input').value = 'Say hello.';
+    document.getElementById('agent-send-btn').click();
+    await flush(4);
+    assert.equal(fetchCalls.find(call => call.path === '/agent/stream')?.body.model_id, modelId);
+
+    settings.click();
+    await flush(4);
+    assert.match(document.getElementById('strata-runtime-status').textContent, /Ready/);
+    const telemetry = document.getElementById('strata-telemetry');
+    assert.equal(telemetry.hidden, false);
+    assert.match(telemetry.textContent, /Answer speed · 17.3 tok\/s/);
+    assert.match(telemetry.textContent, /Active requests · 0/);
+    assert.match(telemetry.textContent, /Test GPU VRAM · 5.0 GB \/ 12.0 GB/);
+    assert.match(telemetry.textContent, /First engine token \(last request\) · 0.14 s/);
+    assert.doesNotMatch(telemetry.textContent, /Prefill speed/);
+    action('stop').click();
+    await flush(4);
+    assert.match(document.getElementById('strata-runtime-status').textContent, /Stopped/);
+    assert.equal(telemetry.hidden, true);
+    assert.ok(fetchCalls.some(call => call.path === '/runtime/strata/stop' && call.method === 'POST'));
   } finally {
     fixture.cleanup();
   }

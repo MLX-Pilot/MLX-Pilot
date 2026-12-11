@@ -1528,6 +1528,16 @@ code { font-family: var(--font-mono); }
   display: block;
   margin-top: 6px;
 }
+.model-backends {
+  margin-top: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.model-backends summary { cursor: pointer; }
+.model-backend-panel, .model-backend-panel p { margin-top: 8px; }
+.model-backend-choices { margin: 8px 0; padding-inline-start: 16px; }
+.strata-telemetry { margin-top: 14px; font-size: 12px; }
+.strata-telemetry ul { margin-top: 6px; padding-inline-start: 16px; }
 .installed-actions {
   display: flex;
   gap: 6px;

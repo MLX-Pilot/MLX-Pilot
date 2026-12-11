@@ -1045,6 +1045,21 @@
                 </div>
               </div>
 
+              <div class="settings-card" id="strata-runtime-card">
+                <h3>Strata</h3>
+                <p class="settings-field" id="strata-runtime-status" role="status"></p>
+                <div class="settings-row" id="strata-runtime-actions">
+                  <button type="button" class="action-btn" data-strata-action="install" disabled>Install or update</button>
+                  <button type="button" class="action-btn" data-strata-action="start" disabled>Start selected model</button>
+                  <button type="button" class="action-btn" data-strata-action="stop" disabled>Stop</button>
+                  <button type="button" class="action-btn" data-strata-action="refresh">Refresh</button>
+                </div>
+                <section id="strata-telemetry" class="strata-telemetry" hidden>
+                  <h4>Telemetry snapshot</h4>
+                  <ul id="strata-metrics" aria-live="polite"></ul>
+                </section>
+              </div>
+
               <div class="settings-card">
                 <h3>AIRLLM Fallback</h3>
                 <div class="settings-field">
