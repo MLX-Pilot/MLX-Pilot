@@ -42,6 +42,8 @@ jobs:
           node-version: '22'
       - name: Smoke test native workflows against the real daemon
         run: node scripts/smoke-native-workflows.mjs target/debug/mlx-ollama-daemon
+      - name: Test the optional Strata API without installing a runtime
+        run: node --test scripts/tests/strata-daemon.test.mjs
       - name: Install plugin bridge audit dependencies
         run: |
           npm ci --prefix apps/desktop-ui
