@@ -5623,6 +5623,9 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   // -- Chat Input ---------------------------------------------
   const chatInput = document.getElementById('chat-input');
+  chatInput?.closest('.chat-input-wrapper')?.addEventListener('click', (e) => {
+    if (!e.target.closest('textarea, button, .preset-menu')) chatInput.focus({ preventScroll: true });
+  });
   chatInput?.addEventListener('input', () => resizeTextArea(chatInput, 160));
   chatInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(chatInput.value); } });
   document.getElementById('send-btn')?.addEventListener('click', () => sendChatMessage(chatInput?.value || ''));

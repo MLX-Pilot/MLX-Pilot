@@ -1113,7 +1113,7 @@ code { font-family: var(--font-mono); }
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  overflow: hidden;
+  cursor: text;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 .chat-input-wrapper:focus-within {
@@ -1121,11 +1121,20 @@ code { font-family: var(--font-mono); }
   box-shadow: var(--shadow-glow-cyan);
 }
 
+.chat-input-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 10px 10px 14px;
+}
 .input-toggles {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
-  padding: 10px 14px 0;
 }
+.chat-input-actions .preset-menu { cursor: default; }
+.chat-input-actions .send-btn { margin: 0; }
 .toggle-chip {
   display: flex;
   align-items: center;

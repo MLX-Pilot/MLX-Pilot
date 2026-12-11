@@ -1051,6 +1051,35 @@ test("agent workspace freeform submits runs and creates sessions", async () => {
   }
 });
 
+test("chat composer whitespace focuses the editor while controls keep their own clicks", async (t) => {
+  const { window, document, fetchCalls, cleanup } = createFixture();
+  t.after(cleanup);
+  await flush();
+
+  const input = document.getElementById("chat-input");
+  for (const selector of [".chat-input-wrapper", ".chat-input-actions", ".input-toggles"]) {
+    input.blur();
+    document.querySelector(selector).click();
+    assert.equal(document.activeElement, input, selector);
+  }
+
+  const webSearch = document.getElementById("web-search-toggle");
+  webSearch.focus();
+  webSearch.click();
+  assert.equal(document.activeElement, webSearch);
+  assert.equal(webSearch.classList.contains("active"), false);
+
+  input.value = "Keep my keyboard shortcut";
+  const keydown = (shiftKey) => new window.KeyboardEvent("keydown", {
+    key: "Enter", shiftKey, bubbles: true, cancelable: true,
+  });
+  assert.equal(input.dispatchEvent(keydown(true)), true);
+  assert.equal(fetchCalls.some(({ path }) => path === "/chat/stream"), false);
+  assert.equal(input.dispatchEvent(keydown(false)), false);
+  await flush(6);
+  assert.equal(fetchCalls.filter(({ path }) => path === "/chat/stream").length, 1);
+});
+
 test("chat stream shows thinking and renders markdown output", async () => {
   const fixture = createFixture({ chatStreamMetrics: [
     { generation_tps: 24.56, reasoning_tokens: 3, model_load_duration_ms: 0,
