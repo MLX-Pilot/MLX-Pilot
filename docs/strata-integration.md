@@ -32,6 +32,8 @@ Install Strata in MLX-Pilot's runtime settings, open the installed models list, 
 
 Model startup uses the packaged `setup.py` in Control mode with `--yes --no-start --no-browser`. The daemon runs the resulting profile using the packaged Python interpreter and `strata.py serve`. Its ready-file and authenticated model discovery establish readiness. The sidecar listens on an ephemeral loopback port and the daemon keeps the API key in memory. `--offline` disables remote image fetches and MCP or tool subprocesses. The daemon cancels an active installation or preparation when Stop is requested, asks the server to unload its model on normal stop and reaps the owned child process. An exited process becomes failed and a later explicit start can retry. STDOUT and STDERR are captured in individual run files, and preparation logs stay with the model profile.
 
+On Windows the daemon also suppresses console windows for subprocesses launched by the packaged Python runtime, including hardware probes. The daemon's GUI and HTTP responses remain the operator-facing controls.
+
 | Upstream API | MLX-Pilot usage |
 | --- | --- |
 | `GET /health`, `GET /v1/models`, `GET /v1/models/{id}` | Runtime health, model identity and available model capabilities. |

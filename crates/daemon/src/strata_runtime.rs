@@ -349,8 +349,14 @@ impl StrataRuntime {
         }
         let control = self.control();
         let mut command = Command::new(release::python_path(&control));
+        command.args(["-E", "-s", "-u"]);
+        #[cfg(windows)]
+        command.args([
+            "-P",
+            "-c",
+            include_str!("strata_runtime/windows_no_console.py"),
+        ]);
         command
-            .args(["-E", "-s", "-u"])
             .arg(control.join(script))
             .current_dir(profile_dir)
             .kill_on_drop(true)
