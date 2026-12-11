@@ -19,6 +19,7 @@ mod release;
 const RELEASE: &str = "v0.2.29";
 const READY_TIMEOUT: Duration = Duration::from_secs(300);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(7200);
+const DEFAULT_CONTEXT: u32 = 4096;
 
 #[derive(Clone)]
 pub(crate) struct StrataRuntime {
@@ -38,6 +39,8 @@ struct OwnedServer {
     child: Child,
     model: PathBuf,
     model_id: String,
+    context: Option<u32>,
+    requested_context: u32,
     base_url: String,
     key: String,
     _directory: tempfile::TempDir,
@@ -58,6 +61,7 @@ pub(crate) struct StrataStatus {
     pub message: String,
     pub base_url: Option<String>,
     pub model_id: Option<String>,
+    pub context: Option<u32>,
 }
 
 impl StrataRuntime {
@@ -89,6 +93,7 @@ impl StrataRuntime {
             message,
             base_url: state.owned.as_ref().map(|server| server.base_url.clone()),
             model_id: state.owned.as_ref().map(|server| server.model_id.clone()),
+            context: state.owned.as_ref().and_then(|server| server.context),
         }
     }
 
@@ -100,6 +105,29 @@ impl StrataRuntime {
             .as_ref()
             .ok_or_else(|| unavailable("The managed Strata server is stopped"))?;
         Ok((server.base_url.clone(), Some(server.key.clone())))
+    }
+
+    pub(crate) async fn connection_for(
+        &self,
+        model: &Path,
+    ) -> Result<(String, String, Option<String>), ProviderError> {
+        let model = model
+            .canonicalize()
+            .map_err(io_error("Resolve Strata model path"))?;
+        let mut state = self.state.lock().await;
+        Self::refresh(&mut state);
+        let server = state
+            .owned
+            .as_ref()
+            .filter(|server| server.model == model)
+            .ok_or_else(|| {
+                unavailable("Start this model in the managed Strata runtime before inference")
+            })?;
+        Ok((
+            server.model_id.clone(),
+            server.base_url.clone(),
+            Some(server.key.clone()),
+        ))
     }
 
     pub(crate) async fn install(&self) -> Result<StrataStatus, ProviderError> {
@@ -136,16 +164,41 @@ impl StrataRuntime {
     }
 
     pub(crate) async fn start(&self, model: &Path) -> Result<StrataStatus, ProviderError> {
+        self.start_requested(model, None).await
+    }
+
+    pub(crate) async fn start_with_context(
+        &self,
+        model: &Path,
+        context: u32,
+    ) -> Result<StrataStatus, ProviderError> {
+        if !(DEFAULT_CONTEXT..=131_072).contains(&context) {
+            return Err(ProviderError::InvalidRequest {
+                details: "Strata context must be between 4096 and 131072 tokens".into(),
+            });
+        }
+        self.start_requested(model, Some(context)).await
+    }
+
+    async fn start_requested(
+        &self,
+        model: &Path,
+        context: Option<u32>,
+    ) -> Result<StrataStatus, ProviderError> {
         let model = model
             .canonicalize()
             .map_err(io_error("Resolve Strata model path"))?;
         let runtime = self.clone();
-        tokio::spawn(async move { runtime.start_owned(model).await })
+        tokio::spawn(async move { runtime.start_owned(model, context).await })
             .await
             .map_err(worker_error)?
     }
 
-    async fn start_owned(&self, model: PathBuf) -> Result<StrataStatus, ProviderError> {
+    async fn start_owned(
+        &self,
+        model: PathBuf,
+        context: Option<u32>,
+    ) -> Result<StrataStatus, ProviderError> {
         let _operation = self.operation.lock().await;
         {
             let mut state = self.state.lock().await;
@@ -156,6 +209,11 @@ impl StrataRuntime {
                         "Stop the current Strata model before selecting another",
                     ));
                 }
+                if context.is_some_and(|context| context != server.requested_context) {
+                    return Err(unavailable(
+                        "Stop the current Strata model before changing its context",
+                    ));
+                }
                 drop(state);
                 return Ok(self.status().await);
             }
@@ -164,7 +222,8 @@ impl StrataRuntime {
         let result = async {
             self.install_control(&token).await?;
             self.state.lock().await.phase = Some(Phase::Starting);
-            self.start_server(model, &token).await
+            self.start_server(model, context.unwrap_or(DEFAULT_CONTEXT), &token)
+                .await
         }
         .await;
         self.end_operation(&token, result.as_ref().err()).await;
@@ -343,6 +402,7 @@ impl StrataRuntime {
     async fn start_server(
         &self,
         model: PathBuf,
+        context: u32,
         token: &CancellationToken,
     ) -> Result<OwnedServer, ProviderError> {
         let plan = tokio::select! {
@@ -356,12 +416,15 @@ impl StrataRuntime {
         }
         let profile_identity =
             format!("{:x}", Sha256::digest(model.as_os_str().as_encoded_bytes()));
-        let profile_dir = self.root.join("profiles").join(profile_identity);
+        let profile_dir = self
+            .root
+            .join("profiles")
+            .join(format!("{profile_identity}-{context}"));
         tokio::fs::create_dir_all(&profile_dir)
             .await
             .map_err(io_error("Create Strata profile folder"))?;
         let profile = self
-            .prepare_profile(&selection, &profile_dir, token)
+            .prepare_profile(&selection, &profile_dir, context, token)
             .await?;
         let directory =
             tempfile::tempdir_in(&self.root).map_err(io_error("Create Strata run folder"))?;
@@ -398,15 +461,17 @@ impl StrataRuntime {
             .stderr(logfile(&directory.path().join("stderr.log"))?)
             .spawn()
             .map_err(io_error("Start Strata server"))?;
-        let model_id = tokio::select! {
+        let ready_model = tokio::select! {
             _ = token.cancelled() => Err(cancelled()),
             result = wait_ready(&mut child, &ready, &base_url, &key) => result,
         };
-        match model_id {
-            Ok(model_id) => Ok(OwnedServer {
+        match ready_model {
+            Ok((model_id, actual_context)) => Ok(OwnedServer {
                 child,
                 model,
                 model_id,
+                context: actual_context,
+                requested_context: context,
                 base_url,
                 key,
                 _directory: directory,
@@ -423,9 +488,11 @@ impl StrataRuntime {
         &self,
         selection: &ImportModel,
         dir: &Path,
+        context: u32,
         token: &CancellationToken,
     ) -> Result<PathBuf, ProviderError> {
         let log = dir.join("prepare.log");
+        let stderr = dir.join("prepare.stderr.log");
         let mut command = self.command("setup.py", dir)?;
         command
             .args([
@@ -435,7 +502,7 @@ impl StrataRuntime {
                 "--host",
                 "127.0.0.1",
                 "--context",
-                "4k",
+                &context.to_string(),
                 "--vision",
                 "no",
                 "--family",
@@ -450,7 +517,7 @@ impl StrataRuntime {
             .arg("--feed")
             .arg(self.root.join("feed"))
             .stdout(logfile(&log)?)
-            .stderr(logfile(&dir.join("prepare.stderr.log"))?);
+            .stderr(logfile(&stderr)?);
         if selection.custom {
             // A fixed label in a per-model folder cannot alter any other model's configuration.
             command.args(["--custom-label", "MLX Pilot"]);
@@ -482,11 +549,12 @@ impl StrataRuntime {
         match result {
             Ok(Ok(status)) if status.success() => {}
             Ok(Ok(status)) => {
-                return Err(log_error(
+                let error = log_error(
                     unavailable(format!("Strata preparation failed ({status})")),
                     &log,
                     "",
-                ))
+                );
+                return Err(log_error(error, &stderr, ""));
             }
             Ok(Err(error)) => return Err(io_error("Wait for Strata preparation")(error)),
             Err(_) => {
@@ -622,7 +690,7 @@ async fn wait_ready(
     ready: &Path,
     base_url: &str,
     key: &str,
-) -> Result<String, ProviderError> {
+) -> Result<(String, Option<u32>), ProviderError> {
     let client = local_client()?;
     let deadline = tokio::time::Instant::now() + READY_TIMEOUT;
     while tokio::time::Instant::now() < deadline {
@@ -643,11 +711,13 @@ async fn wait_ready(
             {
                 if let Ok(response) = response.error_for_status() {
                     if let Ok(models) = response.json::<Value>().await {
-                        if let Some(model) = models["data"][0]["id"]
-                            .as_str()
-                            .filter(|id| !id.trim().is_empty())
-                        {
-                            return Ok(model.to_owned());
+                        let row = &models["data"][0];
+                        if let Some(model) = row["id"].as_str().filter(|id| !id.trim().is_empty()) {
+                            let context = row["context_length"]
+                                .as_u64()
+                                .and_then(|length| u32::try_from(length).ok())
+                                .filter(|length| *length > 0);
+                            return Ok((model.to_owned(), context));
                         }
                     }
                 }
@@ -676,13 +746,23 @@ async fn stop_child(child: &mut Child) -> Result<(), ProviderError> {
         }
         #[cfg(windows)]
         {
-            let _ = Command::new("taskkill.exe")
-                .args(["/PID", &pid.to_string(), "/T", "/F"])
-                .creation_flags(0x0800_0000)
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()
-                .await;
+            if let Some(system_root) = std::env::var_os("SystemRoot") {
+                let taskkill = PathBuf::from(system_root).join("System32/taskkill.exe");
+                let killed = Command::new(taskkill)
+                    .args(["/PID", &pid.to_string(), "/T", "/F"])
+                    .creation_flags(0x0800_0000)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .await;
+                if killed.is_ok_and(|status| status.success()) {
+                    return child
+                        .wait()
+                        .await
+                        .map(|_| ())
+                        .map_err(io_error("Reap Strata"));
+                }
+            }
         }
         child.kill().await.map_err(io_error("Terminate Strata"))?;
     }
@@ -804,5 +884,19 @@ mod tests {
         runtime.end_operation(&token, None).await;
         drop(operation);
         assert_eq!(stop.await.unwrap().unwrap().phase, "not_installed");
+    }
+
+    #[tokio::test]
+    async fn unsupported_context_and_inactive_model_never_start_the_engine() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = StrataRuntime::new(dir.path().to_owned());
+        let pack = dir.path().join("fixture.strata");
+        std::fs::write(&pack, b"pack").unwrap();
+        assert!(matches!(
+            runtime.start_with_context(&pack, 1).await,
+            Err(ProviderError::InvalidRequest { .. })
+        ));
+        assert!(runtime.connection_for(&pack).await.is_err());
+        assert_eq!(runtime.status().await.phase, "not_installed");
     }
 }

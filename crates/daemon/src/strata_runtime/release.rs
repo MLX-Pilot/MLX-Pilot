@@ -305,6 +305,13 @@ fn create_symlink(destination: &Path, path: &Path, target: &Path) -> io::Result<
                 }
             })
         })?;
+        if !parent
+            .join(target)
+            .canonicalize()?
+            .starts_with(destination.canonicalize()?)
+        {
+            return Err(unsafe_entry());
+        }
     }
     std::os::unix::fs::symlink(target, link)
 }
