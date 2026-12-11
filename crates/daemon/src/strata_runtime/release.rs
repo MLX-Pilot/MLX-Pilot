@@ -1,0 +1,364 @@
+use super::{io_error, unavailable, ProviderError, RELEASE};
+use futures_util::StreamExt;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::io;
+use std::path::{Component, Path, PathBuf};
+use std::time::Duration;
+use tokio::io::AsyncWriteExt;
+
+const DOWNLOADS: &str = "https://github.com/Niko1221/Strata/releases/download";
+
+pub(super) struct Asset {
+    name: &'static str,
+    bytes: u64,
+    pub(super) sha256: &'static str,
+}
+
+impl Asset {
+    async fn download_to(&self, folder: &Path) -> Result<PathBuf, ProviderError> {
+        self.download_from(folder, &format!("{DOWNLOADS}/{RELEASE}/{}", self.name))
+            .await
+    }
+
+    async fn download_from(&self, folder: &Path, url: &str) -> Result<PathBuf, ProviderError> {
+        let client = reqwest::Client::builder()
+            .https_only(true)
+            .timeout(Duration::from_secs(900))
+            .build()
+            .map_err(|error| unavailable(format!("Configure Strata download: {error}")))?;
+        let response = client
+            .get(url)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|error| unavailable(format!("Download Strata {}: {error}", self.name)))?;
+        let file = folder.join(self.name);
+        let mut output = tokio::fs::File::create(&file)
+            .await
+            .map_err(io_error("Create Strata download staging file"))?;
+        let mut received = 0u64;
+        let mut digest = Sha256::new();
+        let mut stream = response.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|error| {
+                unavailable(format!("Read Strata {} download: {error}", self.name))
+            })?;
+            received += chunk.len() as u64;
+            if received > self.bytes {
+                return Err(unavailable(format!(
+                    "Strata {} exceeded its published size",
+                    self.name
+                )));
+            }
+            output
+                .write_all(&chunk)
+                .await
+                .map_err(io_error("Write Strata download"))?;
+            digest.update(&chunk);
+        }
+        if received != self.bytes || format!("{:x}", digest.finalize()) != self.sha256 {
+            return Err(unavailable(format!(
+                "Strata {} failed SHA-256 or size verification",
+                self.name
+            )));
+        }
+        output
+            .sync_all()
+            .await
+            .map_err(io_error("Flush Strata download"))?;
+        Ok(file)
+    }
+}
+
+pub(super) fn control_asset() -> Option<Asset> {
+    let (name, bytes, sha256) = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", "x86_64") => (
+            "strata-control-0.1.78-windows-x86_64.zip",
+            63667055,
+            "012ab7bbba0b38a5f1fec7d7a5bf902e6d3828bca35d6c20148a8f5cfc59ec0d",
+        ),
+        ("linux", "x86_64") => (
+            "strata-control-0.1.78-linux-x86_64.tar.gz",
+            96682154,
+            "5b240a63b304ef15f5d02eb7997ff4a3a58aaa01675b412de74243d9f169eaa8",
+        ),
+        ("macos", "aarch64") => (
+            "strata-control-0.1.77-macos-arm64.tar.gz",
+            43839840,
+            "0bc5d71cad5a5a1ec324878bb16538413d9d5725e549c46a070baafdb90f7566",
+        ),
+        _ => return None,
+    };
+    Some(Asset {
+        name,
+        bytes,
+        sha256,
+    })
+}
+
+const FEED: Asset = Asset {
+    name: "strata-feed.json",
+    bytes: 59231,
+    sha256: "91623d89f1a76334c09b271fbbf08fbd1eaedfaf8f8762563e08db390e991cd3",
+};
+const SIGNATURE: Asset = Asset {
+    name: "strata-feed.json.sig",
+    bytes: 151,
+    sha256: "a92258d70a63b96909482feb824163d38195cb8fabd9e5518c306e27cc634303",
+};
+const LICENSE: Asset = Asset {
+    name: "STRATA-LICENSE.txt",
+    bytes: 1093,
+    sha256: "949b9b0aada7476006469e58ee4ffb0e0f68c2d9137e90a356757b61a09d37f0",
+};
+const LICENSE_URL: &str = "https://raw.githubusercontent.com/Niko1221/Strata/3f72fa282604d2405e00a73c928c5076bc0c0df0/LICENSE";
+
+pub(super) fn python_path(control: &Path) -> PathBuf {
+    control.join(if cfg!(windows) {
+        "python/python.exe"
+    } else {
+        "python/bin/python3.12"
+    })
+}
+
+pub(super) async fn install_control(root: &Path, target: &Path) -> Result<(), ProviderError> {
+    let asset = control_asset()
+        .ok_or_else(|| unavailable("Strata Control has no pinned package for this platform"))?;
+    tokio::fs::create_dir_all(root)
+        .await
+        .map_err(io_error("Create Strata installation folder"))?;
+    if target.exists() {
+        return Err(unavailable(
+            "The pinned Strata folder exists without its verified installation marker",
+        ));
+    }
+    let staging = tempfile::tempdir_in(root)
+        .map_err(io_error("Create Strata installation staging folder"))?;
+    let archive = asset.download_to(staging.path()).await?;
+    let content = staging.path().join("control");
+    let destination = content.clone();
+    let _staging = tokio::task::spawn_blocking(move || {
+        extract(&archive, &destination)?;
+        Ok(staging)
+    })
+    .await
+    .map_err(|error| unavailable(format!("Strata extraction worker ended: {error}")))?
+    .map_err(io_error("Extract the verified Strata Control archive"))?;
+    verify_layout(&content).map_err(io_error("Check the extracted Strata Control package"))?;
+    LICENSE.download_from(&content, LICENSE_URL).await?;
+    tokio::fs::write(content.join(".verified-sha256"), asset.sha256)
+        .await
+        .map_err(io_error("Record verified Strata release"))?;
+    tokio::fs::rename(content, target)
+        .await
+        .map_err(io_error("Activate the verified Strata Control package"))?;
+    Ok(())
+}
+
+pub(super) async fn install_feed(root: &Path) -> Result<(), ProviderError> {
+    let target = root.join("feed");
+    if matches_asset(&target, &FEED) && matches_asset(&target, &SIGNATURE) {
+        return Ok(());
+    }
+    if target.exists() {
+        return Err(unavailable(
+            "The cached Strata release feed failed integrity verification",
+        ));
+    }
+    let staging =
+        tempfile::tempdir_in(root).map_err(io_error("Create Strata feed staging folder"))?;
+    let feed = staging.path().join("feed");
+    tokio::fs::create_dir(&feed)
+        .await
+        .map_err(io_error("Create verified Strata feed folder"))?;
+    tokio::try_join!(FEED.download_to(&feed), SIGNATURE.download_to(&feed))?;
+    tokio::fs::rename(feed, target)
+        .await
+        .map_err(io_error("Activate the verified Strata feed"))?;
+    Ok(())
+}
+
+fn matches_asset(dir: &Path, asset: &Asset) -> bool {
+    use std::io::Read;
+    let Ok(file) = std::fs::File::open(dir.join(asset.name)) else {
+        return false;
+    };
+    let mut buffer = Vec::new();
+    file.take(asset.bytes + 1).read_to_end(&mut buffer).is_ok()
+        && buffer.len() as u64 == asset.bytes
+        && format!("{:x}", Sha256::digest(&buffer)) == asset.sha256
+}
+
+fn verify_layout(content: &Path) -> io::Result<()> {
+    let manifest: Value = serde_json::from_slice(&std::fs::read(content.join("BUNDLE.json"))?)?;
+    let version = if cfg!(target_os = "macos") {
+        "0.1.77"
+    } else {
+        "0.1.78"
+    };
+    let target = match std::env::consts::OS {
+        "windows" => "windows-x86_64",
+        "macos" => "macos-arm64",
+        _ => "linux-x86_64",
+    };
+    if manifest["component"] != "strata-control"
+        || manifest["version"] != version
+        || manifest["target"] != target
+        || ![
+            python_path(content),
+            content.join("strata.py"),
+            content.join("setup.py"),
+        ]
+        .iter()
+        .all(|path| {
+            path.symlink_metadata()
+                .is_ok_and(|metadata| metadata.is_file())
+        })
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "Strata package has the wrong layout or version",
+        ));
+    }
+    Ok(())
+}
+
+fn extract(archive: &Path, destination: &Path) -> io::Result<()> {
+    let input = std::fs::File::open(archive)?;
+    std::fs::create_dir(destination)?;
+    if archive
+        .extension()
+        .is_some_and(|extension| extension == "zip")
+    {
+        let mut archive = zip::ZipArchive::new(input)?;
+        for index in 0..archive.len() {
+            let mut entry = archive.by_index(index)?;
+            let relative = entry
+                .enclosed_name()
+                .filter(|path| archive_path_ok(path))
+                .ok_or_else(unsafe_entry)?;
+            let path = destination.join(relative);
+            if entry.is_symlink() {
+                return Err(unsafe_entry());
+            }
+            if entry.is_dir() {
+                std::fs::create_dir_all(path)?;
+            } else {
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                let mut file = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(path)?;
+                io::copy(&mut entry, &mut file)?;
+            }
+        }
+    } else {
+        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(input));
+        let mut links = Vec::new();
+        for entry in archive.entries()? {
+            let mut entry = entry?;
+            let path = entry.path()?.into_owned();
+            if !archive_path_ok(&path) {
+                return Err(unsafe_entry());
+            }
+            let kind = entry.header().entry_type();
+            if kind.is_symlink() {
+                let target = entry
+                    .link_name()?
+                    .filter(|target| link_target_ok(&path, target))
+                    .ok_or_else(unsafe_entry)?;
+                links.push((path, target.into_owned()));
+            } else if !(kind.is_file() || kind.is_dir()) || !entry.unpack_in(destination)? {
+                return Err(unsafe_entry());
+            }
+        }
+        // Defer links so archive file writes can never traverse one.
+        for (path, target) in links {
+            create_symlink(destination, &path, &target)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn create_symlink(destination: &Path, path: &Path, target: &Path) -> io::Result<()> {
+    let link = destination.join(path);
+    if let Some(parent) = link.parent() {
+        // The archive may contain sibling paths linked to one another, but a link's parent must be real.
+        let mut parent_rel = parent
+            .strip_prefix(destination)
+            .map_err(|_| unsafe_entry())?
+            .components();
+        let mut current = destination.to_path_buf();
+        parent_rel.try_for_each(|part| {
+            current.push(part);
+            std::fs::create_dir(&current).or_else(|error| {
+                if error.kind() == io::ErrorKind::AlreadyExists
+                    && current.symlink_metadata()?.is_dir()
+                {
+                    Ok(())
+                } else {
+                    Err(error)
+                }
+            })
+        })?;
+    }
+    std::os::unix::fs::symlink(target, link)
+}
+
+#[cfg(not(unix))]
+fn create_symlink(_: &Path, _: &Path, _: &Path) -> io::Result<()> {
+    Err(unsafe_entry())
+}
+
+fn archive_path_ok(path: &Path) -> bool {
+    !path.as_os_str().is_empty()
+        && path.components().all(|part| match part {
+            Component::Normal(part) => !part.to_string_lossy().contains([':', '\\']),
+            _ => false,
+        })
+}
+
+fn link_target_ok(path: &Path, target: &Path) -> bool {
+    if target.as_os_str().is_empty() {
+        return false;
+    }
+    let mut depth = path.components().count() - 1;
+    target.components().all(|part| match part {
+        Component::Normal(part) if !part.to_string_lossy().contains([':', '\\']) => {
+            depth += 1;
+            true
+        }
+        Component::ParentDir if depth > 0 => {
+            depth -= 1;
+            true
+        }
+        _ => false,
+    })
+}
+
+fn unsafe_entry() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        "Strata archive contains an unsafe entry",
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn path_and_link_targets_must_stay_in_the_package() {
+        assert!(archive_path_ok(Path::new("python/bin/python3.12")));
+        assert!(!archive_path_ok(Path::new("data/../../other")));
+        assert!(!archive_path_ok(Path::new("README.txt:hidden")));
+        let link = Path::new("python/share/terminfo/1/sample");
+        assert!(link_target_ok(link, Path::new("../a/sample")));
+        assert!(!link_target_ok(link, Path::new("../../../../../outside")));
+        assert!(!link_target_ok(link, Path::new("/outside")));
+    }
+}

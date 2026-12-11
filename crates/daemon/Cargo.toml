@@ -48,3 +48,6 @@ mlx-presentation = { path = "../presentation" }
 mlx-plugin-runtime = { path = "../plugin-runtime" }
 
 tempfile = "3.25.0"
+flate2 = "1"
+tar = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }

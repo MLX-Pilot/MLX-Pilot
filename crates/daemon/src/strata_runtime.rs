@@ -1,0 +1,808 @@
+use mlx_ollama_core::ProviderError;
+use reqwest::Client;
+use serde::Serialize;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::io;
+use std::net::{Ipv4Addr, TcpListener};
+use std::path::{Path, PathBuf};
+use std::process::{Output, Stdio};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::process::{Child, Command};
+use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
+use tracing::warn;
+
+mod release;
+
+const RELEASE: &str = "v0.2.29";
+const READY_TIMEOUT: Duration = Duration::from_secs(300);
+const PREPARE_TIMEOUT: Duration = Duration::from_secs(7200);
+
+#[derive(Clone)]
+pub(crate) struct StrataRuntime {
+    root: PathBuf,
+    operation: Arc<Mutex<()>>,
+    state: Arc<Mutex<RuntimeState>>,
+}
+
+#[derive(Default)]
+struct RuntimeState {
+    phase: Option<Phase>,
+    owned: Option<OwnedServer>,
+    active: Option<CancellationToken>,
+}
+
+struct OwnedServer {
+    child: Child,
+    model: PathBuf,
+    model_id: String,
+    base_url: String,
+    key: String,
+    _directory: tempfile::TempDir,
+}
+
+#[derive(Clone)]
+enum Phase {
+    Installing,
+    Starting,
+    Stopping,
+    Failed(String),
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub(crate) struct StrataStatus {
+    pub phase: &'static str,
+    pub version: Option<&'static str>,
+    pub message: String,
+    pub base_url: Option<String>,
+    pub model_id: Option<String>,
+}
+
+impl StrataRuntime {
+    pub(crate) fn new(root: PathBuf) -> Self {
+        let root = std::path::absolute(&root).unwrap_or(root);
+        Self {
+            root,
+            operation: Arc::new(Mutex::new(())),
+            state: Arc::new(Mutex::new(RuntimeState::default())),
+        }
+    }
+
+    pub(crate) async fn status(&self) -> StrataStatus {
+        let mut state = self.state.lock().await;
+        Self::refresh(&mut state);
+        let version = self.installed().then_some(RELEASE);
+        let (phase, message) = match state.phase.as_ref() {
+            Some(Phase::Installing) => ("installing", "Installing verified Strata Control".into()),
+            Some(Phase::Starting) => ("starting", "Preparing the model and starting Strata".into()),
+            Some(Phase::Stopping) => ("stopping", "Stopping the Strata process".into()),
+            Some(Phase::Failed(message)) => ("failed", message.clone()),
+            None if state.owned.is_some() => ("ready", "Strata is serving on loopback".into()),
+            None if version.is_some() => ("stopped", "Strata Control is installed".into()),
+            None => ("not_installed", "Strata Control is not installed".into()),
+        };
+        StrataStatus {
+            phase,
+            version,
+            message,
+            base_url: state.owned.as_ref().map(|server| server.base_url.clone()),
+            model_id: state.owned.as_ref().map(|server| server.model_id.clone()),
+        }
+    }
+
+    pub(crate) async fn connection(&self) -> Result<(String, Option<String>), ProviderError> {
+        let mut state = self.state.lock().await;
+        Self::refresh(&mut state);
+        let server = state
+            .owned
+            .as_ref()
+            .ok_or_else(|| unavailable("The managed Strata server is stopped"))?;
+        Ok((server.base_url.clone(), Some(server.key.clone())))
+    }
+
+    pub(crate) async fn install(&self) -> Result<StrataStatus, ProviderError> {
+        let runtime = self.clone();
+        tokio::spawn(async move { runtime.install_owned().await })
+            .await
+            .map_err(worker_error)?
+    }
+
+    async fn install_owned(&self) -> Result<StrataStatus, ProviderError> {
+        let _operation = self.operation.lock().await;
+        let token = self.begin_operation().await;
+        let result = self.install_control(&token).await;
+        self.end_operation(&token, result.as_ref().err()).await;
+        result?;
+        Ok(self.status().await)
+    }
+
+    pub(crate) async fn plan(&self, model: &Path) -> Result<Value, ProviderError> {
+        let model = model
+            .canonicalize()
+            .map_err(io_error("Resolve Strata model path"))?;
+        let output = self
+            .command("strata.py", &self.root)?
+            .args(["models", "import"])
+            .arg(model)
+            .args(["--plan", "--output", "json"])
+            .output();
+        let output = tokio::time::timeout(Duration::from_secs(45), output)
+            .await
+            .map_err(|_| ProviderError::Timeout { seconds: 45 })?
+            .map_err(io_error("Inspect Strata model"))?;
+        import_plan_output(&output)
+    }
+
+    pub(crate) async fn start(&self, model: &Path) -> Result<StrataStatus, ProviderError> {
+        let model = model
+            .canonicalize()
+            .map_err(io_error("Resolve Strata model path"))?;
+        let runtime = self.clone();
+        tokio::spawn(async move { runtime.start_owned(model).await })
+            .await
+            .map_err(worker_error)?
+    }
+
+    async fn start_owned(&self, model: PathBuf) -> Result<StrataStatus, ProviderError> {
+        let _operation = self.operation.lock().await;
+        {
+            let mut state = self.state.lock().await;
+            Self::refresh(&mut state);
+            if let Some(server) = &state.owned {
+                if server.model != model {
+                    return Err(unavailable(
+                        "Stop the current Strata model before selecting another",
+                    ));
+                }
+                drop(state);
+                return Ok(self.status().await);
+            }
+        }
+        let token = self.begin_operation().await;
+        let result = async {
+            self.install_control(&token).await?;
+            self.state.lock().await.phase = Some(Phase::Starting);
+            self.start_server(model, &token).await
+        }
+        .await;
+        self.end_operation(&token, result.as_ref().err()).await;
+        match result {
+            Ok(server) => {
+                let mut state = self.state.lock().await;
+                state.owned = Some(server);
+                state.phase = None;
+            }
+            Err(error) => return Err(error),
+        }
+        Ok(self.status().await)
+    }
+
+    pub(crate) async fn stop(&self) -> Result<StrataStatus, ProviderError> {
+        let runtime = self.clone();
+        tokio::spawn(async move { runtime.stop_owned().await })
+            .await
+            .map_err(worker_error)?
+    }
+
+    async fn stop_owned(&self) -> Result<StrataStatus, ProviderError> {
+        let acquire = self.operation.lock();
+        tokio::pin!(acquire);
+        let _operation = loop {
+            let active = self.state.lock().await.active.clone();
+            if let Some(active) = active {
+                active.cancel();
+                break acquire.await;
+            }
+            tokio::select! {
+                guard = &mut acquire => break guard,
+                _ = tokio::time::sleep(Duration::from_millis(100)) => {},
+            }
+        };
+        let server = {
+            let mut state = self.state.lock().await;
+            state.phase = Some(Phase::Stopping);
+            state.owned.take()
+        };
+        let result = if let Some(mut server) = server {
+            // Unload via Strata so its GPU engine has a chance to drain and exit normally.
+            if let Ok(client) = local_client() {
+                let _ = client
+                    .post(format!("{}/v1/unload", server.base_url))
+                    .bearer_auth(&server.key)
+                    .json(&serde_json::json!({}))
+                    .send()
+                    .await;
+            }
+            stop_child(&mut server.child).await
+        } else {
+            Ok(())
+        };
+        self.state.lock().await.phase = result
+            .as_ref()
+            .err()
+            .map(|error| Phase::Failed(error.to_string()));
+        result?;
+        Ok(self.status().await)
+    }
+
+    fn refresh(state: &mut RuntimeState) {
+        if let Some(server) = state.owned.as_mut() {
+            let error = match server.child.try_wait() {
+                Ok(Some(status)) => unavailable(format!("Strata exited ({status})")),
+                Err(error) => unavailable(format!("Could not check Strata process: {error}")),
+                Ok(None) => return,
+            };
+            state.owned = None;
+            state.phase = Some(Phase::Failed(error.to_string()));
+        }
+    }
+
+    fn control(&self) -> PathBuf {
+        self.root.join(format!("control-{RELEASE}"))
+    }
+
+    fn installed(&self) -> bool {
+        let control = self.control();
+        release::control_asset().is_some_and(|asset| {
+            std::fs::read_to_string(control.join(".verified-sha256"))
+                .as_deref()
+                .ok()
+                == Some(asset.sha256)
+                && release::python_path(&control).is_file()
+                && control.join("strata.py").is_file()
+                && control.join("setup.py").is_file()
+        })
+    }
+
+    async fn begin_operation(&self) -> CancellationToken {
+        let token = CancellationToken::new();
+        self.state.lock().await.active = Some(token.clone());
+        token
+    }
+
+    async fn end_operation(&self, token: &CancellationToken, error: Option<&ProviderError>) {
+        let mut state = self.state.lock().await;
+        state.active = None;
+        state.phase = if token.is_cancelled() {
+            None
+        } else {
+            error.map(|error| Phase::Failed(error.to_string()))
+        };
+    }
+
+    async fn install_control(&self, token: &CancellationToken) -> Result<(), ProviderError> {
+        if self.installed() {
+            return Ok(());
+        }
+        self.state.lock().await.phase = Some(Phase::Installing);
+        let control = self.control();
+        tokio::select! {
+            _ = token.cancelled() => Err(cancelled()),
+            result = release::install_control(&self.root, &control) => result,
+        }
+    }
+
+    fn command(&self, script: &str, profile_dir: &Path) -> Result<Command, ProviderError> {
+        if !self.installed() {
+            return Err(unavailable("Install Strata Control to use this operation"));
+        }
+        let control = self.control();
+        let mut command = Command::new(release::python_path(&control));
+        command
+            .args(["-E", "-s", "-u"])
+            .arg(control.join(script))
+            .current_dir(profile_dir)
+            .kill_on_drop(true)
+            .env_clear()
+            .env("STRATA_INSTALL_DIR", profile_dir)
+            .env("STRATA_HOME", &self.root)
+            .env("STRATA_DATA_DIR", self.root.join("data"))
+            .env("STRATA_COMPONENTS_DIR", self.root.join("components"))
+            .env("STRATA_PROFILE_DIR", self.root.join("profiles"))
+            .env("STRATA_RUNTIME_DIR", self.root.join("run"))
+            .env("STRATA_STATE_DIR", self.root.join("state"))
+            .env("STRATA_CONNECTION_DIR", self.root.join("connections"))
+            .env("STRATA_CONTROL_INSTALL", "1")
+            .env("STRATA_NEED_ENGINE", "1")
+            .env("STRATA_UPDATE_FEED", self.root.join("feed"))
+            .env("HOME", &self.root)
+            .env("USERPROFILE", &self.root)
+            .env("APPDATA", self.root.join("config"))
+            .env("LOCALAPPDATA", self.root.join("local"))
+            .env("XDG_CONFIG_HOME", self.root.join("config"))
+            .env("XDG_DATA_HOME", self.root.join("local"))
+            .env("XDG_CACHE_HOME", self.root.join("cache"))
+            .stdin(Stdio::null());
+        for key in [
+            "PATH",
+            "SystemRoot",
+            "WINDIR",
+            "SystemDrive",
+            "ComSpec",
+            "TEMP",
+            "TMP",
+            "TMPDIR",
+            "ProgramFiles",
+            "ProgramFiles(x86)",
+            "ProgramW6432",
+            "CUDA_PATH",
+            "LANG",
+            "LC_ALL",
+        ] {
+            if let Some(value) = std::env::var_os(key) {
+                command.env(key, value);
+            }
+        }
+        #[cfg(windows)]
+        command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        Ok(command)
+    }
+
+    async fn start_server(
+        &self,
+        model: PathBuf,
+        token: &CancellationToken,
+    ) -> Result<OwnedServer, ProviderError> {
+        let plan = tokio::select! {
+            _ = token.cancelled() => return Err(cancelled()),
+            result = self.plan(&model) => result?,
+        };
+        let selection = ImportModel::parse(&plan)?;
+        tokio::select! {
+            _ = token.cancelled() => return Err(cancelled()),
+            result = release::install_feed(&self.root) => result?,
+        }
+        let profile_identity =
+            format!("{:x}", Sha256::digest(model.as_os_str().as_encoded_bytes()));
+        let profile_dir = self.root.join("profiles").join(profile_identity);
+        tokio::fs::create_dir_all(&profile_dir)
+            .await
+            .map_err(io_error("Create Strata profile folder"))?;
+        let profile = self
+            .prepare_profile(&selection, &profile_dir, token)
+            .await?;
+        let directory =
+            tempfile::tempdir_in(&self.root).map_err(io_error("Create Strata run folder"))?;
+        let ready = directory.path().join("ready.json");
+        let port = loopback_port()?;
+        let base_url = format!("http://127.0.0.1:{port}");
+        let key = uuid::Uuid::new_v4().simple().to_string();
+        let mut child = self
+            .command("strata.py", directory.path())?
+            .arg("serve")
+            .arg("--profile")
+            .arg(&profile)
+            .args([
+                "--host",
+                "127.0.0.1",
+                "--port",
+                &port.to_string(),
+                "--parallel",
+                "1",
+                "--max-queue",
+                "4",
+                "--queue-timeout",
+                "60",
+                "--offline",
+                "--shutdown-timeout",
+                "10",
+                "--output",
+                "jsonl",
+            ])
+            .arg("--ready-file")
+            .arg(&ready)
+            .env("STRATA_API_KEY", &key)
+            .stdout(logfile(&directory.path().join("stdout.log"))?)
+            .stderr(logfile(&directory.path().join("stderr.log"))?)
+            .spawn()
+            .map_err(io_error("Start Strata server"))?;
+        let model_id = tokio::select! {
+            _ = token.cancelled() => Err(cancelled()),
+            result = wait_ready(&mut child, &ready, &base_url, &key) => result,
+        };
+        match model_id {
+            Ok(model_id) => Ok(OwnedServer {
+                child,
+                model,
+                model_id,
+                base_url,
+                key,
+                _directory: directory,
+            }),
+            Err(error) => {
+                warn!(%error, "Managed Strata failed to start");
+                let _ = stop_child(&mut child).await;
+                Err(log_error(error, &directory.path().join("stderr.log"), &key))
+            }
+        }
+    }
+
+    async fn prepare_profile(
+        &self,
+        selection: &ImportModel,
+        dir: &Path,
+        token: &CancellationToken,
+    ) -> Result<PathBuf, ProviderError> {
+        let log = dir.join("prepare.log");
+        let mut command = self.command("setup.py", dir)?;
+        command
+            .args([
+                "--yes",
+                "--no-start",
+                "--no-browser",
+                "--host",
+                "127.0.0.1",
+                "--context",
+                "4k",
+                "--vision",
+                "no",
+                "--family",
+                &selection.family,
+                "--model",
+                &selection.variant,
+            ])
+            .arg("--data-dir")
+            .arg(self.root.join("data"))
+            .arg("--gguf-dir")
+            .arg(&selection.source)
+            .arg("--feed")
+            .arg(self.root.join("feed"))
+            .stdout(logfile(&log)?)
+            .stderr(logfile(&dir.join("prepare.stderr.log"))?);
+        if selection.custom {
+            // A fixed label in a per-model folder cannot alter any other model's configuration.
+            command.args(["--custom-label", "MLX Pilot"]);
+        }
+        if selection.family == "qwen4-35b-a3b" {
+            command.args(["--mtp", "off", "--loop", "off", "--effort", "off"]);
+            let model_dir = if selection.source.is_dir() {
+                selection.source.as_path()
+            } else {
+                selection
+                    .source
+                    .parent()
+                    .unwrap_or(selection.source.as_path())
+            };
+            if model_dir.join("Qwen4-35B-A3B-PLE-Q4.gguf").is_file() {
+                command.args(["--ple", "q4"]);
+            }
+        }
+        let mut child = command
+            .spawn()
+            .map_err(io_error("Prepare Strata profile"))?;
+        let result = tokio::select! {
+            _ = token.cancelled() => {
+                let _ = stop_child(&mut child).await;
+                return Err(cancelled());
+            }
+            result = tokio::time::timeout(PREPARE_TIMEOUT, child.wait()) => result,
+        };
+        match result {
+            Ok(Ok(status)) if status.success() => {}
+            Ok(Ok(status)) => {
+                return Err(log_error(
+                    unavailable(format!("Strata preparation failed ({status})")),
+                    &log,
+                    "",
+                ))
+            }
+            Ok(Err(error)) => return Err(io_error("Wait for Strata preparation")(error)),
+            Err(_) => {
+                let _ = stop_child(&mut child).await;
+                return Err(ProviderError::Timeout {
+                    seconds: PREPARE_TIMEOUT.as_secs(),
+                });
+            }
+        }
+        profile_from_dir(dir)
+    }
+}
+
+struct ImportModel {
+    family: String,
+    variant: String,
+    source: PathBuf,
+    custom: bool,
+}
+
+impl ImportModel {
+    fn parse(plan: &Value) -> Result<Self, ProviderError> {
+        if plan["file_set_status"] != "plausible"
+            || plan["candidate_selection"]["launch_only"] == true
+        {
+            let issues = plan["plain_issues"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .take(4)
+                .collect::<Vec<_>>()
+                .join(". ");
+            return Err(ProviderError::InvalidRequest {
+                details: if issues.is_empty() {
+                    "Strata could not prepare this model".into()
+                } else {
+                    issues
+                },
+            });
+        }
+        let candidate = &plan["candidate_selection"];
+        let custom = candidate["custom"].as_bool().unwrap_or(false);
+        let source = if custom || plan["file_kind"] == "strata" {
+            &plan["files"][0]["path"]
+        } else {
+            &plan["model_dir"]
+        };
+        Ok(Self {
+            family: selection_token(&candidate["family"])?,
+            variant: selection_token(&candidate["model"])?,
+            source: source
+                .as_str()
+                .map(PathBuf::from)
+                .filter(|path| path.is_absolute())
+                .ok_or_else(|| {
+                    unavailable("Strata model plan does not contain an absolute source path")
+                })?,
+            custom,
+        })
+    }
+}
+
+fn selection_token(value: &Value) -> Result<String, ProviderError> {
+    value
+        .as_str()
+        .filter(|token| {
+            token.len() <= 80
+                && token
+                    .as_bytes()
+                    .first()
+                    .is_some_and(u8::is_ascii_alphanumeric)
+                && token
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte))
+        })
+        .map(str::to_owned)
+        .ok_or_else(|| unavailable("Strata returned an unsupported model selection"))
+}
+
+fn import_plan_output(output: &Output) -> Result<Value, ProviderError> {
+    // The CLI also reports planned refusals in JSON with a nonzero exit.
+    let mut result: Value = serde_json::from_slice(&output.stdout)
+        .map_err(|_| command_error("inspect the model", output))?;
+    if result["schema_version"] == 1 && result["plan"].is_object() {
+        return Ok(result["plan"].take());
+    }
+    if let Some(message) = result.pointer("/error/message").and_then(Value::as_str) {
+        return Err(ProviderError::InvalidRequest {
+            details: message.to_string(),
+        });
+    }
+    Err(unavailable(
+        "Strata returned an unsupported import plan schema",
+    ))
+}
+
+fn profile_from_dir(dir: &Path) -> Result<PathBuf, ProviderError> {
+    let mut profiles = Vec::new();
+    for entry in std::fs::read_dir(dir).map_err(io_error("Find the Strata profile"))? {
+        let entry = entry.map_err(io_error("Read Strata profile entry"))?;
+        if entry
+            .file_type()
+            .map_err(io_error("Inspect the Strata profile"))?
+            .is_file()
+            && entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| name.starts_with("strata-") && name.ends_with(".json"))
+        {
+            profiles.push(entry.path());
+        }
+    }
+    if profiles.len() != 1 {
+        return Err(unavailable(
+            "Strata did not generate exactly one run profile",
+        ));
+    }
+    Ok(profiles.remove(0))
+}
+
+fn loopback_port() -> Result<u16, ProviderError> {
+    let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+        .map_err(io_error("Reserve a loopback port for Strata"))?;
+    Ok(socket
+        .local_addr()
+        .map_err(io_error("Read the Strata port"))?
+        .port())
+}
+
+async fn wait_ready(
+    child: &mut Child,
+    ready: &Path,
+    base_url: &str,
+    key: &str,
+) -> Result<String, ProviderError> {
+    let client = local_client()?;
+    let deadline = tokio::time::Instant::now() + READY_TIMEOUT;
+    while tokio::time::Instant::now() < deadline {
+        if let Some(status) = child
+            .try_wait()
+            .map_err(io_error("Check the Strata child"))?
+        {
+            return Err(unavailable(format!(
+                "Strata exited before it became ready ({status})"
+            )));
+        }
+        if ready.is_file() {
+            if let Ok(response) = client
+                .get(format!("{base_url}/v1/models"))
+                .bearer_auth(key)
+                .send()
+                .await
+            {
+                if let Ok(response) = response.error_for_status() {
+                    if let Ok(models) = response.json::<Value>().await {
+                        if let Some(model) = models["data"][0]["id"]
+                            .as_str()
+                            .filter(|id| !id.trim().is_empty())
+                        {
+                            return Ok(model.to_owned());
+                        }
+                    }
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(750)).await;
+    }
+    Err(ProviderError::Timeout {
+        seconds: READY_TIMEOUT.as_secs(),
+    })
+}
+
+async fn stop_child(child: &mut Child) -> Result<(), ProviderError> {
+    if let Some(pid) = child.id() {
+        #[cfg(unix)]
+        {
+            let _ = Command::new("/bin/kill")
+                .args(["-TERM", &pid.to_string()])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .await;
+            if let Ok(result) = tokio::time::timeout(Duration::from_secs(14), child.wait()).await {
+                return result.map(|_| ()).map_err(io_error("Reap Strata"));
+            }
+        }
+        #[cfg(windows)]
+        {
+            let _ = Command::new("taskkill.exe")
+                .args(["/PID", &pid.to_string(), "/T", "/F"])
+                .creation_flags(0x0800_0000)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status()
+                .await;
+        }
+        child.kill().await.map_err(io_error("Terminate Strata"))?;
+    }
+    child
+        .wait()
+        .await
+        .map(|_| ())
+        .map_err(io_error("Reap Strata"))
+}
+
+fn local_client() -> Result<Client, ProviderError> {
+    Client::builder()
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(3))
+        .build()
+        .map_err(|e| unavailable(format!("Configure Strata HTTP client: {e}")))
+}
+
+fn logfile(path: &Path) -> Result<Stdio, ProviderError> {
+    std::fs::File::create(path)
+        .map(Stdio::from)
+        .map_err(io_error("Open Strata log file"))
+}
+
+fn log_error(error: ProviderError, path: &Path, key: &str) -> ProviderError {
+    use std::io::{Read, Seek};
+    let snippet = (|| -> io::Result<String> {
+        let mut file = std::fs::File::open(path)?;
+        let len = file.metadata()?.len();
+        file.seek(io::SeekFrom::Start(len.saturating_sub(2048)))?;
+        let mut buf = Vec::new();
+        file.take(2048).read_to_end(&mut buf)?;
+        Ok(String::from_utf8_lossy(&buf).trim().to_owned())
+    })()
+    .unwrap_or_default();
+    if snippet.is_empty() {
+        error
+    } else {
+        let data = if key.is_empty() {
+            snippet
+        } else {
+            snippet.replace(key, "[redacted]")
+        };
+        unavailable(format!("{error}: {data}"))
+    }
+}
+
+fn command_error(step: &str, output: &Output) -> ProviderError {
+    let log = String::from_utf8_lossy(&output.stderr);
+    let last = log
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or_default();
+    unavailable(format!(
+        "Strata could not {step} ({}): {}",
+        output.status,
+        last.chars().take(500).collect::<String>()
+    ))
+}
+
+fn io_error(context: &'static str) -> impl FnOnce(io::Error) -> ProviderError {
+    move |source| ProviderError::Io {
+        context: context.into(),
+        source,
+    }
+}
+
+fn unavailable(details: impl Into<String>) -> ProviderError {
+    ProviderError::Unavailable {
+        details: details.into(),
+    }
+}
+
+fn cancelled() -> ProviderError {
+    unavailable("Strata operation canceled")
+}
+
+fn worker_error(error: tokio::task::JoinError) -> ProviderError {
+    unavailable(format!("Managed Strata worker ended: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn upstream_candidate_selects_the_existing_native_pack() {
+        let source = std::path::absolute("existing/weights.strata").unwrap();
+        let plan = json!({
+            "file_set_status": "plausible",
+            "file_kind": "strata",
+            "candidate_selection": {"family": "qwen4-35b-a3b", "model": "Compact", "custom": false},
+            "files": [{"path": source}],
+        });
+        let selected = ImportModel::parse(&plan).unwrap();
+        assert_eq!(selected.source, source);
+        assert_eq!(selected.variant, "Compact");
+        let mut unsafe_plan = plan;
+        unsafe_plan["candidate_selection"]["model"] = json!("--build");
+        assert!(ImportModel::parse(&unsafe_plan).is_err());
+        unsafe_plan["candidate_selection"]["launch_only"] = json!(true);
+        assert!(ImportModel::parse(&unsafe_plan).is_err());
+    }
+
+    #[tokio::test]
+    async fn stopping_cancels_preparation_before_waiting_for_the_operation() {
+        let dir = tempfile::tempdir().unwrap();
+        let runtime = StrataRuntime::new(dir.path().to_owned());
+        let operation = runtime.operation.lock().await;
+        let token = runtime.begin_operation().await;
+        let stopper = runtime.clone();
+        let stop = tokio::spawn(async move { stopper.stop().await });
+        tokio::time::timeout(Duration::from_secs(2), token.cancelled())
+            .await
+            .unwrap();
+        runtime.end_operation(&token, None).await;
+        drop(operation);
+        assert_eq!(stop.await.unwrap().unwrap().phase, "not_installed");
+    }
+}
