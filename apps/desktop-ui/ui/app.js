@@ -2519,50 +2519,17 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         signal: state.streamController.signal,
       });
 
-      let answer = '', metrics = {};
-      if (!res.ok) {
-        if (res.status !== 404 && res.status !== 405) throw new Error(`HTTP ${res.status}`);
-        ({ answer, metrics } = await sendChatNonStreaming(payload, assistantEl));
-      } else {
-        const reader = res.body.getReader();
-        const decoder = createStreamDecoder();
-        let buf = '', streamedThinking = '', rawAnswer = '';
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buf += decoder.decode(value, { stream: true });
-          const lines = buf.split('\n');
-          buf = lines.pop() || '';
-          for (const line of lines) {
-            if (!line.trim()) continue;
-            let evt;
-            try { evt = JSON.parse(line); } catch { continue; }
-            if (evt.event === 'status') {
-              updateStreamStatus(assistantEl, evt.status);
-            } else if (evt.event === 'thinking_delta') {
-              streamedThinking += evt.delta || '';
-              renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-            } else if (evt.event === 'answer_delta') {
-              rawAnswer += evt.delta || '';
-              renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-            } else if (evt.event === 'metrics') {
-              metrics = { ...metrics, ...evt };
-            } else if (evt.event === 'done') {
-              metrics = { ...metrics, ...evt };
-              answer = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true }).answer;
-            } else if (evt.event === 'error') {
-              throw new Error(evt.message || appText('Unknown error'));
-            }
-          }
-        }
-      }
+      if (!res.ok && res.status !== 404 && res.status !== 405) throw new Error(`HTTP ${res.status}`);
+      const { answer, metrics, interrupted } = res.ok
+        ? await readChatStream(res, assistantEl)
+        : await sendChatNonStreaming(payload, assistantEl);
       if (answer) {
         const message = { role: 'assistant', content: answer };
         messages.push(message);
         const numericMetrics = Object.fromEntries(Object.entries(metrics).filter(([, value]) => Number.isFinite(value)));
         try {
-          await appendChatMessage(sessionId, { ...message, metrics: numericMetrics });
+          await appendChatMessage(sessionId, { ...message, metrics: numericMetrics, interrupted: Boolean(interrupted) });
+          if (interrupted) markInterruptedAnswer(assistantEl);
         } finally {
           addMetrics(assistantEl, metrics);
         }
@@ -2571,6 +2538,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       } else {
         addMetrics(assistantEl, metrics);
       }
+      if (interrupted) throw interrupted;
     } catch (e) {
       if (state.messages === messages) {
         if (e.name === 'AbortError') addSystemMsg(appText('Generation interrupted.'));
@@ -2581,6 +2549,53 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       state.isStreaming = false;
       state.streamController = null;
     }
+  }
+
+  async function readChatStream(res, assistantEl) {
+    let buf = '', streamedThinking = '', rawAnswer = '', metrics = {};
+    let interrupted = null;
+    try {
+      const reader = res.body.getReader();
+      const decoder = createStreamDecoder();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) throw new Error(appText('The response stream ended early.'));
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split('\n');
+        buf = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          let evt;
+          try { evt = JSON.parse(line); } catch { continue; }
+          if (evt.event === 'status') {
+            updateStreamStatus(assistantEl, evt.status);
+          } else if (evt.event === 'thinking_delta') {
+            streamedThinking += evt.delta || '';
+            renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+          } else if (evt.event === 'answer_delta') {
+            rawAnswer += evt.delta || '';
+            renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+          } else if (evt.event === 'metrics') {
+            metrics = { ...metrics, ...evt };
+          } else if (evt.event === 'done') {
+            metrics = { ...metrics, ...evt };
+            const { answer } = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
+            return { answer, metrics };
+          } else if (evt.event === 'error') {
+            throw new Error(evt.message || appText('Unknown error'));
+          }
+        }
+      }
+    } catch (error) {
+      interrupted = error;
+    }
+    const { answer } = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
+    return { answer, metrics: {}, interrupted };
+  }
+
+  function markInterruptedAnswer(el) {
+    const time = el?.querySelector('.msg-time');
+    if (time) time.textContent += ' · ' + appText('Incomplete response');
   }
 
   async function sendChatNonStreaming(payload, el) {
@@ -2645,6 +2660,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         if (role === 'assistant' && el) {
           updateAnswer(el, m.content);
           if (m.metadata_json?.chat_metrics) addMetrics(el, m.metadata_json.chat_metrics);
+          if (m.metadata_json?.chat_interrupted) markInterruptedAnswer(el);
         }
       });
       container.scrollTop = container.scrollHeight;

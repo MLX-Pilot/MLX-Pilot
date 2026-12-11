@@ -70,6 +70,7 @@ function createFixture({
   startupResponse,
   strataHandler,
   beforeChatStream,
+  truncateChatStream = false,
   chatStreamMetrics = [],
   agentStreamMetrics = { total_tokens: 128, latency_ms: 900 },
   unavailableHealthChecks = 0,
@@ -348,7 +349,7 @@ function createFixture({
     if (path.startsWith("/agent/sessions/") && path.endsWith("/messages") && method === "POST") {
       const id = path.split("/")[3];
       const rows = transcripts.get(id) || [];
-      rows.push({ role: body.role, content: body.content, metadata_json: { chat_metrics: body.metrics } });
+      rows.push({ role: body.role, content: body.content, metadata_json: { chat_metrics: body.metrics, chat_interrupted: body.interrupted } });
       transcripts.set(id, rows);
       sessions.find(session => session.id === id).message_count = rows.length;
       return jsonResponse({ ok: true });
@@ -671,7 +672,7 @@ function createFixture({
         JSON.stringify({ event: "thinking_delta", delta: "Mapeando estado inicial..." }),
         JSON.stringify({ event: "answer_delta", delta: "<think>Consolidando contexto interno.</think>\n## Diagnostico\n- Runtime conectado\n- Cache aquecido\n\n```js\nconsole.log('ok');\n```\n\n[Leitura](https://example.org/busca?q=\"livros\"&edicao=2) · [Anexo](file:///material) · <nota>" }),
         JSON.stringify({ event: "metrics", ...chatStreamMetrics[index] }),
-        JSON.stringify({ event: "done", status: "completed", total_tokens: 64, latency_ms: 320 }),
+        ...(truncateChatStream ? [] : [JSON.stringify({ event: "done", status: "completed", total_tokens: 64, latency_ms: 320 })]),
       ]);
     }
 
@@ -1165,6 +1166,31 @@ test("chat reopens the saved transcript with its decode rate and keeps new chats
     assert.equal(fixture.fetchCalls.filter(call => call.path === "/agent/sessions/sess-4/messages").length, 2);
   } finally {
     finish();
+    fixture.cleanup();
+  }
+});
+
+test("chat saves the text already received when the stream ends early", async () => {
+  const fixture = createFixture({ truncateChatStream: true, chatStreamMetrics: [{ generation_tps: 22 }] });
+  const { document } = fixture;
+  try {
+    await flush();
+    document.getElementById("chat-input").value = "Responda antes da interrupção";
+    document.getElementById("send-btn").click();
+    await flush(10);
+    const writes = fixture.fetchCalls.filter(call => call.path === "/agent/sessions/sess-3/messages");
+    assert.equal(writes.length, 2);
+    assert.match(writes[1].body.content, /Runtime conectado/);
+    assert.equal(writes[1].body.interrupted, true);
+    assert.deepEqual(writes[1].body.metrics, {});
+    document.getElementById("btn-new-chat").click();
+    document.querySelector("#chat-history .history-item").click();
+    await flush();
+    const response = document.querySelector("#chat-messages .assistant-message");
+    assert.match(response.textContent, /Runtime conectado/);
+    assert.match(response.textContent, /Incomplete response/);
+    assert.doesNotMatch(response.textContent, /tokens\/s/);
+  } finally {
     fixture.cleanup();
   }
 });

@@ -368,6 +368,8 @@ pub struct AppendMessageRequest {
     role: TranscriptRole,
     content: String,
     metrics: Option<std::collections::BTreeMap<String, f64>>,
+    #[serde(default)]
+    interrupted: bool,
 }
 
 pub async fn session_append_message(
@@ -388,9 +390,12 @@ pub async fn session_append_message(
         TranscriptRole::User => SessionMessage::user(req.content),
         TranscriptRole::Assistant => {
             let mut message = SessionMessage::assistant(req.content);
-            message.metadata_json = req
-                .metrics
-                .map(|metrics| json!({ "chat_metrics": metrics }));
+            if req.metrics.is_some() || req.interrupted {
+                message.metadata_json = Some(json!({
+                    "chat_metrics": req.metrics,
+                    "chat_interrupted": req.interrupted,
+                }));
+            }
             message
         }
     };

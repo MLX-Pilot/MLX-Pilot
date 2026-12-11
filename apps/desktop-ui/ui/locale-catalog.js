@@ -605,6 +605,8 @@ globalThis.MLXPilotLocaleCatalog = {
       "Select a model first.": "Selecione um modelo primeiro.",
       "Unknown error": "Erro desconhecido",
       "Generation interrupted.": "Geração interrompida.",
+      "Incomplete response": "Resposta incompleta",
+      "The response stream ended early.": "A conexão foi interrompida antes do fim da resposta.",
       "No response.": "Sem resposta.",
       "<div style=\"text-align:center;padding:24px;font-size:12px;color:var(--text-tertiary)\">Loading conversation...</div>": "<div style=\"text-align:center;padding:24px;font-size:12px;color:var(--text-tertiary)\">Carregando conversa...</div>",
       "This conversation contains no visible messages.": "Esta conversa nao possui mensagens visiveis.",
