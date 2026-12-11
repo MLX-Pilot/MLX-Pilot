@@ -82,7 +82,7 @@ export async function runSecurityAuditSmoke() {
     await writeJson(harness.settingsPath, buildLegacySettings(harness.workspace));
     provider = await startOpenAiMockServer({
       toolCallName: "exec",
-      toolCallArguments: { command: "ls" },
+      toolCallArguments: { command: "git --version" },
       finalPrefix: "policy-allow",
     });
     // The test owns the loopback model server. The launcher's successful return
@@ -205,7 +205,7 @@ export async function runSecurityAuditSmoke() {
     // skills for each control, regardless of which optional binaries the host has.
     async function probeExec(sessionId, settings = {}) {
       const run = await requestJson(daemon.baseUrl, "POST", "/agent/run", {
-        session_id: sessionId, message: "Run ls using exec",
+        session_id: sessionId, message: "Run git --version using exec",
         provider: "custom", model_id: "mock-small", base_url: provider.baseUrl,
         workspace_root: harness.workspace, enabled_skills: [], ...settings,
       }, { expectedStatuses: [200, 403] });
