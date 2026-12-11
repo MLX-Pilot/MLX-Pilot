@@ -2223,8 +2223,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     ].join('\n');
   }
 
-  async function buildWebAugmentedMessages(userText) {
-    if (!isWebSearchEnabled()) return state.messages;
+  async function buildWebAugmentedMessages(userText, messages) {
+    if (!isWebSearchEnabled()) return messages;
 
     try {
       const searchResponse = await api('/web/brave/search', {
@@ -2238,18 +2238,18 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       const webContext = renderWebSearchContext(searchResponse);
       const resultCount = Array.isArray(searchResponse?.results) ? searchResponse.results.length : 0;
       if (!webContext) {
-        addSystemMsg(appText('The web search returned no relevant results.'));
-        return state.messages;
+        if (state.messages === messages) addSystemMsg(appText('The web search returned no relevant results.'));
+        return messages;
       }
-      addSystemMsg(appText`Web search added to the context (${resultCount} result${resultCount === 1 ? '' : 's'}).`);
+      if (state.messages === messages) addSystemMsg(appText`Web search added to the context (${resultCount} result${resultCount === 1 ? '' : 's'}).`);
       return [
         { role: 'system', content: webContext },
-        ...state.messages,
+        ...messages,
       ];
     } catch (error) {
-      addSystemMsg(appText`Web search could not run: ${error.message}`);
+      if (state.messages === messages) addSystemMsg(appText`Web search could not run: ${error.message}`);
       pushConsoleEntry('warn', 'web', appText`Web search failed: ${error.message}`);
-      return state.messages;
+      return messages;
     }
   }
 
@@ -2461,8 +2461,18 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   // -- Chat Streaming -----------------------------------------
+  let chatSessionId = null;
+  let chatHistoryRequest = 0;
+  let chatHistoryLoading = false;
+
+  function appendChatMessage(sessionId, message) {
+    return api(`/agent/sessions/${encodeURIComponent(sessionId)}/messages`, {
+      method: 'POST', body: JSON.stringify(message),
+    });
+  }
+
   async function sendChatMessage(text) {
-    if (!text.trim() || state.isStreaming) return;
+    if (!text.trim() || state.isStreaming || chatHistoryLoading) return;
     const modelId = activeModelId();
     if (!modelId) { addSystemMsg(appText('Select a model first.')); return; }
     try {
@@ -2472,30 +2482,36 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       return;
     }
 
-    addMessage('user', text);
-    const input = document.getElementById('chat-input');
-    if (input) { input.value = ''; input.style.height = 'auto'; }
-
-    // Remove welcome message if present
-    const welcome = document.querySelector('.welcome-message');
-    if (welcome) welcome.remove();
-
-    state.messages.push({ role: 'user', content: text });
-    const assistantEl = addMessage('assistant', '');
+    const messages = state.messages;
+    const userMessage = { role: 'user', content: text };
+    let sessionId = chatSessionId;
     state.isStreaming = true;
-    const outboundMessages = await buildWebAugmentedMessages(text);
-
-    state.streamController = new AbortController();
-
-    const payload = {
-      model_id: modelId,
-      messages: outboundMessages,
-      options: { temperature: 0.2, airllm_enabled: state.airllmEnabled },
-    };
-
-    let streamedThinking = '', rawAnswer = '', metrics = {};
-
     try {
+      if (!sessionId) {
+        const session = await api('/agent/sessions', { method: 'POST', body: '{}' });
+        if (!session?.id) throw new Error(appText('Could not create the conversation.'));
+        sessionId = session.id;
+        if (state.messages === messages) chatSessionId = sessionId;
+      }
+      await appendChatMessage(sessionId, userMessage);
+      messages.push(userMessage);
+
+      let assistantEl = null;
+      if (state.messages === messages) {
+        addMessage('user', text);
+        const input = document.getElementById('chat-input');
+        if (input?.value === text) { input.value = ''; input.style.height = 'auto'; }
+        document.querySelector('.welcome-message')?.remove();
+        assistantEl = addMessage('assistant', '');
+      }
+      void loadSessions();
+
+      const payload = {
+        model_id: modelId,
+        messages: await buildWebAugmentedMessages(text, messages),
+        options: { temperature: 0.2, airllm_enabled: state.airllmEnabled },
+      };
+      state.streamController = new AbortController();
       const res = await fetch(state.daemonUrl + '/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2503,70 +2519,77 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         signal: state.streamController.signal,
       });
 
+      let answer = '', metrics = {};
       if (!res.ok) {
-        if (res.status === 404 || res.status === 405) return sendChatNonStreaming(payload, assistantEl);
-        throw new Error(`HTTP ${res.status}`);
-      }
+        if (res.status !== 404 && res.status !== 405) throw new Error(`HTTP ${res.status}`);
+        ({ answer, metrics } = await sendChatNonStreaming(payload, assistantEl));
+      } else {
+        const reader = res.body.getReader();
+        const decoder = createStreamDecoder();
+        let buf = '', streamedThinking = '', rawAnswer = '';
 
-      const reader = res.body.getReader();
-      const decoder = createStreamDecoder();
-      let buf = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buf += decoder.decode(value, { stream: true });
-        const lines = buf.split('\n');
-        buf = lines.pop() || '';
-        for (const line of lines) {
-          if (!line.trim()) continue;
-          let evt;
-          try { evt = JSON.parse(line); } catch { continue; }
-          if (evt.event === 'status') {
-            updateStreamStatus(assistantEl, evt.status);
-          } else if (evt.event === 'thinking_delta') {
-            streamedThinking += evt.delta || '';
-            renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-          } else if (evt.event === 'answer_delta') {
-            rawAnswer += evt.delta || '';
-            renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-          } else if (evt.event === 'metrics') {
-            metrics = { ...metrics, ...evt };
-          } else if (evt.event === 'done') {
-            metrics = { ...metrics, ...evt };
-            addMetrics(assistantEl, metrics);
-            const rendered = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
-            if (rendered.answer) {
-              state.messages.push({ role: 'assistant', content: rendered.answer });
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const lines = buf.split('\n');
+          buf = lines.pop() || '';
+          for (const line of lines) {
+            if (!line.trim()) continue;
+            let evt;
+            try { evt = JSON.parse(line); } catch { continue; }
+            if (evt.event === 'status') {
+              updateStreamStatus(assistantEl, evt.status);
+            } else if (evt.event === 'thinking_delta') {
+              streamedThinking += evt.delta || '';
+              renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+            } else if (evt.event === 'answer_delta') {
+              rawAnswer += evt.delta || '';
+              renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+            } else if (evt.event === 'metrics') {
+              metrics = { ...metrics, ...evt };
+            } else if (evt.event === 'done') {
+              metrics = { ...metrics, ...evt };
+              answer = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true }).answer;
+            } else if (evt.event === 'error') {
+              throw new Error(evt.message || appText('Unknown error'));
             }
-          } else if (evt.event === 'error') {
-            throw new Error(evt.message || appText('Unknown error'));
           }
         }
       }
+      if (answer) {
+        const message = { role: 'assistant', content: answer };
+        messages.push(message);
+        const numericMetrics = Object.fromEntries(Object.entries(metrics).filter(([, value]) => Number.isFinite(value)));
+        try {
+          await appendChatMessage(sessionId, { ...message, metrics: numericMetrics });
+        } finally {
+          addMetrics(assistantEl, metrics);
+        }
+        if (chatSessionId === sessionId && state.messages !== messages) await loadChatSessionIntoView(sessionId);
+        void loadSessions();
+      } else {
+        addMetrics(assistantEl, metrics);
+      }
     } catch (e) {
-      if (e.name === 'AbortError') addSystemMsg(appText('Generation interrupted.'));
-      else { addSystemMsg(appText`Error: ${e.message}`); console.error('Chat:', e); }
+      if (state.messages === messages) {
+        if (e.name === 'AbortError') addSystemMsg(appText('Generation interrupted.'));
+        else addSystemMsg(appText`Error: ${e.message}`);
+      }
+      if (e.name !== 'AbortError') console.error('Chat:', e);
     } finally {
       state.isStreaming = false;
       state.streamController = null;
     }
   }
 
-  async function sendChatNonStreaming(payload, el = addMessage('assistant', '')) {
+  async function sendChatNonStreaming(payload, el) {
     updateStreamStatus(el, 'thinking');
-    try {
-      const res = await api('/chat', { method: 'POST', body: JSON.stringify(payload) });
-      const content = res?.message?.content || res?.final_response || appText('No response.');
-      const rendered = renderAssistantOutput(el, { rawAnswer: content, finalize: true });
-      if (rendered.answer) {
-        state.messages.push({ role: 'assistant', content: rendered.answer });
-      }
-      addMetrics(el, { ...res?.usage, ...res });
-    } catch (e) {
-      updateAnswer(el, appText`Error: ${e.message}`);
-    }
-    state.isStreaming = false;
+    const res = await api('/chat', { method: 'POST', body: JSON.stringify(payload) });
+    const content = res?.message?.content || res?.final_response || '';
+    const { answer } = renderAssistantOutput(el, { rawAnswer: content || appText('No response.'), finalize: true });
+    const metrics = { ...res?.usage, ...res };
+    return { answer: content ? answer : '', metrics };
   }
 
   // -- Message DOM helpers ------------------------------------
@@ -2598,15 +2621,20 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   async function loadChatSessionIntoView(sessionId) {
     const container = document.getElementById('chat-messages');
     if (!container) return;
+    const request = ++chatHistoryRequest;
+    chatSessionId = sessionId;
+    chatHistoryLoading = true;
+    state.messages = [];
     container.innerHTML = appText('<div style="text-align:center;padding:24px;font-size:12px;color:var(--text-tertiary)">Loading conversation...</div>');
     try {
       const messages = await api(`/agent/sessions/${encodeURIComponent(sessionId)}`);
-      state.messages = Array.isArray(messages) ? messages : [];
+      if (request !== chatHistoryRequest) return;
       container.innerHTML = '';
-      const visible = state.messages.filter(m => {
+      const visible = (Array.isArray(messages) ? messages : []).filter(m => {
         const role = m && m.role;
         return (role === 'user' || role === 'assistant') && String(m.content || '').trim();
       });
+      state.messages = visible.map(({ role, content }) => ({ role, content }));
       if (!visible.length) {
         addSystemMsg(appText('This conversation contains no visible messages.'));
         return;
@@ -2614,12 +2642,18 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       visible.forEach(m => {
         const role = m.role === 'assistant' ? 'assistant' : 'user';
         const el = addMessage(role, role === 'assistant' ? '' : m.content);
-        if (role === 'assistant' && el) updateAnswer(el, m.content);
+        if (role === 'assistant' && el) {
+          updateAnswer(el, m.content);
+          if (m.metadata_json?.chat_metrics) addMetrics(el, m.metadata_json.chat_metrics);
+        }
       });
       container.scrollTop = container.scrollHeight;
     } catch (e) {
+      if (request !== chatHistoryRequest) return;
       container.innerHTML = '';
       addSystemMsg(appText('Could not load conversation: ') + e.message);
+    } finally {
+      if (request === chatHistoryRequest) chatHistoryLoading = false;
     }
   }
 
@@ -2801,9 +2835,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     }
 
     const rendered = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
-    if (rendered.answer) {
-      state.messages.push({ role: 'assistant', content: rendered.answer });
-    }
     addMetrics(assistantEl, metrics);
     return { answer: rendered.answer, metrics, session_id: metrics?.session_id || payload.session_id || null };
   }
@@ -2881,7 +2912,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       const item = document.createElement(variant === 'agent' ? 'button' : 'div');
       const name = s.name || appText`Session ${s.id?.substring(0, 6) || '?'}`;
       const count = s.message_count || 0;
-      const active = s.id === state.currentSessionId;
+      const active = s.id === (variant === 'sidebar' && state.activePanel === 'chat' ? chatSessionId : state.currentSessionId);
       if (variant === 'agent') {
         item.type = 'button';
         item.dataset.sessionId = s.id;
@@ -2898,6 +2929,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         if (variant === 'agent') {
           if (renderedAgentSession !== s.id) void loadAgentConversation(s.id);
         } else {
+          switchTab('chat');
           void loadChatSessionIntoView(s.id);
         }
         renderSidebarHistory();
@@ -2909,19 +2941,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     });
   }
 
-  async function createNewSession() {
-    try {
-      const session = await api('/agent/sessions', { method: 'POST', body: JSON.stringify({}) });
-      if (session?.id) {
-        state.currentSessionId = session.id;
-        state.messages = [];
-        const msgs = document.getElementById('chat-messages');
-        if (msgs) msgs.innerHTML = '';
-        await loadSessions();
-        renderAgentChatEmptyState();
-      }
-    } catch (e) { console.error('New session failed:', e); }
-  }
   // -- Plugins ------------------------------------------------
   async function loadPlugins() {
     try {
@@ -5552,11 +5571,13 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   // -- Sidebar: New Chat --------------------------------------
   document.getElementById('btn-new-chat')?.addEventListener('click', () => {
     state.messages = [];
-    state.currentSessionId = null;
+    chatSessionId = null;
+    chatHistoryRequest += 1;
+    chatHistoryLoading = false;
     const msgs = document.getElementById('chat-messages');
     if (msgs) msgs.innerHTML = appText('<div class="welcome-message" style="text-align:center;padding:60px 20px;max-width:500px;margin:0 auto"><h3 style="font-family:var(--font-heading);font-size:20px;margin-bottom:8px">MLX Pilot Chat</h3><p style="font-size:14px;color:var(--text-tertiary)">Select a model and send a message.</p></div>');
-    createNewSession();
     switchTab('chat');
+    renderSidebarHistory();
   });
 
   document.getElementById('topbar-brand')?.addEventListener('click', () => switchTab('chat'));

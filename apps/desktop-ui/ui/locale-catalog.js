@@ -569,6 +569,7 @@ globalThis.MLXPilotLocaleCatalog = {
       "No model selected": "Nenhum modelo selecionado",
       "Loading conversation…": "Carregando conversa…",
       "Could not load conversation: ": "Falha ao carregar conversa: ",
+      "Could not create the conversation.": "Não foi possível criar a conversa.",
       "Select a model": "Selecionar modelo",
       "New conversation": "Nova conversa",
       "Permissions": "Permissões",

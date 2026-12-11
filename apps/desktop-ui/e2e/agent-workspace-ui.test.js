@@ -69,6 +69,7 @@ function createFixture({
   initialDownloads,
   startupResponse,
   strataHandler,
+  beforeChatStream,
   chatStreamMetrics = [],
   agentStreamMetrics = { total_tokens: 128, latency_ms: 900 },
   unavailableHealthChecks = 0,
@@ -82,6 +83,7 @@ function createFixture({
     { id: "sess-2", name: "Channels", message_count: 1 },
   ];
   let nextSession = 3;
+  const transcripts = new Map();
   const fetchCalls = [];
   const nativeWarnings = [];
   const virtualConsole = new VirtualConsole().on("warn", (...args) => nativeWarnings.push(args));
@@ -323,6 +325,8 @@ function createFixture({
     }
 
     if (path.startsWith("/agent/sessions/") && method === "GET") {
+      const id = path.split("/").at(-1);
+      if (transcripts.has(id)) return jsonResponse(transcripts.get(id));
       if (path.endsWith("/sess-2")) return jsonResponse([
         { role: "user", content: "Qual é o próximo passo?" },
         { role: "assistant", content: "Revise **a conversa**." },
@@ -339,6 +343,15 @@ function createFixture({
       nextSession += 1;
       sessions = [created, ...sessions];
       return jsonResponse(created);
+    }
+
+    if (path.startsWith("/agent/sessions/") && path.endsWith("/messages") && method === "POST") {
+      const id = path.split("/")[3];
+      const rows = transcripts.get(id) || [];
+      rows.push({ role: body.role, content: body.content, metadata_json: { chat_metrics: body.metrics } });
+      transcripts.set(id, rows);
+      sessions.find(session => session.id === id).message_count = rows.length;
+      return jsonResponse({ ok: true });
     }
 
     if (path === "/agent/plugins") {
@@ -652,6 +665,7 @@ function createFixture({
 
     if (path === "/chat/stream" && method === "POST") {
       const index = fetchCalls.filter(call => call.path === path).length - 1;
+      await beforeChatStream?.(body);
       return streamingResponse([
         JSON.stringify({ event: "status", status: "thinking" }),
         JSON.stringify({ event: "thinking_delta", delta: "Mapeando estado inicial..." }),
@@ -1101,6 +1115,56 @@ test("chat stream shows thinking and renders markdown output", async () => {
     assert.doesNotMatch(footers[1].textContent, /Decode|Prefill|Time to first token|Reasoning/);
     assert.equal(footers[1].querySelector("dd")?.textContent, "10.4 tokens/s");
   } finally {
+    fixture.cleanup();
+  }
+});
+
+test("chat reopens the saved transcript with its decode rate and keeps new chats separate", async () => {
+  let finish;
+  const delayedAnswer = new Promise(resolve => { finish = resolve; });
+  const fixture = createFixture({
+    chatStreamMetrics: [{ generation_tps: 24.56 }],
+    beforeChatStream: body => body.messages.at(-1).content.startsWith("Continue") ? delayedAnswer : undefined,
+  });
+  const { document } = fixture;
+  const send = async (text) => {
+    document.getElementById("chat-input").value = text;
+    document.getElementById("send-btn").click();
+    await flush(10);
+  };
+  try {
+    await flush();
+    document.getElementById("web-search-toggle").click();
+    await send("Pergunta da primeira conversa");
+    document.getElementById("btn-new-chat").click();
+    await send("Pergunta da segunda conversa");
+
+    const first = [...document.querySelectorAll("#chat-history .history-item")]
+      .find(item => item.textContent.includes("Sessao 3"));
+    assert.ok(first);
+    first.click();
+    await flush();
+    const thread = document.getElementById("chat-messages").textContent;
+    assert.match(thread, /Pergunta da primeira conversa/);
+    assert.match(thread, /Runtime conectado/);
+    assert.match(thread, /24\.6 tokens\/s/);
+    assert.doesNotMatch(thread, /Pergunta da segunda conversa/);
+
+    await send("Continue a primeira conversa");
+    const latest = fixture.fetchCalls.filter(call => call.path === "/chat/stream").at(-1);
+    assert.deepEqual(latest.body.messages.map(message => message.role), ["user", "assistant", "user"]);
+    assert.equal(latest.body.messages[0].content, "Pergunta da primeira conversa");
+    const second = [...document.querySelectorAll("#chat-history .history-item")]
+      .find(item => item.textContent.includes("Sessao 4"));
+    second.click();
+    await flush();
+    finish();
+    await flush(10);
+    assert.doesNotMatch(document.getElementById("chat-messages").textContent, /Continue a primeira conversa/);
+    assert.equal(fixture.fetchCalls.filter(call => call.path === "/agent/sessions/sess-3/messages").length, 4);
+    assert.equal(fixture.fetchCalls.filter(call => call.path === "/agent/sessions/sess-4/messages").length, 2);
+  } finally {
+    finish();
     fixture.cleanup();
   }
 });

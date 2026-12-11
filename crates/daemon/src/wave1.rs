@@ -356,6 +356,52 @@ pub async fn session_messages(
     Ok(Json(out))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum TranscriptRole {
+    User,
+    Assistant,
+}
+
+#[derive(Deserialize)]
+pub struct AppendMessageRequest {
+    role: TranscriptRole,
+    content: String,
+    metrics: Option<std::collections::BTreeMap<String, f64>>,
+}
+
+pub async fn session_append_message(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<AppendMessageRequest>,
+) -> ApiResult<Value> {
+    if req.content.trim().is_empty() {
+        return Err(bad_request("Message content is empty"));
+    }
+    state
+        .session_store
+        .get_meta(&id)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| not_found("Session not found"))?;
+    let message = match req.role {
+        TranscriptRole::User => SessionMessage::user(req.content),
+        TranscriptRole::Assistant => {
+            let mut message = SessionMessage::assistant(req.content);
+            message.metadata_json = req
+                .metrics
+                .map(|metrics| json!({ "chat_metrics": metrics }));
+            message
+        }
+    };
+    state
+        .session_store
+        .append(&id, &message)
+        .await
+        .map_err(internal)?;
+    Ok(ok())
+}
+
 pub async fn session_set_flags(
     State(state): State<AppState>,
     Path(id): Path<String>,
