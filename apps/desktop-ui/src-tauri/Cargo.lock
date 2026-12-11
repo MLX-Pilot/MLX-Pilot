@@ -3099,6 +3099,7 @@ dependencies = [
  "bytes",
  "chrono",
  "cron",
+ "flate2",
  "futures-util",
  "http-llm-provider",
  "llamacpp-provider",
@@ -3122,6 +3123,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "shell-words",
+ "tar",
  "tempfile",
  "thiserror 2.0.18",
  "tokio",
@@ -3133,6 +3135,7 @@ dependencies = [
  "url",
  "urlencoding",
  "uuid",
+ "zip",
 ]
 
 [[package]]
