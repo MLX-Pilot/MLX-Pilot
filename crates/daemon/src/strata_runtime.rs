@@ -8,11 +8,11 @@ use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
-use tracing::warn;
+use tracing::{info, warn};
 
 mod release;
 
@@ -20,6 +20,7 @@ const RELEASE: &str = "v0.2.29";
 const READY_TIMEOUT: Duration = Duration::from_secs(300);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(7200);
 const DEFAULT_CONTEXT: u32 = 4096;
+const STRATA_PARALLEL: u32 = 1;
 
 #[derive(Clone)]
 pub(crate) struct StrataRuntime {
@@ -43,6 +44,9 @@ struct OwnedServer {
     requested_context: u32,
     base_url: String,
     key: String,
+    profile_prepare_duration_ms: u64,
+    model_load_duration_ms: u64,
+    launch_profile: LaunchProfile,
     _directory: tempfile::TempDir,
 }
 
@@ -62,6 +66,70 @@ pub(crate) struct StrataStatus {
     pub base_url: Option<String>,
     pub model_id: Option<String>,
     pub context: Option<u32>,
+    pub profile_prepare_duration_ms: Option<u64>,
+    /// Wall time from spawning the serve child to authenticated readiness.
+    pub model_load_duration_ms: Option<u64>,
+    launch_profile: Option<LaunchProfile>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct LaunchProfile {
+    family: String,
+    variant: String,
+    requested_context: u32,
+    parallel: u32,
+    configured_kv: Option<&'static str>,
+    configured_ple: Option<&'static str>,
+    configured_drafting: Option<&'static str>,
+    configured_loop: bool,
+}
+
+impl LaunchProfile {
+    fn from_generated(selection: &ImportModel, context: u32, profile: &Value) -> Self {
+        let arg = |flag: &str| {
+            profile["args"]
+                .as_array()?
+                .windows(2)
+                .rfind(|pair| pair[0].as_str() == Some(flag))
+                .and_then(|pair| pair[1].as_str())
+        };
+        let configured_kv = match arg("--kv") {
+            Some("int8") => Some("int8"),
+            Some("fp8") => Some("fp8"),
+            Some("fp16") => Some("fp16"),
+            Some("k8v4") => Some("k8v4"),
+            Some("q4_0") => Some("q4_0"),
+            _ => None,
+        };
+        let configured_ple =
+            match arg("--ple-gguf").and_then(|path| path.rsplit(['\\', '/']).next()) {
+                Some("Qwen4-35B-A3B-PLE-Q4.gguf") => Some("q4"),
+                Some("Qwen4-35B-A3B-PLE-Q8_0.gguf") => Some("q8"),
+                _ => None,
+            };
+        let configured_drafting = match profile["drafting"].as_str() {
+            Some("dflash2") => Some("dflash2"),
+            _ if profile["qwen4_mtp"].is_string() => Some(if profile["qwen4_mtp_mode"] == "on" {
+                "mtp_on"
+            } else {
+                "mtp_auto"
+            }),
+            Some("off") => Some("off"),
+            Some("auto") => Some("auto"),
+            Some("mtp") => Some("mtp"),
+            _ => None,
+        };
+        Self {
+            family: selection.family.clone(),
+            variant: selection.variant.clone(),
+            requested_context: context,
+            parallel: STRATA_PARALLEL,
+            configured_kv,
+            configured_ple,
+            configured_drafting,
+            configured_loop: profile["qwen4_loop"].is_string(),
+        }
+    }
 }
 
 impl StrataRuntime {
@@ -94,6 +162,18 @@ impl StrataRuntime {
             base_url: state.owned.as_ref().map(|server| server.base_url.clone()),
             model_id: state.owned.as_ref().map(|server| server.model_id.clone()),
             context: state.owned.as_ref().and_then(|server| server.context),
+            profile_prepare_duration_ms: state
+                .owned
+                .as_ref()
+                .map(|server| server.profile_prepare_duration_ms),
+            model_load_duration_ms: state
+                .owned
+                .as_ref()
+                .map(|server| server.model_load_duration_ms),
+            launch_profile: state
+                .owned
+                .as_ref()
+                .map(|server| server.launch_profile.clone()),
         }
     }
 
@@ -429,17 +509,28 @@ impl StrataRuntime {
         tokio::fs::create_dir_all(&profile_dir)
             .await
             .map_err(io_error("Create Strata profile folder"))?;
+        let prepare_started = Instant::now();
         let profile = self
             .prepare_profile(&selection, &profile_dir, context, token)
             .await?;
+        let profile_prepare_duration_ms = prepare_started.elapsed().as_millis() as u64;
+        let generated = tokio::fs::read(&profile)
+            .await
+            .ok()
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+        let launch_profile = LaunchProfile::from_generated(
+            &selection,
+            context,
+            generated.as_ref().unwrap_or(&Value::Null),
+        );
         let directory =
             tempfile::tempdir_in(&self.root).map_err(io_error("Create Strata run folder"))?;
         let ready = directory.path().join("ready.json");
         let port = loopback_port()?;
         let base_url = format!("http://127.0.0.1:{port}");
         let key = uuid::Uuid::new_v4().simple().to_string();
-        let mut child = self
-            .command("strata.py", directory.path())?
+        let mut serve = self.command("strata.py", directory.path())?;
+        serve
             .arg("serve")
             .arg("--profile")
             .arg(&profile)
@@ -449,7 +540,7 @@ impl StrataRuntime {
                 "--port",
                 &port.to_string(),
                 "--parallel",
-                "1",
+                &STRATA_PARALLEL.to_string(),
                 "--max-queue",
                 "4",
                 "--queue-timeout",
@@ -464,24 +555,32 @@ impl StrataRuntime {
             .arg(&ready)
             .env("STRATA_API_KEY", &key)
             .stdout(logfile(&directory.path().join("stdout.log"))?)
-            .stderr(logfile(&directory.path().join("stderr.log"))?)
-            .spawn()
-            .map_err(io_error("Start Strata server"))?;
+            .stderr(logfile(&directory.path().join("stderr.log"))?);
+        let serve_started = Instant::now();
+        let mut child = serve.spawn().map_err(io_error("Start Strata server"))?;
         let ready_model = tokio::select! {
             _ = token.cancelled() => Err(cancelled()),
             result = wait_ready(&mut child, &ready, &base_url, &key) => result,
         };
         match ready_model {
-            Ok((model_id, actual_context)) => Ok(OwnedServer {
-                child,
-                model,
-                model_id,
-                context: actual_context,
-                requested_context: context,
-                base_url,
-                key,
-                _directory: directory,
-            }),
+            Ok((model_id, actual_context)) => {
+                let model_load_duration_ms = serve_started.elapsed().as_millis() as u64;
+                info!(%model_id, ?actual_context, ?launch_profile, profile_prepare_duration_ms,
+                    serve_readiness_duration_ms = model_load_duration_ms, "Managed Strata is ready");
+                Ok(OwnedServer {
+                    child,
+                    model,
+                    model_id,
+                    context: actual_context,
+                    requested_context: context,
+                    base_url,
+                    key,
+                    profile_prepare_duration_ms,
+                    model_load_duration_ms,
+                    launch_profile,
+                    _directory: directory,
+                })
+            }
             Err(error) => {
                 warn!(%error, "Managed Strata failed to start");
                 let _ = stop_child(&mut child).await;
@@ -528,20 +627,7 @@ impl StrataRuntime {
             // A fixed label in a per-model folder cannot alter any other model's configuration.
             command.args(["--custom-label", "MLX Pilot"]);
         }
-        if selection.family == "qwen4-35b-a3b" {
-            command.args(["--mtp", "off", "--loop", "off", "--effort", "off"]);
-            let model_dir = if selection.source.is_dir() {
-                selection.source.as_path()
-            } else {
-                selection
-                    .source
-                    .parent()
-                    .unwrap_or(selection.source.as_path())
-            };
-            if model_dir.join("Qwen4-35B-A3B-PLE-Q4.gguf").is_file() {
-                command.args(["--ple", "q4"]);
-            }
-        }
+        command.args(selection.qwen4_setup_args());
         let mut child = command
             .spawn()
             .map_err(io_error("Prepare Strata profile"))?;
@@ -582,6 +668,23 @@ struct ImportModel {
 }
 
 impl ImportModel {
+    fn qwen4_setup_args(&self) -> Vec<&'static str> {
+        if self.family != "qwen4-35b-a3b" {
+            return Vec::new();
+        }
+        // In local import mode Strata can use a compatible local sidecar, or continue without one.
+        let mut args = vec!["--mtp", "auto", "--effort", "off"];
+        let model_dir = if self.source.is_dir() {
+            self.source.as_path()
+        } else {
+            self.source.parent().unwrap_or(self.source.as_path())
+        };
+        if model_dir.join("Qwen4-35B-A3B-PLE-Q4.gguf").is_file() {
+            args.extend(["--ple", "q4"]);
+        }
+        args
+    }
+
     fn parse(plan: &Value) -> Result<Self, ProviderError> {
         if plan["file_set_status"] != "plausible"
             || plan["candidate_selection"]["launch_only"] == true
@@ -874,6 +977,55 @@ mod tests {
         assert!(ImportModel::parse(&unsafe_plan).is_err());
         unsafe_plan["candidate_selection"]["launch_only"] = json!(true);
         assert!(ImportModel::parse(&unsafe_plan).is_err());
+    }
+
+    #[test]
+    fn qwen4_profile_defers_drafting_to_strata_and_keeps_the_existing_ple() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut model = ImportModel {
+            family: "qwen4-35b-a3b".into(),
+            variant: "Compact".into(),
+            source: dir.path().join("fixture.strata"),
+            custom: false,
+        };
+        assert_eq!(
+            model.qwen4_setup_args(),
+            ["--mtp", "auto", "--effort", "off"]
+        );
+        std::fs::write(dir.path().join("Qwen4-35B-A3B-PLE-Q4.gguf"), []).unwrap();
+        assert_eq!(
+            model.qwen4_setup_args(),
+            ["--mtp", "auto", "--effort", "off", "--ple", "q4"]
+        );
+        model.family = "inkling-2-mini".into();
+        assert!(model.qwen4_setup_args().is_empty());
+    }
+
+    #[test]
+    fn readiness_profile_reports_configured_choices_without_paths_or_keys() {
+        let model = ImportModel {
+            family: "qwen4-35b-a3b".into(),
+            variant: "Compact".into(),
+            source: PathBuf::new(),
+            custom: false,
+        };
+        let profile = json!({
+            "args": ["--ple-gguf", "C:\\private\\Qwen4-35B-A3B-PLE-Q4.gguf", "--kv", "int8"],
+            "drafting": "off",
+            "qwen4_mtp": "C:\\private\\Qwen4-35B-A3B-MTP.strata",
+            "qwen4_mtp_mode": "auto",
+            "api_key": "never-report-this",
+            "env": {"PRIVATE_KEY": "never-report-this"},
+        });
+        let report =
+            serde_json::to_value(LaunchProfile::from_generated(&model, 4096, &profile)).unwrap();
+        assert_eq!(report["configured_kv"], "int8");
+        assert_eq!(report["configured_ple"], "q4");
+        assert_eq!(report["configured_drafting"], "mtp_auto");
+        assert_eq!(report["parallel"], 1);
+        let serialized = report.to_string();
+        assert!(!serialized.contains("private"));
+        assert!(!serialized.contains("never-report-this"));
     }
 
     #[tokio::test]
