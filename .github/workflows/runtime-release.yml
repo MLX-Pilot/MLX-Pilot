@@ -2,6 +2,14 @@ name: Runtime release
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the verified packages as a GitHub release
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
 
 permissions:
   contents: read
@@ -19,7 +27,11 @@ jobs:
       - uses: actions/checkout@v4
       - id: manifest
         run: |
-          version="$(jq -er '.version | strings | select(test("^[0-9]+[.][0-9]+[.][0-9]+([+-][A-Za-z0-9.+-]+)?$"))' apps/desktop-ui/src-tauri/tauri.conf.json)"
+          version="$(jq -er '.version | strings | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' apps/desktop-ui/src-tauri/tauri.conf.json)"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "Release tag $GITHUB_REF_NAME does not match app version $version" >&2
+            exit 1
+          fi
           printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
 
   linux:
@@ -64,6 +76,21 @@ jobs:
           package="$(dpkg-deb -f "$installer" Package)"
           license_path="$(dpkg-query -L "$package" | awk '/\/LICENSE$/')"
           cmp LICENSE "$license_path"
+      - name: Stage Debian and portable packages
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          RELEASE_ARCH: ${{ matrix.arch }}
+        run: |
+          install_dir="$RUNNER_TEMP/release-assets"
+          mkdir -p "$install_dir" "$RUNNER_TEMP/portable-linux"
+          installers=(apps/desktop-ui/src-tauri/target/release/bundle/deb/*.deb)
+          test "${#installers[@]}" = 1
+          installer="${installers[0]}"
+          test "$(dpkg-deb -f "$installer" Architecture)" = "$RELEASE_ARCH"
+          prefix="MLX-Pilot-$RELEASE_VERSION-linux-$RELEASE_ARCH"
+          cp "$installer" "$install_dir/$prefix.deb"
+          python3 scripts/release-gate/package-portable.py linux "$installer" "$install_dir/$prefix-portable.tar.gz"
+          tar -xzf "$install_dir/$prefix-portable.tar.gz" -C "$RUNNER_TEMP/portable-linux"
       - name: Download managed runtime, answer and reopen from cache
         run: |
           lscpu > "${{ runner.temp }}/cpu-info.txt"
@@ -74,7 +101,7 @@ jobs:
             ffmpeg -y -nostdin -loglevel error -f x11grab -framerate 5 -video_size 1440x1000 -i "$DISPLAY" -c:v libx264 -preset veryfast -pix_fmt yuv420p -movflags +faststart "$RUNNER_TEMP/runtime-reopen.mp4" &
             recorder=$!
             trap '\''kill -INT "$recorder" 2>/dev/null || true; wait "$recorder" || true; kill "$wm" 2>/dev/null || true'\'' EXIT
-            python3 scripts/release-gate/runtime-reopen.py /usr/bin/mlx-ollama-desktop "$RUNNER_TEMP/runtime-reopen"
+            python3 scripts/release-gate/runtime-reopen.py "$RUNNER_TEMP/portable-linux/MLX-Pilot/run-mlx-pilot" "$RUNNER_TEMP/runtime-reopen"
           '
           python3 -c 'import subprocess; seconds=float(subprocess.check_output(["ffprobe","-v","error","-show_entries","format=duration","-of","default=nw=1:nk=1","${{ runner.temp }}/runtime-reopen.mp4"])); assert seconds > 3'
       - name: Preserve installer, reports and recordings
@@ -95,6 +122,12 @@ jobs:
             ${{ runner.temp }}/runtime-reopen/state/ollama/active.json
             ${{ runner.temp }}/runtime-reopen/state/ollama/process.json
             ${{ runner.temp }}/runtime-reopen/state/ollama/runtime-state.json
+          if-no-files-found: error
+      - name: Upload verified Linux release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-linux-${{ matrix.arch }}-v${{ needs.version.outputs.version }}
+          path: ${{ runner.temp }}/release-assets/*
           if-no-files-found: error
 
   windows:
@@ -168,6 +201,57 @@ jobs:
           if (!(Test-Path $movie)) { throw 'Native recording missing' }
           $seconds = & ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 $movie
           if ($LASTEXITCODE -ne 0 -or [double]$seconds -le 3) { throw 'Native recording invalid' }
+      - name: Stage and smoke-test the portable Windows package
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $release = Join-Path $env:RUNNER_TEMP 'release-assets'
+          New-Item -ItemType Directory -Path $release | Out-Null
+          $prefix = "MLX-Pilot-$env:RELEASE_VERSION-windows-x64"
+          $installer, $remaining = @(Get-ChildItem apps/desktop-ui/src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
+          if (!$installer -or $remaining) { throw 'Expected exactly one installer' }
+          Copy-Item -LiteralPath $installer.FullName -Destination (Join-Path $release "$prefix-setup.exe")
+          $archive = Join-Path $release "$prefix-portable.zip"
+          python scripts/release-gate/package-portable.py windows "$env:RUNNER_TEMP/mlx-pilot-install" $archive
+          if ($LASTEXITCODE -ne 0) { throw 'Could not package portable Windows files' }
+          $portable = Join-Path $env:RUNNER_TEMP 'portable windows'
+          Expand-Archive -LiteralPath $archive -DestinationPath $portable
+          if (!(Test-Path (Join-Path $portable 'portable.marker'))) { throw 'Portable marker missing' }
+          $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+          $listener.Start()
+          $port = $listener.LocalEndpoint.Port
+          $listener.Stop()
+          $env:APP_BIND_ADDR = "127.0.0.1:$port"
+          $env:APP_OLLAMA_AUTO_START = 'false'
+          $env:APP_OLLAMA_AUTO_INSTALL = 'false'
+          $env:APP_LLAMACPP_AUTO_START = 'false'
+          $env:APP_LLAMACPP_AUTO_INSTALL = 'false'
+          $app = Start-Process -FilePath (Join-Path $portable 'mlx-ollama-desktop.exe') -WindowStyle Hidden -PassThru
+          try {
+            $base = "http://$env:APP_BIND_ADDR"
+            $dataDir = Join-Path $portable 'MLX-Pilot-Data'
+            $log = Join-Path $dataDir 'logs/desktop.log'
+            $deadline = (Get-Date).AddSeconds(60)
+            $connected = $false
+            do {
+              if ($app.HasExited) { throw 'Portable desktop exited before startup' }
+              if ((Test-Path $log) -and (Select-String -LiteralPath $log -SimpleMatch 'webview_daemon_connected' -Quiet)) {
+                $connected = $true
+                break
+              }
+              Start-Sleep -Milliseconds 250
+            } while ((Get-Date) -lt $deadline)
+            if (!$connected) { throw 'Portable WebView did not connect or write its adjacent log' }
+            $config = Invoke-RestMethod "$base/config" -TimeoutSec 5
+            $null = Invoke-RestMethod "$base/config" -Method Post -ContentType application/json -Body ($config | ConvertTo-Json -Depth 100) -TimeoutSec 5
+            if (!(Test-Path (Join-Path $dataDir 'settings.json'))) { throw 'Portable settings did not stay beside the executable' }
+            if (!(Test-Path (Join-Path $dataDir 'webview'))) { throw 'Portable WebView data did not stay beside the executable' }
+            Copy-Item -LiteralPath $log -Destination "$env:RUNNER_TEMP/portable-desktop.log"
+          } finally {
+            if (!$app.HasExited) { Stop-Process -Id $app.Id }
+          }
       - name: Preserve installer, reports and recording
         if: always()
         uses: actions/upload-artifact@v4
@@ -185,7 +269,128 @@ jobs:
             ${{ runner.temp }}/runtime-reopen/state/ollama/active.json
             ${{ runner.temp }}/runtime-reopen/state/ollama/process.json
             ${{ runner.temp }}/runtime-reopen/state/ollama/runtime-state.json
+            ${{ runner.temp }}/portable-desktop.log
           if-no-files-found: error
+      - name: Upload verified Windows release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-windows-x64-v${{ needs.version.outputs.version }}
+          path: ${{ runner.temp }}/release-assets/*
+          if-no-files-found: error
+
+  macos:
+    name: macOS Apple Silicon installer and runtime reopen
+    needs: version
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop-ui/src-tauri -> target
+          cache-on-failure: true
+      - name: Build the ad-hoc signed Apple Silicon app and DMG
+        working-directory: apps/desktop-ui
+        env:
+          APPLE_SIGNING_IDENTITY: '-'
+        run: |
+          test "$(uname -m)" = arm64
+          npm exec --yes --package=@tauri-apps/cli@2.10.0 -- tauri build --bundles app,dmg -- --locked
+      - name: Verify and exercise the DMG application
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          packages=(apps/desktop-ui/src-tauri/target/release/bundle/dmg/*.dmg)
+          test "${#packages[@]}" = 1
+          app_dir="$RUNNER_TEMP/macos-payload"
+          mount="$RUNNER_TEMP/mlx-dmg"
+          mkdir -p "$app_dir" "$mount" "$RUNNER_TEMP/release-assets"
+          hdiutil attach -readonly -nobrowse -mountpoint "$mount" "${packages[0]}"
+          trap 'hdiutil detach "$mount"' EXIT
+          ditto "$mount/MLX Pilot.app" "$app_dir/MLX Pilot.app"
+          hdiutil detach "$mount"
+          trap - EXIT
+          app="$app_dir/MLX Pilot.app"
+          name=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$RELEASE_VERSION"
+          test "$(lipo -archs "$app/Contents/MacOS/$name")" = arm64
+          cmp LICENSE "$app/Contents/Resources/LICENSE"
+          codesign --verify --deep --strict "$app"
+          python3 scripts/release-gate/runtime-reopen.py "$app/Contents/MacOS/$name" "$RUNNER_TEMP/runtime-reopen"
+          prefix="MLX-Pilot-$RELEASE_VERSION-macos-arm64"
+          cp "${packages[0]}" "$RUNNER_TEMP/release-assets/$prefix.dmg"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$RUNNER_TEMP/release-assets/$prefix-portable.zip"
+      - name: Preserve macOS validation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64-v${{ needs.version.outputs.version }}
+          path: |
+            ${{ runner.temp }}/runtime-reopen/report.json
+            ${{ runner.temp }}/runtime-reopen/console-*.log
+            ${{ runner.temp }}/runtime-reopen/desktop-*.log
+            ${{ runner.temp }}/runtime-reopen/startup-*.json
+          if-no-files-found: warn
+      - name: Upload verified macOS release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-macos-arm64-v${{ needs.version.outputs.version }}
+          path: ${{ runner.temp }}/release-assets/*
+          if-no-files-found: error
+
+  publish:
+    name: Publish verified installers and portable archives
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publish)
+    needs: [version, linux, windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+      - name: Verify assets and publish from this source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd "$RUNNER_TEMP/release-assets"
+          prefix="MLX-Pilot-$RELEASE_VERSION"
+          assets=(
+            "$prefix-linux-amd64.deb" "$prefix-linux-amd64-portable.tar.gz"
+            "$prefix-linux-arm64.deb" "$prefix-linux-arm64-portable.tar.gz"
+            "$prefix-macos-arm64.dmg" "$prefix-macos-arm64-portable.zip"
+            "$prefix-windows-x64-setup.exe" "$prefix-windows-x64-portable.zip"
+          )
+          for asset in "${assets[@]}"; do test -s "$asset"; done
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          tag="v$RELEASE_VERSION"
+          notes="$GITHUB_WORKSPACE/docs/releases/$tag.md"
+          test -s "$notes"
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            tag_options=(--verify-tag)
+          else
+            existing=$(git -C "$GITHUB_WORKSPACE" ls-remote --refs origin "refs/tags/$tag")
+            if [[ -n "$existing" ]]; then
+              echo "Tag $tag already exists. Dispatch the workflow on the existing tag." >&2
+              exit 1
+            fi
+            tag_options=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$tag" "${assets[@]}" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --title "MLX Pilot $tag" --notes-file "$notes" "${tag_options[@]}"
 
   upstream-ollama-cpu:
     name: Upstream Ollama CPU inference diagnostics ${{ matrix.slot }}
