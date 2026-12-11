@@ -32,6 +32,8 @@ Install Strata in MLX-Pilot's runtime settings, open the installed models list, 
 
 Model startup uses the packaged `setup.py` in Control mode with `--yes --no-start --no-browser`. The daemon runs the resulting profile using the packaged Python interpreter and `strata.py serve`. Its ready-file and authenticated model discovery establish readiness. The sidecar listens on an ephemeral loopback port and the daemon keeps the API key in memory. `--offline` disables remote image fetches and MCP or tool subprocesses. The daemon cancels an active installation or preparation when Stop is requested, asks the server to unload its model on normal stop and reaps the owned child process. An exited process becomes failed and a later explicit start can retry. STDOUT and STDERR are captured in individual run files, and preparation logs stay with the model profile.
 
+On Windows, the daemon launches both Control and its hardware probes without a console. A private Python launcher applies the Windows no-window flag to subprocesses created by Control, including NVIDIA probes during model preparation. It runs outside the verified upstream archive. [Windows launcher](../crates/daemon/src/strata_runtime/windows_no_console.py)
+
 On Windows the daemon also suppresses console windows for subprocesses launched by the packaged Python runtime, including hardware probes. The daemon's GUI and HTTP responses remain the operator-facing controls.
 
 | Upstream API | MLX-Pilot usage |
@@ -51,3 +53,39 @@ The smallest native Qwen4 variant for this pinned runtime is Compact with PLE-Q4
 On the RTX 5070, use current drivers satisfying the pinned CUDA 13 engine requirements. On the Mac Mini M4, use the ARM64 Control package and allow room for the Metal preparation files as well as the model weights and context. In both cases, start with a 4K text profile and verify model identity, a deterministic short answer, SSE, cancellation and a normal stop before measuring longer requests. Run each backend with the same prompt file, generation limit, context, temperature and comparable weights. Collect time to first token from the first content delta and use upstream timing fields for prefill and decode when present. Record the model hash, context, GPU driver, RAM and VRAM and whether the model cache was cold for each run. Hardware validation on one engine or quantization does not establish parity with another.
 
 The runtime currently manages one model at a time. Changing the active model or its context requires stopping the existing instance. A new profile defaults to 4,096 context tokens and one slot. The runtime accepts requests for 4,096 to 131,072 context tokens, subject to the model and machine limits Strata reports. Multimodal input, managed caller-controlled accelerator tuning, automatic retry with exponential backoff, automatic migration of existing external runtimes, and throughput parity across macOS, Linux and Windows require separate implementation or qualification. Strata embeddings are not wired in. A successful plan is evidence of an artifact format the upstream recognizes, and the engine can still reject it at load time.
+
+### Reproduce the hardware test
+
+Start MLX-Pilot with the model folder visible to the catalog. Run the harness against its local daemon.
+
+```sh
+node scripts/strata-hardware-smoke.mjs --daemon http://127.0.0.1:11435 --model qwen4-35b-a3b/Qwen4-35B-A3B-Compact.strata --context 4096 --repeats 3 --max-tokens 64
+```
+
+Repeat with `--context 8192`, `16384` or `32768` and a corresponding `--prompt-file` to exercise longer context. Stop the model between runs. Use `--compare` with a qualified backend model ID and configure the comparator to the same context and generation settings before measuring.
+
+### Windows RTX 5070 results
+
+The managed test used the RTX 5070 with 12 GB VRAM, 32 GB host RAM, CUDA 13 Q4-lite `0.1.77`, Compact with PLE-Q4, one slot and 4,096 context tokens. The app-installed Control was `0.1.78` from release `v0.2.29`. Installation took 32.6 s. The first managed start, including preparation and validation, took 174.2 s. The three measured streams followed one warm-up, under concurrent desktop load.
+
+| Client measurement | P50 | P95 | P99 |
+| --- | ---: | ---: | ---: |
+| First output | 413 ms | 445 ms | 445 ms |
+| Complete response | 5,312 ms | 7,062 ms | 7,062 ms |
+
+Warm decode rates derived from the 64-token responses ranged from 9.52 to 13.08 tokens/s. The Windows smoke also exercised nonstreaming chat, preparation cancellation, active stream disconnect followed by a successful request, tool-call output against the upstream server, and shutdown. The percentiles describe these three samples. Comparable models and longer-context measurements remain to be tested on each backend.
+
+After the console fix, a separate run of the final Windows daemon started the same 4K model in 59.7 s, returned `PING` in 2.1 s and stopped both test listeners. The observer sampled the processes 193 times during startup and inference and detected zero visible test windows.
+
+## Acceptance status
+
+| Area | Evidence and remaining qualification |
+| --- | --- |
+| Registration, setup, lifecycle and Windows use | The daemon installed the pinned Control, started the signed CUDA engine, served the Compact model, reported health and stopped its process. A Windows subprocess regression exercises console suppression with the packaged Python. |
+| Compatibility and shared storage | The pinned upstream planner reviews the file set. The UI saves a choice per catalog entry, and the native test reused the verified files in place. Sharing with Ollama depends on whether both engines expose compatible artifacts. |
+| Inference and observations | Chat, incremental SSE, cancellation, token counts, finish reason, local transport and live telemetry were exercised. The client supports OpenAI-style tool calls and JSON-object requests. Multimodal input and arbitrary JSON Schema requests through MLX-Pilot remain open. |
+| Recovery and tuning | Start can retry a stopped or failed owner. Install and preparation are cancellable. Context overrides are validated. Automatic restart with exponential backoff, accelerator overrides and external runtime connections remain open. |
+| Platforms | Windows x64 with CUDA was exercised. The Linux x64 and macOS ARM64 Control packages were verified against their SHA-256 pins. Native hardware execution on those platforms remains open. |
+| Test and source coverage | Runtime installer and lifecycle tests, daemon API tests, desktop E2E tests and the hardware smoke harness accompany the source. Longer contexts, prolonged load and comparative benchmarks require distinct runs. |
+
+Runtime provisioning is in [strata_runtime.rs](../crates/daemon/src/strata_runtime.rs) and [its release module](../crates/daemon/src/strata_runtime/release.rs). Inference, catalog compatibility, preferences, and the daemon adapter are in [strata.rs](../crates/daemon/src/strata.rs). User controls are in [the desktop interface](../apps/desktop-ui/ui/app.js). Reproduction code is in [the hardware smoke harness](../scripts/strata-hardware-smoke.mjs) and [the daemon contract test](../scripts/tests/strata-daemon.test.mjs).
