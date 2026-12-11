@@ -7,6 +7,9 @@ import { JSDOM, VirtualConsole } from "jsdom";
 const indexHtml = await readFile(new URL("../ui/index.html", import.meta.url), "utf8");
 const appJs = await readFile(new URL("../ui/app.js", import.meta.url), "utf8");
 const stylesCss = await readFile(new URL("../ui/styles.css", import.meta.url), "utf8");
+const localeCatalogJs = await readFile(new URL("../ui/locale-catalog.js", import.meta.url), "utf8");
+const localeJs = await readFile(new URL("../ui/locale.js", import.meta.url), "utf8");
+const healthOk = { status: "ok", provider: "auto", provider_ready: true, degraded: false };
 
 function jsonResponse(data, status = 200) {
   return {
@@ -66,6 +69,9 @@ function createFixture({
   initialDownloads,
   startupResponse,
   unavailableHealthChecks = 0,
+  healthResponse = () => jsonResponse(healthOk),
+  language,
+  logConnection = () => null,
   useRealTimers = false,
 } = {}) {
   let sessions = [
@@ -74,6 +80,8 @@ function createFixture({
   ];
   let nextSession = 3;
   const fetchCalls = [];
+  const nativeWarnings = [];
+  const virtualConsole = new VirtualConsole().on("warn", (...args) => nativeWarnings.push(args));
   const hiddenEnvironment = environmentResponseHidden ?? { variables: [] };
   const revealedEnvironment = environmentResponseRevealed ?? hiddenEnvironment;
   let downloads = Array.isArray(initialDownloads) ? [...initialDownloads] : [];
@@ -82,6 +90,7 @@ function createFixture({
     url: "http://localhost/",
     runScripts: "outside-only",
     pretendToBeVisual: true,
+    virtualConsole,
   });
 
   const { window } = dom;
@@ -133,7 +142,7 @@ function createFixture({
   window.open = () => {};
   window.__TAURI__ = {
     core: {
-      async invoke(command, args = {}) {
+      invoke(command, args = {}) {
         nativeCalls.push({ command, args });
         if (command === "desktop_runtime_info") {
           return {
@@ -152,6 +161,7 @@ function createFixture({
             ],
           };
         }
+        if (command === "desktop_webview_daemon_connected") return logConnection();
         if (command === "desktop_log_append" || command === "desktop_log_clear") {
           return null;
         }
@@ -177,7 +187,7 @@ function createFixture({
 
     if (path === "/health") {
       if (unavailableHealthChecks-- > 0) throw new Error("The embedded daemon is starting");
-      return jsonResponse({ status: "ok", provider: "auto", provider_ready: true, degraded: false });
+      return { url: requestUrl.href, ...healthResponse(options) };
     }
 
     if (path === "/runtime/startup" || path === "/runtime/startup/retry" || path === "/runtime/startup/cancel") {
@@ -679,6 +689,11 @@ function createFixture({
     throw new Error(`Unhandled request: ${method} ${path}`);
   };
 
+  if (language) {
+    window.localStorage.setItem("mlxPilotLanguage", language);
+    window.eval(localeCatalogJs);
+    window.eval(localeJs);
+  }
   window.eval(appJs);
 
   return {
@@ -686,11 +701,110 @@ function createFixture({
     document,
     fetchCalls,
     nativeCalls,
+    nativeWarnings,
     cleanup() {
       dom.window.close();
     },
   };
 }
+
+function webviewConnectionEndpoints(fixture) {
+  return fixture.nativeCalls
+    .filter(({ command }) => command === "desktop_webview_daemon_connected")
+    .map(({ args }) => args.endpoint);
+}
+
+for (const [language, message] of [["en-US", "Connected to"], ["pt-BR", "Conectado em"]]) {
+  test(`desktop reports connectivity in ${language} and preserves the translated message`, async (t) => {
+    const fixture = createFixture({ language });
+    t.after(() => fixture.cleanup());
+    await flush(10);
+    const endpoint = "http://127.0.0.1:11436";
+    assert.deepEqual(webviewConnectionEndpoints(fixture), [endpoint]);
+    assert.ok(fixture.nativeCalls.some(({ command, args }) =>
+      command === "desktop_log_append" && args.message === `daemon: ${message} ${endpoint}`
+    ));
+  });
+}
+
+for (const [status, phase, badge] of [
+  ["starting", "downloading", "Starting"],
+  ["degraded", "degraded", "Degraded"],
+  ["failed", "failed", "No runtime"],
+]) {
+  test(`desktop reports connectivity while runtime health is ${status}`, async (t) => {
+    const degraded = status === "degraded";
+    const fixture = createFixture({
+      healthResponse: () => jsonResponse({ status, provider: "ollama", provider_ready: false, degraded }),
+      startupResponse: {
+        phase, app_ready: true, degraded,
+        providers: [{ provider: "ollama", phase, ready: false }],
+      },
+    });
+    t.after(() => fixture.cleanup());
+    await flush(10);
+    assert.deepEqual(webviewConnectionEndpoints(fixture), ["http://127.0.0.1:11436"]);
+    assert.equal(fixture.document.getElementById("agent-daemon-status")?.textContent, badge);
+  });
+}
+
+test("desktop reports the fallback endpoint that actually responded", async (t) => {
+  const fixture = createFixture({ unavailableHealthChecks: 6 });
+  t.after(() => fixture.cleanup());
+  await flush(10);
+  assert.deepEqual(webviewConnectionEndpoints(fixture), ["http://127.0.0.1:11435"]);
+  assert.equal(fixture.fetchCalls.find(({ path }) => path === "/runtime/startup")?.url,
+    "http://127.0.0.1:11435/runtime/startup");
+});
+
+for (const [name, options] of [
+  ["unreachable daemon", { unavailableHealthChecks: Infinity }],
+  ["HTTP 503 with a health-shaped body", { healthResponse: () => jsonResponse(healthOk, 503) }],
+  ["HTTP 204", { healthResponse: () => jsonResponse(null, 204) }],
+  ["malformed JSON", { healthResponse: () => ({ ...jsonResponse(healthOk), text: async () => "{" }) }],
+  ["unrelated JSON", { healthResponse: () => jsonResponse({ ok: true }) }],
+  ["invalid readiness fields", { healthResponse: () => jsonResponse({ ...healthOk, provider_ready: "true" }) }],
+  ["unknown health status", { healthResponse: () => jsonResponse({ ...healthOk, status: "unknown" }) }],
+  ["a redirected response", { healthResponse: () => ({ ...jsonResponse(healthOk), redirected: true }) }],
+  ["a response from another port", {
+    healthResponse: () => ({ ...jsonResponse(healthOk), url: "http://127.0.0.1:11437/health" }),
+  }],
+  ["a response from the wrong path", {
+    healthResponse: () => ({ ...jsonResponse(healthOk), url: "http://127.0.0.1:11436/health/extra" }),
+  }],
+]) {
+  test(`desktop emits no connection event for ${name}`, async (t) => {
+    const fixture = createFixture(options);
+    t.after(() => fixture.cleanup());
+    await flush(10);
+    assert.deepEqual(webviewConnectionEndpoints(fixture), []);
+    assert.ok(fixture.fetchCalls.some(({ path }) => path === "/health"));
+    assert.ok(!fixture.fetchCalls.some(({ path }) => path === "/runtime/startup"));
+  });
+}
+
+test("desktop health requests bypass caches and reject redirects", async (t) => {
+  let healthRequest;
+  const fixture = createFixture({ healthResponse: (options) => {
+    healthRequest = options;
+    return jsonResponse(healthOk);
+  } });
+  t.after(() => fixture.cleanup());
+  await flush(10);
+  assert.equal(healthRequest.cache, "no-store");
+  assert.equal(healthRequest.redirect, "error");
+  assert.deepEqual(webviewConnectionEndpoints(fixture), ["http://127.0.0.1:11436"]);
+});
+
+test("desktop keeps loading and reports a rejected native log write", async (t) => {
+  const failure = new Error("native log unavailable");
+  const fixture = createFixture({ logConnection: () => Promise.reject(failure) });
+  t.after(() => fixture.cleanup());
+  await flush(10);
+  assert.deepEqual(webviewConnectionEndpoints(fixture), ["http://127.0.0.1:11436"]);
+  assert.ok(fixture.nativeWarnings.some(([, error]) => error === failure));
+  assert.equal(fixture.document.getElementById("agent-session-count")?.textContent, "2");
+});
 
 test("desktop startup retries its own daemon before falling back to another port", async () => {
   const fixture = createFixture({ unavailableHealthChecks: 2 });
@@ -700,6 +814,7 @@ test("desktop startup retries its own daemon before falling back to another port
     assert.ok(startup >= 0);
     const probes = fixture.fetchCalls.slice(0, startup).filter(entry => entry.path === "/health");
     assert.equal(probes.length, 3);
+    assert.deepEqual(webviewConnectionEndpoints(fixture), ["http://127.0.0.1:11436"]);
     assert.ok(probes.every(entry => entry.url === "http://127.0.0.1:11436/health"));
     assert.equal(fixture.document.getElementById("agent-session-count")?.textContent, "2");
   } finally {

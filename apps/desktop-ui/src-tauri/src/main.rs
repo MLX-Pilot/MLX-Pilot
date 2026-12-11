@@ -5,12 +5,13 @@ use std::fs::{self, OpenOptions};
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::PathBuf;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use tauri::Manager;
 
 static DAEMON_BOOTSTRAPPED: OnceLock<()> = OnceLock::new();
 static DAEMON_BASE_URL: OnceLock<String> = OnceLock::new();
 static DESKTOP_LOG_PATH: OnceLock<PathBuf> = OnceLock::new();
+static DESKTOP_LOG_WRITE_LOCK: Mutex<()> = Mutex::new(());
 
 const DEFAULT_DAEMON_HOST: &str = "127.0.0.1";
 const DEFAULT_DAEMON_PORT: u16 = 11435;
@@ -74,10 +75,14 @@ fn unix_timestamp_millis() -> u128 {
         .unwrap_or_default()
 }
 
-fn append_desktop_log_line(level: &str, message: &str) {
+fn append_desktop_log_line(level: &str, message: &str) -> Result<(), String> {
+    let _guard = DESKTOP_LOG_WRITE_LOCK
+        .lock()
+        .map_err(|error| error.to_string())?;
     let path = desktop_log_path();
     if let Some(parent) = path.parent() {
-        let _ = fs::create_dir_all(parent);
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("failed to create log directory: {error}"))?;
     }
 
     let sanitized = message.replace(['\r', '\n'], " ");
@@ -88,9 +93,12 @@ fn append_desktop_log_line(level: &str, message: &str) {
         sanitized.trim()
     );
 
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
-        let _ = file.write_all(line.as_bytes());
-    }
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .and_then(|mut file| file.write_all(line.as_bytes()))
+        .map_err(|error| format!("failed to append desktop log: {error}"))
 }
 
 fn read_desktop_log_tail(limit: usize) -> Vec<String> {
@@ -133,12 +141,39 @@ fn desktop_log_snapshot(limit: Option<usize>) -> DesktopLogSnapshot {
 }
 
 #[tauri::command]
-fn desktop_log_append(level: String, message: String) {
-    append_desktop_log_line(&level, &message);
+fn desktop_log_append(level: String, message: String) -> Result<(), String> {
+    append_desktop_log_line(&level, &message)
+}
+
+#[tauri::command]
+fn desktop_webview_daemon_connected(endpoint: String) -> Result<(), String> {
+    let url = tauri::Url::parse(&endpoint).map_err(|_| "invalid daemon endpoint")?;
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.query().is_some()
+        || url.fragment().is_some()
+    {
+        return Err("invalid daemon endpoint".into());
+    }
+
+    let event = serde_json::json!({
+        "event": "webview_daemon_connected",
+        "endpoint": endpoint,
+        "launch_id": std::env::var("MLX_PILOT_DESKTOP_LAUNCH_ID").ok(),
+    });
+    let result = append_desktop_log_line("info", &format!("event: {event}"));
+    if let Err(error) = &result {
+        eprintln!("failed to record WebView daemon connection: {error}");
+    }
+    result
 }
 
 #[tauri::command]
 fn desktop_log_clear() -> Result<(), String> {
+    let _guard = DESKTOP_LOG_WRITE_LOCK
+        .lock()
+        .map_err(|error| error.to_string())?;
     let path = desktop_log_path();
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)
@@ -285,7 +320,7 @@ fn configure_embedded_llamacpp(app: &tauri::App) {
 
     for candidate in candidates {
         if candidate.is_file() {
-            append_desktop_log_line(
+            let _ = append_desktop_log_line(
                 "info",
                 &format!("using bundled llama-server at {}", candidate.display()),
             );
@@ -298,7 +333,7 @@ fn configure_embedded_llamacpp(app: &tauri::App) {
         }
     }
 
-    append_desktop_log_line(
+    let _ = append_desktop_log_line(
         "info",
         "llama.cpp engine will be resolved by the daemon from the configured path, local cache or PATH",
     );
@@ -307,22 +342,22 @@ fn configure_embedded_llamacpp(app: &tauri::App) {
 fn bootstrap_embedded_daemon() {
     if !should_bootstrap_embedded_daemon() {
         let _ = current_daemon_url();
-        append_desktop_log_line("info", "embedded daemon disabled by environment");
+        let _ = append_desktop_log_line("info", "embedded daemon disabled by environment");
         return;
     }
 
     let bind_addr = resolve_embedded_daemon_bind_addr();
     let daemon_url = store_daemon_url(&bind_addr);
-    append_desktop_log_line("info", &format!("embedded daemon binding to {daemon_url}"));
+    let _ = append_desktop_log_line("info", &format!("embedded daemon binding to {daemon_url}"));
 
     if DAEMON_BOOTSTRAPPED.set(()).is_err() {
-        append_desktop_log_line("info", "embedded daemon already bootstrapped");
+        let _ = append_desktop_log_line("info", "embedded daemon already bootstrapped");
         return;
     }
 
     tauri::async_runtime::spawn(async {
         if let Err(error) = mlx_ollama_daemon::run().await {
-            append_desktop_log_line(
+            let _ = append_desktop_log_line(
                 "error",
                 &format!("embedded daemon failed to start: {error}"),
             );
@@ -337,10 +372,11 @@ fn main() {
             desktop_runtime_info,
             desktop_log_snapshot,
             desktop_log_append,
+            desktop_webview_daemon_connected,
             desktop_log_clear
         ])
         .setup(|app| {
-            append_desktop_log_line("info", "desktop shell starting");
+            let _ = append_desktop_log_line("info", "desktop shell starting");
             configure_embedded_llamacpp(app);
             bootstrap_embedded_daemon();
 
