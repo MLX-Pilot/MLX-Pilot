@@ -382,9 +382,15 @@ fn configure_portable_paths() {
     for (name, path) in [
         ("APP_SETTINGS_PATH", data.join("settings.json")),
         ("APP_MODELS_DIR", data.join("models")),
-        ("APP_OLLAMA_RUNTIME_ROOT", data.join("ollama").join("runtime")),
+        (
+            "APP_OLLAMA_RUNTIME_ROOT",
+            data.join("ollama").join("runtime"),
+        ),
         ("OLLAMA_MODELS", data.join("ollama").join("models")),
-        ("MLX_PILOT_DESKTOP_LOG", data.join("logs").join("desktop.log")),
+        (
+            "MLX_PILOT_DESKTOP_LOG",
+            data.join("logs").join("desktop.log"),
+        ),
         ("WEBVIEW2_USER_DATA_FOLDER", data.join("webview")),
     ] {
         if std::env::var_os(name).is_none() {
