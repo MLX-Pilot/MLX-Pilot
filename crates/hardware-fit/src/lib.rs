@@ -869,7 +869,10 @@ fn apply_simulated_mac(profile: &mut HardwareProfile, chip: &str, memory_gb: f64
 // ── Internal helpers ───────────────────────────────────────────────────────
 
 async fn run_cmd(cmd: &str, args: &[&str]) -> Result<String, String> {
-    let output = tokio::process::Command::new(cmd)
+    let mut command = tokio::process::Command::new(cmd);
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    let output = command
         .args(args)
         .output()
         .await
@@ -885,18 +888,20 @@ async fn run_cmd(cmd: &str, args: &[&str]) -> Result<String, String> {
 }
 
 fn find_binary(names: &[&str], extra_paths: &[&str]) -> Option<String> {
-    // Try names directly first (will use PATH)
+    let locator = if cfg!(windows) { "where.exe" } else { "which" };
     for name in names {
-        if let Ok(output) = std::process::Command::new("which").arg(name).output() {
-            if output.status.success() {
-                return Some(name.to_string());
-            }
+        let mut command = std::process::Command::new(locator);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         }
-        // Windows: try "where"
-        if let Ok(output) = std::process::Command::new("where").arg(name).output() {
-            if output.status.success() {
-                return Some(name.to_string());
-            }
+        if command
+            .arg(name)
+            .output()
+            .is_ok_and(|output| output.status.success())
+        {
+            return Some(name.to_string());
         }
     }
 
@@ -904,20 +909,6 @@ fn find_binary(names: &[&str], extra_paths: &[&str]) -> Option<String> {
     for path in extra_paths {
         if std::path::Path::new(path).exists() {
             return Some(path.to_string());
-        }
-    }
-
-    // On Windows, try the bare name — it might be on PATH
-    if cfg!(windows) {
-        for name in names {
-            let output = std::process::Command::new("cmd")
-                .args(["/c", "where", name])
-                .output();
-            if let Ok(out) = output {
-                if out.status.success() {
-                    return Some(name.to_string());
-                }
-            }
         }
     }
 
