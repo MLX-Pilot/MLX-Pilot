@@ -133,6 +133,8 @@ pub struct GenerationOptions {
     pub max_tokens: Option<u32>,
     #[serde(default)]
     pub top_p: Option<f32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stop: Vec<String>,
     #[serde(default)]
     pub airllm_enabled: Option<bool>,
     #[serde(default)]

@@ -455,7 +455,7 @@ impl ModelProvider for LlamaCppProvider {
         }
 
         let models_dir = self.cfg.models_dir.clone();
-        let files = task::spawn_blocking(move || discover_gguf_models(&models_dir))
+        let files = task::spawn_blocking(move || discover_model_files(&models_dir, "gguf"))
             .await
             .map_err(|error| ProviderError::Io {
                 context: "joining llama.cpp model discovery task".to_string(),
@@ -618,23 +618,41 @@ fn extract_chat_content(body: &Value) -> String {
     String::new()
 }
 
-fn discover_gguf_models(root: &Path) -> Result<Vec<PathBuf>, io::Error> {
+pub fn discover_model_files(root: &Path, extension: &str) -> Result<Vec<PathBuf>, io::Error> {
     let mut out = Vec::new();
-    collect_gguf_files(root, 0, &mut out)?;
+    collect_model_files(root, extension, 0, &mut out)?;
     Ok(out)
 }
 
-fn collect_gguf_files(path: &Path, depth: usize, out: &mut Vec<PathBuf>) -> Result<(), io::Error> {
+fn collect_model_files(
+    path: &Path,
+    extension: &str,
+    depth: usize,
+    out: &mut Vec<PathBuf>,
+) -> Result<(), io::Error> {
     if depth > 8 || !path.exists() {
         return Ok(());
     }
 
     if path.is_file() {
-        if path
-            .extension()
-            .and_then(|value| value.to_str())
-            .map(|value| value.eq_ignore_ascii_case("gguf"))
-            .unwrap_or(false)
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let companion = match extension {
+            "gguf" => ["mmproj", "mtp-", "dspark", "imatrix", "qwen4-35b-a3b-ple-"]
+                .iter()
+                .any(|prefix| name.starts_with(prefix)),
+            "strata" => name.contains("vision") || name.contains("engram"),
+            _ => false,
+        };
+        if !companion
+            && path
+                .extension()
+                .and_then(|value| value.to_str())
+                .map(|value| value.eq_ignore_ascii_case(extension))
+                .unwrap_or(false)
         {
             out.push(path.to_path_buf());
         }
@@ -651,7 +669,7 @@ fn collect_gguf_files(path: &Path, depth: usize, out: &mut Vec<PathBuf>) -> Resu
             continue;
         }
 
-        collect_gguf_files(&candidate, depth + 1, out)?;
+        collect_model_files(&candidate, extension, depth + 1, out)?;
     }
 
     Ok(())

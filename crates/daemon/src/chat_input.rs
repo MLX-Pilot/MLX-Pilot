@@ -11,7 +11,7 @@ pub(crate) fn validate_model_id(raw: &str) -> Result<(), &'static str> {
     }
     let (display_name, _) = crate::normalize_display_model_id(raw);
     let id = match display_name.split_once("::") {
-        Some(("mlx" | "llama" | "ollama", name)) => name,
+        Some(("mlx" | "llama" | "ollama" | "strata", name)) => name,
         _ => match display_name.split_once(':') {
             Some((provider, name)) if CLOUD_PROVIDERS.contains(&provider) => name,
             _ => display_name.as_str(),
@@ -44,6 +44,9 @@ pub(crate) fn validate_chat(request: &ChatRequest) -> Result<(), &'static str> {
     validate_model_id(&request.model_id)?;
     if request.messages.is_empty() {
         return Err("messages cannot be empty");
+    }
+    for sequence in &request.options.stop {
+        text(sequence)?;
     }
     for turn in &request.messages {
         text(&turn.content)?;
@@ -160,6 +163,7 @@ mod tests {
             "",
             "   ",
             "ollama::",
+            "strata::",
             "mlx:: [MLX]",
             "openai:",
             "id\nlinha",

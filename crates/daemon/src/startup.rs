@@ -196,12 +196,19 @@ impl StartupCoordinator {
         true
     }
 
-    pub async fn snapshot(&self, ollama: &OllamaProvider) -> StartupSnapshot {
+    pub async fn snapshot(&self, ollama: &OllamaProvider, strata_ready: bool) -> StartupSnapshot {
         let ollama_status = ollama.runtime_status().await;
         let mlx = self.mlx.read().await.clone();
         let llamacpp = self.llamacpp.read().await.clone();
         let ollama_view = ollama_provider_view(&ollama_status);
-        let providers = vec![ollama_view, llamacpp, mlx];
+        let mut providers = vec![ollama_view, llamacpp, mlx];
+        if strata_ready {
+            providers.push(ProviderStartupStatus::ready(
+                "strata",
+                "Strata is serving on loopback",
+                None,
+            ));
+        }
         let applicable = providers
             .iter()
             .filter(|provider| provider.applicable)
@@ -330,7 +337,7 @@ mod tests {
             Some("llama-server".into()),
         );
         let ollama = OllamaProvider::new(OllamaProviderConfig::default());
-        let status = startup.snapshot(&ollama).await;
+        let status = startup.snapshot(&ollama, false).await;
         assert!(status.app_ready);
         assert!(status.degraded);
         assert_eq!(status.providers.iter().filter(|p| p.ready).count(), 1);
@@ -342,7 +349,7 @@ mod tests {
     async fn all_engines_pending_does_not_claim_inference_is_ready() {
         let startup = StartupCoordinator::default();
         let ollama = OllamaProvider::new(OllamaProviderConfig::default());
-        let status = startup.snapshot(&ollama).await;
+        let status = startup.snapshot(&ollama, false).await;
         assert!(!status.app_ready);
         assert!(!status.providers.iter().any(|p| p.ready));
         assert!(!status.degraded);

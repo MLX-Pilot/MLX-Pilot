@@ -2863,7 +2863,7 @@ fn is_local_base_url(url: &str) -> bool {
 fn provider_allowed_in_airgap(provider_id: &str, base_url: &str) -> bool {
     matches!(
         provider_id.trim().to_ascii_lowercase().as_str(),
-        "mlx" | "llamacpp" | "ollama"
+        "mlx" | "llamacpp" | "ollama" | "strata"
     ) || (provider_id.trim().eq_ignore_ascii_case("custom") && is_local_base_url(base_url))
 }
 
@@ -3119,6 +3119,12 @@ fn resolve_provider(
             provider: state.ollama_provider.clone(),
             runtime,
         }),
+        "strata" => Ok(ResolvedProvider {
+            provider_name: "strata".to_string(),
+            model_id: model.to_string(),
+            provider: state.strata_provider.clone(),
+            runtime: None,
+        }),
         "anthropic" => {
             let provider = HttpLlmProvider::new(HttpLlmProviderConfig {
                 provider_name: "anthropic".to_string(),
@@ -3263,10 +3269,15 @@ fn normalize_agent_model_id(provider: &str, model_id: &str) -> String {
         .strip_suffix(" [Ollama]")
         .or_else(|| trimmed.strip_suffix(" [MLX]"))
         .or_else(|| trimmed.strip_suffix(" [llama.cpp]"))
+        .or_else(|| trimmed.strip_suffix(" [Strata]"))
         .unwrap_or(trimmed)
         .trim();
 
     match provider {
+        "strata" => stripped_suffix
+            .strip_prefix("strata::")
+            .unwrap_or(stripped_suffix)
+            .to_string(),
         "ollama" => stripped_suffix
             .strip_prefix("ollama::")
             .unwrap_or(stripped_suffix)
@@ -3920,6 +3931,16 @@ pub(crate) async fn execute_agent_request(
                 .map(|profile| profile.model_id.clone())
         })
         .unwrap_or_else(|| agent_cfg.model_id.clone());
+    let provider = if model_id.starts_with("strata::")
+        || (matches!(
+            provider.as_str(),
+            "llamacpp" | "llama" | "llama.cpp" | "local" | "auto"
+        ) && state.strata_provider.prefers_strata(&model_id).await)
+    {
+        "strata".to_string()
+    } else {
+        provider
+    };
     let base_url = request
         .base_url
         .clone()
@@ -4061,7 +4082,9 @@ pub(crate) async fn execute_agent_request(
         run_agent_once(state, &agent_cfg, &request, primary, workspace.clone()).await;
     match primary_result {
         Ok(response) => Ok(response),
-        Err(err) if !fallback_enabled || err.error != "provider_error" => Err(err),
+        Err(err) if !fallback_enabled || provider == "strata" || err.error != "provider_error" => {
+            Err(err)
+        }
         Err(err) => {
             warn!("primary provider failed, trying fallback: {}", err.error);
             let fallback = registry.resolve(
@@ -4459,6 +4482,22 @@ pub async fn agent_providers(
                 .unwrap_or_default()
                 .into_iter()
                 .map(|m| m.id)
+                .collect(),
+        },
+        AgentProviderInfo {
+            id: "strata".to_string(),
+            name: "Strata".to_string(),
+            kind: "local".to_string(),
+            requires_api_key: false,
+            supports_tool_calling: state.strata_provider.supports_tools().await,
+            supports_streaming: false,
+            default_base_url: None,
+            models: state
+                .strata_provider
+                .local_entries()
+                .await
+                .into_iter()
+                .map(|model| model.id)
                 .collect(),
         },
         AgentProviderInfo {

@@ -18,6 +18,8 @@ mod runtime_doctor;
 mod search;
 mod secrets_vault;
 mod startup;
+mod strata;
+mod strata_runtime;
 mod wave1;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -72,6 +74,7 @@ struct AppState {
     mlx_provider: Arc<MlxProvider>,
     llamacpp_provider: Arc<LlamaCppProvider>,
     ollama_provider: Arc<OllamaProvider>,
+    strata_provider: Arc<strata::StrataProvider>,
     brave_api_key: Option<String>,
     catalog: Arc<CatalogService>,
     chat_runtime: ChatRuntimeConfig,
@@ -128,6 +131,7 @@ enum RoutedProvider {
     Mlx,
     Llamacpp,
     Ollama,
+    Strata,
 }
 
 const WORKSPACE_MARKERS: &[&str] = &["skills", ".claude/skills", ".codex/skills"];
@@ -443,6 +447,11 @@ pub async fn run() -> anyhow::Result<()> {
     })?);
 
     let state_db_path = resolve_state_db_path();
+    let strata_provider = Arc::new(strata::StrataProvider::new(
+        AppConfig::get_settings_path().with_file_name("strata"),
+        cfg.models_dir.clone(),
+        cfg.remote_downloads_dir.clone(),
+    )?);
 
     let vault = SecretsVault::open(
         AppConfig::get_settings_path()
@@ -502,6 +511,7 @@ pub async fn run() -> anyhow::Result<()> {
         mlx_provider: mlx_provider.clone(),
         llamacpp_provider,
         ollama_provider,
+        strata_provider,
         brave_api_key: cfg.brave_api_key.clone(),
         catalog,
         chat_runtime: ChatRuntimeConfig {
@@ -609,12 +619,22 @@ pub async fn run() -> anyhow::Result<()> {
         .route("/runtime/startup", get(runtime_startup_get))
         .route("/runtime/startup/retry", post(runtime_startup_retry))
         .route("/runtime/startup/cancel", post(runtime_startup_cancel))
+        .route("/runtime/strata", get(strata::status))
+        .route("/runtime/strata/install", post(strata::install))
+        .route("/runtime/strata/start", post(strata::start))
+        .route("/runtime/strata/stop", post(strata::stop))
+        .route("/runtime/strata/metrics", get(strata::metrics))
+        .route("/runtime/strata/capabilities", get(strata::capabilities))
         .route(
             "/runtime/doctor",
             get(runtime_doctor_get).post(runtime_doctor_run),
         )
         .route("/models", get(list_models))
         .route("/models/all", get(list_models_all))
+        .route(
+            "/models/backend",
+            get(strata::model_backends).post(strata::set_model_backend),
+        )
         .route("/models/rename", post(rename_model))
         .route("/models/{model_id}", delete(delete_model))
         .route("/chat", post(chat))
@@ -999,7 +1019,7 @@ fn init_tracing() {
 }
 
 async fn health(State(state): State<AppState>) -> Json<HealthBody> {
-    let startup = state.startup.snapshot(&state.ollama_provider).await;
+    let startup = startup_snapshot(&state).await;
     Json(health_body(state.provider_mode, &startup))
 }
 
@@ -1027,7 +1047,7 @@ fn health_body(mode: LocalProviderMode, startup: &startup::StartupSnapshot) -> H
 }
 
 async fn runtime_startup_get(State(state): State<AppState>) -> Json<startup::StartupSnapshot> {
-    Json(state.startup.snapshot(&state.ollama_provider).await)
+    Json(startup_snapshot(&state).await)
 }
 
 async fn runtime_startup_retry(State(state): State<AppState>) -> Json<startup::StartupSnapshot> {
@@ -1038,12 +1058,22 @@ async fn runtime_startup_retry(State(state): State<AppState>) -> Json<startup::S
         state.ollama_provider.clone(),
         selected_startup_ollama_model(&cfg),
     );
-    Json(state.startup.snapshot(&state.ollama_provider).await)
+    Json(startup_snapshot(&state).await)
 }
 
 async fn runtime_startup_cancel(State(state): State<AppState>) -> Json<startup::StartupSnapshot> {
     state.ollama_provider.cancel_runtime_operation();
-    Json(state.startup.snapshot(&state.ollama_provider).await)
+    Json(startup_snapshot(&state).await)
+}
+
+async fn startup_snapshot(state: &AppState) -> startup::StartupSnapshot {
+    state
+        .startup
+        .snapshot(
+            &state.ollama_provider,
+            state.strata_provider.is_ready().await,
+        )
+        .await
 }
 
 fn selected_startup_ollama_model(cfg: &AppConfig) -> Option<String> {
@@ -1530,6 +1560,7 @@ async fn chat_stream(
         RoutedProvider::Ollama => {
             spawn_ollama_stream(state.ollama_provider.clone(), normalized_request)
         }
+        RoutedProvider::Strata => state.strata_provider.stream(normalized_request),
     };
 
     let stream = ReceiverStream::new(receiver).map(|event| {
@@ -1557,7 +1588,7 @@ mod tests {
     async fn health_readiness_matches_the_selected_provider_during_background_preparation() {
         let coordinator = crate::startup::StartupCoordinator::default();
         let ollama = ollama_provider::OllamaProvider::new(Default::default());
-        let mut snapshot = coordinator.snapshot(&ollama).await;
+        let mut snapshot = coordinator.snapshot(&ollama, false).await;
         snapshot.app_ready = true;
         snapshot.degraded = true;
         let llama = snapshot
@@ -2189,8 +2220,12 @@ async fn list_chat_models(state: &AppState) -> Result<Vec<ModelDescriptor>, Prov
             let ollama_future =
                 tokio::time::timeout(Duration::from_secs(2), state.ollama_provider.list_models());
 
-            let (mlx_result, llamacpp_result, ollama_result) =
-                tokio::join!(mlx_future, llamacpp_future, ollama_future);
+            let (mlx_result, llamacpp_result, ollama_result, strata_models) = tokio::join!(
+                mlx_future,
+                llamacpp_future,
+                ollama_future,
+                state.strata_provider.local_entries()
+            );
 
             let mlx_models = match mlx_result {
                 Ok(Ok(models)) => models,
@@ -2228,7 +2263,7 @@ async fn list_chat_models(state: &AppState) -> Result<Vec<ModelDescriptor>, Prov
                 }
             };
 
-            let mut combined = Vec::new();
+            let mut combined = strata_models;
             for model in mlx_models {
                 combined.push(ModelDescriptor {
                     id: qualify_local_model_id("mlx", &model.id),
@@ -2313,6 +2348,12 @@ fn annotate_agent_model_compatibility(mut model: ModelDescriptor) -> ModelDescri
                 false,
             )
         }
+    } else if model.provider == "strata" {
+        (
+            model.agent_tool_mode.clone(),
+            model.agent_tool_reason.clone(),
+            false,
+        )
     } else {
         (
             Some("chat_only".to_string()),
@@ -2433,7 +2474,9 @@ async fn chat_with_routing(
     match send_chat_with_provider(state, routed.provider, request.clone()).await {
         Ok(response) => Ok(response),
         Err(error)
-            if provider_pinned || !matches!(state.provider_mode, LocalProviderMode::Auto) =>
+            if provider_pinned
+                || routed.provider == RoutedProvider::Strata
+                || !matches!(state.provider_mode, LocalProviderMode::Auto) =>
         {
             Err(error)
         }
@@ -2481,6 +2524,13 @@ async fn route_model_request(
     if trimmed.is_empty() {
         return Err(ProviderError::InvalidRequest {
             details: "model_id cannot be empty".to_string(),
+        });
+    }
+
+    if trimmed.starts_with("strata::") || state.strata_provider.prefers_strata(trimmed).await {
+        return Ok(RoutedModel {
+            provider: RoutedProvider::Strata,
+            normalized_model_id: trimmed.to_string(),
         });
     }
 
@@ -2582,6 +2632,9 @@ async fn route_model_request(
                 RoutedProvider::Mlx => {
                     debug!("mlx unavailable while routing model '{trimmed}': {error}");
                 }
+                RoutedProvider::Strata => {
+                    debug!("strata unavailable while routing model '{trimmed}': {error}");
+                }
             },
         }
     }
@@ -2607,6 +2660,7 @@ async fn send_chat_with_provider(
         RoutedProvider::Mlx => state.mlx_provider.chat(request).await,
         RoutedProvider::Llamacpp => state.llamacpp_provider.chat(request).await,
         RoutedProvider::Ollama => state.ollama_provider.chat(request).await,
+        RoutedProvider::Strata => state.strata_provider.chat(request).await,
     }
 }
 
@@ -2618,6 +2672,7 @@ async fn list_models_for_provider(
         RoutedProvider::Mlx => state.mlx_provider.list_models().await,
         RoutedProvider::Llamacpp => state.llamacpp_provider.list_models().await,
         RoutedProvider::Ollama => state.ollama_provider.list_models().await,
+        RoutedProvider::Strata => state.strata_provider.list_models().await,
     }
 }
 
@@ -2653,6 +2708,7 @@ fn request_has_explicit_provider(model_id: &str) -> bool {
     trimmed.starts_with("mlx::")
         || trimmed.starts_with("ollama::")
         || trimmed.starts_with("llama::")
+        || trimmed.starts_with("strata::")
         || trimmed.ends_with(" [MLX]")
         || trimmed.ends_with(" [Ollama]")
         || trimmed.ends_with(" [llama.cpp]")
@@ -2677,6 +2733,10 @@ fn normalize_display_model_id(model_id: &str) -> (String, Option<RoutedProvider>
 
     if let Some(value) = trimmed.strip_suffix(" [llama.cpp]") {
         return (value.trim().to_string(), Some(RoutedProvider::Llamacpp));
+    }
+
+    if let Some(value) = trimmed.strip_suffix(" [Strata]") {
+        return (value.trim().to_string(), Some(RoutedProvider::Strata));
     }
 
     (trimmed.to_string(), None)

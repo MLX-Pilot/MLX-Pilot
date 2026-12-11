@@ -263,6 +263,8 @@ pub async fn build_unified_models(
                 crate::qualify_local_model_id("ollama", &m.id)
             } else if m.provider == "llamacpp" {
                 crate::qualify_local_model_id("llama", &m.id)
+            } else if m.provider == "strata" {
+                crate::qualify_local_model_id("strata", &m.id)
             } else {
                 crate::qualify_local_model_id("mlx", &m.id)
             };

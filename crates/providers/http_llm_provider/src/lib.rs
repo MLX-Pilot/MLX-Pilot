@@ -547,6 +547,8 @@ struct OpenAiRequestBody {
     #[serde(skip_serializing_if = "Option::is_none")]
     top_p: Option<f32>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    stop: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     tools: Vec<OpenAiToolDefinition>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_choice: Option<String>,
@@ -703,6 +705,7 @@ fn map_openai_request(request: &ChatToolsRequest) -> OpenAiRequestBody {
         temperature: request.options.temperature,
         max_tokens: request.options.max_tokens,
         top_p: request.options.top_p,
+        stop: request.options.stop.clone(),
         tool_choice: if tools.is_empty() {
             None
         } else {
