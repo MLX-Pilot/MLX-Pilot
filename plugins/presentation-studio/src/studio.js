@@ -151,6 +151,7 @@ async function refreshProjects() {
       )
       .join("");
   if (state.doc) $("projects").value = state.doc.id;
+  return docs;
 }
 async function load(id) {
   if (state.busy) return;
@@ -178,11 +179,12 @@ async function load(id) {
 async function create() {
   if (state.busy) return;
   if (state.dirty) await save();
+  const sequence = ++state.loadSequence;
   const doc = await api("/presentations", {
     method: "POST",
     body: JSON.stringify({ title: studioText("My presentation") }),
   });
-  state.loadSequence++;
+  if (sequence !== state.loadSequence) return;
   state.doc = doc;
   state.index = 0;
   state.selected = null;
@@ -192,7 +194,9 @@ async function create() {
   $("chat-mode").value = "create";
   $("creation-progress").textContent = "";
   await refreshProjects();
+  if (sequence !== state.loadSequence) return;
   status(studioText("Choose a layout or describe your idea."));
+  return doc;
 }
 function source() {
   if (!state.doc) return "";
@@ -1170,9 +1174,10 @@ if (root) {
       if (file.size > 24 * 1024 * 1024)
         throw new Error(studioText("Project exceeds the 24 MB limit."));
       const doc = JSON.parse(await file.text());
-      await create();
-      doc.id = state.doc.id;
-      doc.revision = state.doc.revision;
+      const created = await create();
+      if (!created) return;
+      doc.id = created.id;
+      doc.revision = created.revision;
       const saved = await api(`/presentations/${doc.id}`, {
         method: "PUT",
         body: JSON.stringify({ base_revision: doc.revision, document: doc }),
@@ -1258,6 +1263,22 @@ if (root) {
       document.querySelector('[data-panel="plugins"]').click();
   }
   $("install-plugin").closest("label").hidden = true;
+  let opening = false;
+  async function openInitialProject() {
+    if (opening || state.doc) return;
+    opening = true;
+    const sequence = state.loadSequence;
+    try {
+      void models();
+      const docs = await refreshProjects();
+      // A manual selection always takes priority over the initial project.
+      if (state.doc || state.loadSequence !== sequence) return;
+      if (docs.length) await load(docs[0].id);
+      else await create();
+    } finally {
+      opening = false;
+    }
+  }
   window.addEventListener("mlx:plugins-changed", ({ detail }) => {
     const enabled = (id) => pluginAvailable(detail.plugins, id);
     if (!enabled("presentation_templates") || !enabled("presentation"))
@@ -1265,14 +1286,7 @@ if (root) {
     if (!enabled("presentation")) {
       clearTimeout(state.saveTimer);
       state.chatController?.abort();
-    } else if (!state.doc)
-      Promise.all([refreshProjects(), models()])
-        .then(async () => {
-          const docs = await api("/presentations");
-          if (docs.length) await load(docs[0].id);
-          else await create();
-        })
-        .catch(report);
+    } else openInitialProject().catch(report);
   });
   new ResizeObserver(scaleCanvas).observe($("viewport"));
   window.addEventListener("beforeunload", (e) => {
@@ -1312,11 +1326,5 @@ if (root) {
     load,
     refreshProjects,
   };
-  Promise.all([refreshProjects(), models()])
-    .then(async () => {
-      const docs = await api("/presentations");
-      if (docs.length) await load(docs[0].id);
-      else await create();
-    })
-    .catch(report);
+  openInitialProject().catch(report);
 }

@@ -189,14 +189,33 @@ export async function runPluginBrowserSmoke({ outputDir = process.env.RELEASE_GA
     assert.equal(doc.title, created.title);
     const original = await getDoc();
     assert.ok(original.slides.some(slide => slide.notes.includes(book.title)));
-    // Reopening the desktop refreshes the editor's project inventory through the real API.
-    await page.reload();
+    // A slow model catalog must not replace the user's project when it arrives.
+    const modelsUrl = daemon.baseUrl + '/models/all';
+    await page.addInitScript(url => {
+      const fetch = window.fetch.bind(window);
+      const held = new Promise(resolve => { window.releaseCatalog = resolve; });
+      window.fetch = async (...args) => {
+        const response = await fetch(...args);
+        if (response.url === url) await held;
+        return response;
+      };
+    }, modelsUrl);
+    await Promise.all([page.waitForResponse(modelsUrl), page.reload()]);
     await openSection('presentations');
     await page.locator('#ps-projects').selectOption(doc.id);
     await page.waitForFunction(title => document.querySelector('#ps-title')?.value === title, original.title);
+    await page.evaluate(() => window.releaseCatalog());
+    await page.locator('#ps-model option').first().waitFor({ state: 'attached' });
+    assert.equal(await page.evaluate(() => window.PresentationStudio.getDocument().id), doc.id);
     const studioTitle = 'Caderno de design editorial';
     const docUrl = daemon.baseUrl + '/presentations/' + doc.id;
-    const studioSave = () => page.waitForResponse(r => r.url() === docUrl && r.request().method() === 'PUT');
+    const studioSave = async () => {
+      const response = await page.waitForResponse(r =>
+        r.url().startsWith(daemon.baseUrl + '/presentations/') && r.request().method() === 'PUT');
+      assert.equal(response.url(), docUrl, 'Studio saved a different presentation');
+      assert.equal(response.request().postDataJSON().document.id, doc.id);
+      return response;
+    };
     const [saved] = await Promise.all([studioSave(), page.locator('#ps-title').fill(studioTitle)]);
     assert.equal(saved.status(), 200, await saved.text());
     doc = await getDoc();
