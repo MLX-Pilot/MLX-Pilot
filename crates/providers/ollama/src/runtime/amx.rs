@@ -36,7 +36,13 @@ pub(super) fn matches_known_failure(
         && origin == "managed"
         && response.contains("segmentation fault")
         && log.contains("AMX model buffer size")
-        && log.contains("warming up the model")
+        // Some virtualized CPUs crash during graph reservation, before the warmup line.
+        && (log.contains("warming up the model")
+            || (log.contains("sched_reserve: reserving")
+                && log.lines().any(|line| {
+                    line.contains(r#"msg="Load failed""#)
+                        && line.contains("llama-server process has terminated: signal: segmentation fault")
+                })))
 }
 
 impl RecoveryPlan {
@@ -93,7 +99,7 @@ impl RecoveryPlan {
                 executable_sha256: manifest.executable_sha256,
                 backend_sha256: backend_hash,
                 backend_relative_path: format!("lib/ollama/{BACKEND_NAME}"),
-                reason: "official GCC 11 AMX backend segfault during model warmup; ollama/ollama#17249, fixed upstream by #17244".into(),
+                reason: "official GCC 11 AMX backend segfault during model loading; ollama/ollama#17249, fixed upstream by #17244".into(),
                 applied_at_epoch_ms: epoch_ms(),
             },
         }))
@@ -196,6 +202,24 @@ mod tests {
                 platform, version, origin, detail, evidence
             ));
         }
+    }
+
+    #[test]
+    fn amx_load_failure_can_precede_the_warmup_message() {
+        let response =
+            "llama-server process has terminated: signal: segmentation fault (core dumped)";
+        let matches = |log: &str| {
+            matches_known_failure(true, Some(AFFECTED_VERSION), "managed", response, log)
+        };
+        let reserve =
+            "load_tensors: AMX model buffer size = 414.51 MiB\nsched_reserve: reserving ...";
+        let failure = format!(r#"source=sched.go:641 msg="Load failed" error="{response}""#);
+        assert!(matches(&format!("{reserve}\n{failure}")));
+        assert!(!matches(reserve));
+        assert!(!matches(&failure));
+        assert!(!matches(&format!(
+            "{reserve}\nmsg=\"Load failed\" error=\"out of memory\""
+        )));
     }
 
     #[test]
