@@ -2837,7 +2837,6 @@ dependencies = [
  "sha2 0.10.9",
  "thiserror 2.0.21",
  "tokio",
- "tracing",
  "uuid",
 ]
 
@@ -2871,14 +2870,9 @@ dependencies = [
 name = "mlx-model-fit"
 version = "0.1.5"
 dependencies = [
- "anyhow",
  "chrono",
  "mlx-hardware-fit",
  "serde",
- "serde_json",
- "thiserror 2.0.21",
- "tokio",
- "tracing",
 ]
 
 [[package]]
@@ -2994,11 +2988,8 @@ dependencies = [
  "comrak",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
- "tokio",
  "tokio-util",
  "tracing",
- "url",
  "uuid",
 ]
 
