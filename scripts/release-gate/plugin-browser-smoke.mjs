@@ -21,7 +21,7 @@ const fixturePath = path.join(repoRoot, 'plugins/reading-notes/reading_notes-1.1
 const dimensions = { width: 1440, height: 900 };
 const language = process.env.RELEASE_GATE_UI_LOCALE === 'pt-BR' ? 'pt-BR' : 'en-US';
 
-async function serveDesktop() {
+export async function serveDesktop() {
   const port = await pickPort();
   const proc = spawn(process.execPath, [path.join(repoRoot, 'scripts/static-server.mjs'), path.join(uiRoot, 'ui'), String(port)], { stdio: ['ignore', 'pipe', 'inherit'] });
   const instance = { proc, baseUrl: `http://127.0.0.1:${port}` };

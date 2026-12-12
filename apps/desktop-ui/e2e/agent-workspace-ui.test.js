@@ -807,6 +807,22 @@ for (const [name, options] of [
   });
 }
 
+test("offline startup replaces the loading state and retry restores sessions", async (t) => {
+  let online = false;
+  const fixture = createFixture({ healthResponse: () => jsonResponse(healthOk, online ? 200 : 503) });
+  t.after(() => fixture.cleanup());
+  const { document } = fixture;
+  await flush(10);
+  assert.match(document.getElementById("chat-history").textContent, /offline/);
+  const retry = document.getElementById("runtime-retry");
+  assert.equal(retry.hidden, false);
+  online = true;
+  retry.click();
+  await flush(10);
+  assert.equal(document.getElementById("runtime-notice").hidden, true);
+  assert.equal(document.querySelectorAll("#chat-history button").length, 2);
+});
+
 test("desktop health requests bypass caches and reject redirects", async (t) => {
   let healthRequest;
   const fixture = createFixture({ healthResponse: (options) => {
@@ -1064,10 +1080,13 @@ test("chat composer whitespace focuses the editor while controls keep their own 
   }
 
   const webSearch = document.getElementById("web-search-toggle");
+  assert.equal(webSearch.getAttribute("aria-pressed"), "false");
   webSearch.focus();
   webSearch.click();
   assert.equal(document.activeElement, webSearch);
-  assert.equal(webSearch.classList.contains("active"), false);
+  assert.equal(webSearch.classList.contains("active"), true);
+  webSearch.click();
+  assert.equal(webSearch.getAttribute("aria-pressed"), "false");
 
   input.value = "Keep my keyboard shortcut";
   const keydown = (shiftKey) => new window.KeyboardEvent("keydown", {
@@ -1096,6 +1115,7 @@ test("chat stream shows thinking and renders markdown output", async () => {
     observer.observe(fixture.document.getElementById("chat-messages"), { childList: true, subtree: true });
     const input = fixture.document.getElementById("chat-input");
     input.value = "Diagnostique o runtime atual";
+    fixture.document.getElementById("web-search-toggle").click();
     fixture.document.getElementById("send-btn")?.click();
     await flush(6);
 
@@ -1164,8 +1184,8 @@ test("chat reopens the saved transcript with its decode rate and keeps new chats
   };
   try {
     await flush();
-    document.getElementById("web-search-toggle").click();
     await send("Pergunta da primeira conversa");
+    assert.ok(!fixture.fetchCalls.some(call => call.path === "/web/brave/search"));
     document.getElementById("btn-new-chat").click();
     await send("Pergunta da segunda conversa");
 
@@ -1197,6 +1217,48 @@ test("chat reopens the saved transcript with its decode rate and keeps new chats
     finish();
     fixture.cleanup();
   }
+});
+
+test("stop cancels a pending fallback body, leaves no spinner and accepts the next prompt", async () => {
+  const { document, window, cleanup } = createFixture({ useRealTimers: true });
+  try {
+    await flush();
+    const original = window.fetch;
+    let pending;
+    window.fetch = (url, options) => {
+      if (url.endsWith('/chat/stream')) return { ok: false, status: 405 };
+      if (!url.endsWith('/chat')) return original(url, options);
+      return {
+        ok: true, status: 200,
+        text: () => new Promise((resolve, reject) => {
+          pending = options.signal;
+          pending.addEventListener('abort', () => reject(new window.DOMException('cancelled', 'AbortError')));
+        }),
+      };
+    };
+    const input = document.getElementById('chat-input');
+    const send = document.getElementById('send-btn');
+    const stop = document.getElementById('stop-chat');
+    input.value = "First question";
+    send.click();
+    await flush(8);
+    assert.equal(stop.hidden, false);
+    assert.equal(send.hidden, true);
+    assert.equal(pending.aborted, false);
+    stop.click();
+    await flush(8);
+    assert.equal(pending.aborted, true);
+    assert.equal(stop.hidden, true);
+    assert.equal(document.querySelector('#chat-messages .thinking-indicator'), null);
+    input.value = "Draft ";
+    document.querySelector('#chat-messages .user-message .message-action').click();
+    assert.equal(input.value, "Draft First question");
+    window.fetch = original;
+    send.click();
+    await flush(10);
+    assert.equal(document.querySelectorAll('#chat-messages .assistant-message').length, 1);
+    assert.ok(document.querySelector('#chat-messages .msg-metrics'));
+  } finally { cleanup(); }
 });
 
 test("chat saves the text already received when the stream ends early", async () => {
@@ -1246,6 +1308,96 @@ test("workspace preserves cached model shell when no installed model is returned
   } finally {
     fixture.cleanup();
   }
+});
+
+test("library keeps downloaded metadata inert, sorts unknown sizes last, and supports keyboard filtering", async () => {
+  const f = createFixture({
+    language: 'pt-BR',
+    modelsResponse: [
+      { id: 'ollama::qwen', name: 'Qwen', provider: 'ollama', is_available: true, agent_tool_mode: 'tool_ready' },
+      { id: 'mlx::llama', name: 'Llama', provider: 'mlx', is_available: true, agent_tool_mode: 'chat_only' },
+    ],
+    catalogModelsResponse: [
+      { model_id: 'acme/unknown', name: 'Unknown', downloads: 4 },
+      { model_id: 'acme/small', name: '<svg onload=alert(1)>', downloads: 2, size_bytes: 1024, tags: ['<script>'], summary: '<img src=x>' },
+    ],
+  });
+  try {
+    await flush(8);
+    const { window, document } = f;
+    const byId = id => document.getElementById(id);
+    document.querySelector('[data-panel="discover"]').click();
+    await flush();
+    const sort = byId('catalog-sort');
+    assert.equal(document.querySelector('.download-btn').dataset.mid, 'acme/unknown');
+    sort.value = 'size_bytes';
+    sort.dispatchEvent(new window.Event('change'));
+    assert.equal(document.querySelector('.download-btn').dataset.mid, 'acme/small');
+    assert.equal(document.querySelector('#catalog-results :is(img,script,[onload])'), null);
+    assert.match(document.querySelector('.catalog-specs').textContent, /Detalhes do modelo/);
+    byId('library-density').click();
+    assert.equal(window.localStorage.getItem('mlxPilotCompactLibrary'), 'true');
+    assert.ok(byId('panel-discover').classList.contains('library-compact'));
+
+    byId('tab-catalog').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    assert.equal(document.activeElement.id, 'tab-installed');
+    assert.equal(byId('dtab-catalog').hidden, true);
+    byId('installed-filter').value = 'tools';
+    byId('installed-filter').dispatchEvent(new window.Event('change'));
+    assert.deepEqual([...document.querySelectorAll('.installed-name')].map(el => el.textContent), ['Qwen']);
+    byId('installed-search').value = 'llama';
+    byId('installed-search').dispatchEvent(new window.Event('input'));
+    assert.equal(document.querySelectorAll('.installed-item').length, 0);
+    document.querySelector('.library-empty button').click();
+    assert.ok(document.querySelectorAll('.installed-item').length >= 2);
+  } finally { f.cleanup(); }
+});
+
+test("library does not invent progress and keeps active downloads cancellable past the recent history limit", async () => {
+  const pending = { id: 'job', model_id: 'demo/pending', status: 'queued', can_cancel: true, progress_percent: 0 };
+  const f = createFixture({
+    useRealTimers: true,
+    initialDownloads: [
+      ...Array.from({ length: 7 }, (_, i) => ({ id: String(i), model_id: 'demo/' + i, status: 'completed', progress_percent: 100 })),
+      pending,
+    ],
+  });
+  try {
+    await flush(8);
+    f.document.querySelector('[data-panel="discover"]').click();
+    await flush();
+    const row = f.document.querySelector('[data-job="job"]');
+    assert.equal(row.querySelector('[role="progressbar"]').hasAttribute('aria-valuenow'), false);
+    assert.doesNotMatch(row.textContent, /%/);
+    row.querySelector('[data-download-cancel]').click();
+    await flush();
+    assert.ok(f.fetchCalls.some(call => call.path === '/catalog/downloads/job/cancel' && call.method === 'POST'));
+    assert.equal(f.document.querySelector('[data-download-cancel]'), null);
+  } finally { f.cleanup(); }
+});
+
+test("engines expose only reported runtime facts and link to available models", async () => {
+  const f = createFixture({
+    language: 'pt-BR',
+    startupResponse: { phase: 'ready', app_ready: true, providers: [
+      { provider: 'ollama', phase: 'ready', ready: true, version: 'v-test', backend: 'Vulkan', gpu_name: 'Test GPU', vram_bytes: 8e9 },
+    ] },
+    modelsResponse: [{ id: 'ollama::family', name: 'Family', provider: 'ollama', is_available: true }],
+    strataHandler: () => jsonResponse({ phase: 'not_installed', version: 'unknown' }),
+  });
+  try {
+    await flush(8);
+    const { document } = f;
+    document.querySelector('[data-panel="discover"]').click();
+    document.getElementById('tab-engines').click();
+    await flush(8);
+    const engine = document.querySelector('.engine-row[data-ready="true"]');
+    assert.match(engine.textContent, /v-test · Vulkan · Test GPU · 8.0 GB VRAM/);
+    assert.match(document.getElementById('engine-list').textContent, /Não instalado/);
+    engine.querySelector('button').click();
+    assert.equal(document.getElementById('dtab-installed').hidden, false);
+    assert.equal(document.querySelector('.installed-name').textContent, 'Family');
+  } finally { f.cleanup(); }
 });
 
 test("catalog shows download percentage and supports cancellation", async () => {
@@ -1437,7 +1589,8 @@ test("agent mantem modelo local chat-only visivel e selecionado", async () => {
     await flush(4);
 
     const menu = fixture.document.getElementById("model-menu");
-    fixture.document.getElementById("model-picker-btn")?.click();
+    fixture.document.getElementById("model-trigger").click();
+    assert.equal(menu.classList.contains("hidden"), false);
     await flush(2);
 
     assert.match(fixture.document.getElementById("current-model")?.textContent || "", /deepseek-r1:8b/i);
@@ -2136,6 +2289,27 @@ test("console mostra diagnostico nativo e permite limpar logs", async () => {
   }
 });
 
+test("single-provider models replace cached aliases without duplicating the model picker", async () => {
+  const id = "qwen3.5:9b";
+  const fixture = createFixture({
+    modelsResponse: [{ id, name: id, provider: "ollama", is_available: true }],
+    cachedCurrentModel: "ollama::" + id,
+  });
+  try {
+    await flush(8);
+    const { document } = fixture;
+    const options = document.querySelectorAll("#model-menu [data-model]");
+    assert.deepEqual([...options].map(option => option.dataset.model), [id]);
+    assert.equal(options[0].getAttribute("aria-current"), "true");
+    document.getElementById("chat-input").value = "Hello";
+    document.getElementById("send-btn").click();
+    await flush(6);
+    assert.equal(fixture.fetchCalls.find(call => call.path === "/chat/stream").body.model_id, id);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("chat canoniza modelos legados decorados antes de chamar o backend", async () => {
   const fixture = createFixture({
     modelsResponse: [
@@ -2281,6 +2455,56 @@ test("the daemon stays Online when only the selected backend is unavailable", as
   }
 });
 
+test("the model picker supports keyboard selection and restores focus", async (t) => {
+  const fixture = createFixture();
+  t.after(() => fixture.cleanup());
+  await flush(10);
+  const { window, document } = fixture;
+  const trigger = document.getElementById("model-trigger");
+  const key = (key, ctrlKey = false) => document.activeElement.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key, ctrlKey, bubbles: true })
+  );
+  key("k", true);
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  key("ArrowDown");
+  assert.equal(document.activeElement, document.querySelector("#model-menu button"));
+  key("Escape");
+  assert.equal(document.activeElement, trigger);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  key("ArrowUp");
+  const model = document.activeElement.dataset.model;
+  assert.ok(model);
+  document.activeElement.click();
+  assert.equal(document.querySelector('#model-menu [aria-current="true"]').dataset.model, model);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(document.activeElement, trigger);
+});
+
+test("shortcuts activate tab listeners and research opens its own chat session", async (t) => {
+  const fixture = createFixture({ language: "pt-BR" });
+  t.after(() => fixture.cleanup());
+  await flush(10);
+  const { window, document } = fixture;
+  let clicks = 0;
+  document.querySelector('[data-panel="historico"]').addEventListener("click", () => clicks++);
+  const historyKey = () => document.activeElement.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "7", bubbles: true })
+  );
+  document.getElementById("desktop-language").focus();
+  historyKey();
+  assert.equal(clicks, 0);
+  document.getElementById("topbar-brand").focus();
+  historyKey();
+  assert.equal(clicks, 1);
+  document.dispatchEvent(new window.CustomEvent("mlx:open-chat-session", { detail: "sess-2" }));
+  await flush(10);
+  assert.equal(document.querySelector(".panel.active").id, "panel-chat");
+  assert.match(document.getElementById("chat-messages").textContent, /Qual é o próximo passo/);
+  document.getElementById("btn-new-chat").click();
+  assert.equal(document.querySelector(".welcome-message h1").textContent, "Como posso ajudar hoje?");
+  assert.equal(document.activeElement.id, "chat-input");
+});
+
 test("global navigation exposes every section and restores keyboard focus after a secondary choice", async () => {
   const fixture = createFixture();
   try {
@@ -2290,7 +2514,8 @@ test("global navigation exposes every section and restores keyboard focus after 
     const toggle = document.getElementById("sections-toggle");
     const key = (target, value) => target.dispatchEvent(new window.KeyboardEvent("keydown", { key: value, bubbles: true }));
     assert.equal(document.querySelectorAll(".tab-bar > [data-panel]").length, 4);
-    assert.equal(menu.querySelectorAll("[data-panel]").length, 10);
+    assert.equal(menu.querySelectorAll("[data-panel]").length, 9);
+    assert.equal(document.querySelector('[data-panel="ai-interaction"], #panel-ai-interaction, #ai-canvas, #ai-input, #ai-send-btn'), null);
     assert.equal(menu.hidden, true);
 
     toggle.focus();
@@ -2298,7 +2523,7 @@ test("global navigation exposes every section and restores keyboard focus after 
     assert.equal(toggle.getAttribute("aria-expanded"), "true");
     assert.equal(document.activeElement.dataset.panel, "settings");
     key(document.activeElement, "ArrowDown");
-    assert.equal(document.activeElement.dataset.panel, "ai-interaction");
+    assert.equal(document.activeElement.dataset.panel, "console");
     key(document.activeElement, "Escape");
     assert.equal(menu.hidden, true);
     assert.equal(document.activeElement, toggle);
@@ -2325,6 +2550,23 @@ test("global navigation exposes every section and restores keyboard focus after 
   } finally {
     fixture.cleanup();
   }
+});
+
+test("number shortcuts preserve section bindings and leave 5 unassigned", async (t) => {
+  const fixture = createFixture();
+  t.after(() => fixture.cleanup());
+  await flush();
+  const { document, window } = fixture;
+  const shortcuts = ["settings", "chat", "discover", "agent", "workflows", null, "console", "historico", "memoria", "comparar"];
+  for (const [number, panel] of shortcuts.entries()) {
+    const button = document.querySelector(`.tab-bar [aria-keyshortcuts="${number}"]`);
+    assert.equal(button?.dataset.panel ?? null, panel);
+    document.getElementById("topbar-brand").focus();
+    const current = document.querySelector(".panel.active").id;
+    document.activeElement.dispatchEvent(new window.KeyboardEvent("keydown", { key: String(number), bubbles: true }));
+    assert.equal(document.querySelector(".panel.active").id, panel ? `panel-${panel}` : current);
+  }
+  await flush();
 });
 
 test("an available engine leaves the desktop usable while Ollama downloads", async () => {

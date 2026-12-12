@@ -223,7 +223,7 @@ Artefatos esperados:
 
 ## Distribuição e validação
 
-A [versão mais recente](https://github.com/MLX-Pilot/MLX-Pilot/releases/latest) inclui DMG para macOS Apple Silicon, instalador Windows x64 e pacotes Debian/Ubuntu AMD64 e ARM64. A release traz as somas SHA-256 e os relatórios de teste. As notas da versão indicam a revisão do código e os resultados da validação.
+A [versão mais recente](https://github.com/MLX-Pilot/MLX-Pilot/releases/latest) inclui instaladores e pacotes portáteis para Windows x64, macOS Apple Silicon e Debian/Ubuntu amd64 e arm64, além das somas SHA-256. Os relatórios e as gravações ficam nos artefatos da [execução de publicação](https://github.com/MLX-Pilot/MLX-Pilot/actions/workflows/runtime-release.yml).
 
 Para reproduzir o processo de validação, consulte a [guia do release gate](scripts/release-gate/README.pt-BR.md) e o [relatório do release gate](docs/release-gate-report.md).
 

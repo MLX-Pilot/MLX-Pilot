@@ -2,6 +2,40 @@
 
 English · [Português (Brasil)](README.pt-BR.md)
 
+## Desktop experience
+
+After setting up the daemon and Playwright as in CI, run
+`node scripts/release-gate/desktop-experience.mjs`. This launches Chromium and
+an isolated daemon with engine auto-install disabled. Set
+`RELEASE_GATE_BROWSER_CHANNEL=chrome` to use an installed Chrome. The
+`desktop-experience` directory under `RELEASE_GATE_OUTPUT_DIR` contains
+screenshots, transition frames and retained JavaScript heap measurements.
+The gate exercises keyboard navigation, preferences, reduced motion, Canvas
+fallback, window sizes, scale factors and both locales.
+
+Testing Windows packages requires the extracted binary with its resources,
+WebView2, Python 3.12+, Playwright, psutil, Ollama and a local `qwen3:0.6b`.
+Run once against the baseline and again with the new build.
+
+```powershell
+python scripts/release-gate/desktop-inference.py $oldExe $oldOutput $ollama $models
+python scripts/release-gate/desktop-inference.py $newExe $newOutput $ollama $models --before "$oldOutput/report.json"
+python scripts/release-gate/desktop-inference.py $newExe $llamaOutput $ollama $models --llamacpp
+```
+
+Set `$ollama` to the Ollama executable and `$models` to the directory
+containing `manifests` and `blobs`. The optional third run uses the temporary
+copy of the GGUF with the bundled llama.cpp server. It verifies one real
+completion independently of performance measurements. The comparison with
+`--before` accepts the baseline's `ollama::` prefix, verifies the provider
+and checks that the new picker has a single entry for the model.
+
+Use fresh output directories. The script launches its own process with
+an isolated profile and temporary loopback debugging. The temporary profile
+contains a copy of the model and is removed on completion. Check the
+medians and the `investigate` list for regressions before approving a release.
+These checks complement the existing `run-all.mjs` blocks.
+
 The audit for issue #60 uses a real daemon with temporary state, two test plugins, and a local HTTP server. The Rust `plugin_security_fixture` example compiles the WASM fixtures from WAT using the dependencies in `Cargo.lock`. The scenarios run without an AI model or external service.
 
 Prepare the dependencies from the repository root.

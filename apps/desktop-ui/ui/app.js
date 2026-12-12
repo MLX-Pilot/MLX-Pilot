@@ -13,7 +13,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   const DAEMON_READY_EVENT = 'mlx-pilot-daemon-ready';
   const API_DEFAULT_TIMEOUT_MS = 8000;
   const API_SLOW_TIMEOUT_MS = 20000;
-  const MIN_SPLASH_MS = 480;
   const MODEL_CACHE_KEY = 'mlxPilotModelCache';
   const CURRENT_MODEL_KEY = 'mlxPilotCurrentModel';
 
@@ -101,6 +100,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     models: Array.isArray(cachedModels) ? cachedModels : [],
     modelsLoaded: Array.isArray(cachedModels) && cachedModels.length > 0,
     modelsLoading: false,
+    modelLoadError: '',
     modelsStale: true,
     modelsPromise: null,
     currentModel: cachedCurrentModel || null,
@@ -291,6 +291,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
     const exact = state.models.find(model =>
       model.id === raw
+      || (raw.includes('::') && providerPrefix(model.provider) + model.id === raw)
       || model.name === raw
       || stripModelDecoration(model.id) === raw
       || stripModelDecoration(model.name) === raw
@@ -745,8 +746,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   function capabilityBadge(mode) {
-    if (mode === 'tool_ready') return { label: 'Tool-ready', tone: 'tool-ready' };
-    if (mode === 'chat_only') return { label: 'Chat-only', tone: 'chat-only' };
+    if (mode === 'tool_ready') return { label: appText('Tool-ready'), tone: 'tool-ready' };
+    if (mode === 'chat_only') return { label: appText('Chat-only'), tone: 'chat-only' };
     return { label: appText('Check compatibility'), tone: 'unknown' };
   }
 
@@ -836,61 +837,56 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const cancel = () => controller.abort();
+    if (opts.signal?.aborted) cancel();
+    opts.signal?.addEventListener('abort', cancel, { once: true });
 
-    let res;
     try {
-      res = await fetch(url, {
+      const res = await fetch(url, {
         ...fetchOpts,
         headers,
         signal: controller.signal,
       });
+      if (res.status === 204 || res.status === 205) return null;
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try {
+          const body = await res.json();
+          if (body.error || body.message) {
+            const code = body.error_code ? `${body.error_code}: ` : '';
+            const main = body.error || body.message;
+            const details = typeof body.details === 'string'
+              ? body.details
+              : body.details ? JSON.stringify(body.details) : '';
+            msg = details && details !== main ? `${code}${main}: ${details}` : `${code}${main}`;
+          }
+        } catch (error) {
+          if (error?.name === 'AbortError') throw error;
+        }
+        throw new Error(msg);
+      }
+      const text = await res.text();
+      if (!text) return null;
+      try { return JSON.parse(text); } catch { return { message: text }; }
     } catch (error) {
-      if (error?.name === 'AbortError') {
+      if (error?.name === 'AbortError' && !opts.signal?.aborted) {
         throw new Error(appText`Timed out accessing ${path}`);
       }
       throw error;
     } finally {
       clearTimeout(timeoutId);
+      opts.signal?.removeEventListener('abort', cancel);
     }
 
-    if (res.status === 204 || res.status === 205) return null;
-    if (!res.ok) {
-      let msg = `HTTP ${res.status}`;
-      try {
-        const body = await res.json();
-        if (body.error || body.message) {
-          const code = body.error_code ? `${body.error_code}: ` : '';
-          const main = body.error || body.message;
-          const details = typeof body.details === 'string'
-            ? body.details
-            : body.details
-              ? JSON.stringify(body.details)
-              : '';
-          msg = details && details !== main
-            ? `${code}${main}: ${details}`
-            : `${code}${main}`;
-        }
-      } catch { /* ok */ }
-      throw new Error(msg);
-    }
-    const text = await res.text();
-    if (!text) return null;
-    try { return JSON.parse(text); } catch { return { message: text }; }
   }
 
   // -- Splash -------------------------------------------------
   const splash = document.getElementById('splash');
   const appEl = document.getElementById('app');
-  const splashStartedAt = performance.now();
-
   function revealApp() {
-    const remaining = Math.max(0, MIN_SPLASH_MS - (performance.now() - splashStartedAt));
-    setTimeout(() => {
-      if (!splash || !appEl) return;
-      splash.classList.add('fade-out');
-      appEl.classList.remove('hidden');
-      setTimeout(() => { splash.style.display = 'none'; }, 450);
-    }, remaining);
+    if (!splash || !appEl) return;
+    splash.hidden = true;
+    appEl.classList.remove('hidden');
   }
 
   function runtimeProviderStatus(modelId, fallbackProvider = '') {
@@ -911,6 +907,12 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const status = document.getElementById('selected-runtime-status');
     const trigger = document.getElementById('model-trigger');
     if (status && status.textContent !== description) status.textContent = description;
+    const runtimeButton = document.getElementById('welcome-runtime');
+    if (runtimeButton && !agent) {
+      runtimeButton.hidden = false;
+      runtimeButton.textContent = description || (model ? currentModelLabel() : appText('Select a model'));
+      runtimeButton.dataset.ready = String(!!runtime?.ready);
+    }
     if (trigger) trigger.title = [description, runtime?.error].filter(Boolean).join(' — ');
     return description;
   }
@@ -977,19 +979,21 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         </span>
       `).join('');
     }
-    const open = document.getElementById('startup-open');
-    if (open) open.hidden = !runtimePending(snapshot);
     const notice = document.getElementById('runtime-notice');
     if (notice) {
       const preparing = runtimePending(snapshot);
       const failures = (snapshot.providers || []).filter(p => p.applicable !== false && !p.ready && p.error);
-      notice.hidden = !preparing && !failures.length;
-      const text = document.getElementById('runtime-notice-text');
-      if (text) text.textContent = preparing
+      const offline = snapshot.phase === 'offline';
+      notice.hidden = !preparing && !failures.length && !offline;
+      const diagnostics = document.getElementById('runtime-diagnostics');
+      diagnostics.hidden = offline || preparing || !failures.length;
+      setText('runtime-affected', [appText('Not ready'), failures.map(p => startupProviderLabel(p.provider)).join(', ')].join(' · '));
+      setText('runtime-notice-text', failures.map(p => `${startupProviderLabel(p.provider)}: ${p.error}`).join('\n'));
+      setText('runtime-progress', offline ? snapshot.message : preparing
         ? `${appText('Preparing local runtimes')} · ${snapshot.message || snapshot.phase}${determinate ? ` · ${Math.round(percent)}%` : ''}. ${appText('Chat becomes available for each model when its runtime is ready.')}`
-        : failures.map(p => `${startupProviderLabel(p.provider)}: ${p.error}`).join(' · ');
+        : '');
       const resume = document.getElementById('runtime-retry');
-      if (resume) resume.hidden = preparing || !failures.length;
+      if (resume) resume.hidden = preparing || (!offline && !failures.length);
     }
     if (cancel) cancel.hidden = !snapshot.can_cancel;
     if (retry) retry.hidden = !['failed', 'cancelled', 'degraded'].includes(snapshot.phase);
@@ -1010,6 +1014,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   document.getElementById('startup-open')?.addEventListener('click', () => {
     startupSkipped = true;
+    revealApp();
   });
 
   function monitorRuntimePreparation(force = false) {
@@ -1074,7 +1079,13 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     }
   });
 
-  document.getElementById('runtime-retry')?.addEventListener('click', () => {
+  document.getElementById('runtime-retry')?.addEventListener('click', async event => {
+    if (state.runtimeStartup?.phase === 'offline') {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try { await bootSequence(); } finally { button.disabled = false; }
+      return;
+    }
     document.getElementById('startup-retry')?.click();
   });
 
@@ -1117,8 +1128,17 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     dot.classList.toggle('offline', !online);
   }
 
+  const chatSidebar = document.getElementById('chat-sidebar');
+  const compactChat = window.matchMedia?.('(max-width: 840px)');
+  function syncChatSidebar() {
+    chatSidebar.toggleAttribute('popover', !!compactChat?.matches);
+  }
+  compactChat?.addEventListener('change', syncChatSidebar);
+  syncChatSidebar();
+
   function syncShellLayout(target) {
     if (!appEl) return;
+    if (chatSidebar.hasAttribute('popover')) chatSidebar.hidePopover?.();
     appEl.dataset.activePanel = target;
     appEl.classList.toggle('chat-sidebar-visible', target === 'chat');
   }
@@ -1169,12 +1189,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
     renderAgentProviderSelector();
     renderModelPicker();
-    const currentModelId = activeModelId();
-    if (currentModelId) {
-      const currentLabel = state.models.find(model => model.id === currentModelId);
-      const nameEl = document.getElementById('current-model');
-      if (nameEl) nameEl.textContent = currentLabel ? (currentLabel.name || currentLabel.id) : humanizeModelLabel(currentModelId);
-    }
+    if (activeModelId()) setText('current-model', currentModelLabel());
     renderInstalledModels();
     updateAgentWorkspaceSummary();
   }
@@ -1276,7 +1291,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       state.healthOk = health?.status === 'ok';
       state.provider = health?.provider || 'auto';
       state.healthBackends = Array.isArray(health?.backends) ? health.backends : [];
-      localStorage.setItem('mlxPilotDaemonUrl', candidate);
+      try { localStorage.setItem('mlxPilotDaemonUrl', candidate); } catch { /* Session only. */ }
       updateSidebarDaemonUrl();
       updateStatusBadge(state.healthOk, health?.status);
       pushConsoleEntry('info', 'daemon', appText`Connected to ${candidate}`);
@@ -1296,8 +1311,15 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   async function bootSequence() {
     const health = await resolveDaemonConnection();
     if (!health) {
+      const history = document.getElementById('chat-history');
+      if (!state.agentSessions.length) {
+        const note = document.createElement('p');
+        note.className = 'history-note';
+        note.textContent = appText('Sessions unavailable while offline.');
+        history.replaceChildren(note);
+      }
       renderStartupStatus({
-        phase: 'failed',
+        phase: 'offline',
         step: 'failed',
         message: appText('Local daemon unavailable'),
         app_ready: true,
@@ -1342,6 +1364,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   void startApp();
 
   function updateStatusBadge(online, phase = online ? 'ready' : 'offline') {
+    appEl.dataset.runtime = phase;
     const degraded = phase === 'degraded';
     const starting = phase === 'starting'
       || ['checking', 'downloading', 'installing', 'updating', 'validating'].includes(phase);
@@ -1373,8 +1396,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function currentModelLabel() {
     const selectedId = activeModelId();
     const selected = state.models.find(m => m.id === selectedId);
-    if (selected) return selected.name || selected.id;
-    return humanizeModelLabel(selectedId || state.currentModel || state.agentConfig?.model_id || '') || appText('No model selected');
+    const label = selected?.name || humanizeModelLabel(selectedId);
+    return label.replace(/^mlx-community\//, '') || appText('No model selected');
   }
 
   function currentAgentModelLabel() {
@@ -1467,7 +1490,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
     setText('agent-session-count', String(state.agentSessions.length));
     setText('agent-provider-pill', providerLabel);
-    setText('agent-model-pill', humanizeModelLabel(modelLabel) || appText('Select a model'));
+    setText('agent-model-pill', humanizeModelLabel(modelLabel).replace(/^mlx-community\//, '') || appText('Select a model'));
     setText('agent-current-session', currentSession?.name?.trim() || appText('New conversation'));
     setText('agent-current-model', modelLabel);
     setText('agent-current-provider', `Provider ${providerLabel}`);
@@ -1831,14 +1854,71 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   // -- Models -------------------------------------------------
   let strataRuntime = null;
   let strataActionPending = false;
+  const phaseLabels = {
+    not_installed: 'Not installed', installing: 'Installing', stopped: 'Stopped',
+    starting: 'Starting', ready: 'Ready', busy: 'Busy', stopping: 'Stopping',
+    failed: 'Failed', updating: 'Updating', unsupported: 'Unavailable',
+    downloading: 'Downloading', checking: 'Checking', validating: 'Checking',
+  };
+
+  async function loadEngines() {
+    const list = document.getElementById('engine-list');
+    const refresh = document.getElementById('refresh-engines');
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    list.setAttribute('aria-busy', 'true');
+    if (!list.childElementCount) list.textContent = appText('Checking inference engines…');
+    try {
+      const [startup, strata] = await Promise.allSettled([api('/runtime/startup'), api('/runtime/strata')]);
+      const engines = new Map();
+      for (const info of startup.value?.providers || []) {
+        if (info.provider) engines.set(info.provider, info);
+      }
+      if (strata.value?.phase) engines.set('strata', strata.value);
+      const warnings = [startup, strata].filter(result => result.status === 'rejected');
+      list.innerHTML = warnings.map(result => `<p class="library-warning">${esc(result.reason.message)}</p>`).join('');
+      if (!engines.size && !warnings.length) list.textContent = appText('No engine information available.');
+      for (const [provider, info] of engines) {
+        const row = document.createElement('article');
+        const ready = info.ready || ['ready', 'busy'].includes(info.phase);
+        const phase = phaseLabels[info.phase] || (ready ? 'Ready' : 'Unknown');
+        const metrics = [
+          info.version || info.external_server_version, info.backend, info.gpu_name,
+          info.vram_bytes > 0 ? `${fmtBytes(info.vram_bytes)} VRAM` : '', info.model_id,
+        ].filter(Boolean);
+        const models = state.models.filter(model => model.is_available && inferModelProvider(model.id, model.provider) === provider);
+        row.className = 'engine-row';
+        row.dataset.ready = String(Boolean(ready));
+        row.innerHTML = `
+          <div><h3>${esc(startupProviderLabel(provider))}</h3><span>${esc(appText(phase))}</span></div>
+          <div>
+            ${metrics.length ? `<p class="engine-spec">${esc(metrics.join(' · '))}</p>` : ''}
+            <p>${esc(info.error || info.message || '')}</p>
+          </div>
+          ${models.length ? `<button type="button" class="action-btn">${appText('View models')} · ${models.length}</button>` : ''}`;
+        row.querySelector('button')?.addEventListener('click', () => {
+          document.getElementById('installed-filter').value = 'available';
+          document.getElementById('installed-search').value = startupProviderLabel(provider);
+          document.getElementById('tab-installed').click();
+          document.getElementById('installed-search').focus();
+        });
+        list.appendChild(row);
+      }
+    } finally {
+      refresh.disabled = false;
+      list.removeAttribute('aria-busy');
+    }
+  }
+
+  document.getElementById('refresh-engines').addEventListener('click', loadEngines);
+  document.getElementById('manage-strata').addEventListener('click', () => {
+    switchTab('settings');
+    document.getElementById('strata-context-size').focus();
+  });
 
   function renderStrataRuntime(message = '') {
     const phase = strataRuntime?.phase;
-    const phaseLabels = {
-      not_installed: 'Not installed', installing: 'Installing', stopped: 'Stopped',
-      starting: 'Starting', ready: 'Ready', busy: 'Busy', stopping: 'Stopping',
-      failed: 'Failed', updating: 'Updating', unsupported: 'Unavailable',
-    };
+    document.getElementById('strata-runtime-card').dataset.phase = phase || 'unknown';
     const phaseLabel = phase ? appText(phaseLabels[phase] || phase) : '';
     const status = document.getElementById('strata-runtime-status');
     status.textContent = message || [phaseLabel, strataRuntime?.version, strataRuntime?.model_id, strataRuntime?.message]
@@ -1864,17 +1944,22 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
     list.replaceChildren();
     const valid = value => Number.isFinite(value) && value >= 0;
-    const append = text => {
+    const append = (label, value) => {
       const row = document.createElement('li');
-      row.textContent = text;
+      row.textContent = label;
+      if (value) {
+        const metric = document.createElement('strong');
+        metric.textContent = value;
+        row.append(' · ', metric);
+      }
       list.appendChild(row);
     };
     const number = (label, value, format) => {
-      if (valid(value)) append(`${label} · ${format(value)}`);
+      if (valid(value)) append(label, format(value));
     };
     const memory = (label, used, total) => {
       if (valid(used) || valid(total)) {
-        append(`${label} · ${valid(used) ? fmtBytes(used) : '—'} / ${valid(total) ? fmtBytes(total) : '—'}`);
+        append(label, `${valid(used) ? fmtBytes(used) : '—'} / ${valid(total) ? fmtBytes(total) : '—'}`);
       }
     };
     const localNumber = value => value.toLocaleString(document.documentElement.lang, { maximumFractionDigits: 3 });
@@ -1958,6 +2043,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (!force && state.modelsLoaded && !state.modelsStale) return state.models;
 
     state.modelsLoading = true;
+    state.modelLoadError = '';
     renderInstalledModels();
 
     state.modelsPromise = (async () => {
@@ -1974,15 +2060,14 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         state.modelsStale = false;
         saveModelCache();
         renderModelPicker();
-        renderInstalledModels();
         return state.models;
       } catch (e) {
         console.error('Models load failed:', e);
+        state.modelLoadError = e.message;
         if (!state.modelsLoaded) {
           state.models = [];
           renderModelPicker();
         }
-        renderInstalledModels();
         throw e;
       } finally {
         state.modelsLoading = false;
@@ -2019,22 +2104,22 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     }
     visibleModels.forEach(m => {
       const badge = capabilityBadge(modelCapabilityMode(m));
-      const item = document.createElement('div');
+      const item = document.createElement('button');
+      item.type = 'button';
       item.className = 'model-menu-item' + (state.currentModel === m.id ? ' selected' : '');
+      item.setAttribute('aria-current', String(state.currentModel === m.id));
       item.dataset.model = m.id;
       item.title = modelCapabilityReason(m);
       item.innerHTML = `
-        <div class="model-menu-info">
+        <span class="model-menu-info">
           <span class="model-menu-name">${esc(m.name || m.id)}</span>
           <span class="model-menu-meta">${esc(m.provider || '')}</span>
-        </div>
-        <div class="model-menu-badges">
-          <span class="model-capability-badge ${badge.tone}">${badge.label}</span>
-        </div>`;
-      item.addEventListener('click', (e) => {
-        e.stopPropagation();
+        </span>
+        <span class="model-capability-badge ${badge.tone}">${badge.label}</span>`;
+      item.addEventListener('click', () => {
         selectModel(m.id, { persistAgentConfig: isAgentPanelActive() });
-        menu.classList.add('hidden');
+        showModelMenu(false);
+        modelTrigger.focus();
       });
       menu.appendChild(item);
     });
@@ -2051,9 +2136,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     } catch {
       /* ignore storage errors */
     }
-    const nameEl = document.getElementById('current-model');
-    const model = state.models.find(m => m.id === state.currentModel);
-    if (nameEl) nameEl.textContent = model ? (model.name || model.id) : humanizeModelLabel(state.currentModel);
+    setText('current-model', currentModelLabel());
     renderModelPicker();
     updateAgentWorkspaceSummary();
     if (persistAgentConfig) void persistAgentModelSelection(state.currentModel);
@@ -2073,14 +2156,18 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     ).join('');
     const descriptions = engineChoices.map(choice => {
       const label = appText(compatibilityLabels[choice.state] || 'Unknown');
-      const description = [startupProviderLabel(choice.backend), label, choice.reason].filter(Boolean).join(' · ');
-      return `<li>${esc(description)}</li>`;
+      const description = [label, choice.reason].filter(Boolean).join(' · ');
+      return `<li data-compatibility="${esc(choice.state)}"><strong>${esc(startupProviderLabel(choice.backend))}</strong> <span>${esc(description)}</span></li>`;
     }).join('');
     const strataChoice = engineChoices.find(choice => choice.backend === 'strata');
     container.innerHTML = `
-      <select class="input" aria-label="${appText('Preferred inference engine')}"><option value="auto">${appText('Automatic')}</option>${options}</select>
       <ul class="model-backend-choices">${descriptions}</ul>
-      <button type="button" class="action-btn"${strataChoice && compatible(strataChoice) ? '' : ' disabled'}>${appText('Start with Strata')}</button>
+      <div class="backend-controls">
+        <label>${appText('Preferred inference engine')}
+          <select class="input"><option value="auto">${appText('Automatic')}</option>${options}</select>
+        </label>
+        <button type="button" class="action-btn"${strataChoice && compatible(strataChoice) ? '' : ' disabled'}>${appText('Start with Strata')}</button>
+      </div>
       <p role="status"></p>`;
 
     const select = container.querySelector('select');
@@ -2142,47 +2229,74 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const list = document.getElementById('installed-list');
     const count = document.getElementById('installed-count');
     if (!list) return;
-    if (count) {
-      if (!state.modelsLoaded && state.modelsLoading) {
-        count.textContent = appText('Loading models...');
-      } else {
-        const suffix = state.modelsLoading ? appText(' • refreshing...') : '';
-        const toolReadyCount = state.models.filter(isToolReadyModel).length;
-        count.textContent = appText`${state.models.length} installed model${state.models.length !== 1 ? 's' : ''} • ${toolReadyCount} Tool-ready${suffix}`;
-      }
-    }
-    list.innerHTML = '';
-    if (!state.modelsLoaded && state.modelsLoading) {
-      list.innerHTML = appText('<div style="padding:24px;text-align:center;color:var(--text-tertiary)">Loading models...</div>');
+    const loading = state.modelsLoading && !state.modelsLoaded;
+    document.getElementById('refresh-installed').disabled = state.modelsLoading;
+    const query = document.getElementById('installed-search').value.trim().toLowerCase();
+    const filter = document.getElementById('installed-filter').value;
+    const supportsTools = m => m.is_available && m.agent_tool_mode === 'tool_ready';
+    const matches = state.models.filter(m => {
+      if (filter === 'available' && !m.is_available) return false;
+      if (filter === 'tools' && !supportsTools(m)) return false;
+      // Searching for Llama must not match every Ollama provider prefix.
+      const provider = inferModelProvider(m.id, m.provider);
+      return provider === query || startupProviderLabel(provider).toLowerCase() === query
+        || [m.id, m.name].some(text => humanizeModelLabel(text).toLowerCase().includes(query))
+        || (query.includes('::') && m.id.toLowerCase().includes(query));
+    });
+    const suffix = state.modelsLoading ? appText(' • refreshing...') : '';
+    count.textContent = state.modelLoadError ? appText('Could not refresh models.') + ' ' + state.modelLoadError
+      : loading ? appText('Loading models...')
+      : appText`${matches.length} installed model${matches.length !== 1 ? 's' : ''} • ${matches.filter(supportsTools).length} Tool-ready${suffix}`;
+
+    if (!matches.length) {
+      list.replaceChildren();
+      if (loading || state.modelLoadError) return;
+      const empty = !state.models.length;
+      list.innerHTML = `<div class="library-empty"><p>${empty ? appText('No models installed') : appText('No models match these filters.')}</p>
+        <button type="button" class="action-btn">${empty ? appText('Browse catalog') : appText('Clear filters')}</button></div>`;
+      list.querySelector('button').addEventListener('click', () => {
+        if (empty) {
+          document.getElementById('tab-catalog').click();
+          catalogSearch.focus();
+        } else {
+          document.getElementById('installed-search').value = '';
+          document.getElementById('installed-filter').value = 'all';
+          document.getElementById('installed-search').focus();
+          renderInstalledModels();
+        }
+      });
       return;
     }
-    if (state.models.length === 0) {
-      list.innerHTML = appText('<div style="padding:24px;text-align:center;color:var(--text-tertiary)">No models installed</div>');
-      return;
-    }
-    state.models.forEach(m => {
-      const badge = capabilityBadge(modelCapabilityMode(m));
-      const item = document.createElement('div');
+    const rows = document.createDocumentFragment();
+    matches.forEach(m => {
+      const badge = capabilityBadge(m.agent_tool_mode);
+      const reason = m.agent_tool_mode ? modelCapabilityReason(m) : appText('Tool compatibility has yet to be verified.');
+      const item = document.createElement('article');
       item.className = 'installed-item';
-      const ic = modelIcon(m.id);
       const provider = inferModelProvider(m.id, m.provider);
       const canCheckBackend = m.is_available !== false && isLocalProvider(provider);
+      const name = humanizeModelLabel(m.name || m.id);
       item.innerHTML = `
-        <span class="installed-icon ${ic}">${(m.name || m.id)[0].toUpperCase()}</span>
+        ${modelIcon(name)}
         <div class="installed-info">
-          <span class="installed-name">${esc(m.name || m.id)}</span>
-          <span class="installed-meta">${esc(m.provider || '')} &middot; ${m.is_available ? appText('Available') : appText('Unavailable')}</span>
-          <span class="installed-capability"><span class="model-capability-badge ${badge.tone}" title="${esc(modelCapabilityReason(m))}">${badge.label}</span></span>
-          ${canCheckBackend ? `<details class="model-backends"><summary>${appText('Inference engine')}</summary><div class="model-backend-panel" aria-live="polite"></div></details>` : ''}
+          <h3 class="installed-name">${esc(name)}</h3>
+          <span class="installed-meta">${esc(startupProviderLabel(provider))} · ${appText(m.is_available ? 'Available' : 'Unavailable')}</span>
+          <span class="model-capability-badge ${badge.tone}" title="${esc(reason)}">${badge.label}</span>
         </div>
         <div class="installed-actions">
           <button class="action-btn" data-act="chat" data-id="${esc(m.id)}">Chat</button>
           ${provider === 'strata' ? '' : `<button class="action-btn danger" data-act="del" data-id="${esc(m.id)}">${appText('Remove')}</button>`}
-        </div>`;
-      list.appendChild(item);
+        </div>
+        <details class="model-backends">
+          <summary>${canCheckBackend ? appText('Inference engine') : appText('Model details')}</summary>
+          ${canCheckBackend ? '<div class="model-backend-panel" aria-live="polite"></div>' : ''}
+          <p>${esc(reason)}</p><code>${esc(m.id)}</code>
+        </details>`;
+      rows.appendChild(item);
       const details = item.querySelector('.model-backends');
-      details?.addEventListener('toggle', () => void loadModelBackends(details, m.id));
+      if (canCheckBackend) details.addEventListener('toggle', () => void loadModelBackends(details, m.id));
     });
+    list.replaceChildren(rows);
     list.querySelectorAll('[data-act="chat"]').forEach(b => b.addEventListener('click', () => { selectModel(b.dataset.id); switchTab('chat'); }));
     list.querySelectorAll('[data-act="del"]').forEach(b => b.addEventListener('click', async () => {
       if (!confirm(appText`Remove model ${b.dataset.id}?`)) return;
@@ -2223,12 +2337,13 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     ].join('\n');
   }
 
-  async function buildWebAugmentedMessages(userText, messages) {
-    if (!isWebSearchEnabled()) return messages;
+  async function buildWebAugmentedMessages(userText, messages, signal) {
+    if (!isWebSearchEnabled() || signal.aborted) return messages;
 
     try {
       const searchResponse = await api('/web/brave/search', {
         method: 'POST',
+        signal,
         timeoutMs: API_SLOW_TIMEOUT_MS,
         body: JSON.stringify({
           query: userText,
@@ -2247,6 +2362,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         ...messages,
       ];
     } catch (error) {
+      if (signal.aborted) throw error;
       if (state.messages === messages) addSystemMsg(appText`Web search could not run: ${error.message}`);
       pushConsoleEntry('warn', 'web', appText`Web search failed: ${error.message}`);
       return messages;
@@ -2257,8 +2373,31 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   const ACTIVE_DOWNLOAD_STATUSES = new Set(['queued', 'running', 'cancelling']);
 
   function downloadPercent(job) {
-    const percent = Number(job?.progress_percent || 0);
-    return Math.round(Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0)));
+    if (job.status === 'completed') return 100;
+    if (!job.bytes_total && !job.total_files && !job.progress_percent) return null;
+    if (!Number.isFinite(job.progress_percent)) return null;
+    return Math.floor(Math.max(0, Math.min(100, job.progress_percent)));
+  }
+
+  function downloadCaption(job) {
+    const percent = downloadPercent(job);
+    return downloadStatusLabel(job.status) + (percent === null ? '' : ` ${percent}%`);
+  }
+
+  function transferFigures(job) {
+    const figures = [];
+    if (job.bytes_total > 0) figures.push(appText`${fmtBytes(job.bytes_downloaded || 0)} of ${fmtBytes(job.bytes_total)}`);
+    if (job.total_files > 0) figures.push(appText`${job.completed_files || 0} of ${job.total_files} files`);
+    if (job.status === 'running' && job.started_at && job.bytes_downloaded > 0) {
+      const elapsed = (Date.now() - job.started_at) / 1000;
+      if (elapsed >= 1) {
+        const speed = job.bytes_downloaded / elapsed;
+        figures.push(`${appText('Average')} ${fmtBytes(speed)}/s`);
+        const remaining = job.bytes_total - job.bytes_downloaded;
+        if (remaining > 0) figures.push(`≈ ${fmtDuration(Math.ceil(remaining / speed))} ${appText('remaining')}`);
+      }
+    }
+    return figures.join(' · ');
   }
 
   function downloadStatusLabel(status) {
@@ -2281,6 +2420,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   function upsertDownload(job) {
+    if (!job?.id || !job.model_id || !job.status) throw new Error(appText('Invalid download response.'));
     state.downloads = [
       job,
       ...state.downloads.filter(entry => entry.id !== job.id),
@@ -2296,27 +2436,33 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     state.downloadRefreshTimer = setTimeout(() => {
       state.downloadRefreshTimer = null;
       void loadDownloads();
-    }, 800);
+    }, document.hidden || state.activePanel !== 'discover' ? 5000 : 800);
   }
 
   async function loadDownloads() {
     if (state.downloadsLoading) return;
     state.downloadsLoading = true;
-    const previous = new Map(state.downloads.map(job => [job.id, job.status]));
+    const previous = state.downloads;
     try {
       const jobs = await api('/catalog/downloads');
-      state.downloads = Array.isArray(jobs) ? jobs : [];
+      // A newer POST may have started or cancelled a transfer while this GET was in flight.
+      if (previous !== state.downloads) return;
+      if (!Array.isArray(jobs) || jobs.some(job => !job?.id || !job.model_id || !job.status)) {
+        throw new Error(appText('Invalid download response.'));
+      }
+      state.downloads = jobs;
       const completedNow = state.downloads.some(job =>
-        job.status === 'completed' && ACTIVE_DOWNLOAD_STATUSES.has(previous.get(job.id))
+        job.status === 'completed' && previous.some(old => old.id === job.id && ACTIVE_DOWNLOAD_STATUSES.has(old.status))
       );
+      setText('download-warning', '');
       renderDownloads();
-      renderCatalog();
       if (completedNow) {
         invalidateModels();
         refreshModelsInBackground();
       }
     } catch (error) {
-      console.error('Download refresh failed:', error);
+      document.getElementById('catalog-download-panel').hidden = false;
+      setText('download-warning', appText('Could not refresh downloads.') + ' ' + error.message);
     } finally {
       state.downloadsLoading = false;
       scheduleDownloadRefresh();
@@ -2325,140 +2471,207 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   async function cancelDownload(jobId) {
     const current = state.downloads.find(job => job.id === jobId);
-    if (current) {
-      current.status = 'cancelling';
-      current.can_cancel = false;
-      renderDownloads();
-      renderCatalog();
-    }
+    if (!current?.can_cancel) return;
+    upsertDownload({ ...current, status: 'cancelling', can_cancel: false });
+    renderDownloads();
     try {
-      const job = await api(`/catalog/downloads/${encodeURIComponent(jobId)}/cancel`, {
-        method: 'POST',
-      });
+      const job = await api(`/catalog/downloads/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
       upsertDownload(job);
-      renderDownloads();
-      renderCatalog();
-      scheduleDownloadRefresh();
+      setText('download-warning', '');
     } catch (error) {
-      await loadDownloads();
-      alert(appText('Could not cancel the download: ') + error.message);
+      upsertDownload(current);
+      setText('download-warning', appText('Could not cancel the download: ') + error.message);
     }
+    renderDownloads();
+    scheduleDownloadRefresh();
   }
 
   function renderDownloads() {
     const panel = document.getElementById('catalog-download-panel');
     const list = document.getElementById('catalog-download-list');
     const summary = document.getElementById('catalog-download-summary');
-    if (!panel || !list) return;
+    const active = state.downloads.filter(job => ACTIVE_DOWNLOAD_STATUSES.has(job.status));
+    const recent = state.downloads.filter(job => !ACTIVE_DOWNLOAD_STATUSES.has(job.status));
+    panel.hidden = !state.downloads.length && !document.getElementById('download-warning').textContent;
+    const label = active.length ? appText`${active.length} in progress`
+      : appText`${recent.length} recent download${recent.length === 1 ? '' : 's'}`;
+    if (summary.textContent !== label) summary.textContent = label;
 
-    panel.hidden = state.downloads.length === 0;
-    if (state.downloads.length === 0) {
-      list.innerHTML = '';
-      if (summary) summary.textContent = '';
-      return;
-    }
-
-    const activeCount = state.downloads.filter(job => ACTIVE_DOWNLOAD_STATUSES.has(job.status)).length;
-    if (summary) {
-      summary.textContent = activeCount > 0
-        ? appText`${activeCount} in progress`
-        : appText`${state.downloads.length} recent download${state.downloads.length === 1 ? '' : 's'}`;
-    }
-
-    list.innerHTML = '';
-    state.downloads.slice(0, 6).forEach(job => {
+    // Preserve focused controls, expanded details and progress animations across polls.
+    const rows = new Map([...list.children].map(row => [row.dataset.job, row]));
+    [...active, ...recent.slice(0, 6)].forEach((job, index) => {
+      let row = rows.get(job.id);
+      rows.delete(job.id);
+      if (!row) {
+        row = document.createElement('div');
+        row.dataset.job = job.id;
+        row.innerHTML = `<div class="download-row-header">
+            <span class="download-row-name">${esc(job.model_id)}</span>
+            <span class="download-status"></span>
+          </div>
+          <div class="download-progress-track" role="progressbar" aria-label="${esc(job.model_id)}" aria-valuemin="0" aria-valuemax="100">
+            <div class="download-progress-fill"></div>
+          </div>
+          <div class="download-row-meta"><span class="download-figures"></span></div>
+          <p class="download-current-file"></p>`;
+      }
+      if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
+      row.className = `download-row ${job.status}`;
+      const status = row.querySelector('.download-status');
+      status.className = `download-status ${job.status}`;
+      status.textContent = downloadCaption(job);
       const percent = downloadPercent(job);
-      const row = document.createElement('div');
-      row.className = `download-row ${esc(job.status)}`;
-      const byteProgress = job.bytes_total > 0
-        ? appText`${fmtBytes(job.bytes_downloaded || 0)} of ${fmtBytes(job.bytes_total)}`
-        : appText`${job.completed_files || 0} of ${job.total_files || 0} files`;
-      const detail = job.error || job.current_file || byteProgress;
-      const canCancel = Boolean(job.can_cancel) && ACTIVE_DOWNLOAD_STATUSES.has(job.status);
-      row.innerHTML = appText`
-        <div class="download-row-header">
-          <span class="download-row-name" title="${esc(job.model_id)}">${esc(job.model_id)}</span>
-          <span class="download-status ${esc(job.status)}">${downloadStatusLabel(job.status)} ${percent}%</span>
-        </div>
-        <div class="download-progress-track" role="progressbar" aria-label="Download for ${esc(job.model_id)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}">
-          <div class="download-progress-fill" style="width:${percent}%"></div>
-        </div>
-        <div class="download-row-meta">
-          <span class="download-current-file" title="${esc(detail)}">${esc(detail)}</span>
-          ${canCancel ? appText`<button class="download-cancel-btn" type="button" data-download-cancel="${esc(job.id)}">Cancel</button>` : ''}
-        </div>`;
-      list.appendChild(row);
+      const track = row.querySelector('.download-progress-track');
+      if (percent === null) track.removeAttribute('aria-valuenow');
+      else track.setAttribute('aria-valuenow', String(percent));
+      track.firstElementChild.style.width = percent === null ? '' : `${percent}%`;
+      row.querySelector('.download-figures').textContent = transferFigures(job);
+      row.querySelector('.download-current-file').textContent = job.error || job.current_file || '';
+      const cancel = row.querySelector('button');
+      if (job.can_cancel && ACTIVE_DOWNLOAD_STATUSES.has(job.status)) {
+        if (!cancel) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.dataset.downloadCancel = job.id;
+          button.className = 'download-cancel-btn';
+          button.textContent = appText('Cancel');
+          button.setAttribute('aria-label', `${appText('Cancel')} ${job.model_id}`);
+          button.addEventListener('click', () => void cancelDownload(job.id));
+          row.querySelector('.download-row-meta').appendChild(button);
+        }
+      } else cancel?.remove();
     });
-
-    list.querySelectorAll('[data-download-cancel]').forEach(button => {
-      button.addEventListener('click', () => void cancelDownload(button.dataset.downloadCancel));
-    });
+    rows.forEach(row => row.remove());
+    syncDownloadButtons();
   }
 
+  let catalogRequest = 0;
+  let lastQuery = '';
+  const submittingDownloads = new Set();
+
   async function searchCatalog(query) {
+    const request = ++catalogRequest;
+    const container = document.getElementById('catalog-results');
+    const status = document.getElementById('catalog-status');
+    lastQuery = query;
+    state.catalogModels = [];
+    document.getElementById('catalog-empty').hidden = true;
+    container.replaceChildren();
+    container.setAttribute('aria-busy', 'true');
+    status.textContent = appText('Searching Hugging Face…');
+    document.getElementById('catalog-sort').disabled = true;
+    document.querySelectorAll('[data-family]').forEach(button => {
+      button.setAttribute('aria-pressed', String(query.toLowerCase() === button.dataset.family));
+    });
     try {
-      const models = await api(`/catalog/models?source=huggingface&query=${encodeURIComponent(query)}&limit=20`);
-      state.catalogModels = Array.isArray(models) ? models : [];
+      const models = await api(`/catalog/models?source=huggingface&query=${encodeURIComponent(query)}&limit=20`, { timeoutMs: 50000 });
+      if (request !== catalogRequest) return;
+      if (!Array.isArray(models) || models.some(m => typeof m?.model_id !== 'string' || !m.model_id)) {
+        throw new Error(appText('Invalid catalog response.'));
+      }
+      state.catalogModels = models;
       renderCatalog();
     } catch (e) {
-      console.error('Catalog search failed:', e);
-      const c = document.getElementById('catalog-results');
-      if (c) c.innerHTML = appText`<div style="padding:24px;text-align:center;color:var(--rose)">Error: ${esc(e.message)}</div>`;
+      if (request !== catalogRequest) return;
+      lastQuery = '';
+      status.textContent = appText('Could not search Hugging Face.') + ' ' + e.message;
+      document.getElementById('catalog-empty').hidden = false;
+      document.querySelector('.catalog-retry').hidden = false;
+    } finally {
+      if (request === catalogRequest) container.removeAttribute('aria-busy');
     }
   }
 
   async function startDownload(source, modelId) {
-    if (activeDownloadForModel(source, modelId)) return;
+    if (activeDownloadForModel(source, modelId) || submittingDownloads.has(modelId)) return;
+    submittingDownloads.add(modelId);
+    syncDownloadButtons();
     try {
       const job = await api('/catalog/downloads', { method: 'POST', body: JSON.stringify({ source, model_id: modelId }) });
       upsertDownload(job);
+      setText('download-warning', '');
       invalidateModels();
+      const panel = document.getElementById('catalog-download-panel');
+      panel.open = true;
       renderDownloads();
-      renderCatalog();
+      panel.scrollIntoView?.({ block: 'nearest' });
       scheduleDownloadRefresh();
-    } catch (e) { alert(appText('Download failed: ') + e.message); }
+    } catch (e) {
+      document.getElementById('catalog-download-panel').hidden = false;
+      document.getElementById('catalog-download-panel').open = true;
+      setText('download-warning', appText('Download failed: ') + e.message);
+      document.getElementById('download-warning').scrollIntoView?.({ block: 'nearest' });
+    } finally {
+      submittingDownloads.delete(modelId);
+      syncDownloadButtons();
+    }
+  }
+
+  function syncDownloadButtons() {
+    document.querySelectorAll('#catalog-results .download-btn').forEach(button => {
+      const { src, mid } = button.dataset;
+      const job = activeDownloadForModel(src, mid);
+      const pending = submittingDownloads.has(mid);
+      const caption = job ? downloadCaption(job) : pending ? appText('Starting') : appText('Download');
+      const label = button.querySelector('span');
+      if (label.textContent !== caption) label.textContent = caption;
+      button.disabled = Boolean(job || pending);
+    });
   }
 
   function renderCatalog() {
     const container = document.getElementById('catalog-results');
-    if (!container) return;
-    container.innerHTML = '';
-    if (state.catalogModels.length === 0) {
-      container.innerHTML = appText('<div style="padding:24px;text-align:center;color:var(--text-tertiary)">No models found.</div>');
-      return;
-    }
-    state.catalogModels.forEach(m => {
-      const card = document.createElement('div');
+    const sort = document.getElementById('catalog-sort');
+    const models = [...state.catalogModels].sort((a, b) => sort.value === 'size_bytes'
+      ? (a.size_bytes || Infinity) - (b.size_bytes || Infinity)
+      : (b[sort.value] || 0) - (a[sort.value] || 0));
+    sort.disabled = models.length < 2;
+    document.getElementById('catalog-empty').hidden = models.length > 0;
+    document.querySelector('.catalog-retry').hidden = true;
+    setText('catalog-status', models.length
+      ? `${appText('Search results')} · ${models.length} — ${appText('Download includes all files in the repository.')}`
+      : appText('No results. Try a different model name or family.'));
+    const cards = document.createDocumentFragment();
+    models.forEach(m => {
+      const card = document.createElement('article');
       card.className = 'model-card';
-      const ic = modelIcon(m.model_id || m.name);
-      const size = m.size_bytes ? fmtBytes(m.size_bytes) : 'N/A';
-      const dl = m.downloads ? fmtNum(m.downloads) : '0';
-      const lk = m.likes ? fmtNum(m.likes) : '0';
-      const activeDownload = activeDownloadForModel('huggingface', m.model_id);
-      const downloadLabel = activeDownload
-        ? `${downloadStatusLabel(activeDownload.status)} ${downloadPercent(activeDownload)}%`
-        : appText('Download');
-      card.innerHTML = appText`
-        <div class="model-card-header">
-          <div class="model-card-icon ${ic}">${(m.name || m.model_id || 'M')[0].toUpperCase()}</div>
-          <div class="model-card-info">
-            <h3>${esc(m.name || m.model_id)}</h3>
-            <span class="model-card-source">${esc(m.author || m.source || '')}</span>
-          </div>
-          <button class="download-btn" data-src="huggingface" data-mid="${esc(m.model_id)}" ${activeDownload ? 'disabled' : ''}>
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2v9M4 8l4 4 4-4M2 14h12"/></svg>
-            ${downloadLabel}
-          </button>
+      const name = m.name || m.model_id;
+      const tags = Array.isArray(m.tags) ? m.tags.filter(tag => typeof tag === 'string') : [];
+      const size = m.size_bytes > 0 ? fmtBytes(m.size_bytes) : '—';
+      const modified = Date.parse(m.last_modified);
+      const date = Number.isFinite(modified) ? new Date(modified).toLocaleDateString(document.documentElement.lang) : '';
+      card.innerHTML = `
+        ${modelIcon(name)}
+        <div class="model-card-info">
+          <h3>${esc(name)}</h3>
+          <span class="model-card-source">${esc([m.author || m.source, m.task].filter(Boolean).join(' · '))}</span>
         </div>
-        <div class="model-card-stats">
-          <span class="stat"><span class="stat-val">${esc(size)}</span> size</span>
-          <span class="stat"><span class="stat-val">${esc(dl)}</span> downloads</span>
-          <span class="stat"><span class="stat-val">${esc(lk)}</span> likes</span>
-        </div>`;
-      container.appendChild(card);
+        <button class="download-btn" data-src="huggingface" data-mid="${esc(m.model_id)}">
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 2v9M4 8l4 4 4-4M2 14h12"/></svg>
+          <span></span>
+        </button>
+        <dl class="model-card-stats">
+          <div><dt>${appText('Repository size')}</dt><dd>${esc(size)}</dd></div>
+          <div><dt>${appText('Downloads')}</dt><dd>${esc(fmtNum(m.downloads ?? 0))}</dd></div>
+          <div><dt>${appText('Likes')}</dt><dd>${esc(fmtNum(m.likes ?? 0))}</dd></div>
+        </dl>
+        <details class="catalog-specs">
+          <summary>${appText('Model details')}</summary>
+          <code>${esc(m.model_id)}</code>
+          ${m.summary ? `<p>${esc(m.summary)}</p>` : ''}
+          ${date ? `<p>${appText('Updated')} · ${esc(date)}</p>` : ''}
+          ${tags.length ? `<div class="model-tags">${tags.map(tag => `<span>${esc(tag)}</span>`).join('')}</div>` : ''}
+        </details>`;
+      cards.appendChild(card);
     });
-    container.querySelectorAll('.download-btn').forEach(b => b.addEventListener('click', () => startDownload(b.dataset.src, b.dataset.mid)));
+    container.replaceChildren(cards);
+    syncDownloadButtons();
   }
+
+  document.getElementById('catalog-results').addEventListener('click', event => {
+    const button = event.target.closest('.download-btn');
+    if (button) void startDownload(button.dataset.src, button.dataset.mid);
+  });
 
   // -- Chat Streaming -----------------------------------------
   let chatSessionId = null;
@@ -2469,6 +2682,14 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     return api(`/agent/sessions/${encodeURIComponent(sessionId)}/messages`, {
       method: 'POST', body: JSON.stringify(message),
     });
+  }
+
+  function setGenerating(active) {
+    state.isStreaming = active;
+    state.streamController = active ? new AbortController() : null;
+    document.getElementById('send-btn').hidden = active;
+    document.getElementById('stop-chat').hidden = !active;
+    appEl.toggleAttribute('data-chat-busy', active);
   }
 
   async function sendChatMessage(text) {
@@ -2485,7 +2706,9 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const messages = state.messages;
     const userMessage = { role: 'user', content: text };
     let sessionId = chatSessionId;
-    state.isStreaming = true;
+    let assistantEl;
+    setGenerating(true);
+    const signal = state.streamController.signal;
     try {
       if (!sessionId) {
         const session = await api('/agent/sessions', { method: 'POST', body: '{}' });
@@ -2496,33 +2719,33 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       await appendChatMessage(sessionId, userMessage);
       messages.push(userMessage);
 
-      let assistantEl = null;
       if (state.messages === messages) {
         addMessage('user', text);
         const input = document.getElementById('chat-input');
         if (input?.value === text) { input.value = ''; input.style.height = 'auto'; }
         document.querySelector('.welcome-message')?.remove();
         assistantEl = addMessage('assistant', '');
+        assistantEl.classList.add('generating');
+        updateStreamStatus(assistantEl, 'thinking');
       }
       void loadSessions();
 
       const payload = {
         model_id: modelId,
-        messages: await buildWebAugmentedMessages(text, messages),
+        messages: await buildWebAugmentedMessages(text, messages, signal),
         options: { temperature: 0.2, airllm_enabled: state.airllmEnabled },
       };
-      state.streamController = new AbortController();
       const res = await fetch(state.daemonUrl + '/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
-        signal: state.streamController.signal,
+        signal,
       });
 
       if (!res.ok && res.status !== 404 && res.status !== 405) throw new Error(`HTTP ${res.status}`);
       const { answer, metrics, interrupted } = res.ok
         ? await readChatStream(res, assistantEl)
-        : await sendChatNonStreaming(payload, assistantEl);
+        : await sendChatNonStreaming(payload, assistantEl, signal);
       if (answer) {
         const message = { role: 'assistant', content: answer };
         messages.push(message);
@@ -2546,14 +2769,28 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       }
       if (e.name !== 'AbortError') console.error('Chat:', e);
     } finally {
-      state.isStreaming = false;
-      state.streamController = null;
+      assistantEl?.classList.remove('generating');
+      if (assistantEl?.querySelector('.thinking-indicator')) assistantEl.querySelector('.msg-content').replaceChildren();
+      if (!assistantEl?.querySelector('.msg-content')?.textContent && !assistantEl?.querySelector('.thinking-content')) assistantEl?.remove();
+      setGenerating(false);
     }
   }
 
   async function readChatStream(res, assistantEl) {
     let buf = '', streamedThinking = '', rawAnswer = '', metrics = {};
     let interrupted = null;
+    let frame = 0;
+    let painted = false;
+    function paint() {
+      frame = 0;
+      painted = true;
+      if (assistantEl?.isConnected) renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+    }
+    function schedule() {
+      if (frame || !assistantEl?.isConnected) return;
+      if (painted && window.requestAnimationFrame) frame = requestAnimationFrame(paint);
+      else paint();
+    }
     try {
       const reader = res.body.getReader();
       const decoder = createStreamDecoder();
@@ -2571,10 +2808,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
             updateStreamStatus(assistantEl, evt.status);
           } else if (evt.event === 'thinking_delta') {
             streamedThinking += evt.delta || '';
-            renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+            schedule();
           } else if (evt.event === 'answer_delta') {
             rawAnswer += evt.delta || '';
-            renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+            schedule();
           } else if (evt.event === 'metrics') {
             metrics = { ...metrics, ...evt };
           } else if (evt.event === 'done') {
@@ -2588,6 +2825,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       }
     } catch (error) {
       interrupted = error;
+    } finally {
+      if (frame) cancelAnimationFrame(frame);
     }
     const { answer } = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
     return { answer, metrics: {}, interrupted };
@@ -2598,9 +2837,9 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (time) time.textContent += ' · ' + appText('Incomplete response');
   }
 
-  async function sendChatNonStreaming(payload, el) {
+  async function sendChatNonStreaming(payload, el, signal) {
     updateStreamStatus(el, 'thinking');
-    const res = await api('/chat', { method: 'POST', body: JSON.stringify(payload) });
+    const res = await api('/chat', { method: 'POST', body: JSON.stringify(payload), signal });
     const content = res?.message?.content || res?.final_response || '';
     const { answer } = renderAssistantOutput(el, { rawAnswer: content || appText('No response.'), finalize: true });
     const metrics = { ...res?.usage, ...res };
@@ -2618,7 +2857,33 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const time = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
     div.innerHTML = `<div class="msg-avatar${cls}">${letter}</div><div class="msg-body"><div class="msg-content markdown-body">${esc(content)}</div><div class="msg-time">${time}</div></div>`;
     container.appendChild(div);
-    container.scrollTop = container.scrollHeight;
+    if (!chatHistoryLoading) container.scrollTop = container.scrollHeight;
+    if (container.id === 'chat-messages') {
+      const action = document.createElement('button');
+      const reuse = role === 'user';
+      action.className = 'message-action';
+      action.type = 'button';
+      const label = reuse ? appText('Reuse prompt') : appText('Copy answer');
+      action.textContent = label;
+      action.addEventListener('click', async () => {
+        if (reuse) {
+          if (chatInput.value) {
+            chatInput.setRangeText(content, chatInput.selectionStart, chatInput.selectionEnd, 'end');
+          } else chatInput.value = content;
+          chatInput.dispatchEvent(new Event('input'));
+          chatInput.focus();
+          return;
+        }
+        try {
+          await navigator.clipboard.writeText(renderedMarkdown.get(div.querySelector('.msg-content')) || '');
+          action.textContent = appText('Copied');
+        } catch {
+          action.textContent = appText('Copy failed');
+        }
+        setTimeout(() => { action.textContent = label; }, 1600);
+      });
+      div.querySelector('.msg-time').after(action);
+    }
     return div;
   }
 
@@ -2626,7 +2891,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const container = document.getElementById('chat-messages');
     if (!container) return;
     const div = document.createElement('div');
-    div.style.cssText = 'text-align:center;padding:8px;font-size:12px;color:var(--text-tertiary)';
+    div.className = 'chat-notice';
+    div.setAttribute('role', 'status');
     div.textContent = text;
     container.appendChild(div);
     container.scrollTop = container.scrollHeight;
@@ -2705,12 +2971,14 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       toggle = document.createElement('button');
       toggle.type = 'button';
       toggle.className = 'msg-thinking-toggle';
+      toggle.setAttribute('aria-expanded', 'true');
       toggle.innerHTML = appText('<span class="thinking-chevron">&#9662;</span><span class="thinking-label">Thinking</span>');
       block = document.createElement('div');
       block.className = 'msg-thinking';
       block.innerHTML = `<div class="thinking-content markdown-body"></div>`;
       toggle.addEventListener('click', () => {
         const collapsed = toggle.classList.toggle('collapsed');
+        toggle.setAttribute('aria-expanded', String(!collapsed));
         block.style.display = collapsed ? 'none' : 'block';
       });
       body.insertBefore(block, body.firstChild);
@@ -2764,6 +3032,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   function renderAssistantOutput(el, { rawAnswer = '', streamedThinking = '', finalize = false } = {}) {
+    const box = el?.parentElement;
+    const follow = box && !chatHistoryLoading && box.scrollHeight - box.clientHeight - box.scrollTop < 72;
     const parsed = splitThinkingBlocks(rawAnswer);
     const combinedThinking = joinThinkingSections(streamedThinking, parsed.thinking);
     if (combinedThinking) updateThinking(el, combinedThinking);
@@ -2774,6 +3044,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       updateAnswer(el, answerText || rawAnswer);
     }
 
+    if (follow) box.scrollTop = box.scrollHeight;
     return { thinking: combinedThinking, answer: answerText || (!hasThinkMarkup ? String(rawAnswer || '').trim() : '') };
   }
 
@@ -2925,20 +3196,22 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       return;
     }
     state.agentSessions.forEach(s => {
-      const item = document.createElement(variant === 'agent' ? 'button' : 'div');
+      const item = document.createElement('button');
+      item.type = 'button';
       const name = s.name || appText`Session ${s.id?.substring(0, 6) || '?'}`;
       const count = s.message_count || 0;
       const active = s.id === (variant === 'sidebar' && state.activePanel === 'chat' ? chatSessionId : state.currentSessionId);
+      item.setAttribute('aria-current', String(active));
       if (variant === 'agent') {
-        item.type = 'button';
         item.dataset.sessionId = s.id;
         item.className = 'agent-session-item' + (active ? ' active' : '');
-        item.setAttribute('aria-current', active ? 'true' : 'false');
         item.innerHTML = appText`<span class="agent-session-name" title="${esc(name)}">${esc(name)}</span>
           <span class="agent-session-count" aria-label="${count} messages">${fmtNum(count)}</span>`;
       } else {
         item.className = 'history-item' + (active ? ' active' : '');
-        item.innerHTML = `<span class="history-icon">&#9679;</span><span class="history-label" title="${esc(name)}">${esc(name)} <span style="opacity:0.5;font-size:11px">(${count})</span></span>`;
+        item.innerHTML = `<svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 4h14v10H8l-5 3z"/></svg>
+          <span class="history-label" title="${esc(name)}">${esc(name)}</span>
+          <span class="history-count">${fmtNum(count)}</span>`;
       }
       item.addEventListener('click', event => {
         state.currentSessionId = s.id;
@@ -2947,11 +3220,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         } else {
           switchTab('chat');
           void loadChatSessionIntoView(s.id);
+          if (compactChat?.matches) chatInput.focus();
         }
         renderSidebarHistory();
-        if (variant === 'agent' && event.detail === 0) {
-          container.querySelector('.agent-session-item.active')?.focus();
-        }
+        if (event.detail === 0) container.querySelector('button.active')?.focus();
       });
       container.appendChild(item);
     });
@@ -3302,6 +3574,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
           type="${v.is_secret ? 'password' : 'text'}"
           class="input env-val"
           value="${esc(displayValue)}"
+          aria-label="${esc(v.key)}"
           data-key="${esc(v.key)}"
           data-secret="${v.is_secret ? 'true' : 'false'}"
           data-present="${v.present ? 'true' : 'false'}"
@@ -5059,6 +5332,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   const sectionsDisclosure = document.getElementById('sections-disclosure');
   const sectionsToggle = document.getElementById('sections-toggle');
   const sectionsMenu = document.getElementById('more-sections');
+  sectionsToggle.dataset.compactLabel = appText('More');
   const sectionButtons = [...sectionsMenu.querySelectorAll('[data-panel]')];
   const navigationButtons = document.querySelectorAll('.tab-bar [data-panel]');
 
@@ -5098,6 +5372,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const panel = document.getElementById(`panel-${target}`);
     if (!tab || !panel) return;
     const menuHadFocus = sectionsMenu.contains(document.activeElement);
+    const previous = document.querySelector('.tab-bar > .active, #sections-toggle.active');
+    const origin = previous?.getBoundingClientRect();
     state.activePanel = target;
     navigationButtons.forEach(button => {
       button.classList.toggle('active', button === tab);
@@ -5111,15 +5387,28 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     sectionsToggle.classList.toggle('active', secondary);
     sectionsToggle.setAttribute('aria-label', secondary ? appText`${label}, more sections` : appText('More sections'));
     showMoreSections(false);
+    showModelMenu(false);
     if (menuHadFocus) (secondary ? sectionsToggle : tab).focus();
     syncShellLayout(target);
+    const active = secondary ? sectionsToggle : tab;
+    if (previous !== active && origin) {
+      const rect = active.getBoundingClientRect();
+      const marker = document.getElementById('nav-marker');
+      if (marker) active.append(marker);
+      if (marker?.animate && rect.width && document.documentElement.dataset.motion === 'on') {
+        marker.getAnimations().forEach(animation => animation.cancel());
+        marker.animate([
+          { transform: `translateX(${origin.x - rect.x}px) scaleX(${origin.width / rect.width})` },
+          { transform: 'none' },
+        ], { duration: 320, easing: 'cubic-bezier(.18,.86,.26,1)' });
+      }
+    }
     renderModelPicker();
     updateSelectedRuntimeStatus();
 
     if (target === 'discover') {
-      searchCatalog('llama');
+      showLibrarySection();
       void loadDownloads();
-      if (state.activeDiscoverTab === 'installed') showInstalledModels();
     }
     if (target === 'agent') {
       if (state.currentSessionId && renderedAgentSession !== state.currentSessionId) void loadAgentConversation(state.currentSessionId);
@@ -5127,7 +5416,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       updateAgentWorkspaceSummary();
     }
     if (target === 'workflows') void initFlowsPanel();
-    if (target === 'ai-interaction') initAICanvas();
     if (target === 'console') void loadConsoleSnapshot();
     if (target === 'settings') void loadStrataRuntime();
   }
@@ -5220,37 +5508,110 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   });
 
   // -- Model Picker -------------------------------------------
-  document.getElementById('model-trigger')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    document.getElementById('model-menu')?.classList.toggle('hidden');
+  const modelTrigger = document.getElementById('model-trigger');
+  const modelMenu = document.getElementById('model-menu');
+  const modelPicker = document.getElementById('model-picker');
+
+  function showModelMenu(open) {
+    modelMenu.classList.toggle('hidden', !open);
+    modelTrigger.setAttribute('aria-expanded', String(open));
+    if (open) showMoreSections(false);
+  }
+
+  modelTrigger.addEventListener('click', () => showModelMenu(modelMenu.classList.contains('hidden')));
+  modelPicker.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    showModelMenu(true);
+    const items = [...modelMenu.querySelectorAll('button')];
+    const index = items.indexOf(document.activeElement);
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    const next = index === -1 ? (step > 0 ? 0 : -1) : (index + step) % items.length;
+    items.at(next)?.focus();
   });
-  document.addEventListener('click', () => document.getElementById('model-menu')?.classList.add('hidden'));
+  modelPicker.addEventListener('focusout', event => {
+    if (event.relatedTarget && !modelPicker.contains(event.relatedTarget)) showModelMenu(false);
+  });
+  document.addEventListener('click', event => {
+    if (!modelPicker.contains(event.target)) showModelMenu(false);
+  }, true);
 
   // -- Discover Sub-tabs --------------------------------------
-  document.querySelectorAll('.discover-tab').forEach(tab => {
+  const catalogSearch = document.getElementById('catalog-search');
+  const libraryDensity = document.getElementById('library-density');
+  const libraryTabs = [...document.querySelectorAll('.discover-tab')];
+
+  function showLibrarySection() {
+    libraryDensity.disabled = state.activeDiscoverTab === 'engines';
+    if (state.activeDiscoverTab === 'installed') return showInstalledModels();
+    if (state.activeDiscoverTab === 'engines') return void loadEngines();
+    const query = catalogSearch.value.trim() || 'llama';
+    if (lastQuery.toLowerCase() !== query.toLowerCase()) void searchCatalog(query);
+  }
+
+  libraryTabs.forEach((tab, index) => {
     tab.addEventListener('click', () => {
-      document.querySelectorAll('.discover-tab').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      const d = tab.dataset.dtab;
-      state.activeDiscoverTab = d;
-      document.getElementById('dtab-catalog').style.display = d === 'catalog' ? 'block' : 'none';
-      document.getElementById('dtab-installed').style.display = d === 'installed' ? 'block' : 'none';
-      if (d === 'installed') showInstalledModels();
-      if (d === 'catalog') void loadDownloads();
+      state.activeDiscoverTab = tab.dataset.dtab;
+      for (const item of libraryTabs) {
+        const selected = item === tab;
+        item.classList.toggle('active', selected);
+        item.setAttribute('aria-selected', String(selected));
+        item.tabIndex = selected ? 0 : -1;
+        document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
+      }
+      showLibrarySection();
+    });
+    tab.addEventListener('keydown', event => {
+      const n = libraryTabs.length;
+      const target = { Home: 0, End: n - 1, ArrowLeft: (index + n - 1) % n, ArrowRight: (index + 1) % n }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      libraryTabs[target].click();
+      libraryTabs[target].focus();
     });
   });
 
-  // Refresh installed models
-  document.getElementById('refresh-installed')?.addEventListener('click', () => {
+  function setLibraryDensity(compact) {
+    libraryDensity.setAttribute('aria-pressed', String(compact));
+    document.getElementById('panel-discover').classList.toggle('library-compact', compact);
+  }
+  setLibraryDensity(readStorage('mlxPilotCompactLibrary') === 'true');
+  libraryDensity.addEventListener('click', () => {
+    const compact = libraryDensity.getAttribute('aria-pressed') !== 'true';
+    setLibraryDensity(compact);
+    try { localStorage.setItem('mlxPilotCompactLibrary', String(compact)); } catch {}
+  });
+  document.getElementById('installed-search').addEventListener('input', renderInstalledModels);
+  document.getElementById('installed-filter').addEventListener('change', renderInstalledModels);
+  document.getElementById('refresh-installed').addEventListener('click', () => {
     invalidateModels();
     refreshModelsInBackground();
   });
 
-  // -- Catalog Search -----------------------------------------
   let searchTimeout;
-  document.getElementById('catalog-search')?.addEventListener('input', (e) => {
+  document.querySelector('.catalog-retry').addEventListener('click', () => {
     clearTimeout(searchTimeout);
-    searchTimeout = setTimeout(() => { if (e.target.value.trim().length >= 2) searchCatalog(e.target.value.trim()); }, 500);
+    catalogSearch.focus();
+    void searchCatalog(catalogSearch.value.trim() || 'llama');
+  });
+  document.getElementById('catalog-local').addEventListener('click', () => {
+    document.getElementById('tab-installed').click();
+    document.getElementById('installed-search').focus();
+  });
+  document.getElementById('catalog-sort').addEventListener('change', renderCatalog);
+  document.querySelectorAll('[data-family]').forEach(button => button.addEventListener('click', () => {
+    clearTimeout(searchTimeout);
+    catalogSearch.value = button.textContent.trim();
+    void searchCatalog(button.dataset.family);
+  }));
+  catalogSearch.addEventListener('input', () => {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => searchCatalog(catalogSearch.value.trim() || 'llama'), 500);
+  });
+  catalogSearch.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    clearTimeout(searchTimeout);
+    void searchCatalog(catalogSearch.value.trim() || 'llama');
   });
 
   function enabledNames(items, key = 'name') {
@@ -5436,6 +5797,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     agDiv.className = 'message assistant-message';
     agDiv.innerHTML = appText`<div class="msg-avatar assistant" aria-label="Agent">›_</div><div class="msg-body"><div class="msg-content markdown-body"><div class="thinking-indicator"><span>Processing</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div></div></div>`;
     box.appendChild(agDiv);
+    agentSendBtn.disabled = true;
+    appEl.setAttribute('data-agent-busy', '');
     box.scrollTop = box.scrollHeight;
 
     try {
@@ -5482,6 +5845,9 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     } catch (e) {
       pushConsoleEntry('error', 'agent', e.message);
       agDiv.querySelector('.msg-content').innerHTML = appText`<span style="color:var(--rose)">Error: ${esc(e.message)}</span>`;
+    } finally {
+      agentSendBtn.disabled = false;
+      appEl.removeAttribute('data-agent-busy');
     }
     box.scrollTop = box.scrollHeight;
   });
@@ -5585,15 +5951,24 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   });
 
   // -- Sidebar: New Chat --------------------------------------
+  const welcome = document.querySelector('.welcome-message');
   document.getElementById('btn-new-chat')?.addEventListener('click', () => {
     state.messages = [];
     chatSessionId = null;
     chatHistoryRequest += 1;
     chatHistoryLoading = false;
-    const msgs = document.getElementById('chat-messages');
-    if (msgs) msgs.innerHTML = appText('<div class="welcome-message" style="text-align:center;padding:60px 20px;max-width:500px;margin:0 auto"><h3 style="font-family:var(--font-heading);font-size:20px;margin-bottom:8px">MLX Pilot Chat</h3><p style="font-size:14px;color:var(--text-tertiary)">Select a model and send a message.</p></div>');
+    document.getElementById('chat-messages').replaceChildren(welcome);
     switchTab('chat');
     renderSidebarHistory();
+    chatInput.focus();
+  });
+
+  document.addEventListener('mlx:open-chat-session', event => {
+    if (typeof event.detail !== 'string' || !event.detail) return;
+    switchTab('chat');
+    void loadChatSessionIntoView(event.detail);
+    void loadSessions();
+    chatInput.focus();
   });
 
   document.getElementById('topbar-brand')?.addEventListener('click', () => switchTab('chat'));
@@ -5603,7 +5978,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const input = document.getElementById('daemon-url');
     if (input?.value.trim()) {
       state.daemonUrl = input.value.trim().replace(/\/+$/, '');
-      localStorage.setItem('mlxPilotDaemonUrl', state.daemonUrl);
+      try { localStorage.setItem('mlxPilotDaemonUrl', state.daemonUrl); } catch { /* Session only. */ }
       const sidebarUrl = document.getElementById('sidebar-daemon-url');
       if (sidebarUrl) sidebarUrl.textContent = `Daemon ${state.daemonUrl.replace(/^https?:\/\//, '')}`;
       bootSequence();
@@ -5611,13 +5986,13 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   });
 
   // -- Toggle Chips -------------------------------------------
-  document.querySelectorAll('.toggle-chip').forEach(chip => {
-    if (chip.id === 'web-search-toggle') state.webSearchEnabled = chip.classList.contains('active');
-    if (chip.id === 'airllm-toggle') state.airllmEnabled = chip.classList.contains('active');
+  document.querySelectorAll('#web-search-toggle, #airllm-toggle').forEach(chip => {
+    const key = chip.id === 'web-search-toggle' ? 'webSearchEnabled' : 'airllmEnabled';
+    state[key] = chip.classList.contains('active');
+    chip.setAttribute('aria-pressed', String(state[key]));
     chip.addEventListener('click', () => {
-      chip.classList.toggle('active');
-      if (chip.id === 'web-search-toggle') state.webSearchEnabled = chip.classList.contains('active');
-      if (chip.id === 'airllm-toggle') state.airllmEnabled = chip.classList.contains('active');
+      state[key] = chip.classList.toggle('active');
+      chip.setAttribute('aria-pressed', String(state[key]));
     });
   });
 
@@ -5627,8 +6002,25 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (!e.target.closest('textarea, button, .preset-menu')) chatInput.focus({ preventScroll: true });
   });
   chatInput?.addEventListener('input', () => resizeTextArea(chatInput, 160));
-  chatInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(chatInput.value); } });
+  chatInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChatMessage(chatInput.value); } });
   document.getElementById('send-btn')?.addEventListener('click', () => sendChatMessage(chatInput?.value || ''));
+  document.getElementById('stop-chat')?.addEventListener('click', () => {
+    state.streamController?.abort();
+    chatInput.focus();
+  });
+  document.getElementById('welcome-runtime')?.addEventListener('click', () => {
+    modelTrigger.focus();
+    showModelMenu(true);
+  });
+  const transcript = document.getElementById('chat-messages');
+  const jumpLatest = document.getElementById('jump-latest');
+  transcript.addEventListener('scroll', () => {
+    jumpLatest.hidden = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 72;
+  }, { passive: true });
+  jumpLatest.addEventListener('click', () => {
+    transcript.scrollTop = transcript.scrollHeight;
+    chatInput.focus({ preventScroll: true });
+  });
 
   // -- Radio Card generic -------------------------------------
   document.querySelectorAll('.radio-card input[type="radio"]').forEach(radio => {
@@ -5643,55 +6035,13 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const btn = e.target.closest('.code-copy');
     if (!btn) return;
     const code = btn.closest('.code-block')?.querySelector('code');
-    if (code) { navigator.clipboard.writeText(code.textContent).then(() => { btn.textContent = appText('Copied!'); setTimeout(() => { btn.textContent = appText('Copy'); }, 2000); }); }
+    if (code) {
+      Promise.resolve().then(() => navigator.clipboard.writeText(code.textContent))
+        .then(() => { btn.textContent = appText('Copied!'); }, () => { btn.textContent = appText('Copy failed'); })
+        .finally(() => setTimeout(() => { btn.textContent = appText('Copy'); }, 2000));
+    }
   });
 
-  // -- AI Canvas Particles ------------------------------------
-  let aiCanvas, aiCtx, aiAnimFrame, particles = [];
-  function initAICanvas() {
-    aiCanvas = document.getElementById('ai-canvas');
-    if (!aiCanvas) return;
-    aiCtx = aiCanvas.getContext('2d');
-    const r = aiCanvas.parentElement.getBoundingClientRect();
-    aiCanvas.width = r.width; aiCanvas.height = r.height;
-    if (!particles.length) {
-      const n = Math.min(80, Math.floor(window.innerWidth / 15));
-      for (let i = 0; i < n; i++) particles.push({ x: Math.random() * aiCanvas.width, y: Math.random() * aiCanvas.height, vx: (Math.random() - 0.5) * 0.3, vy: (Math.random() - 0.5) * 0.3, size: Math.random() * 2 + 0.5, opacity: Math.random() * 0.4 + 0.1, hue: Math.random() > 0.5 ? 190 : 260 });
-    }
-    if (!aiAnimFrame) animParticles();
-  }
-  function animParticles() {
-    if (!aiCtx || !aiCanvas) return;
-    aiCtx.clearRect(0, 0, aiCanvas.width, aiCanvas.height);
-    for (let i = 0; i < particles.length; i++) {
-      for (let j = i + 1; j < particles.length; j++) {
-        const dx = particles[i].x - particles[j].x, dy = particles[i].y - particles[j].y, d = Math.sqrt(dx * dx + dy * dy);
-        if (d < 120) { aiCtx.beginPath(); aiCtx.moveTo(particles[i].x, particles[i].y); aiCtx.lineTo(particles[j].x, particles[j].y); aiCtx.strokeStyle = `rgba(0,212,255,${(1 - d / 120) * 0.08})`; aiCtx.lineWidth = 0.5; aiCtx.stroke(); }
-      }
-    }
-    particles.forEach(p => {
-      p.x += p.vx; p.y += p.vy;
-      if (p.x < 0) p.x = aiCanvas.width; if (p.x > aiCanvas.width) p.x = 0;
-      if (p.y < 0) p.y = aiCanvas.height; if (p.y > aiCanvas.height) p.y = 0;
-      aiCtx.beginPath(); aiCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      aiCtx.fillStyle = `hsla(${p.hue},80%,60%,${p.opacity})`; aiCtx.fill();
-      aiCtx.beginPath(); aiCtx.arc(p.x, p.y, p.size * 3, 0, Math.PI * 2);
-      aiCtx.fillStyle = `hsla(${p.hue},80%,60%,${p.opacity * 0.15})`; aiCtx.fill();
-    });
-    aiAnimFrame = requestAnimationFrame(animParticles);
-  }
-
-  // -- Atmosphere ---------------------------------------------
-  const atmCanvas = document.getElementById('atmosphere');
-  if (atmCanvas) {
-    const ctx = atmCanvas.getContext('2d');
-    let ap = [];
-    function resizeA() { atmCanvas.width = window.innerWidth; atmCanvas.height = window.innerHeight; }
-    function mkA() { ap = []; for (let i = 0; i < Math.min(40, Math.floor(window.innerWidth / 30)); i++) ap.push({ x: Math.random() * atmCanvas.width, y: Math.random() * atmCanvas.height, vx: (Math.random() - 0.5) * 0.15, vy: (Math.random() - 0.5) * 0.1, size: Math.random() * 1.2 + 0.3, opacity: Math.random() * 0.15 + 0.03 }); }
-    function loopA() { ctx.clearRect(0, 0, atmCanvas.width, atmCanvas.height); ap.forEach(p => { p.x += p.vx; p.y += p.vy; if (p.x < 0) p.x = atmCanvas.width; if (p.x > atmCanvas.width) p.x = 0; if (p.y < 0) p.y = atmCanvas.height; if (p.y > atmCanvas.height) p.y = 0; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fillStyle = `rgba(0,212,255,${p.opacity})`; ctx.fill(); }); requestAnimationFrame(loopA); }
-    resizeA(); mkA(); loopA();
-    window.addEventListener('resize', () => { resizeA(); mkA(); });
-  }
   // -- Agent: New Session / Export -----------------------------
   document.getElementById('btn-new-session')?.addEventListener('click', async () => {
     try {
@@ -5712,89 +6062,21 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     window.open(state.daemonUrl + '/agent/sessions/' + state.currentSessionId + '/export', '_blank');
   });
 
-  // -- AI Visual Panel ----------------------------------------
-  const aiInput = document.getElementById('ai-input');
-  const aiSendBtn = document.getElementById('ai-send-btn');
-
-  async function renderAIVisual(prompt) {
-    if (!prompt?.trim()) return;
-    // Show loading state on the canvas overlay
-    const overlay = document.querySelector('.ai-overlay');
-    let resultEl = overlay?.querySelector('.ai-result');
-    if (!resultEl) {
-      resultEl = document.createElement('div');
-      resultEl.className = 'ai-result';
-      resultEl.style.cssText = 'margin-top:20px;padding:16px 20px;background:rgba(10,14,23,0.8);backdrop-filter:blur(16px);border:1px solid var(--border);border-radius:var(--r-lg);text-align:left;max-height:200px;overflow-y:auto;';
-      overlay?.appendChild(resultEl);
-    }
-    resultEl.innerHTML = appText('<div class="thinking-indicator"><span>Rendering</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>');
-
-    // Send to daemon chat for scene description
-    const modelId = activeModelId();
-    if (modelId) {
-      try {
-        const msgs = [{ role: 'user', content: prompt }];
-        const res = await api('/chat', {
-          method: 'POST',
-          body: JSON.stringify({ model_id: modelId, messages: msgs, options: { temperature: 0.7 } }),
-        });
-        const content = res?.message?.content || appText('No response.');
-        resultEl.innerHTML = renderMarkdown(content);
-      } catch (e) {
-        // If no model, show a local visual response
-        resultEl.innerHTML = renderMarkdown(appText`**Visual scene:** ${prompt}
-
-*Connect to the daemon to get a model response.*`);
-      }
-    } else {
-      resultEl.innerHTML = renderMarkdown(appText`**Visual scene:** ${prompt}
-
-*Select a model to get a response from the daemon.*`);
-    }
-
-    // Trigger particle burst effect
-    triggerParticleBurst();
-  }
-
-  function triggerParticleBurst() {
-    if (!particles.length || !aiCanvas) return;
-    const cx = aiCanvas.width / 2, cy = aiCanvas.height / 2;
-    particles.forEach(p => {
-      const angle = Math.random() * Math.PI * 2;
-      p.vx = Math.cos(angle) * (Math.random() * 1.5 + 0.5);
-      p.vy = Math.sin(angle) * (Math.random() * 1.5 + 0.5);
-      p.x = cx + (Math.random() - 0.5) * 50;
-      p.y = cy + (Math.random() - 0.5) * 50;
-      p.hue = Math.random() > 0.5 ? 190 : 260;
-      p.opacity = Math.random() * 0.6 + 0.2;
-    });
-    // Slowly return to ambient speeds
-    setTimeout(() => {
-      particles.forEach(p => { p.vx *= 0.15; p.vy *= 0.15; p.opacity = Math.min(p.opacity, 0.4); });
-    }, 2000);
-  }
-
-  aiSendBtn?.addEventListener('click', () => renderAIVisual(aiInput?.value));
-  aiInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') renderAIVisual(aiInput.value); });
-
-  // Example buttons -> fill input and render
-  document.querySelectorAll('.example-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const prompt = btn.dataset.prompt || btn.textContent;
-      if (aiInput) aiInput.value = prompt;
-      renderAIVisual(prompt);
-    });
-  });
-
   // -- Keyboard -----------------------------------------------
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); document.getElementById('model-menu')?.classList.toggle('hidden'); }
-    if (e.key === 'Escape') document.getElementById('model-menu')?.classList.add('hidden');
-    if (!e.ctrlKey && !e.metaKey && !e.altKey && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
-      const n = parseInt(e.key);
-      var tabs = ['chat', 'discover', 'agent', 'workflows', 'ai-interaction', 'console', 'historico', 'memoria', 'comparar', 'research', 'hardware', 'settings'];
-      if (n >= 1 && n <= 9) switchTab(tabs[n - 1]);
-      else if (n === 0) switchTab('settings');
+    if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+      e.preventDefault();
+      modelTrigger.focus();
+      showModelMenu(modelMenu.classList.contains('hidden'));
+    }
+    if (e.key === 'Escape' && !modelMenu.classList.contains('hidden')) {
+      showModelMenu(false);
+      modelTrigger.focus();
+    }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9]$/.test(e.key)
+        && !document.activeElement?.matches('input, textarea, select') && !document.activeElement?.isContentEditable) {
+      document.querySelector(`.tab-bar [aria-keyshortcuts="${e.key}"]`)?.click();
     }
     if ((e.ctrlKey || e.metaKey) && e.key === '.') state.streamController?.abort();
   });
@@ -5807,7 +6089,16 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function fmtBytes(b) { if (b >= 1e9) return (b / 1e9).toFixed(1) + ' GB'; if (b >= 1e6) return (b / 1e6).toFixed(1) + ' MB'; return (b / 1e3).toFixed(0) + ' KB'; }
   function fmtNum(n) { if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M'; if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K'; return String(n); }
   function fmtDuration(s) { if (s < 60) return s + 's'; if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`; return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; }
-  function modelIcon(id) { const l = (id || '').toLowerCase(); if (l.includes('llama')) return 'llama'; if (l.includes('mistral')) return 'mistral'; if (l.includes('qwen')) return 'qwen'; if (l.includes('deepseek')) return 'deepseek'; if (l.includes('phi')) return 'phi'; return 'llama'; }
+  // Decorative family marks, independent of the model's actual architecture.
+  function modelIcon(name) {
+    const family = /llama|mistral|qwen|deepseek|phi|gemma/i.exec(name)?.[0].toLowerCase() || 'other';
+    return `<svg class="model-mark ${family}" viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+      <path d="m5 30 19-10 19 10-19 10Z" fill="currentColor" fill-opacity=".14"/>
+      <path d="m5 23 19-10 19 10-19 10Z" fill="currentColor" fill-opacity=".28"/>
+      <path d="m5 16 19-10 19 10-19 10Z" fill="currentColor" fill-opacity=".55"/>
+      <path d="m14 16 10-5 10 5-10 5Z" stroke="none" fill="currentColor"/>
+    </svg>`;
+  }
 
   function stashHtmlToken(tokens, html) {
     const token = `\uE000${tokens.length}\uE001`;

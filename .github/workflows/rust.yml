@@ -83,6 +83,7 @@ jobs:
           RELEASE_GATE_OUTPUT_DIR: ${{ runner.temp }}/semester-release-gate
         run: |
           node scripts/release-gate/run-all.mjs
+          node scripts/release-gate/desktop-experience.mjs
           node scripts/release-gate/channel-accounts-browser.mjs
       - name: Preserve browser recordings, exports and release results
         if: always()
@@ -165,8 +166,8 @@ jobs:
       - run: node --check apps/desktop-ui/ui/plugin-manager.js
       - name: Test desktop workflows and plugin integration
         run: node --test apps/desktop-ui/e2e/*.test.js
-      - name: Test installed desktop readiness evidence
-        run: python3 -m unittest discover -s scripts/release-gate -p test_runtime_reopen.py -v
+      - name: Test desktop readiness and inference evidence
+        run: python3 -m unittest discover -s scripts/release-gate -p 'test_*.py' -v
       - run: npm ci --prefix plugins/reading-notes
       - name: Test connected plugin example
         working-directory: plugins/reading-notes

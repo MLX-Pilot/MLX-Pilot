@@ -7,6 +7,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use fs2::FileExt;
+#[cfg(windows)]
+use mlx_ollama_core::windows_job::attach_kill_on_close_job;
 use mlx_ollama_core::ProviderError;
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -161,24 +163,7 @@ struct ManagedProcess {
     child: Child,
     executable: PathBuf,
     #[cfg(windows)]
-    _job: Option<WindowsJob>,
-}
-
-#[cfg(windows)]
-#[derive(Debug)]
-struct WindowsJob(usize);
-
-#[cfg(windows)]
-impl Drop for WindowsJob {
-    fn drop(&mut self) {
-        if self.0 != 0 {
-            unsafe {
-                windows_sys::Win32::Foundation::CloseHandle(
-                    self.0 as windows_sys::Win32::Foundation::HANDLE,
-                );
-            }
-        }
-    }
+    _job: Option<std::os::windows::io::OwnedHandle>,
 }
 
 #[derive(Debug, Clone)]
@@ -1844,58 +1829,6 @@ fn paths_equal(left: &Path, right: &Path) -> bool {
     left == right
 }
 
-#[cfg(windows)]
-fn attach_kill_on_close_job(child: &Child) -> Result<WindowsJob, ProviderError> {
-    use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
-        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
-        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
-    };
-
-    let handle = unsafe { CreateJobObjectW(std::ptr::null(), std::ptr::null()) };
-    if handle.is_null() {
-        return Err(ProviderError::Io {
-            context: "criando Windows Job Object para Ollama".to_string(),
-            source: std::io::Error::last_os_error(),
-        });
-    }
-    let job = WindowsJob(handle as usize);
-    let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    let configured = unsafe {
-        SetInformationJobObject(
-            handle,
-            JobObjectExtendedLimitInformation,
-            &limits as *const _ as *const std::ffi::c_void,
-            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-        )
-    };
-    if configured == 0 {
-        return Err(ProviderError::Io {
-            context: "configurando Windows Job Object para Ollama".to_string(),
-            source: std::io::Error::last_os_error(),
-        });
-    }
-    let process_handle = child
-        .raw_handle()
-        .ok_or_else(|| ProviderError::Unavailable {
-            details: "processo Ollama nao expos handle no Windows".to_string(),
-        })?;
-    let assigned = unsafe {
-        AssignProcessToJobObject(
-            handle,
-            process_handle as windows_sys::Win32::Foundation::HANDLE,
-        )
-    };
-    if assigned == 0 {
-        return Err(ProviderError::Io {
-            context: "associando Ollama ao Windows Job Object".to_string(),
-            source: std::io::Error::last_os_error(),
-        });
-    }
-    Ok(job)
-}
-
 async fn process_is_alive(pid: u32) -> bool {
     if pid == std::process::id() || pid == 0 {
         return true;
@@ -2631,6 +2564,14 @@ mod tests {
     #[cfg(windows)]
     #[tokio::test]
     async fn windows_job_object_terminates_owned_child_on_close() {
+        let mut independent = Command::new("ping.exe");
+        silence_console(&mut independent);
+        let mut other = independent
+            .args(["127.0.0.1", "-n", "30"])
+            .stdout(Stdio::null())
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
         let mut command = Command::new("cmd.exe");
         silence_console(&mut command);
         command
@@ -2645,5 +2586,7 @@ mod tests {
             .await
             .expect("child must terminate when the job handle closes")
             .unwrap();
+        assert!(other.try_wait().unwrap().is_none());
+        other.kill().await.unwrap();
     }
 }

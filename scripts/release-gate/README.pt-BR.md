@@ -2,6 +2,41 @@
 
 [English](README.md) · Português (Brasil)
 
+## Experiência desktop
+
+Depois de preparar o daemon e o Playwright como na CI, execute
+`node scripts/release-gate/desktop-experience.mjs`. A suíte usa um perfil
+temporário, o daemon real sem instalação automática de motores e o Chromium.
+Para usar o Chrome instalado, defina `RELEASE_GATE_BROWSER_CHANNEL=chrome`.
+O subdiretório `desktop-experience` de `RELEASE_GATE_OUTPUT_DIR` recebe
+capturas, quadros de transição e medições de memória JavaScript após a
+coleta de lixo. A suíte cobre navegação, teclado, preferências, movimento
+reduzido, retorno sem Canvas, dimensionamento e os dois idiomas.
+
+O teste do pacote Windows exige o executável extraído com os recursos ao
+lado, WebView2, Python 3.12+, Playwright, psutil, Ollama e o modelo local
+`qwen3:0.6b`. Execute uma vez com o pacote de referência e novamente com
+o novo, passando `--before` apenas na segunda execução.
+
+```powershell
+python scripts/release-gate/desktop-inference.py $exeAnterior $saidaAnterior $ollama $modelos
+python scripts/release-gate/desktop-inference.py $exeNovo $saidaNova $ollama $modelos --before "$saidaAnterior/report.json"
+python scripts/release-gate/desktop-inference.py $exeNovo $saidaLlama $ollama $modelos --llamacpp
+```
+
+Em `$ollama`, informe o executável do Ollama. Em `$modelos`, informe a pasta
+que contém `manifests` e `blobs`. A terceira execução é opcional e usa o
+GGUF da cópia temporária com o llama.cpp do pacote. Ela verifica uma resposta
+real separadamente da comparação de desempenho. O teste com `--before`
+aceita a variante com prefixo `ollama::` da referência, verifica o provedor
+e exige que o novo seletor ofereça uma única entrada para o modelo.
+
+Use diretórios de saída novos. O script inicia a própria instância com
+perfil isolado e depuração local temporária. O perfil temporário contém
+uma cópia do modelo e é removido ao finalizar. Confira as
+medianas e os casos de regressão em `investigate` antes de aprovar o pacote.
+Estes testes complementam os blocos de `run-all.mjs`.
+
 A auditoria da issue #60 usa um daemon real com estado temporário, dois plugins
 de teste e um servidor HTTP local. As fixtures WASM são compiladas a partir de
 WAT pelo exemplo Rust `plugin_security_fixture`, usando as dependências do

@@ -54,6 +54,8 @@ impl Default for LlamaCppProviderConfig {
 #[derive(Debug, Default)]
 struct ServerState {
     child: Option<Child>,
+    #[cfg(windows)]
+    _job: Option<std::os::windows::io::OwnedHandle>,
     model_path: Option<PathBuf>,
     model_name: Option<String>,
 }
@@ -304,6 +306,12 @@ impl LlamaCppProvider {
             source,
         })?;
 
+        #[cfg(windows)]
+        {
+            state._job = Some(mlx_ollama_core::windows_job::attach_kill_on_close_job(
+                &child,
+            )?);
+        }
         state.child = Some(child);
         state.model_path = Some(model_path.to_path_buf());
         state.model_name = Some(model_name.to_string());
@@ -317,9 +325,7 @@ impl LlamaCppProvider {
             let _ = child.wait().await;
         }
 
-        state.child = None;
-        state.model_path = None;
-        state.model_name = None;
+        *state = ServerState::default();
         Ok(())
     }
 
@@ -345,9 +351,7 @@ impl LlamaCppProvider {
         }
 
         if exited {
-            state.child = None;
-            state.model_path = None;
-            state.model_name = None;
+            *state = ServerState::default();
         }
 
         Ok(())

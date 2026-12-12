@@ -1,7 +1,11 @@
+#panel-plugins {
+  overflow-y: auto;
+}
 .pm-shell {
   max-width: 1200px;
   margin: 0 auto;
   padding: 36px;
+  overflow-wrap: anywhere;
   color: var(--text-primary, #e8edf5);
 }
 .pm-header {
@@ -28,10 +32,12 @@
 }
 .pm-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
   gap: 18px;
 }
 .pm-card {
+  display: flex;
+  flex-direction: column;
   background: var(--bg-surface, #0f1520);
   border: 1px solid var(--border-color, #303b50);
   border-radius: 18px;
@@ -52,6 +58,13 @@
 .pm-actions {
   flex-wrap: wrap;
   justify-content: flex-start;
+}
+.pm-card > .pm-actions,
+.pm-card > button {
+  margin-top: auto;
+}
+.pm-card > p:last-of-type {
+  margin-bottom: 16px;
 }
 .pm-icon {
   font-size: 28px;
@@ -101,6 +114,17 @@
   opacity: 0.4;
   cursor: not-allowed;
 }
+.pm-shell button:enabled:not(.pm-primary):hover {
+  background: var(--bg-hover);
+  border-color: var(--border-accent);
+}
+#pm-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+.pm-primary:has(#pm-file:focus-visible),
 .pm-shell :is(button, input):focus-visible {
   outline: 2px solid var(--cyan, #00d4ff);
   outline-offset: 3px;
@@ -321,11 +345,15 @@
     align-items: flex-start;
     flex-direction: column;
   }
+  .pm-card,
+  .pm-review,
   .pm-configuration {
     padding: 18px;
   }
+  .pm-view header,
   .pm-configuration-header,
   .pm-service-header {
+    align-items: flex-start;
     flex-direction: column;
     gap: 12px;
   }

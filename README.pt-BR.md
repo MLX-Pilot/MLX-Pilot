@@ -707,16 +707,16 @@ Artefatos esperados:
 
 ## Instalar o MLX Pilot
 
-Baixe o instalador da [versão mais recente](https://github.com/MLX-Pilot/MLX-Pilot/releases/latest) para o seu sistema.
+Baixe o instalador ou o pacote portátil da [versão mais recente](https://github.com/MLX-Pilot/MLX-Pilot/releases/latest) para o seu sistema.
 
-| Sistema | Arquivo |
-| --- | --- |
-| macOS com Apple Silicon | `MLX-Pilot-<version>-macos-arm64.dmg` |
-| Windows x64 | `MLX-Pilot-<version>-windows-x64-setup.exe` |
-| Debian ou Ubuntu x64 | `MLX-Pilot-<version>-linux-amd64.deb` |
-| Debian ou Ubuntu ARM64 | `MLX-Pilot-<version>-linux-arm64.deb` |
+| Sistema | Instalador | Portátil |
+| --- | --- | --- |
+| macOS com Apple Silicon | `MLX-Pilot-<version>-macos-arm64.dmg` | `MLX-Pilot-<version>-macos-arm64-portable.zip` |
+| Windows x64 | `MLX-Pilot-<version>-windows-x64-setup.exe` | `MLX-Pilot-<version>-windows-x64-portable.zip` |
+| Debian ou Ubuntu x64 | `MLX-Pilot-<version>-linux-amd64.deb` | `MLX-Pilot-<version>-linux-amd64-portable.tar.gz` |
+| Debian ou Ubuntu ARM64 | `MLX-Pilot-<version>-linux-arm64.deb` | `MLX-Pilot-<version>-linux-arm64-portable.tar.gz` |
 
-A página da versão inclui `SHA256SUMS.txt` para conferir o arquivo baixado e um ZIP com relatórios e gravações da validação. As instruções para compilar o aplicativo estão no [guia de desenvolvimento](README_DEV.pt-BR.md).
+Confira o arquivo baixado com `SHA256SUMS.txt`. Extraia todo o pacote portátil antes de abrir o aplicativo. No Windows, preserve a pasta `MLX-Pilot-Data` ao atualizar. Consulte o [guia de desenvolvimento](README_DEV.pt-BR.md) para compilar o aplicativo.
 
 ---
 

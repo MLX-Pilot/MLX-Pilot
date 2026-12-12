@@ -92,6 +92,18 @@ for (const script of ["static-server.mjs", "mock-daemon.mjs"]) {
       assert.equal((await request(port, "/missing.txt")).status, 404);
     });
 
+    if (script === "mock-daemon.mjs") {
+      await t.test("the desktop can connect and read a complete chat stream", async () => {
+        const snapshot = JSON.parse((await request(port, "/health")).body);
+        assert.equal(snapshot.provider_ready, true);
+        assert.equal(snapshot.degraded, false);
+        const response = await fetch(`http://127.0.0.1:${port}/chat/stream`, { method: "POST" });
+        const lines = (await response.text()).split("\n");
+        assert.equal(lines.pop(), "");
+        assert.deepEqual(lines.map(line => JSON.parse(line).event), ["answer_delta", "done"]);
+      });
+    }
+
     const rejectedTargets = [
       ["/..%2fui-private%2fsecret.txt", 403],
       ["/agent/..%2f..%2fui-private%2fsecret.txt", 403],

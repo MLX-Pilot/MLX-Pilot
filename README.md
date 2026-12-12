@@ -570,16 +570,16 @@ The build writes these artifacts.
 
 ## Install MLX Pilot
 
-Download the [latest installer](https://github.com/MLX-Pilot/MLX-Pilot/releases/latest) for your system.
+Download the [latest release](https://github.com/MLX-Pilot/MLX-Pilot/releases/latest) for your system.
 
-| System | File |
-| --- | --- |
-| macOS on Apple Silicon | `MLX-Pilot-<version>-macos-arm64.dmg` |
-| Windows x64 | `MLX-Pilot-<version>-windows-x64-setup.exe` |
-| Debian or Ubuntu x64 | `MLX-Pilot-<version>-linux-amd64.deb` |
-| Debian or Ubuntu ARM64 | `MLX-Pilot-<version>-linux-arm64.deb` |
+| System | Installer | Portable |
+| --- | --- | --- |
+| macOS on Apple Silicon | `MLX-Pilot-<version>-macos-arm64.dmg` | `MLX-Pilot-<version>-macos-arm64-portable.zip` |
+| Windows x64 | `MLX-Pilot-<version>-windows-x64-setup.exe` | `MLX-Pilot-<version>-windows-x64-portable.zip` |
+| Debian or Ubuntu x64 | `MLX-Pilot-<version>-linux-amd64.deb` | `MLX-Pilot-<version>-linux-amd64-portable.tar.gz` |
+| Debian or Ubuntu ARM64 | `MLX-Pilot-<version>-linux-arm64.deb` | `MLX-Pilot-<version>-linux-arm64-portable.tar.gz` |
 
-The release includes `SHA256SUMS.txt` to verify the download and a ZIP with validation reports and recordings. For build instructions, see the [development guide](README_DEV.md).
+Verify your download against `SHA256SUMS.txt`. Extract the full portable archive before launching the app. On Windows, keep `MLX-Pilot-Data` when updating. See the [development guide](README_DEV.md) for build instructions.
 
 ---
 
