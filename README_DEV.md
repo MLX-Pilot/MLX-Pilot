@@ -98,7 +98,7 @@ mlx-ollama-pilot/
 
 ### General requirements
 
-- Rust (stable toolchain via `rustup`)
+- Rust 1.100.1 via `rustup` (the version used to build 0.1.5)
 - For MLX, Python with `mlx-lm` in the daemon's environment
 - Local models
 
@@ -139,7 +139,7 @@ cargo install tauri-cli --locked
 
 ### macOS/Linux
 
-- Rust (`rustup`)
+- Rust 1.100.1 via `rustup` (the version used to build 0.1.5)
 - Native system build tools
 - Optional helper scripts `scripts/run-desktop.sh` and `scripts/stop-daemon.sh`
 

@@ -235,20 +235,18 @@ fn extract_engine_zip(bytes: &[u8], dest: &Path) -> Result<(), ProviderError> {
                 details: format!("falha lendo entrada {index} do zip: {source}"),
             })?;
 
-        if entry.is_dir() {
+        if !entry.is_file() {
             continue;
         }
 
-        let normalized = entry.name().replace('\\', "/");
-        let file_name = normalized
-            .rsplit('/')
-            .next()
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        if file_name.is_empty() {
+        let path = entry
+            .enclosed_name()
+            .ok_or_else(|| ProviderError::Unavailable {
+                details: format!("caminho inseguro na entrada {index} do zip do engine"),
+            })?;
+        let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
-        }
+        };
 
         // Keep every shared library plus the server launcher; the other CLI exes are unused.
         let lower = file_name.to_ascii_lowercase();
@@ -257,7 +255,7 @@ fn extract_engine_zip(bytes: &[u8], dest: &Path) -> Result<(), ProviderError> {
             continue;
         }
 
-        let out_path = dest.join(&file_name);
+        let out_path = dest.join(file_name);
         let mut out_file =
             std::fs::File::create(&out_path).map_err(|source| ProviderError::Io {
                 context: format!("criando {}", out_path.display()),
@@ -277,4 +275,24 @@ fn extract_engine_zip(bytes: &[u8], dest: &Path) -> Result<(), ProviderError> {
     }
 
     Ok(())
+}
+
+#[test]
+fn engine_zip_extracts_only_the_server_and_libraries() {
+    use std::io::Write;
+
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    for name in [server_file_name(), "ggml.dll", "llama-cli.exe"] {
+        writer.start_file(format!("bin/{name}"), options).unwrap();
+        writer.write_all(b"test").unwrap();
+    }
+    let data = writer.finish().unwrap().into_inner();
+    let dest = std::env::temp_dir().join(format!("mlx-engine-zip-{}", std::process::id()));
+    std::fs::create_dir(&dest).unwrap();
+    extract_engine_zip(&data, &dest).unwrap();
+    assert!(dest.join(server_file_name()).is_file());
+    assert!(dest.join("ggml.dll").is_file());
+    assert!(!dest.join("llama-cli.exe").exists());
+    std::fs::remove_dir_all(dest).unwrap();
 }

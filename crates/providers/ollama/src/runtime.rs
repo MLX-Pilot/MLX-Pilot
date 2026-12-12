@@ -1399,7 +1399,11 @@ fn extract_zip(archive_path: &Path, destination: &Path) -> Result<(), ProviderEr
             .map_err(|error| ProviderError::Unavailable {
                 details: format!("falha lendo entrada {index} do runtime Ollama: {error}"),
             })?;
-        let Some(relative) = entry.enclosed_name() else {
+        // zip 9 strips absolute prefixes in enclosed_name(), so check the original name too.
+        let relative_name = entry
+            .name()
+            .is_ok_and(|name| !name.starts_with(['/', '\\']) && !name.contains(':'));
+        let Some(relative) = entry.enclosed_name().filter(|_| relative_name) else {
             return Err(ProviderError::Unavailable {
                 details: "pacote Ollama contem caminho inseguro".to_string(),
             });
@@ -2440,16 +2444,17 @@ mod tests {
         let root = std::env::temp_dir().join(format!("mlx-ollama-test-{}", Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         let archive = root.join("bad.zip");
-        {
+        for name in ["../escape.txt", "/absolute.txt", "C:/absolute.txt"] {
             let file = File::create(&archive).unwrap();
             let mut writer = zip::ZipWriter::new(file);
             writer
-                .start_file("../escape.txt", zip::write::SimpleFileOptions::default())
+                .start_file(name, zip::write::SimpleFileOptions::default())
                 .unwrap();
             writer.write_all(b"bad").unwrap();
             writer.finish().unwrap();
+            assert!(extract_zip(&archive, &root.join("out")).is_err(), "{name}");
         }
-        assert!(extract_zip(&archive, &root.join("out")).is_err());
+        assert!(!root.join("escape.txt").exists());
         let _ = fs::remove_dir_all(root);
     }
 

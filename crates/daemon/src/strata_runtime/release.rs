@@ -234,14 +234,11 @@ fn extract(archive: &Path, destination: &Path) -> io::Result<()> {
         let mut archive = zip::ZipArchive::new(input)?;
         for index in 0..archive.len() {
             let mut entry = archive.by_index(index)?;
-            let relative = entry
-                .enclosed_name()
-                .filter(|path| archive_path_ok(path))
-                .ok_or_else(unsafe_entry)?;
-            let path = destination.join(relative);
-            if entry.is_symlink() {
+            // zip 9 normalizes absolute names and parent components in enclosed_name().
+            if entry.is_symlink() || !archive_path_ok(Path::new(entry.name()?.as_ref())) {
                 return Err(unsafe_entry());
             }
+            let path = destination.join(entry.enclosed_name().ok_or_else(unsafe_entry)?);
             if entry.is_dir() {
                 std::fs::create_dir_all(path)?;
             } else {
@@ -357,6 +354,21 @@ fn unsafe_entry() -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rejects_unsafe_zip_names_before_normalization() {
+        for name in ["/absolute.txt", "data/../other.txt"] {
+            let dir = tempfile::tempdir().unwrap();
+            let archive = dir.path().join("release.zip");
+            let mut writer = zip::ZipWriter::new(std::fs::File::create(&archive).unwrap());
+            writer
+                .start_file(name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            writer.finish().unwrap();
+            let error = extract(&archive, &dir.path().join("out")).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::InvalidData, "{name}");
+        }
+    }
 
     #[test]
     fn path_and_link_targets_must_stay_in_the_package() {

@@ -18,7 +18,7 @@ thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 toml = "0.8"
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite.workspace = true
 
 chrono = { version = "0.4", features = ["serde"] }
 glob-match = "0.2"

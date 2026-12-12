@@ -105,7 +105,7 @@ pub fn parse_frontmatter(content: &str) -> Result<ParsedSkill, ResolverError> {
 
     // Parse the YAML.
     let frontmatter: RawFrontmatter =
-        serde_yaml::from_str(yaml_str).map_err(|e| ResolverError::Parse {
+        serde_saphyr::from_str(yaml_str).map_err(|e| ResolverError::Parse {
             message: format!("invalid YAML frontmatter: {e}"),
         })?;
 
@@ -676,6 +676,12 @@ metadata:
         let result = parse_frontmatter("---\n[invalid yaml: {{{\n---\n# Body");
         assert!(result.is_err());
         assert!(result.unwrap_err().to_string().contains("invalid YAML"));
+    }
+
+    #[test]
+    fn reject_duplicate_skill_flags() {
+        let skill = "---\nname: example\nalways: false\nalways: true\n---\n# Body";
+        assert!(parse_frontmatter(skill).is_err());
     }
 
     #[test]

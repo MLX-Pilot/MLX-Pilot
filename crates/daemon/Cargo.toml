@@ -24,7 +24,7 @@ tokio-util = { version = "0.7", features = ["rt"] }
 cron = "0.12"
 base64 = "0.22"
 ring = "0.17"
-scraper = "0.20"
+scraper = "0.29"
 url = "2.5"
 thiserror.workspace = true
 mlx-ollama-core = { path = "../core" }
@@ -39,7 +39,7 @@ http-llm-provider = { path = "../providers/http_llm_provider" }
 mlx-research = { path = "../research" }
 mlx-hardware-fit = { path = "../hardware-fit" }
 mlx-model-fit = { path = "../model-fit" }
-rusqlite = { version = "0.32", features = ["bundled"] }
+rusqlite.workspace = true
 chrono.workspace = true
 uuid.workspace = true
 
@@ -50,4 +50,4 @@ mlx-plugin-runtime = { path = "../plugin-runtime" }
 tempfile = "3.25.0"
 flate2 = "1"
 tar = "0.4"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
