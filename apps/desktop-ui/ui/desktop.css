@@ -267,6 +267,25 @@ button svg { transition: transform var(--fast) var(--settle); }
   margin-left: 6px;
 }
 .message-action:hover { background: var(--bg-hover); color: var(--cyan); }
+#chat-messages :is(.msg-metrics, .msg-actions) { display: flex; align-items: center; position: relative; }
+.answer-copy { display: grid; place-items: center; width: 30px; height: 30px; margin: 0; padding: 0; }
+.answer-copy :is(.copy-success, .copy-error), .answer-copy[data-result] g { display: none; }
+.answer-copy[data-result=success] .copy-success { display: block; color: var(--green); }
+.answer-copy[data-result=error] .copy-error { display: block; color: var(--rose); }
+.answer-copy:not([data-result]):is(:hover, :focus-visible)::after { content: attr(aria-label); }
+.answer-copy::after, .copy-feedback {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-radius: var(--r-xs);
+  font: 500 12px var(--font-body);
+  padding: 5px 8px;
+}
+.copy-feedback:empty { padding: 0; }
 .generating .message-action, .message:has(.msg-content:empty) .message-action { display: none; }
 .generating .msg-avatar { box-shadow: 0 0 0 3px var(--cyan-soft); }
 .generating .msg-content > p:last-child::after {

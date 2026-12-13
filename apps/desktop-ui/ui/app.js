@@ -270,6 +270,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function providerPrefix(provider) {
     const normalized = String(provider || '').trim().toLowerCase();
     if (normalized.includes('ollama')) return 'ollama::';
+    if (normalized === 'mlx-pilot') return '';
     if (normalized === 'mlx' || normalized.includes('mlx')) return 'mlx::';
     if (normalized.includes('llama')) return 'llama::';
     if (normalized === 'strata') return 'strata::';
@@ -278,7 +279,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   function inferModelProvider(modelId, fallback = '') {
     const raw = String(modelId || '').trim().toLowerCase();
-    const prefix = /^(ollama|mlx|llama|strata)::/.exec(raw)?.[1] || providerPrefix(fallback).slice(0, -2);
+    const prefix = /^(ollama|mlx|llama|strata)::/.exec(raw)?.[1]
+      || providerPrefix(fallback || state.models.find(model => model.id === modelId)?.provider).slice(0, -2);
     return normalizeProviderId(prefix) || fallback || state.agentConfig?.provider || state.provider || 'configured';
   }
 
@@ -289,7 +291,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const prefix = providerPrefix(provider);
     if (prefix === 'strata::' && !raw.includes('::')) return `${prefix}${raw}`;
 
-    const exact = state.models.find(model =>
+    const candidates = prefix && !raw.includes('::')
+      ? state.models.filter(model => providerPrefix(model.provider) === prefix || model.id.startsWith(prefix))
+      : state.models;
+    const exact = candidates.find(model =>
       model.id === raw
       || (raw.includes('::') && providerPrefix(model.provider) + model.id === raw)
       || model.name === raw
@@ -299,7 +304,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (exact) return exact.id;
 
     if (!raw.includes('::')) {
-      const suffixMatch = state.models.find(model => model.id.endsWith(`::${raw}`));
+      const suffixMatch = candidates.find(model => model.id.endsWith(`::${raw}`));
       if (suffixMatch) return suffixMatch.id;
     }
 
@@ -310,8 +315,13 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     return raw;
   }
 
+  function resolveChatModelId(id) {
+    return state.models.some(model => model.id === id) ? id : resolveModelId(id, state.agentConfig?.provider);
+  }
+
   function activeModelId() {
-    return resolveModelId(state.currentModel || state.agentConfig?.model_id || '', state.agentConfig?.provider);
+    return state.currentModel ? resolveChatModelId(state.currentModel)
+      : resolveModelId(state.agentConfig?.model_id, state.agentConfig?.provider);
   }
 
   function activeAgentModelId() {
@@ -332,6 +342,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
     const explicit = String(model.agent_tool_mode || '').trim().toLowerCase();
     if (explicit) return explicit;
+    if (model.is_available === false) return 'unknown';
 
     const provider = String(model.provider || inferModelProvider(model.id, '')).trim().toLowerCase();
     const label = `${model.id || ''} ${model.name || ''}`.toLowerCase();
@@ -763,7 +774,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   async function persistAgentModelSelection(modelId) {
-    const resolvedId = resolveModelId(modelId, state.agentConfig?.provider);
+    const resolvedId = resolveChatModelId(modelId);
     if (!resolvedId) return false;
 
     const model = state.models.find(entry => entry.id === resolvedId);
@@ -901,8 +912,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const agent = isAgentPanelActive();
     const model = agent ? activeAgentModelId() : activeModelId();
     const runtime = model ? runtimeProviderStatus(model, agent ? state.agentConfig?.provider : '') : null;
-    const readiness = runtime?.ready ? appText('Ready') : runtimePending({ providers: [runtime].filter(Boolean) })
-      ? appText('Starting') : appText('Not ready');
+    renderRuntimeNotice(runtime);
+    const readiness = runtime?.ready ? appText('Ready')
+      : runtime?.phase === 'idle' ? appText('On demand')
+      : providerPending(runtime) ? appText('Starting') : appText('Not ready');
     const description = runtime ? `${startupProviderLabel(runtime.provider)} · ${readiness}` : '';
     const status = document.getElementById('selected-runtime-status');
     const trigger = document.getElementById('model-trigger');
@@ -921,7 +934,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const provider = inferModelProvider(modelId, fallbackProvider);
     if (!isLocalProvider(provider)) return;
     const runtime = runtimeProviderStatus(modelId, fallbackProvider);
-    if (!runtime || runtime.ready) return;
+    if (!runtime || runtime.ready || runtime.phase === 'idle') return;
     const cause = runtime.error || runtime.message || appText('local provider unavailable');
     throw new Error(appText`${startupProviderLabel(runtime.provider)} is not ready: ${cause}`);
   }
@@ -938,7 +951,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function renderStartupStatus(snapshot) {
     if (!snapshot) return;
     state.runtimeStartup = snapshot;
-    updateSelectedRuntimeStatus();
+    state.healthOk = snapshot.ready === true || ['ready', 'idle', 'install_required', 'cancelled'].includes(snapshot.phase);
+    updateStatusBadge(state.healthOk, snapshot.degraded && snapshot.phase !== 'offline' ? 'degraded' : snapshot.phase);
     const message = document.getElementById('startup-message');
     const meta = document.getElementById('startup-meta');
     const progress = document.getElementById('startup-progress');
@@ -979,22 +993,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         </span>
       `).join('');
     }
-    const notice = document.getElementById('runtime-notice');
-    if (notice) {
-      const preparing = runtimePending(snapshot);
-      const failures = (snapshot.providers || []).filter(p => p.applicable !== false && !p.ready && p.error);
-      const offline = snapshot.phase === 'offline';
-      notice.hidden = !preparing && !failures.length && !offline;
-      const diagnostics = document.getElementById('runtime-diagnostics');
-      diagnostics.hidden = offline || preparing || !failures.length;
-      setText('runtime-affected', [appText('Not ready'), failures.map(p => startupProviderLabel(p.provider)).join(', ')].join(' · '));
-      setText('runtime-notice-text', failures.map(p => `${startupProviderLabel(p.provider)}: ${p.error}`).join('\n'));
-      setText('runtime-progress', offline ? snapshot.message : preparing
-        ? `${appText('Preparing local runtimes')} · ${snapshot.message || snapshot.phase}${determinate ? ` · ${Math.round(percent)}%` : ''}. ${appText('Chat becomes available for each model when its runtime is ready.')}`
-        : '');
-      const resume = document.getElementById('runtime-retry');
-      if (resume) resume.hidden = preparing || (!offline && !failures.length);
-    }
     if (cancel) cancel.hidden = !snapshot.can_cancel;
     if (retry) retry.hidden = !['failed', 'cancelled', 'degraded'].includes(snapshot.phase);
     if (technical) {
@@ -1007,33 +1005,63 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     }
   }
 
+  function renderRuntimeNotice(runtime) {
+    const snapshot = state.runtimeStartup;
+    if (!snapshot) return;
+    const notice = document.getElementById('runtime-notice');
+    const offline = snapshot.phase === 'offline';
+    const preparing = providerPending(runtime);
+    const install = runtime?.phase === 'install_required';
+    const failure = runtime?.applicable !== false && !runtime?.ready && (runtime?.error || install || ['failed', 'cancelled'].includes(runtime?.phase));
+    notice.hidden = !offline && !preparing && !failure;
+    document.getElementById('runtime-diagnostics').hidden = !failure;
+    setText('runtime-affected', failure ? [appText('Not ready'), startupProviderLabel(runtime.provider)].join(' · ') : '');
+    setText('runtime-notice-text', failure ? runtime.error || runtime.message : '');
+    const percent = runtime?.provider === 'ollama' ? snapshot.progress_percent : null;
+    setText('runtime-progress', offline ? snapshot.message : preparing
+      ? `${appText('Preparing local runtimes')} · ${runtime.message || snapshot.message || runtime.phase}${Number.isFinite(percent) ? ` · ${Math.round(percent)}%` : ''}`
+      : '');
+    const action = document.getElementById('runtime-retry');
+    action.hidden = preparing && !snapshot.can_cancel;
+    action.dataset.provider = runtime?.provider || '';
+    action.dataset.runtimeAction = preparing ? 'cancel' : install ? 'install' : 'retry';
+    action.textContent = preparing ? appText('Cancel') : install ? appText('Install Ollama') : appText('Retry');
+  }
+
   let startupSkipped = false;
   let runtimePoll = null;
-  const runtimePending = snapshot => (snapshot?.providers || []).some(provider =>
-    provider.applicable !== false && ['checking', 'downloading', 'installing', 'updating', 'starting', 'validating'].includes(provider.phase));
+  const providerPending = provider => provider?.applicable !== false
+    && ['checking', 'downloading', 'installing', 'updating', 'starting', 'validating'].includes(provider?.phase);
+  const runtimePending = snapshot => snapshot?.providers?.some(providerPending);
 
   document.getElementById('startup-open')?.addEventListener('click', () => {
     startupSkipped = true;
     revealApp();
   });
 
-  function monitorRuntimePreparation(force = false) {
-    if (runtimePoll || (!force && !runtimePending(state.runtimeStartup))) return;
+  function monitorRuntimePreparation() {
+    if (runtimePoll || !runtimePending(state.runtimeStartup)) return;
     let polling = false;
+    let failures = 0;
     runtimePoll = setInterval(async () => {
       if (polling) return;
       polling = true;
       try {
         const snapshot = await api('/runtime/startup', { timeoutMs: 5000 });
         renderStartupStatus(snapshot);
-        updateStatusBadge(snapshot.phase === 'ready', snapshot.degraded ? 'degraded' : snapshot.phase);
+        failures = 0;
         if (!runtimePending(snapshot)) {
           clearInterval(runtimePoll);
           runtimePoll = null;
           await loadModels({ force: true });
+          if (state.activeDiscoverTab === 'engines') void loadEngines();
         }
       } catch (error) {
         pushConsoleEntry('warn', 'startup', error.message);
+        if (++failures >= 4) {
+          clearInterval(runtimePoll);
+          runtimePoll = null;
+        }
       } finally {
         polling = false;
       }
@@ -1071,38 +1099,60 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     }
   }
 
-  document.getElementById('startup-cancel')?.addEventListener('click', async () => {
+  async function requestRuntime(button, runtime, action) {
+    if (!runtime || button.disabled) return;
+    const provider = runtime.provider;
+    const install = action === 'install';
+    if (install) {
+      const details = [appText('Install Ollama?'), runtime.install_version,
+        runtime.install_size_bytes ? fmtBytes(runtime.install_size_bytes) : appText('Download size unavailable'), runtime.install_path];
+      if (provider !== 'ollama' || runtime.phase !== 'install_required' || !confirm(details.filter(Boolean).join('\n'))) return;
+    }
+    button.disabled = true;
     try {
-      renderStartupStatus(await api('/runtime/startup/cancel', { method: 'POST' }));
+      const snapshot = await api('/runtime/startup/' + (action === 'cancel' ? 'cancel' : 'retry'), {
+        method: 'POST', body: JSON.stringify(install ? { provider, install } : { provider }),
+      });
+      renderStartupStatus(snapshot);
+      monitorRuntimePreparation();
+      if (!runtimePending(snapshot)) await loadModels({ force: true });
+      if (state.activeDiscoverTab === 'engines') await loadEngines();
     } catch (error) {
       pushConsoleEntry('error', 'startup', error.message);
+      alert(error.message);
+    } finally {
+      button.disabled = false;
     }
+  }
+
+  document.getElementById('startup-cancel')?.addEventListener('click', event => {
+    void requestRuntime(event.currentTarget, state.runtimeStartup?.providers?.find(providerPending), 'cancel');
   });
 
   document.getElementById('runtime-retry')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
     if (state.runtimeStartup?.phase === 'offline') {
-      const button = event.currentTarget;
       button.disabled = true;
       try { await bootSequence(); } finally { button.disabled = false; }
       return;
     }
-    document.getElementById('startup-retry')?.click();
+    const runtime = state.runtimeStartup?.providers?.find(p => p.provider === button.dataset.provider);
+    await requestRuntime(button, runtime, button.dataset.runtimeAction);
   });
 
-  document.getElementById('startup-retry')?.addEventListener('click', async () => {
-    const retry = document.getElementById('startup-retry');
-    if (retry) retry.hidden = true;
-    try {
-      renderStartupStatus(await api('/runtime/startup/retry', { method: 'POST' }));
-      startupSkipped = false;
-      const snapshot = await waitForRuntimeStartup();
-      monitorRuntimePreparation(true);
-      updateStatusBadge(snapshot?.phase === 'ready', snapshot?.degraded ? 'degraded' : snapshot?.phase);
-      if (snapshot?.app_ready) revealApp();
-    } catch (error) {
-      pushConsoleEntry('error', 'startup', error.message);
-    }
+  document.getElementById('startup-retry')?.addEventListener('click', event => {
+    const failed = state.runtimeStartup?.providers?.find(p => p.applicable !== false && !p.ready && p.error);
+    void requestRuntime(event.currentTarget, failed, 'retry');
   });
+
+  async function refreshRuntimeStatus() {
+    try {
+      renderStartupStatus(await api('/runtime/startup', { timeoutMs: 5000 }));
+      monitorRuntimePreparation();
+    } catch (error) {
+      pushConsoleEntry('warn', 'startup', error.message);
+    }
+  }
 
   function updateSidebarDaemonUrl(label) {
     const sidebarUrl = document.getElementById('sidebar-daemon-url');
@@ -1243,7 +1293,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
       const health = JSON.parse(await response.text());
       // All daemon health phases prove connectivity, even if no provider is ready.
-      if (!['ok', 'starting', 'degraded', 'failed'].includes(health?.status) ||
+      if (!['ok', 'idle', 'starting', 'degraded', 'failed'].includes(health?.status) ||
           typeof health.provider !== 'string' || !health.provider.trim() ||
           typeof health.provider_ready !== 'boolean' || typeof health.degraded !== 'boolean') return null;
       return { health, endpoint: healthUrl.href.slice(0, -'/health'.length) };
@@ -1288,7 +1338,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       }
 
       state.daemonUrl = candidate;
-      state.healthOk = health?.status === 'ok';
+      state.healthOk = ['ok', 'idle'].includes(health?.status);
       state.provider = health?.provider || 'auto';
       state.healthBackends = Array.isArray(health?.backends) ? health.backends : [];
       try { localStorage.setItem('mlxPilotDaemonUrl', candidate); } catch { /* Session only. */ }
@@ -1331,10 +1381,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       return;
     }
 
-    const startup = await waitForRuntimeStartup();
+    await waitForRuntimeStartup();
     monitorRuntimePreparation();
-    state.healthOk = startup?.phase === 'ready';
-    updateStatusBadge(state.healthOk, startup?.degraded ? 'degraded' : startup?.phase);
     revealApp();
 
     await Promise.allSettled([
@@ -1855,6 +1903,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   let strataRuntime = null;
   let strataActionPending = false;
   const phaseLabels = {
+    idle: 'On demand', install_required: 'Not installed', cancelled: 'Canceled',
     not_installed: 'Not installed', installing: 'Installing', stopped: 'Stopped',
     starting: 'Starting', ready: 'Ready', busy: 'Busy', stopping: 'Stopping',
     failed: 'Failed', updating: 'Updating', unsupported: 'Unavailable',
@@ -1870,6 +1919,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (!list.childElementCount) list.textContent = appText('Checking inference engines…');
     try {
       const [startup, strata] = await Promise.allSettled([api('/runtime/startup'), api('/runtime/strata')]);
+      if (startup.value) {
+        renderStartupStatus(startup.value);
+        monitorRuntimePreparation();
+      }
       const engines = new Map();
       for (const info of startup.value?.providers || []) {
         if (info.provider) engines.set(info.provider, info);
@@ -1888,6 +1941,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         ].filter(Boolean);
         const models = state.models.filter(model => model.is_available && inferModelProvider(model.id, model.provider) === provider);
         row.className = 'engine-row';
+        row.dataset.provider = provider;
         row.dataset.ready = String(Boolean(ready));
         row.innerHTML = `
           <div><h3>${esc(startupProviderLabel(provider))}</h3><span>${esc(appText(phase))}</span></div>
@@ -1902,6 +1956,27 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
           document.getElementById('tab-installed').click();
           document.getElementById('installed-search').focus();
         });
+        if (!ready && info.applicable !== false && ['ollama', 'llamacpp', 'mlx'].includes(provider)) {
+          const actions = document.createElement('div');
+          const addAction = (action, label) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'action-btn';
+            button.dataset.runtimeAction = action;
+            button.textContent = appText(label);
+            button.addEventListener('click', () => requestRuntime(button, info, action));
+            actions.appendChild(button);
+          };
+          if (providerPending(info)) {
+            if (startup.value.can_cancel) addAction('cancel', 'Cancel');
+          } else {
+            addAction('retry', provider === 'ollama' ? 'Connect Ollama' : info.phase === 'idle' ? 'Start' : 'Retry');
+            if (info.phase === 'install_required') addAction('install', 'Install Ollama');
+          }
+          const modelsButton = row.querySelector('button');
+          if (modelsButton) actions.appendChild(modelsButton);
+          row.appendChild(actions);
+        }
         list.appendChild(row);
       }
     } finally {
@@ -2050,9 +2125,18 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       try {
         const models = await api('/models');
         state.models = Array.isArray(models) ? models : [];
+        if (state.daemonConfig?.default_agent_config && !readStorage(CURRENT_MODEL_KEY)) {
+          const local = state.models.find(model => model.is_available && inferModelProvider(model.id, model.provider) === 'llamacpp');
+          if (local) {
+            state.currentModel = local.id;
+            setText('current-model', currentModelLabel());
+          }
+        }
         if (state.agentConfig?.model_id) ensureVisibleModel(state.agentConfig.model_id, state.agentConfig.provider);
-        if (state.currentModel) state.currentModel = resolveModelId(state.currentModel, state.agentConfig?.provider);
-        if (state.currentModel) ensureVisibleModel(state.currentModel, state.agentConfig?.provider);
+        if (state.currentModel) {
+          state.currentModel = resolveChatModelId(state.currentModel);
+          ensureVisibleModel(state.currentModel, inferModelProvider(state.currentModel));
+        }
         if (state.agentConfig && (!state.agentConfig.model_id || isAgentPanelActive())) {
           ensureAgentCompatibleModel();
         }
@@ -2060,6 +2144,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         state.modelsStale = false;
         saveModelCache();
         renderModelPicker();
+        updateSelectedRuntimeStatus();
         return state.models;
       } catch (e) {
         console.error('Models load failed:', e);
@@ -2129,7 +2214,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   function selectModel(id, { persistAgentConfig = false } = {}) {
-    const resolvedId = resolveModelId(id, state.agentConfig?.provider);
+    const resolvedId = resolveChatModelId(id);
     state.currentModel = resolvedId || id;
     try {
       localStorage.setItem(CURRENT_MODEL_KEY, state.currentModel);
@@ -2735,6 +2820,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         messages: await buildWebAugmentedMessages(text, messages, signal),
         options: { temperature: 0.2, airllm_enabled: state.airllmEnabled },
       };
+      signal.throwIfAborted();
       const res = await fetch(state.daemonUrl + '/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -2742,10 +2828,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         signal,
       });
 
-      if (!res.ok && res.status !== 404 && res.status !== 405) throw new Error(`HTTP ${res.status}`);
-      const { answer, metrics, interrupted } = res.ok
-        ? await readChatStream(res, assistantEl)
-        : await sendChatNonStreaming(payload, assistantEl, signal);
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${await res.text()}`.trim());
+      const { answer, metrics, interrupted } = await readChatStream(res, assistantEl, signal);
       if (answer) {
         const message = { role: 'assistant', content: answer };
         messages.push(message);
@@ -2773,12 +2857,14 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       if (assistantEl?.querySelector('.thinking-indicator')) assistantEl.querySelector('.msg-content').replaceChildren();
       if (!assistantEl?.querySelector('.msg-content')?.textContent && !assistantEl?.querySelector('.thinking-content')) assistantEl?.remove();
       setGenerating(false);
+      void refreshRuntimeStatus();
     }
   }
 
-  async function readChatStream(res, assistantEl) {
+  async function readChatStream(res, assistantEl, signal) {
     let buf = '', streamedThinking = '', rawAnswer = '', metrics = {};
     let interrupted = null;
+    let reader;
     let frame = 0;
     let painted = false;
     function paint() {
@@ -2792,18 +2878,18 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       else paint();
     }
     try {
-      const reader = res.body.getReader();
+      reader = res.body.getReader();
       const decoder = createStreamDecoder();
       while (true) {
         const { done, value } = await reader.read();
+        signal.throwIfAborted();
         if (done) throw new Error(appText('The response stream ended early.'));
         buf += decoder.decode(value, { stream: true });
         const lines = buf.split('\n');
         buf = lines.pop() || '';
         for (const line of lines) {
           if (!line.trim()) continue;
-          let evt;
-          try { evt = JSON.parse(line); } catch { continue; }
+          const evt = JSON.parse(line);
           if (evt.event === 'status') {
             updateStreamStatus(assistantEl, evt.status);
           } else if (evt.event === 'thinking_delta') {
@@ -2815,6 +2901,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
           } else if (evt.event === 'metrics') {
             metrics = { ...metrics, ...evt };
           } else if (evt.event === 'done') {
+            if (evt.status && evt.status !== 'completed') throw new Error(evt.message || evt.status);
             metrics = { ...metrics, ...evt };
             const { answer } = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
             return { answer, metrics };
@@ -2825,6 +2912,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       }
     } catch (error) {
       interrupted = error;
+      if (!signal.aborted) void reader?.cancel?.().catch(() => {});
     } finally {
       if (frame) cancelAnimationFrame(frame);
     }
@@ -2835,15 +2923,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function markInterruptedAnswer(el) {
     const time = el?.querySelector('.msg-time');
     if (time) time.textContent += ' · ' + appText('Incomplete response');
-  }
-
-  async function sendChatNonStreaming(payload, el, signal) {
-    updateStreamStatus(el, 'thinking');
-    const res = await api('/chat', { method: 'POST', body: JSON.stringify(payload), signal });
-    const content = res?.message?.content || res?.final_response || '';
-    const { answer } = renderAssistantOutput(el, { rawAnswer: content || appText('No response.'), finalize: true });
-    const metrics = { ...res?.usage, ...res };
-    return { answer: content ? answer : '', metrics };
   }
 
   // -- Message DOM helpers ------------------------------------
@@ -2858,29 +2937,17 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     div.innerHTML = `<div class="msg-avatar${cls}">${letter}</div><div class="msg-body"><div class="msg-content markdown-body">${esc(content)}</div><div class="msg-time">${time}</div></div>`;
     container.appendChild(div);
     if (!chatHistoryLoading) container.scrollTop = container.scrollHeight;
-    if (container.id === 'chat-messages') {
+    if (container.id === 'chat-messages' && role === 'user') {
       const action = document.createElement('button');
-      const reuse = role === 'user';
       action.className = 'message-action';
       action.type = 'button';
-      const label = reuse ? appText('Reuse prompt') : appText('Copy answer');
-      action.textContent = label;
-      action.addEventListener('click', async () => {
-        if (reuse) {
-          if (chatInput.value) {
-            chatInput.setRangeText(content, chatInput.selectionStart, chatInput.selectionEnd, 'end');
-          } else chatInput.value = content;
-          chatInput.dispatchEvent(new Event('input'));
-          chatInput.focus();
-          return;
-        }
-        try {
-          await navigator.clipboard.writeText(renderedMarkdown.get(div.querySelector('.msg-content')) || '');
-          action.textContent = appText('Copied');
-        } catch {
-          action.textContent = appText('Copy failed');
-        }
-        setTimeout(() => { action.textContent = label; }, 1600);
+      action.textContent = appText('Reuse prompt');
+      action.addEventListener('click', () => {
+        if (chatInput.value) {
+          chatInput.setRangeText(content, chatInput.selectionStart, chatInput.selectionEnd, 'end');
+        } else chatInput.value = content;
+        chatInput.dispatchEvent(new Event('input'));
+        chatInput.focus();
       });
       div.querySelector('.msg-time').after(action);
     }
@@ -2925,7 +2992,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         const el = addMessage(role, role === 'assistant' ? '' : m.content);
         if (role === 'assistant' && el) {
           updateAnswer(el, m.content);
-          if (m.metadata_json?.chat_metrics) addMetrics(el, m.metadata_json.chat_metrics);
+          addMetrics(el, m.metadata_json?.chat_metrics || {});
           if (m.metadata_json?.chat_interrupted) markInterruptedAnswer(el);
         }
       });
@@ -3040,7 +3107,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
     const answerText = parsed.answer;
     const hasThinkMarkup = /<\/?think>/i.test(rawAnswer);
-    if (answerText || (finalize && rawAnswer && !hasThinkMarkup)) {
+    if (answerText || (finalize && rawAnswer.trim() && !hasThinkMarkup)) {
       updateAnswer(el, answerText || rawAnswer);
     }
 
@@ -3126,6 +3193,37 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     return { answer: rendered.answer, metrics, session_id: metrics?.session_id || payload.session_id || null };
   }
 
+  function addAnswerCopy(footer, markdown) {
+    const button = document.createElement('button');
+    button.className = 'message-action answer-copy';
+    button.type = 'button';
+    button.setAttribute('aria-label', appText('Copy answer'));
+    button.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <g><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/></g>
+      <path class="copy-success" d="m4 12 5 5L20 6"/><path class="copy-error" d="m6 6 12 12M18 6 6 18"/>
+    </svg>`;
+    const feedback = document.createElement('span');
+    feedback.className = 'copy-feedback';
+    feedback.setAttribute('role', 'status');
+    let reset;
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(markdown);
+        button.dataset.result = 'success';
+        feedback.textContent = appText('Copied');
+      } catch {
+        button.dataset.result = 'error';
+        feedback.textContent = appText('Copy failed');
+      }
+      clearTimeout(reset);
+      reset = setTimeout(() => {
+        delete button.dataset.result;
+        feedback.textContent = '';
+      }, 1600);
+    });
+    footer.prepend(button, feedback);
+  }
+
   function addMetrics(el, m) {
     const body = el?.querySelector('.msg-body');
     if (!body) return;
@@ -3151,16 +3249,19 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       ['Reasoning tokens', count(m.reasoning_tokens)],
       ['Model load', duration(m.model_load_duration_ms)],
       ['Time to first token', duration(m.time_to_first_token_ms)],
+      ['Time to first answer', duration(m.time_to_first_answer_ms)],
       ['Prefill time', duration(m.prefill_duration_ms)],
       ['Prefill speed', rate(m.prompt_tps)],
       ['Decode time', duration(m.decode_duration_ms)],
       ['End-to-end speed', rate(m.end_to_end_tps)],
     ].filter(([, value]) => value !== '').map(([label, value]) => `<dt>${appText(label)}</dt><dd>${value}</dd>`).join('');
     if (rows) h += `<details class="msg-timing-details"><summary>${appText('Performance details')}</summary><dl>${rows}</dl></details>`;
-    if (!h) return;
+    const markdown = el.closest('#chat-messages') && renderedMarkdown.get(body.querySelector('.msg-content'));
+    if (!h && !markdown) return;
     const div = document.createElement('div');
-    div.className = 'msg-metrics';
+    div.className = h ? 'msg-metrics' : 'msg-actions';
     div.innerHTML = h;
+    if (markdown) addAnswerCopy(div, markdown);
     body.appendChild(div);
   }
 
@@ -5848,6 +5949,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     } finally {
       agentSendBtn.disabled = false;
       appEl.removeAttribute('data-agent-busy');
+      if (!shortcut) void refreshRuntimeStatus();
     }
     box.scrollTop = box.scrollHeight;
   });
@@ -6078,7 +6180,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         && !document.activeElement?.matches('input, textarea, select') && !document.activeElement?.isContentEditable) {
       document.querySelector(`.tab-bar [aria-keyshortcuts="${e.key}"]`)?.click();
     }
-    if ((e.ctrlKey || e.metaKey) && e.key === '.') state.streamController?.abort();
+    if ((e.ctrlKey || e.metaKey) && e.key === '.' && state.streamController) {
+      e.preventDefault();
+      state.streamController.abort();
+    }
   });
 
   // -- Utilities ----------------------------------------------

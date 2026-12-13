@@ -68,6 +68,7 @@ function createFixture({
   mcpServersResponse,
   initialDownloads,
   startupResponse,
+  defaultAgentConfig = false,
   strataHandler,
   beforeChatStream,
   truncateChatStream = false,
@@ -225,6 +226,7 @@ function createFixture({
     if (path === "/config") {
       return jsonResponse({
         models_dir: "G:/models",
+        default_agent_config: defaultAgentConfig,
       });
     }
 
@@ -1102,7 +1104,7 @@ test("chat composer whitespace focuses the editor while controls keep their own 
 test("chat stream shows thinking and renders markdown output", async () => {
   const fixture = createFixture({ chatStreamMetrics: [
     { generation_tps: 24.56, reasoning_tokens: 3, model_load_duration_ms: 0,
-      time_to_first_token_ms: 120, prefill_duration_ms: 95, decode_duration_ms: 163,
+      time_to_first_token_ms: 120, time_to_first_answer_ms: 131, prefill_duration_ms: 95, decode_duration_ms: 163,
       prompt_tps: 549.4, end_to_end_tps: 12.5 },
     { end_to_end_tps: 10.4 },
   ] });
@@ -1146,13 +1148,27 @@ test("chat stream shows thinking and renders markdown output", async () => {
     const thinking = answer.closest(".msg-body").querySelector(".thinking-content");
     assert.equal(changes.filter(record => record.target === thinking).length, 2);
     const firstFooter = answer.closest(".msg-body").querySelector(".msg-metrics");
+    const copy = firstFooter.firstElementChild;
+    assert.ok(copy.matches('button.answer-copy[aria-label="Copy answer"]'));
+    assert.ok(copy.querySelector('svg[aria-hidden="true"]'));
+    assert.equal(copy.textContent.trim(), "");
+    copy.focus();
+    assert.equal(fixture.document.activeElement, copy);
+    let clipboard;
+    fixture.window.navigator.clipboard.writeText = async text => { clipboard = text; };
+    copy.click();
+    await flush();
+    assert.match(clipboard, /^## Diagnostico/);
+    assert.match(clipboard, /console.log\('ok'\)/);
+    assert.doesNotMatch(clipboard, /Mapeando|Consolidando|Decode|<think>/);
+    assert.equal(copy.hasAttribute('data-result'), false);
     assert.match(firstFooter?.textContent || "", /Decode 24\.6 tokens\/s/);
     const details = firstFooter.querySelector("details");
     assert.equal(details.open, false);
     const timings = Object.fromEntries([...details.querySelectorAll("dt")].map(term => [term.textContent, term.nextElementSibling.textContent]));
     assert.deepEqual(timings, {
       "Reasoning tokens": "3", "Model load": "0 ms", "Time to first token": "120 ms",
-      "Prefill time": "95 ms", "Prefill speed": "549.4 tokens/s", "Decode time": "163 ms",
+      "Time to first answer": "131 ms", "Prefill time": "95 ms", "Prefill speed": "549.4 tokens/s", "Decode time": "163 ms",
       "End-to-end speed": "12.5 tokens/s",
     });
 
@@ -1219,22 +1235,19 @@ test("chat reopens the saved transcript with its decode rate and keeps new chats
   }
 });
 
-test("stop cancels a pending fallback body, leaves no spinner and accepts the next prompt", async () => {
+test("stop cancels a pending stream before the first token, leaves no spinner and accepts the next prompt", async () => {
   const { document, window, cleanup } = createFixture({ useRealTimers: true });
   try {
     await flush();
     const original = window.fetch;
     let pending;
     window.fetch = (url, options) => {
-      if (url.endsWith('/chat/stream')) return { ok: false, status: 405 };
-      if (!url.endsWith('/chat')) return original(url, options);
-      return {
-        ok: true, status: 200,
-        text: () => new Promise((resolve, reject) => {
-          pending = options.signal;
-          pending.addEventListener('abort', () => reject(new window.DOMException('cancelled', 'AbortError')));
-        }),
-      };
+      if (!url.endsWith('/chat/stream')) return original(url, options);
+      pending = options.signal;
+      const read = () => new Promise((resolve, reject) => {
+        pending.addEventListener('abort', () => reject(new window.DOMException('cancelled', 'AbortError')));
+      });
+      return { ok: true, status: 200, body: { getReader: () => ({ read }) } };
     };
     const input = document.getElementById('chat-input');
     const send = document.getElementById('send-btn');
@@ -1250,6 +1263,7 @@ test("stop cancels a pending fallback body, leaves no spinner and accepts the ne
     assert.equal(pending.aborted, true);
     assert.equal(stop.hidden, true);
     assert.equal(document.querySelector('#chat-messages .thinking-indicator'), null);
+    assert.equal(document.querySelector('#chat-messages .assistant-message'), null);
     input.value = "Draft ";
     document.querySelector('#chat-messages .user-message .message-action').click();
     assert.equal(input.value, "Draft First question");
@@ -1259,6 +1273,113 @@ test("stop cancels a pending fallback body, leaves no spinner and accepts the ne
     assert.equal(document.querySelectorAll('#chat-messages .assistant-message').length, 1);
     assert.ok(document.querySelector('#chat-messages .msg-metrics'));
   } finally { cleanup(); }
+});
+
+test("Ctrl+. aborts the original request and keeps exactly one copyable partial response", async t => {
+  const fixture = createFixture({ useRealTimers: true, language: 'pt-BR' });
+  t.after(() => fixture.cleanup());
+  const { document, window, fetchCalls } = fixture;
+  await flush();
+  const original = window.fetch;
+  let signal;
+  window.fetch = (url, options) => {
+    if (!url.endsWith('/chat/stream')) return original(url, options);
+    signal = options.signal;
+    const stream = streamingResponse([JSON.stringify({ event: 'answer_delta', delta: '**parcial**' })]);
+    const reader = stream.body.getReader();
+    const first = reader.read();
+    stream.body.getReader = () => ({ read() {
+      this.read = () => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+      return first;
+    } });
+    return stream;
+  };
+  document.getElementById('chat-input').value = 'Olá';
+  document.getElementById('send-btn').click();
+  await flush(8);
+  assert.equal(document.querySelector('#chat-messages .assistant-message strong').textContent, 'parcial');
+  assert.equal(document.querySelector('#chat-messages .answer-copy'), null);
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: '.', ctrlKey: true }));
+  await flush(8);
+  assert.equal(signal.aborted, true);
+  const writes = fetchCalls.filter(call => call.path === '/agent/sessions/sess-3/messages' && call.body.role === 'assistant');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].body.content, '**parcial**');
+  assert.equal(writes[0].body.interrupted, true);
+  assert.equal(fetchCalls.some(call => call.path === '/chat'), false);
+  const copy = document.querySelector('#chat-messages .msg-actions .answer-copy');
+  assert.equal(copy.getAttribute('aria-label'), 'Copiar resposta');
+  const feedback = copy.parentNode.querySelector('[role="status"]');
+  let markdown;
+  window.navigator.clipboard.writeText = async value => { markdown = value; };
+  copy.click();
+  await flush();
+  assert.equal(markdown, '**parcial**');
+  assert.equal(copy.dataset.result, 'success');
+  assert.equal(feedback.textContent, 'Copiado');
+  window.navigator.clipboard.writeText = async () => { throw new Error('Denied'); };
+  copy.click();
+  await flush();
+  assert.equal(copy.dataset.result, 'error');
+  assert.equal(feedback.textContent, 'Falha ao copiar');
+});
+
+test("HTTP errors retain the body and never replay a chat, including a missing model", async t => {
+  const fixture = createFixture();
+  t.after(() => fixture.cleanup());
+  const { document, window } = fixture;
+  await flush();
+  const original = window.fetch;
+  const requests = [];
+  const statuses = [404, 405, 503];
+  window.fetch = (url, options) => {
+    if (!url.includes('/chat')) return original(url, options);
+    requests.push(url);
+    return jsonResponse({ error: 'runtime failed' }, statuses[requests.length - 1]);
+  };
+  for (const status of statuses) {
+    document.getElementById('chat-input').value = 'Question';
+    document.getElementById('send-btn').click();
+    await flush(8);
+    assert.match(document.getElementById('chat-messages').textContent, new RegExp(`HTTP ${status}.*runtime failed`));
+  }
+  assert.equal(requests.length, statuses.length);
+  assert.ok(requests.every(url => url.endsWith('/chat/stream')));
+  assert.equal(document.querySelector('#chat-messages .assistant-message'), null);
+});
+
+test("an in-stream error is terminal after a partial answer, even if a done frame follows", async t => {
+  const fixture = createFixture();
+  t.after(() => fixture.cleanup());
+  const { document, window, fetchCalls } = fixture;
+  await flush();
+  const original = window.fetch;
+  let requests = 0;
+  let cancelled = false;
+  window.fetch = (url, options) => {
+    if (!url.includes('/chat')) return original(url, options);
+    requests += 1;
+    const stream = streamingResponse([
+      JSON.stringify({ event: 'answer_delta', delta: 'partial text' }),
+      JSON.stringify({ event: 'error', message: 'HTTP 503 runner failed' }),
+      JSON.stringify({ event: 'done', status: 'completed', total_tokens: 5 }),
+    ]);
+    const reader = stream.body.getReader();
+    reader.cancel = async () => { cancelled = true; };
+    stream.body.getReader = () => reader;
+    return stream;
+  };
+  document.getElementById('chat-input').value = 'Question';
+  document.getElementById('send-btn').click();
+  await flush(8);
+  assert.equal(requests, 1);
+  assert.equal(cancelled, true);
+  assert.match(document.getElementById('chat-messages').textContent, /HTTP 503 runner failed/);
+  const writes = fetchCalls.filter(call => call.path === '/agent/sessions/sess-3/messages' && call.body.role === 'assistant');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].body.interrupted, true);
+  assert.equal(writes[0].body.content, 'partial text');
+  assert.equal(document.querySelector('#chat-messages .msg-metrics'), null);
 });
 
 test("chat saves the text already received when the stream ends early", async () => {
@@ -1280,6 +1401,8 @@ test("chat saves the text already received when the stream ends early", async ()
     const response = document.querySelector("#chat-messages .assistant-message");
     assert.match(response.textContent, /Runtime conectado/);
     assert.match(response.textContent, /Incomplete response/);
+    assert.ok(response.querySelector(".msg-actions .answer-copy"));
+    assert.equal(response.querySelector(".msg-metrics"), null);
     assert.doesNotMatch(response.textContent, /tokens\/s/);
   } finally {
     fixture.cleanup();
@@ -2339,12 +2462,101 @@ test("chat canoniza modelos legados decorados antes de chamar o backend", async 
   }
 });
 
+test("a fresh profile can send a local GGUF immediately, without starting Ollama or changing the agent", async t => {
+  const providers = ['llamacpp', 'ollama'].map(provider => ({ provider, phase: 'idle', ready: false }));
+  const fixture = createFixture({
+    defaultAgentConfig: true,
+    healthResponse: () => jsonResponse({ ...healthOk, status: 'idle', provider_ready: false }),
+    startupResponse: { phase: 'idle', app_ready: true, providers },
+    modelsResponse: [{ id: 'llama::qwen.gguf', name: 'Qwen GGUF', provider: 'llamacpp', is_available: true }],
+  });
+  t.after(() => fixture.cleanup());
+  const { document, fetchCalls } = fixture;
+  await flush(8);
+  assert.equal(document.getElementById('splash').hidden, true);
+  assert.equal(document.getElementById('agent-daemon-status').textContent, 'Online');
+  assert.equal(document.getElementById('selected-runtime-status').textContent, 'llama.cpp · On demand');
+  assert.equal(document.getElementById('runtime-notice').hidden, true);
+  assert.equal(document.getElementById('current-model').textContent, 'Qwen GGUF');
+  assert.equal(fetchCalls.filter(call => call.path === '/runtime/startup').length, 1);
+  assert.equal(fetchCalls.some(call => call.path.startsWith('/runtime/startup/') ||
+    call.path === '/chat/stream' || (call.path === '/agent/config' && call.method === 'POST')), false);
+  document.getElementById('chat-input').value = 'Hello';
+  document.getElementById('send-btn').click();
+  providers[0].phase = 'ready';
+  providers[0].ready = true;
+  await flush(10);
+  assert.deepEqual(fetchCalls.filter(call => call.path.startsWith('/chat')).map(call => call.body.model_id), ['llama::qwen.gguf']);
+  assert.equal(document.getElementById('selected-runtime-status').textContent, 'llama.cpp · Ready');
+  document.querySelector('.tab[data-panel="agent"]').click();
+  document.getElementById('agent-command-input').value = 'Hello';
+  document.getElementById('agent-send-btn').click();
+  await flush(8);
+  assert.equal(fetchCalls.find(call => call.path === '/agent/stream')?.body.provider, 'ollama');
+});
+
+test("an explicit Ollama profile cannot resolve to an identically named GGUF", async t => {
+  const fixture = createFixture({
+    agentConfigResponse: { provider: 'ollama', model_id: 'qwen' },
+    startupResponse: { phase: 'idle', app_ready: true, providers: [
+      { provider: 'ollama', phase: 'idle', ready: false },
+      { provider: 'llamacpp', phase: 'idle', ready: false },
+    ] },
+    modelsResponse: [
+      { id: 'llama::qwen', name: 'qwen', provider: 'llamacpp', is_available: true },
+      { id: 'other.gguf', name: 'Other GGUF', provider: 'llamacpp', is_available: true },
+    ],
+  });
+  t.after(() => fixture.cleanup());
+  const { document, fetchCalls } = fixture;
+  await flush(8);
+  document.getElementById('chat-input').value = 'Hello';
+  document.getElementById('send-btn').click();
+  await flush(8);
+  assert.equal(fetchCalls.find(call => call.path === '/chat/stream').body.model_id, 'ollama::qwen');
+  document.querySelector('[data-model="other.gguf"]').click();
+  assert.equal(document.getElementById('selected-runtime-status').textContent, 'llama.cpp · On demand');
+  assert.equal(fetchCalls.some(call => call.path.startsWith('/runtime/startup/')), false);
+});
+
+test("connecting Ollama only installs after explicit consent to the reported version, size and destination", async t => {
+  const engine = { provider: 'ollama', phase: 'idle', ready: false };
+  const startupResponse = { phase: 'idle', app_ready: true, providers: [engine] };
+  const fixture = createFixture({ language: 'pt-BR', startupResponse });
+  t.after(() => fixture.cleanup());
+  const { window, document, fetchCalls } = fixture;
+  await flush(8);
+  document.querySelector('[data-panel="discover"]').click();
+  document.getElementById('tab-engines').click();
+  await flush(8);
+  const button = action => document.querySelector(`#engine-list [data-provider="ollama"] [data-runtime-action="${action}"]`);
+  const requests = () => fetchCalls.filter(call => call.path === '/runtime/startup/retry').map(call => call.body);
+  assert.deepEqual(requests(), []);
+  assert.equal(button('retry').textContent, 'Conectar Ollama');
+  startupResponse.phase = 'install_required';
+  Object.assign(engine, { phase: 'install_required', install_version: 'v42', install_size_bytes: 200000000, install_path: 'D:/test/install' });
+  button('retry').click();
+  await flush(10);
+  assert.deepEqual(requests(), [{ provider: 'ollama' }]);
+  assert.equal(document.getElementById('agent-daemon-status').textContent, 'Online');
+  let question;
+  window.confirm = message => { question = message; return false; };
+  button('install').click();
+  await flush();
+  assert.match(question, /Instalar Ollama\?[\s\S]*v42[\s\S]*200.0 MB[\s\S]*D:\/test\/install/);
+  assert.equal(requests().length, 1);
+  window.confirm = () => true;
+  button('install').click();
+  await flush(8);
+  assert.deepEqual(requests(), [{ provider: 'ollama' }, { provider: 'ollama', install: true }]);
+});
+
 test("startup renders real download telemetry and cancellation", async () => {
   const fixture = createFixture({
     startupResponse: {
-      phase: "cancelled",
-      step: "cancelled",
-      message: "Operacao cancelada com seguranca",
+      phase: "downloading",
+      step: "downloading",
+      message: "Baixando Ollama",
       progress_percent: 42,
       bytes_downloaded: 420,
       bytes_total: 1000,
@@ -2356,10 +2568,10 @@ test("startup renders real download telemetry and cancellation", async () => {
       providers: [
         {
           provider: "ollama",
-          phase: "cancelled",
+          phase: "downloading",
           ready: false,
           applicable: true,
-          message: "Cancelado",
+          message: "Baixando Ollama",
         },
         {
           provider: "llamacpp",
@@ -2369,7 +2581,7 @@ test("startup renders real download telemetry and cancellation", async () => {
           message: "llama.cpp pronto",
         },
       ],
-      error: "operacao cancelada pelo usuario",
+      error: null,
     },
   });
 
@@ -2380,7 +2592,7 @@ test("startup renders real download telemetry and cancellation", async () => {
     fixture.document.getElementById("startup-cancel")?.click();
     await flush(3);
     assert.ok(fixture.fetchCalls.some((entry) =>
-      entry.path === "/runtime/startup/cancel" && entry.method === "POST"
+      entry.path === "/runtime/startup/cancel" && entry.method === "POST" && entry.body.provider === "ollama"
     ));
   } finally {
     fixture.cleanup();
@@ -2446,6 +2658,7 @@ test("the daemon stays Online when only the selected backend is unavailable", as
     assert.match(fixture.document.getElementById("runtime-notice-text")?.textContent || "", /Ollama iniciou somente em CPU/);
     fixture.document.querySelector('[data-model="llama::ready.gguf"]').click();
     assert.equal(fixture.document.getElementById("selected-runtime-status")?.textContent, "llama.cpp · Ready");
+    assert.equal(fixture.document.getElementById("runtime-notice").hidden, true);
     input.value = "Ola";
     fixture.document.getElementById("send-btn").click();
     await flush(3);
@@ -2629,6 +2842,6 @@ test("a failed background runtime exposes retry after the splash is dismissed", 
     assert.match(fixture.document.getElementById("runtime-notice-text").textContent, /bytes foram preservados/);
     retry.click();
     await flush(5);
-    assert.equal(fixture.fetchCalls.filter(r => r.path === "/runtime/startup/retry" && r.method === "POST").length, 1);
+    assert.deepEqual(fixture.fetchCalls.filter(r => r.path === "/runtime/startup/retry" && r.method === "POST").map(r => r.body), [{ provider: "ollama" }]);
   } finally { fixture.cleanup(); }
 });
