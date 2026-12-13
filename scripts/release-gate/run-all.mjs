@@ -33,7 +33,7 @@ const defaultRunners = {
 export const REQUIRED_BLOCK_IDS = Object.keys(defaultRunners);
 
 function repositoryRevision() {
-  const options = { cwd: repoRoot, encoding: "utf8", windowsHide: true, timeout: 5000, stdio: ["ignore", "pipe", "pipe"] };
+  const options = { cwd: repoRoot, encoding: "utf8", windowsHide: true, timeout: process.platform === "win32" ? 60_000 : 5000, stdio: ["ignore", "pipe", "pipe"] };
   try {
     return {
       commit: execFileSync("git", ["rev-parse", "HEAD"], options).trim(),

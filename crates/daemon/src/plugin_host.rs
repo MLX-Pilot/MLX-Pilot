@@ -559,18 +559,22 @@ fn pinned_addresses(url: &Url, allow_private: bool) -> Result<Vec<SocketAddr>> {
     let port = url
         .port_or_known_default()
         .context("Invalid service port")?;
-    let hostname = host.to_owned();
-    let (sender, receiver) = std::sync::mpsc::sync_channel(1);
-    std::thread::spawn(move || {
-        let resolved = (hostname.as_str(), port)
-            .to_socket_addrs()
-            .map(|a| a.collect::<Vec<_>>());
-        let _ = sender.send(resolved);
-    });
-    let addresses = receiver
-        .recv_timeout(Duration::from_secs(3))
-        .context("Service DNS resolution timed out")?
-        .context("Could not resolve service host")?;
+    let addresses = if let Ok(ip) = host.parse::<IpAddr>() {
+        vec![SocketAddr::new(ip, port)]
+    } else {
+        let hostname = host.to_owned();
+        let (sender, receiver) = std::sync::mpsc::sync_channel(1);
+        std::thread::spawn(move || {
+            let resolved = (hostname.as_str(), port)
+                .to_socket_addrs()
+                .map(|a| a.collect::<Vec<_>>());
+            let _ = sender.send(resolved);
+        });
+        receiver
+            .recv_timeout(Duration::from_secs(3))
+            .context("Service DNS resolution timed out")?
+            .context("Could not resolve service host")?
+    };
     ensure!(
         !addresses.is_empty() && addresses.iter().all(|a| allowed_ip(a.ip(), allow_private)),
         "Service resolves to a prohibited address; local addresses require explicit permission"
@@ -1110,6 +1114,17 @@ mod tests {
         ] {
             assert!(!allowed_ip(ip.parse().unwrap(), false), "{ip}");
         }
+        let metadata = Url::parse("https://169.254.169.254").unwrap();
+        assert!(pinned_addresses(&metadata, true)
+            .unwrap_err()
+            .to_string()
+            .contains("prohibited address"));
+        let local = Url::parse("http://[::1]:8123").unwrap();
+        assert!(pinned_addresses(&local, false).is_err());
+        assert_eq!(
+            pinned_addresses(&local, true).unwrap(),
+            ["[::1]:8123".parse::<SocketAddr>().unwrap()]
+        );
         assert!(!allowed_ip("169.254.169.254".parse().unwrap(), true));
         assert!(allowed_ip("127.0.0.1".parse().unwrap(), true));
         assert!(allowed_ip("8.8.8.8".parse().unwrap(), false));

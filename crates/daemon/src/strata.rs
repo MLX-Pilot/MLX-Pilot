@@ -92,6 +92,12 @@ impl StrataProvider {
     fn artifact(&self, model_id: &str) -> Result<PathBuf, ProviderError> {
         let id = artifact_id(model_id);
         let relative = Path::new(id);
+        if relative
+            .file_name()
+            .is_some_and(|name| name.eq_ignore_ascii_case("Qwen4-35B-A3B-MTP.strata"))
+        {
+            return Err(invalid("The Qwen4 MTP sidecar is not a standalone model"));
+        }
         if relative.as_os_str().is_empty()
             || id.contains(':')
             || relative
@@ -679,6 +685,27 @@ pub(crate) async fn capabilities(State(state): State<AppState>) -> Result<Json<V
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn qwen4_sidecars_are_not_chat_models() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path();
+        let models = dir.join("models");
+        std::fs::create_dir(&models).unwrap();
+        let provider =
+            StrataProvider::new(dir.into(), models.clone(), dir.join("downloads")).unwrap();
+        let model = "Qwen4-35B-A3B-Compact.strata";
+        std::fs::write(models.join(model), "model").unwrap();
+        for name in ["Qwen4-35B-A3B-MTP.strata", "Qwen4-35B-A3B-Vision.strata"] {
+            std::fs::write(models.join(name), "sidecar").unwrap();
+        }
+        let catalog = provider.local_entries().await;
+        assert_eq!(catalog.len(), 1);
+        assert_eq!(catalog[0].id, format!("strata::{model}"));
+        assert!(provider
+            .artifact("strata::Qwen4-35B-A3B-MTP.strata")
+            .is_err());
+    }
 
     #[test]
     fn incomplete_and_unknown_plans_do_not_enable_strata() {

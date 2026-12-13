@@ -1546,19 +1546,26 @@ fn write_json_atomic(path: &Path, value: &impl Serialize) -> Result<(), Provider
     let bytes = serde_json::to_vec_pretty(value).map_err(|error| ProviderError::Unavailable {
         details: format!("serializando estado do runtime Ollama: {error}"),
     })?;
-    let mut file = File::create(&temporary).map_err(|source| ProviderError::Io {
+    let mut file = File::create_new(&temporary).map_err(|source| ProviderError::Io {
         context: format!("criando {}", temporary.display()),
         source,
     })?;
-    file.write_all(&bytes).map_err(|source| ProviderError::Io {
-        context: format!("escrevendo {}", temporary.display()),
-        source,
-    })?;
-    file.sync_all().map_err(|source| ProviderError::Io {
-        context: format!("sincronizando {}", temporary.display()),
-        source,
-    })?;
-    replace_file(&temporary, path)
+    let result = (|| {
+        file.write_all(&bytes).map_err(|source| ProviderError::Io {
+            context: format!("escrevendo {}", temporary.display()),
+            source,
+        })?;
+        file.sync_all().map_err(|source| ProviderError::Io {
+            context: format!("sincronizando {}", temporary.display()),
+            source,
+        })?;
+        drop(file);
+        replace_file(&temporary, path)
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    result
 }
 
 fn replace_file(source: &Path, destination: &Path) -> Result<(), ProviderError> {
@@ -2681,6 +2688,10 @@ mod tests {
         write_json_atomic(&path, &serde_json::json!({"phase": "failed"})).unwrap();
         let value: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
         assert_eq!(value["phase"], "failed");
+        let blocked = root.join("directory.json");
+        fs::create_dir(&blocked).unwrap();
+        assert!(write_json_atomic(&blocked, &value).is_err());
+        assert!(blocked.is_dir());
         assert!(fs::read_dir(&root)
             .unwrap()
             .flatten()

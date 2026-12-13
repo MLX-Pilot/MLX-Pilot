@@ -812,7 +812,8 @@ async fn command_available(command: &str) -> bool {
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     silence_console(&mut cmd);
-    matches!(tokio::time::timeout(Duration::from_secs(4), cmd.output()).await, Ok(Ok(output)) if output.status.success())
+    let seconds = if cfg!(windows) { 45 } else { 4 };
+    matches!(tokio::time::timeout(Duration::from_secs(seconds), cmd.output()).await, Ok(Ok(output)) if output.status.success())
 }
 
 async fn run_command(program: &str, args: &[&str], timeout: Duration) -> Result<(), ProviderError> {
@@ -876,6 +877,17 @@ mod runtime_discovery_tests {
         );
         assert_eq!(candidates[1], "llama-server");
         assert!(candidates[2].contains("cpu"));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn windows_launcher_reports_availability() {
+        let file = std::env::temp_dir().join(format!("mlx-help-{}.cmd", std::process::id()));
+        std::fs::write(&file, "@exit /b 0\r\n").unwrap();
+        let available = command_available(file.to_str().unwrap()).await;
+        std::fs::remove_file(&file).unwrap();
+        assert!(available);
+        assert!(!command_available(file.to_str().unwrap()).await);
     }
 
     #[cfg(unix)]

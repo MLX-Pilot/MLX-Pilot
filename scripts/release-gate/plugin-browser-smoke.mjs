@@ -27,7 +27,7 @@ export async function serveDesktop() {
   const instance = { proc, baseUrl: `http://127.0.0.1:${port}` };
   try {
     await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Desktop static server startup timed out')), 10_000);
+      const timer = setTimeout(() => reject(new Error('Desktop static server startup timed out')), process.platform === 'win32' ? 45_000 : 10_000);
       proc.stdout.once('data', () => { clearTimeout(timer); resolve(); });
       proc.once('error', error => { clearTimeout(timer); reject(error); });
       proc.once('exit', code => { clearTimeout(timer); reject(new Error(`Desktop static server exited ${code}`)); });

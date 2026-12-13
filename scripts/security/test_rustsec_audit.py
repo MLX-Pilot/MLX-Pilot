@@ -92,8 +92,10 @@ class AuditTests(unittest.TestCase):
         original = subprocess.run
         calls = []
 
+        binary = str(self.root / "fake-cargo-audit")
+
         def fake(cmd, *args, **kwargs):
-            if cmd[0] != "/fake/cargo-audit":
+            if cmd[0] != binary:
                 return original(cmd, *args, **kwargs)
             if cmd[1:] == ["--version"]:
                 return subprocess.CompletedProcess(cmd, 0, stdout="cargo-audit 0.23.0\n")
@@ -110,7 +112,7 @@ class AuditTests(unittest.TestCase):
             )
 
         with (
-            patch.object(audit.shutil, "which", return_value="/fake/cargo-audit"),
+            patch.object(audit.shutil, "which", return_value=binary),
             patch.object(audit.subprocess, "run", side_effect=fake),
             contextlib.redirect_stdout(io.StringIO()),
         ):

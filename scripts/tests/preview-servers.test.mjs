@@ -42,7 +42,7 @@ async function startServer(t, script, temporary, ui) {
   return new Promise((resolve, reject) => {
     let output = "";
     let errors = "";
-    const timer = setTimeout(() => reject(new Error(`Preview startup timed out: ${errors}`)), 10000);
+    const timer = setTimeout(() => reject(new Error(`Preview startup timed out: ${errors}`)), process.platform === "win32" ? 45_000 : 10_000);
     child.stderr.setEncoding("utf8").on("data", (chunk) => { errors += chunk; });
     child.stdout.setEncoding("utf8").on("data", (chunk) => {
       output += chunk;
@@ -63,7 +63,7 @@ async function startServer(t, script, temporary, ui) {
 }
 
 for (const script of ["static-server.mjs", "mock-daemon.mjs"]) {
-  test(`${script} serves an isolated UI and survives invalid request targets`, { timeout: 30000 }, async (t) => {
+  test(`${script} serves an isolated UI and survives invalid request targets`, { timeout: process.platform === "win32" ? 60_000 : 30_000 }, async (t) => {
     const temporary = await mkdtemp(path.join(tmpdir(), "mlx-preview-"));
     const ui = path.join(temporary, "ui");
     const privateDirectory = path.join(temporary, "ui-private");

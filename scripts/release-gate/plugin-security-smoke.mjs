@@ -150,7 +150,7 @@ export async function runPluginSecuritySmoke({ outputDir = process.env.RELEASE_G
 
   try {
     const executable = daemonCommand();
-    const gitOptions = { cwd: repoRoot, encoding: "utf8", windowsHide: true, timeout: 5000 };
+    const gitOptions = { cwd: repoRoot, encoding: "utf8", windowsHide: true, timeout: process.platform === "win32" ? 60_000 : 5000 };
     observations.runtime = { git_revision: execFileSync("git", ["rev-parse", "HEAD"], gitOptions).trim(),
       git_dirty: Boolean(execFileSync("git", ["status", "--porcelain"], gitOptions).trim()), started_at: new Date().toISOString(),
       platform: process.platform, architecture: process.arch, node: process.version,

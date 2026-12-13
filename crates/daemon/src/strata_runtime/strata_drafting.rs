@@ -286,7 +286,9 @@ async fn driver_version(h: &HardwareProfile) -> Option<String> {
     command.kill_on_drop(true);
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
-    let out = tokio::time::timeout(std::time::Duration::from_secs(5), command.output())
+    // A cold nvidia-smi on Windows can take over 14 seconds under load.
+    let seconds = if cfg!(windows) { 45 } else { 5 };
+    let out = tokio::time::timeout(std::time::Duration::from_secs(seconds), command.output())
         .await
         .ok()?
         .ok()?;
@@ -415,12 +417,19 @@ mod tests {
                 ..launch()
             },
             LaunchProfile {
+                configured_kv: Some("fp16"),
+                ..launch()
+            },
+            LaunchProfile {
                 variant: "Ultra".into(),
                 ..launch()
             },
         ] {
             assert_ne!(baseline, key(&gpu(), "621", &p));
         }
+        fs::write(&model, "new weights").unwrap();
+        assert_ne!(baseline, key(&gpu(), "621", &launch()));
+        let baseline = key(&gpu(), "621", &launch());
         fs::write(dir.path().join("mtp.strata"), "draft").unwrap();
         assert_ne!(baseline, key(&gpu(), "621", &launch()));
     }
@@ -548,15 +557,16 @@ mod tests {
         let d = decide(dir.path(), &model, &launch(), &cfg, Drafting::Auto)
             .await
             .unwrap();
-        let key = d.fingerprint.unwrap();
+        let key = d.fingerprint.expect("missing hardware or driver identity");
         fs::write(
             dir.path().join("drafting-benchmarks.json"),
-            json!({"schema":1,"entries":{(key):"off"}}).to_string(),
+            json!({"schema":1,"entries":{(key.as_str()):"off"}}).to_string(),
         )
         .unwrap();
         let d = decide(dir.path(), &model, &launch(), &cfg, Drafting::Auto)
             .await
             .unwrap();
+        assert_eq!(d.fingerprint.as_deref(), Some(key.as_str()));
         assert_eq!(d.source, "benchmark");
         assert_eq!(d.mode, Drafting::Off);
     }

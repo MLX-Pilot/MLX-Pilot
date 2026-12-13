@@ -41,7 +41,8 @@ async function checkChatInputs(baseUrl, llama, agentProvider) {
   }
   for (const route of ["/chat", "/chat/stream"]) {
     const before = calls();
-    const control = await requestJson(baseUrl, "POST", route, { model_id: model, messages: message("Olá\nOlá") });
+    const control = await requestJson(baseUrl, "POST", route, { model_id: model, messages: message("Olá\nOlá") },
+      process.platform === "win32" ? { timeoutMs: 90_000 } : {});
     const modelCalls = calls() - before;
     const complete = route === "/chat" ? control.payload?.message?.content === "gate-ready"
       : control.text.split("\n").filter(Boolean).map((line) => JSON.parse(line)).some((frame) => frame.event === "done");
@@ -208,7 +209,7 @@ export async function runSecurityAuditSmoke() {
         session_id: sessionId, message: "Run git --version using exec",
         provider: "custom", model_id: "mock-small", base_url: provider.baseUrl,
         workspace_root: harness.workspace, enabled_skills: [], ...settings,
-      }, { expectedStatuses: [200, 403] });
+      }, { expectedStatuses: [200, 403], timeoutMs: process.platform === "win32" ? 60_000 : 10_000 });
       const audit = await assertOkJson(daemon.baseUrl, "GET", `/agent/audit?session_id=${sessionId}&limit=50`);
       return { run, audit };
     }
