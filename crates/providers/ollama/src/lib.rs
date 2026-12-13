@@ -555,6 +555,7 @@ impl OllamaProvider {
                 .filter(|value| !value.trim().is_empty())
                 .unwrap_or(text);
             if status.is_server_error() {
+                self.runtime.record_chat_failure(model_id, status).await;
                 return Err(self.runner_failure(&detail).await);
             }
             return Err(Self::http_error(status, detail));
@@ -602,6 +603,9 @@ impl OllamaProvider {
                 .filter(|value| !value.trim().is_empty())
                 .unwrap_or(text);
             if status.is_server_error() {
+                if runtime.is_none() {
+                    self.runtime.record_chat_failure(model_id, status).await;
+                }
                 return Err(self.runner_failure(&detail).await);
             }
             return Err(Self::http_error(status, detail));

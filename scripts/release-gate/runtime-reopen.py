@@ -7,6 +7,7 @@ Use --model to also pull a small real model and request a response via the daemo
 """
 import argparse
 import hashlib
+from http.client import HTTPException
 import json
 import os
 from pathlib import Path
@@ -14,8 +15,11 @@ import re
 import socket
 import subprocess
 import time
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 from uuid import uuid4
+
+MAX_ERROR_BYTES = 64 * 1024
 
 
 def port():
@@ -29,6 +33,50 @@ def request(base, route, body=None, timeout=10):
     req = Request(base + route, data, {'Content-Type': 'application/json'})
     with urlopen(req, timeout=timeout) as response:
         return json.load(response)
+
+
+def inference_request(base, route, body, current, stage, timeout):
+    """Record the actual failure, never retry or substitute a different provider."""
+    evidence = {'route': route, 'outcome': 'fail'}
+    current.setdefault('inference', {})[stage] = evidence
+    current['inference_verified'] = False
+    started = time.monotonic()
+    try:
+        result = request(base, route, body, timeout=timeout)
+        if stage == 'model_pull':
+            if not isinstance(result, dict) or result.get('status') != 'success' or result.get('error'):
+                raise AssertionError(f'Model pull did not succeed: {repr(result)[:1024]}')
+        elif stage == 'chat':
+            if not isinstance(result, dict):
+                raise AssertionError('Chat did not return a JSON object')
+            message = result.get('message')
+            content = message.get('content') if isinstance(message, dict) else None
+            if not isinstance(content, str) or not content.strip():
+                raise AssertionError('Chat returned no non-empty answer')
+            if result.get('provider') != 'ollama' or result.get('error'):
+                raise AssertionError('Expected a successful response from Ollama')
+            evidence.update(provider=result['provider'], model_id=result.get('model_id'))
+            current['inference_verified'] = True
+        else:
+            raise ValueError(f'Unknown inference stage: {stage}')
+        evidence['outcome'] = 'pass'
+        return result
+    except HTTPError as error:
+        evidence['http_status'] = error.code
+        # Keep bounded evidence, including the daemon's structured error body.
+        try:
+            with error:
+                raw = error.read(MAX_ERROR_BYTES + 1)
+            evidence['body_truncated'] = len(raw) > MAX_ERROR_BYTES
+            evidence['body'] = raw[:MAX_ERROR_BYTES].decode('utf-8', errors='replace')
+        except (OSError, HTTPException) as read_error:
+            evidence['body_read_error'] = str(read_error)
+        raise
+    except Exception as error:
+        evidence['error'] = str(error)
+        raise
+    finally:
+        evidence['seconds'] = round(time.monotonic() - started, 3)
 
 
 def stop(process):
@@ -96,7 +144,9 @@ def main():
             env['MLX_PILOT_DESKTOP_LOG'] = str(desktop_log)
             launch_id = uuid4().hex
             env['MLX_PILOT_DESKTOP_LAUNCH_ID'] = launch_id
-            current = {'attempt': attempt, 'phases': [], 'launch_id': launch_id}
+            current = {'attempt': attempt, 'phases': [], 'launch_id': launch_id,
+                       'runtime_api_ready': False, 'webview_connected': False,
+                       'inference_verified': False, 'status': 'fail'}
             results['launches'].append(current)
             with (evidence / f'console-{attempt}.log').open('w') as log:
                 app = subprocess.Popen([str(binary)], env=env, cwd=state, stdout=log, stderr=log)
@@ -123,6 +173,7 @@ def main():
                             pass
                         time.sleep(.5)
                     assert ready, 'Managed Ollama did not become ready before the QA deadline'
+                    current['runtime_api_ready'] = True
                     current['ready_after_seconds'] = round(time.monotonic() - started, 2)
                     deadline = time.monotonic() + 30
                     while time.monotonic() < deadline:
@@ -130,6 +181,7 @@ def main():
                         if desktop_log.exists():
                             log_text = desktop_log.read_text(errors='replace')
                             if webview_connected(log_text, daemon_base, launch_id):
+                                current['webview_connected'] = True
                                 break
                         time.sleep(.5)
                     else:
@@ -140,25 +192,34 @@ def main():
                     executable = runtime / 'versions' / active['version'] / active['executable_relative_path']
                     with executable.open('rb') as stream:
                         assert hashlib.file_digest(stream, 'sha256').hexdigest() == active['executable_sha256']
-                    current.update(installed_version=active['version'], managed_runtime=True, webview_connected=True)
+                    current.update(installed_version=active['version'], managed_runtime=True)
                     if attempt == 1:
                         manifest_before = {key: value for key, value in active.items() if key != 'validated_at_epoch_ms'}
                         print(f'Pulling model {args.model}', flush=True)
-                        pulled = request(ollama_base, '/api/pull', {'model': args.model, 'stream': False}, timeout=900)
-                        assert pulled.get('status') == 'success', pulled
+                        inference_request(ollama_base, '/api/pull', {'model': args.model, 'stream': False},
+                                          current, 'model_pull', timeout=900)
                     else:
                         assert {key: value for key, value in active.items() if key != 'validated_at_epoch_ms'} == manifest_before, 'Reopen replaced the validated installation'
                         assert 'downloading' not in current['phases'] and 'installing' not in current['phases'], current
                         current['reused_active_manifest'] = True
-                    answer = request(daemon_base, '/chat', {
+                    answer = inference_request(daemon_base, '/chat', {
                         'model_id': f'ollama::{args.model}',
                         'messages': [{'role': 'user', 'content': 'Say hello in one short sentence. /no_think'}],
                         'options': {'temperature': 0, 'max_tokens': 128, 'thinking': False},
-                    }, timeout=180)
-                    assert answer.get('message', {}).get('content', '').strip(), answer
+                    }, current, 'chat', timeout=180)
                     current['answer'] = answer['message']['content']
                     current['status'] = 'pass'
                 finally:
+                    # The next launch overwrites runtime-state.json. Keep the
+                    # model evidence for each launch even when /chat fails.
+                    try:
+                        snapshot = json.loads((runtime / 'runtime-state.json').read_text())
+                        if isinstance(snapshot, dict) and current['runtime_api_ready']:
+                            for key in ('selected_model', 'model_available', 'model_warmup_succeeded',
+                                        'recovery_attempted', 'step'):
+                                current[key] = snapshot.get(key)
+                    except (OSError, ValueError):
+                        pass
                     stop(app)
         results['status'] = 'pass'
     except Exception as error:

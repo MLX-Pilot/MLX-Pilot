@@ -95,6 +95,10 @@ pub struct OllamaRuntimeStatus {
     pub gpu: GpuStatus,
     pub selected_model: Option<String>,
     pub model_available: Option<bool>,
+    /// A load/warmup succeeded for selected_model in the current serving runtime.
+    /// Not a guarantee of future inference, or proof that a token was generated.
+    #[serde(default)]
+    pub model_warmup_succeeded: bool,
     pub recovery_attempted: bool,
     pub error: Option<String>,
     pub log_path: Option<String>,
@@ -130,6 +134,7 @@ impl Default for OllamaRuntimeStatus {
             gpu: GpuStatus::default(),
             selected_model: None,
             model_available: None,
+            model_warmup_succeeded: false,
             recovery_attempted: false,
             error: None,
             log_path: None,
@@ -234,6 +239,23 @@ impl OllamaRuntime {
         self.status.read().await.clone()
     }
 
+    /// A failed real inference invalidates the warmup cache, not API readiness.
+    /// Never replays a request; the next caller must validate the model again.
+    pub(crate) async fn record_chat_failure(&self, model: &str, code: StatusCode) {
+        self.update_status(|status| {
+            if status.selected_model.as_deref() == Some(model) && status.model_warmup_succeeded {
+                status.model_warmup_succeeded = false;
+                status.phase = RuntimePhase::Degraded;
+                status.step = "model_inference_failed".into();
+                status.message = "Falha na inferencia do modelo".into();
+                status.error = Some(format!(
+                    "Ollama /api/chat falhou para '{model}' (HTTP {code})"
+                ));
+            }
+        })
+        .await;
+    }
+
     pub fn cancel(&self) {
         self.cancel.store(true, Ordering::SeqCst);
     }
@@ -313,18 +335,36 @@ impl OllamaRuntime {
         let status = self.status().await;
         if status.provider_ready {
             // A cached Ready status must not authorize a replacement server on the same port.
-            let version = api_version(&self.client, &self.cfg.base_url).await?;
+            let version = match api_version(&self.client, &self.cfg.base_url).await {
+                Ok(version) => version,
+                Err(error) => {
+                    self.update_status(|s| s.model_warmup_succeeded = false)
+                        .await;
+                    return Err(error);
+                }
+            };
             if let Err(error) = require_compatible_version(&version) {
                 self.update_status(|s| {
                     s.provider_ready = false;
+                    s.model_warmup_succeeded = false;
                     s.installed_version = Some(version);
                 })
                 .await;
                 return Err(error);
             }
+            let server_changed = status.installed_version.as_deref() != Some(version.as_str());
+            if server_changed {
+                self.update_status(|s| {
+                    s.installed_version = Some(version);
+                    s.model_warmup_succeeded = false;
+                })
+                .await;
+            }
             if let Some(model) = model.filter(|value| !value.trim().is_empty()) {
-                if status.selected_model.as_deref() != Some(model)
+                if server_changed
+                    || status.selected_model.as_deref() != Some(model)
                     || status.model_available != Some(true)
+                    || !status.model_warmup_succeeded
                 {
                     return self.validate_model(model).await;
                 }
@@ -885,6 +925,8 @@ impl OllamaRuntime {
             status.step = "ready".to_string();
             status.message = "Pronto".to_string();
             status.provider_ready = true;
+            // API/version and catalogue checks do not load a model.
+            status.model_warmup_succeeded = false;
             status.can_cancel = false;
             status.error = None;
             status.installed_version = Some(version);
@@ -914,6 +956,7 @@ impl OllamaRuntime {
             .get(tags_url)
             .send()
             .await
+            .and_then(reqwest::Response::error_for_status)
             .map_err(network_error)?
             .json()
             .await
@@ -935,12 +978,33 @@ impl OllamaRuntime {
     }
 
     async fn validate_model(&self, model: &str) -> Result<(), ProviderError> {
+        let result = self.validate_model_inner(model).await;
+        if let Err(error) = &result {
+            self.update_status(|status| {
+                status.model_warmup_succeeded = false;
+                status.phase = if status.provider_ready {
+                    RuntimePhase::Degraded
+                } else {
+                    RuntimePhase::Failed
+                };
+                status.step = "model_validation_failed".to_string();
+                status.message = "Falha na validacao do modelo".to_string();
+                status.error = Some(error.to_string());
+            })
+            .await;
+        }
+        result
+    }
+
+    async fn validate_model_inner(&self, model: &str) -> Result<(), ProviderError> {
         self.update_status(|status| {
             status.phase = RuntimePhase::Validating;
             status.step = "validating_model".to_string();
             status.message = "Validando o modelo".to_string();
             status.selected_model = Some(model.to_string());
             status.model_available = None;
+            status.model_warmup_succeeded = false;
+            status.error = None;
         })
         .await;
         let available = self.model_is_available(model).await?;
@@ -968,6 +1032,19 @@ impl OllamaRuntime {
                 .await
                 .map_err(network_error)?;
             if response.status().is_success() {
+                // An empty prompt loads the model. A successful HTTP envelope
+                // alone does not confirm that the runner finished loading it.
+                let result: serde_json::Value = response.json().await.map_err(network_error)?;
+                if result["done"] != true || !result["error"].is_null() {
+                    return Err(ProviderError::Unavailable {
+                        details: format!(
+                            "warmup Ollama incompleto para '{model}': {}",
+                            result["error"]
+                                .as_str()
+                                .unwrap_or("sem confirmacao de carga")
+                        ),
+                    });
+                }
                 break;
             }
             let status = response.status();
@@ -1023,6 +1100,8 @@ impl OllamaRuntime {
         }
         self.update_status(|status| {
             status.model_available = Some(true);
+            status.model_warmup_succeeded = true;
+            status.error = None;
             status.provider_ready = true;
             status.phase = if cpu_fallback {
                 RuntimePhase::Degraded
@@ -2089,6 +2168,7 @@ mod tests {
             );
             assert_ne!(runtime.status().await.pid, first_pid);
             assert!(runtime.status().await.recovery_attempted);
+            assert_eq!(runtime.status().await.model_warmup_succeeded, !always_fail);
             assert!(root.join("logs/ollama-amx-failure.log").is_file());
             assert!(version.join("cpu-compatibility.json").is_file());
             assert_eq!(fs::read(&cuda).unwrap(), b"working CUDA");
@@ -2102,6 +2182,7 @@ mod tests {
                     .await
                     .unwrap();
                 reopened.ensure_ready_for_model(Some("tiny")).await.unwrap();
+                assert!(reopened.status().await.model_warmup_succeeded);
                 assert_eq!(
                     fs::read_to_string(root.join("generate-count")).unwrap(),
                     "3"
@@ -2312,6 +2393,133 @@ mod tests {
         assert!(require_compatible_version(MANAGED_OLLAMA_VERSION).is_ok());
     }
 
+    // Catalogue presence must never bypass a failed or not-yet-attempted warmup.
+    #[tokio::test]
+    async fn cached_catalogue_presence_does_not_skip_model_warmup() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let version = r#"{"version":"0.30.7"}"#;
+            let tags = r#"{"models":[{"name":"tiny"}]}"#;
+            let failure = r#"{"error":"permanent runner failure"}"#;
+            let ok = r#"{"done":true,"response":""}"#;
+            // One generate per failed call, including incomplete HTTP 200 replies.
+            let replies = [
+                ("GET /api/version ", "200 OK", version),
+                ("GET /api/tags ", "200 OK", tags),
+                ("GET /api/version ", "200 OK", version),
+                ("GET /api/tags ", "200 OK", tags),
+                ("POST /api/generate ", "500 Internal Server Error", failure),
+                ("GET /api/version ", "200 OK", version),
+                ("GET /api/tags ", "200 OK", tags),
+                ("POST /api/generate ", "500 Internal Server Error", failure),
+                ("GET /api/version ", "200 OK", version),
+                ("GET /api/tags ", "200 OK", tags),
+                ("POST /api/generate ", "200 OK", r#"{"done":false}"#),
+                ("GET /api/version ", "200 OK", version),
+                ("GET /api/tags ", "200 OK", tags),
+                (
+                    "POST /api/generate ",
+                    "200 OK",
+                    r#"{"done":true,"error":"runner failed"}"#,
+                ),
+                ("GET /api/version ", "200 OK", version),
+                ("GET /api/tags ", "200 OK", tags),
+                ("POST /api/generate ", "200 OK", ok),
+                ("GET /api/version ", "200 OK", version),
+            ];
+            for (route, status, body) in replies {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                let mut buffer = [0u8; 4096];
+                loop {
+                    let n = socket.read(&mut buffer).await.unwrap();
+                    assert!(n > 0, "incomplete HTTP request");
+                    request.extend_from_slice(&buffer[..n]);
+                    if let Some(end) = request.windows(4).position(|part| part == b"\r\n\r\n") {
+                        let headers = String::from_utf8_lossy(&request[..end]);
+                        let length = headers
+                            .lines()
+                            .find_map(|line| {
+                                let (name, value) = line.split_once(':')?;
+                                if name.eq_ignore_ascii_case("content-length") {
+                                    value.trim().parse::<usize>().ok()
+                                } else {
+                                    None
+                                }
+                            })
+                            .unwrap_or(0);
+                        if request.len() >= end + 4 + length {
+                            break;
+                        }
+                    }
+                }
+                assert!(String::from_utf8_lossy(&request).starts_with(route));
+                let response = format!(
+                    "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                );
+                socket.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+        let root = std::env::temp_dir().join(format!("mlx-warmup-test-{}", Uuid::new_v4()));
+        let runtime = OllamaRuntime::new(OllamaRuntimeConfig {
+            root: root.clone(),
+            models_dir: root.join("models"),
+            base_url: format!("http://{address}"),
+            startup_timeout: Duration::from_secs(2),
+            auto_install: false,
+            auto_start: false,
+        });
+        runtime.prepare(Some("tiny".into())).await.unwrap();
+        assert_eq!(runtime.status().await.model_available, Some(true));
+        assert!(!runtime.status().await.model_warmup_succeeded);
+        for reason in [
+            "permanent runner failure",
+            "permanent runner failure",
+            "sem confirmacao",
+            "runner failed",
+        ] {
+            let error = runtime
+                .ensure_ready_for_model(Some("tiny"))
+                .await
+                .unwrap_err();
+            assert!(error.to_string().contains(reason), "{error}");
+            let state: OllamaRuntimeStatus =
+                serde_json::from_slice(&fs::read(root.join("runtime-state.json")).unwrap())
+                    .unwrap();
+            assert!(state.provider_ready);
+            assert_eq!(state.model_available, Some(true));
+            assert!(!state.model_warmup_succeeded);
+            assert_eq!(state.phase, RuntimePhase::Degraded);
+            assert_eq!(state.step, "model_validation_failed");
+            assert!(state.error.unwrap().contains(reason));
+        }
+        runtime.ensure_ready_for_model(Some("tiny")).await.unwrap();
+        assert!(runtime.status().await.model_warmup_succeeded);
+        assert!(runtime.status().await.error.is_none());
+        // The successful cache avoids a redundant warmup, but still checks version.
+        runtime.ensure_ready_for_model(Some("tiny")).await.unwrap();
+        runtime
+            .record_chat_failure("other", StatusCode::INTERNAL_SERVER_ERROR)
+            .await;
+        assert!(runtime.status().await.model_warmup_succeeded);
+        runtime
+            .record_chat_failure("tiny", StatusCode::INTERNAL_SERVER_ERROR)
+            .await;
+        let state = runtime.status().await;
+        assert!(!state.model_warmup_succeeded);
+        assert!(state.provider_ready);
+        assert_eq!(state.phase, RuntimePhase::Degraded);
+        assert_eq!(state.step, "model_inference_failed");
+        assert!(state.error.unwrap().contains("HTTP 500"));
+        tokio::time::timeout(Duration::from_secs(3), server)
+            .await
+            .unwrap()
+            .unwrap();
+        let _ = fs::remove_dir_all(root);
+    }
+
     #[tokio::test]
     async fn cached_ready_rechecks_server_version_before_using_model() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -2333,13 +2541,19 @@ mod tests {
             auto_install: false,
             auto_start: false,
         });
-        runtime.status.write().await.provider_ready = true;
+        runtime
+            .update_status(|s| {
+                s.provider_ready = true;
+                s.model_warmup_succeeded = true;
+            })
+            .await;
         let error = runtime
             .ensure_ready_for_model(Some("unavailable-model"))
             .await
             .unwrap_err();
         assert!(is_incompatible_server_version(&error));
         assert!(!runtime.status().await.provider_ready);
+        assert!(!runtime.status().await.model_warmup_succeeded);
         server.await.unwrap();
         let _ = fs::remove_dir_all(root);
     }
