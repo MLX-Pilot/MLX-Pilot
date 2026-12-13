@@ -18,8 +18,13 @@ env:
   CARGO_INCREMENTAL: 0
 
 jobs:
+  rustsec:
+    name: RustSec dependency audit
+    uses: ./.github/workflows/rustsec-audit.yml
+
   version:
     name: Read the installer version
+    needs: rustsec
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.manifest.outputs.version }}

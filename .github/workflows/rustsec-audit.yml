@@ -1,0 +1,36 @@
+name: RustSec dependency audit
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 9 * * *'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: Audit all Rust lockfiles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Test audit policy
+        run: python3 -m unittest discover -s scripts/security -p 'test_rustsec_audit.py' -v
+      - name: Install pinned cargo-audit
+        working-directory: ${{ runner.temp }}
+        run: cargo +stable install cargo-audit --version '=0.23.0' --locked
+      - name: Audit committed Cargo.lock files
+        run: python3 scripts/security/rustsec_audit.py --output "$RUNNER_TEMP/rustsec-audit"
+      - name: Preserve RustSec evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rustsec-audit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/rustsec-audit/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 30
