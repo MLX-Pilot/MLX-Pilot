@@ -898,18 +898,14 @@ impl OllamaRuntime {
             source,
         })?;
         let final_dir = versions.join(MANAGED_OLLAMA_VERSION);
-        if final_dir.exists() {
-            let quarantine =
-                versions.join(format!("{}.invalid-{}", MANAGED_OLLAMA_VERSION, epoch_ms()));
-            fs::rename(&final_dir, &quarantine).map_err(|source| ProviderError::Io {
-                context: format!("isolando runtime invalido {}", final_dir.display()),
-                source,
-            })?;
+        let activation = match self.ensure_not_cancelled() {
+            Ok(()) => activate_runtime_dir(&extracted, &final_dir).await,
+            Err(error) => Err(error),
+        };
+        if let Err(error) = activation {
+            let _ = fs::remove_dir_all(&staging);
+            return Err(error);
         }
-        fs::rename(&extracted, &final_dir).map_err(|source| ProviderError::Io {
-            context: format!("ativando runtime {}", final_dir.display()),
-            source,
-        })?;
 
         let manifest = ActiveRuntimeManifest {
             schema_version: 1,
@@ -1610,6 +1606,52 @@ async fn executable_version(executable: &Path) -> Result<String, ProviderError> 
             executable.display()
         ),
     })
+}
+
+async fn activate_runtime_dir(extracted: &Path, final_dir: &Path) -> Result<(), ProviderError> {
+    let previous = if final_dir.exists() {
+        let quarantine = final_dir.with_file_name(format!(
+            "{}.invalid-{}",
+            MANAGED_OLLAMA_VERSION,
+            Uuid::new_v4()
+        ));
+        rename_runtime_dir(final_dir, &quarantine)
+            .await
+            .map_err(|source| ProviderError::Io {
+                context: format!("isolando runtime invalido {}", final_dir.display()),
+                source,
+            })?;
+        Some(quarantine)
+    } else {
+        None
+    };
+    if let Err(source) = rename_runtime_dir(extracted, final_dir).await {
+        if let Some(path) = previous.filter(|_| !final_dir.exists()) {
+            if let Err(error) = rename_runtime_dir(&path, final_dir).await {
+                warn!(%error, previous = %path.display(), "Failed to restore Ollama runtime directory");
+            }
+        }
+        return Err(ProviderError::Io {
+            context: format!("ativando runtime {}", final_dir.display()),
+            source,
+        });
+    }
+    Ok(())
+}
+
+async fn rename_runtime_dir(source: &Path, destination: &Path) -> std::io::Result<()> {
+    // Windows can keep the validated executable open briefly after --version exits.
+    #[cfg(windows)]
+    for delay in [25, 50, 100, 200, 400, 800, 1200, 2000] {
+        match fs::rename(source, destination) {
+            Err(error) if matches!(error.raw_os_error(), Some(5 | 32 | 33)) => {
+                warn!(%error, delay, "Ollama runtime directory temporarily locked");
+                sleep(Duration::from_millis(delay)).await;
+            }
+            result => return result,
+        }
+    }
+    fs::rename(source, destination)
 }
 
 fn validate_runtime_payload(executable: &Path) -> Result<(), ProviderError> {
@@ -2999,6 +3041,51 @@ mod tests {
         }
         assert!(!root.join("escape.txt").exists());
         let _ = fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn failed_activation_restores_the_previous_directory() {
+        let root = std::env::temp_dir().join(format!("mlx-rollback-{}", Uuid::new_v4()));
+        let installed = root.join(MANAGED_OLLAMA_VERSION);
+        fs::create_dir_all(&installed).unwrap();
+        fs::write(installed.join("probe"), b"previous").unwrap();
+        activate_runtime_dir(&root.join("missing"), &installed)
+            .await
+            .unwrap_err();
+        assert_eq!(fs::read(installed.join("probe")).unwrap(), b"previous");
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn runtime_activation_waits_for_windows_to_release_the_payload() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_BACKUP_SEMANTICS;
+
+        let root = std::env::temp_dir().join(format!("mlx-activation-{}", Uuid::new_v4()));
+        let payload = root.join("payload");
+        let destination = root.join("0.30.7");
+        fs::create_dir_all(&payload).unwrap();
+        fs::write(payload.join("probe"), b"verified").unwrap();
+        let handle = OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(&payload)
+            .unwrap();
+        assert!(fs::rename(&payload, &destination).is_err());
+        let unlock = tokio::spawn(async move {
+            sleep(Duration::from_millis(90)).await;
+            drop(handle);
+        });
+        rename_runtime_dir(&payload, &destination).await.unwrap();
+        unlock.await.unwrap();
+        assert_eq!(fs::read(destination.join("probe")).unwrap(), b"verified");
+        let missing = rename_runtime_dir(&payload, &destination)
+            .await
+            .unwrap_err();
+        assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
