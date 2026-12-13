@@ -1,6 +1,8 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
@@ -60,6 +62,7 @@ impl Default for MlxProviderConfig {
 #[derive(Debug, Clone)]
 pub struct MlxProvider {
     cfg: MlxProviderConfig,
+    native_ready: Arc<AtomicBool>,
 }
 
 const RUNTIME_META_PREFIX: &str = "[[MLX-PILOT-META";
@@ -67,7 +70,20 @@ const AIRLLM_SAFE_CPU_RATIO: f64 = 1.0;
 
 impl MlxProvider {
     pub fn new(cfg: MlxProviderConfig) -> Self {
-        Self { cfg }
+        Self {
+            cfg,
+            native_ready: Arc::default(),
+        }
+    }
+
+    pub fn record_inference_success(&self, airllm_used: bool) {
+        if !airllm_used {
+            self.native_ready.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn native_ready(&self) -> bool {
+        self.native_ready.load(Ordering::Relaxed)
     }
 
     pub fn config(&self) -> &MlxProviderConfig {
@@ -992,6 +1008,7 @@ impl ModelProvider for MlxProvider {
             total_tokens: prompt_tokens + completion_tokens,
         };
 
+        self.record_inference_success(airllm_used);
         Ok(ChatResponse {
             model_id: Self::model_name_from_path(&model_path),
             provider: self.provider_id().to_string(),

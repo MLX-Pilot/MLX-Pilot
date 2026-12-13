@@ -74,6 +74,15 @@ impl OllamaProvider {
         self.runtime.prepare(selected_model).await
     }
 
+    /// A targeted UI action. Installation consent is scoped to this operation.
+    pub async fn connect_runtime(&self, install: bool) {
+        self.runtime.connect(install).await;
+    }
+
+    pub async fn cached_models(&self) -> Vec<ModelDescriptor> {
+        self.runtime.cached_models().await
+    }
+
     pub async fn runtime_status(&self) -> OllamaRuntimeStatus {
         self.runtime.status().await
     }
@@ -114,6 +123,7 @@ impl OllamaProvider {
             return Err(Self::http_error(status, body));
         }
 
+        self.runtime.forget_model(model).await;
         Ok(())
     }
 
@@ -177,29 +187,9 @@ impl OllamaProvider {
         }
     }
 
-    async fn ensure_ready(&self) -> Result<(), ProviderError> {
-        self.runtime.ensure_ready_for_model(None).await?;
-        self.check_server_version(None).await
-    }
-
     async fn ensure_ready_for_model(&self, model_id: &str) -> Result<(), ProviderError> {
         self.runtime.ensure_ready_for_model(Some(model_id)).await?;
         self.check_server_version(None).await
-    }
-
-    async fn ensure_ready_with_runtime(
-        &self,
-        runtime: Option<&RuntimeProviderConfig>,
-    ) -> Result<(), ProviderError> {
-        if runtime
-            .and_then(|cfg| cfg.base_url.as_deref())
-            .filter(|value| !value.trim().is_empty())
-            .is_some()
-        {
-            return self.check_server_version(runtime).await;
-        }
-
-        self.ensure_ready().await
     }
 
     async fn check_server_version(
@@ -277,6 +267,46 @@ impl OllamaProvider {
 struct OllamaTagsResponse {
     #[serde(default)]
     models: Vec<OllamaTagEntry>,
+}
+
+impl OllamaTagsResponse {
+    fn descriptors(self) -> Vec<ModelDescriptor> {
+        let mut models = self
+            .models
+            .into_iter()
+            .filter_map(|entry| {
+                let id = if !entry.model.trim().is_empty() {
+                    entry.model.trim().to_string()
+                } else {
+                    entry.name.trim().to_string()
+                };
+
+                if id.is_empty() {
+                    return None;
+                }
+
+                let name = if !entry.name.trim().is_empty() {
+                    entry.name.trim().to_string()
+                } else {
+                    id.clone()
+                };
+
+                Some(ModelDescriptor {
+                    id: id.clone(),
+                    name,
+                    provider: "ollama".to_string(),
+                    path: id,
+                    is_available: true,
+                    agent_tool_mode: None,
+                    agent_tool_reason: None,
+                    agent_recommended: false,
+                })
+            })
+            .collect::<Vec<_>>();
+
+        models.sort_by_key(|a| a.name.to_lowercase());
+        models
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -433,41 +463,7 @@ impl ModelProvider for OllamaProvider {
                 source: io::Error::other(error.to_string()),
             })?;
 
-        let mut models = payload
-            .models
-            .into_iter()
-            .filter_map(|entry| {
-                let id = if !entry.model.trim().is_empty() {
-                    entry.model.trim().to_string()
-                } else {
-                    entry.name.trim().to_string()
-                };
-
-                if id.is_empty() {
-                    return None;
-                }
-
-                let name = if !entry.name.trim().is_empty() {
-                    entry.name.trim().to_string()
-                } else {
-                    id.clone()
-                };
-
-                Some(ModelDescriptor {
-                    id: id.clone(),
-                    name,
-                    provider: self.provider_id().to_string(),
-                    path: id,
-                    is_available: true,
-                    agent_tool_mode: None,
-                    agent_tool_reason: None,
-                    agent_recommended: false,
-                })
-            })
-            .collect::<Vec<_>>();
-
-        models.sort_by_key(|a| a.name.to_lowercase());
-        Ok(models)
+        Ok(payload.descriptors())
     }
 
     async fn chat(&self, request: ChatRequest) -> Result<ChatResponse, ProviderError> {
@@ -578,8 +574,9 @@ impl OllamaProvider {
         }
 
         let body = self.build_chat_request(model_id, messages, options, tools)?;
-        if runtime.is_some() {
-            self.ensure_ready_with_runtime(runtime).await?;
+        let custom_endpoint = runtime.and_then(|cfg| cfg.base_url.as_ref()).is_some();
+        if custom_endpoint {
+            self.check_server_version(runtime).await?;
         } else {
             self.ensure_ready_for_model(model_id).await?;
         }
@@ -603,7 +600,7 @@ impl OllamaProvider {
                 .filter(|value| !value.trim().is_empty())
                 .unwrap_or(text);
             if status.is_server_error() {
-                if runtime.is_none() {
+                if !custom_endpoint {
                     self.runtime.record_chat_failure(model_id, status).await;
                 }
                 return Err(self.runner_failure(&detail).await);
@@ -862,10 +859,7 @@ mod tests {
                 ..Default::default()
             };
             assert_eq!(
-                provider
-                    .ensure_ready_with_runtime(Some(&runtime))
-                    .await
-                    .is_ok(),
+                provider.check_server_version(Some(&runtime)).await.is_ok(),
                 version == "0.30.7"
             );
             server.await.unwrap();

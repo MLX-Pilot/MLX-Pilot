@@ -234,13 +234,13 @@ pub async fn inspect_runtime(
 
     if !ollama_component.healthy {
         recommendations.push(
-            "Se Ollama voltar a falhar, execute `ollama serve` e confira `http://127.0.0.1:11434/api/version`."
+            "O Ollama é opcional. Para usá-lo, confira o endpoint configurado e conecte o provedor na biblioteca."
                 .to_string(),
         );
     }
     if !llamacpp_component.installed {
         recommendations.push(
-            "Instale `llama.cpp` apenas se precisar de fallback nativo fora do Ollama; no Windows use `winget install --id ggml.llama.cpp -e`."
+            "Para abrir um GGUF sob demanda, use o llama.cpp do pacote ou configure APP_LLAMACPP_SERVER_BINARY."
                 .to_string(),
         );
     }
@@ -383,7 +383,9 @@ async fn ollama_component(
                     details: "Runtime Ollama preparado por solicitação explícita".to_string(),
                 });
             }
-            Err(error) => details.push(format!("bootstrap automatico do Ollama falhou: {error}")),
+            Err(error) => {
+                details.push(format!("A conexão solicitada com o Ollama falhou: {error}"))
+            }
         }
     }
     let runtime = provider.runtime_status().await;

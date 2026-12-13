@@ -203,6 +203,8 @@ pub struct InferenceTiming {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub time_to_first_token_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_to_first_answer_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub model_load_duration_ms: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub prefill_duration_ms: Option<f64>,

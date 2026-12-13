@@ -478,6 +478,36 @@ mod tests {
     }
 
     #[test]
+    fn manual_modes_and_missing_drafter_do_not_reuse_benchmark() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let cfg = json!({"qwen4_mtp_mode":"auto"});
+        let cache = root.join("drafting-benchmarks.json");
+        assert_eq!(
+            choose(root, Drafting::Auto, None, true, &cfg)
+                .unwrap()
+                .source,
+            "upstream_auto"
+        );
+        let contents = br#"{"schema":1,"entries":{"k":"dflash2"}}"#;
+        fs::write(&cache, contents).unwrap();
+        let select =
+            |requested, available| choose(root, requested, Some("k".into()), available, &cfg);
+        for mode in [Drafting::Off, Drafting::Mtp, Drafting::Dflash2] {
+            let choice = select(mode, true).unwrap();
+            assert_eq!(choice.mode, mode);
+            assert_eq!(choice.source, "manual");
+        }
+        assert_eq!(select(Drafting::Auto, true).unwrap().source, "benchmark");
+        assert_eq!(
+            select(Drafting::Auto, false).unwrap().source,
+            "upstream_auto"
+        );
+        assert!(select(Drafting::Dflash2, false).is_err());
+        assert_eq!(fs::read(&cache).unwrap(), contents);
+    }
+
+    #[test]
     fn manual_off_survives_setup_and_pack_preflight_uses_the_import_path() {
         let saved = json!({"mtp":false,"user_args":["--spec","1"],"args":["old"]});
         let mut cfg = json!({"args":["new"],"qwen4_mtp_mode":"auto"});

@@ -33,6 +33,8 @@ const DEFAULT_MANAGED_URL: &str = "http://127.0.0.1:11438";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RuntimePhase {
+    Idle,
+    InstallRequired,
     Checking,
     Downloading,
     Installing,
@@ -49,7 +51,12 @@ impl RuntimePhase {
     pub fn is_terminal(self) -> bool {
         matches!(
             self,
-            Self::Ready | Self::Degraded | Self::Failed | Self::Cancelled
+            Self::Idle
+                | Self::InstallRequired
+                | Self::Ready
+                | Self::Degraded
+                | Self::Failed
+                | Self::Cancelled
         )
     }
 }
@@ -80,6 +87,10 @@ pub struct OllamaRuntimeStatus {
     pub executable_path: Option<String>,
     pub installed_version: Option<String>,
     pub required_version: String,
+    #[serde(default)]
+    pub install_path: Option<String>,
+    #[serde(default)]
+    pub install_size_bytes: Option<u64>,
     pub compatible_range: String,
     pub pid: Option<u32>,
     pub process_origin: String,
@@ -109,9 +120,11 @@ impl Default for OllamaRuntimeStatus {
     fn default() -> Self {
         Self {
             provider: "ollama".to_string(),
-            phase: RuntimePhase::Checking,
-            step: "checking".to_string(),
-            message: "Verificando o Ollama".to_string(),
+            phase: RuntimePhase::Idle,
+            step: "idle".into(),
+            message: "Ollama sob demanda".into(),
+            install_path: None,
+            install_size_bytes: None,
             progress_percent: None,
             bytes_downloaded: 0,
             bytes_total: None,
@@ -189,6 +202,13 @@ impl OllamaRuntimeConfig {
         auto_start: bool,
     ) -> Self {
         let root = runtime_root();
+        let explicit_start = std::env::var("APP_OLLAMA_AUTO_START").is_ok_and(|value| {
+            matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "1" | "true" | "yes" | "on"
+            )
+        });
+        let auto_start = auto_start && managed_endpoint(&base_url, explicit_start);
         let models_dir = std::env::var("OLLAMA_MODELS")
             .ok()
             .map(PathBuf::from)
@@ -214,6 +234,7 @@ pub struct OllamaRuntime {
     cfg: OllamaRuntimeConfig,
     client: reqwest::Client,
     status: Arc<RwLock<OllamaRuntimeStatus>>,
+    models: Arc<RwLock<Vec<mlx_ollama_core::ModelDescriptor>>>,
     operation_lock: Arc<Mutex<()>>,
     cancel: Arc<AtomicBool>,
     process: Arc<Mutex<Option<ManagedProcess>>>,
@@ -229,6 +250,7 @@ impl OllamaRuntime {
             cfg,
             client,
             status: Arc::new(RwLock::new(OllamaRuntimeStatus::default())),
+            models: Arc::default(),
             operation_lock: Arc::new(Mutex::new(())),
             cancel: Arc::new(AtomicBool::new(false)),
             process: Arc::new(Mutex::new(None)),
@@ -290,19 +312,94 @@ impl OllamaRuntime {
         )
     }
 
-    pub async fn prepare(&self, selected_model: Option<String>) -> Result<(), ProviderError> {
-        let _operation = self.operation_lock.lock().await;
-        self.prepare_operation(selected_model).await
+    pub async fn cached_models(&self) -> Vec<mlx_ollama_core::ModelDescriptor> {
+        self.models.read().await.clone()
     }
 
-    async fn prepare_operation(&self, selected_model: Option<String>) -> Result<(), ProviderError> {
-        self.cancel.store(false, Ordering::SeqCst);
-        self.reset_status(selected_model.clone()).await;
+    pub async fn forget_model(&self, model: &str) {
+        self.models.write().await.retain(|entry| entry.id != model);
+        if self.status().await.selected_model.as_deref() == Some(model) {
+            self.update_status(|s| {
+                s.model_available = Some(false);
+                s.model_warmup_succeeded = false;
+            })
+            .await;
+        }
+    }
 
-        let result = self.prepare_inner(selected_model.as_deref()).await;
+    pub async fn connect(&self, install: bool) {
+        let Ok(operation) = self.operation_lock.clone().try_lock_owned() else {
+            return;
+        };
+        let reconnect = self.status().await.provider_ready;
+        if reconnect {
+            self.cancel.store(false, Ordering::SeqCst);
+            self.update_status(|s| {
+                s.operation_id = Some(Uuid::new_v4().to_string());
+                s.phase = RuntimePhase::Checking;
+                s.step = "checking".into();
+                s.message = "Atualizando catalogo do Ollama".into();
+                s.provider_ready = false;
+                s.selected_model = None;
+                s.model_available = None;
+                s.model_warmup_succeeded = false;
+                s.can_cancel = true;
+            })
+            .await;
+        } else {
+            self.reset_status(None).await;
+        }
+        let runtime = self.clone();
+        tokio::spawn(async move {
+            let _operation = operation;
+            if reconnect {
+                match api_version(&runtime.client, &runtime.cfg.base_url).await {
+                    Ok(version) => {
+                        let result = runtime.validate_serving_runtime(version, None).await;
+                        runtime.finish_operation(result).await.ok();
+                        return;
+                    }
+                    Err(error) if !runtime.cfg.auto_start => {
+                        runtime.finish_operation(Err(error)).await.ok();
+                        return;
+                    }
+                    Err(_) => {}
+                }
+            }
+            if let Err(error) = runtime.prepare_operation(None, install).await {
+                warn!(%error, "Ollama connection failed");
+            }
+        });
+    }
+
+    pub async fn prepare(&self, selected_model: Option<String>) -> Result<(), ProviderError> {
+        let _operation = self.operation_lock.lock().await;
+        self.reset_status(selected_model.clone()).await;
+        self.prepare_operation(selected_model, false).await
+    }
+
+    async fn prepare_operation(
+        &self,
+        selected_model: Option<String>,
+        install: bool,
+    ) -> Result<(), ProviderError> {
+        let result = self
+            .prepare_inner(selected_model.as_deref(), install && self.cfg.auto_install)
+            .await;
+        self.finish_operation(result).await
+    }
+
+    async fn finish_operation(
+        &self,
+        result: Result<(), ProviderError>,
+    ) -> Result<(), ProviderError> {
         if let Err(error) = &result {
+            self.models.write().await.clear();
             let cancelled = self.cancel.load(Ordering::SeqCst);
             self.update_status(|status| {
+                if !cancelled && status.phase == RuntimePhase::InstallRequired {
+                    return;
+                }
                 status.phase = if cancelled {
                     RuntimePhase::Cancelled
                 } else {
@@ -327,29 +424,57 @@ impl OllamaRuntime {
         result
     }
 
+    async fn record_server_failure(&self, version: Option<String>, error: &ProviderError) {
+        self.models.write().await.clear();
+        self.update_status(|s| {
+            s.phase = RuntimePhase::Failed;
+            s.step = "server_validation_failed".into();
+            s.message = "Servidor Ollama indisponivel ou incompativel".into();
+            s.error = Some(error.to_string());
+            s.provider_ready = false;
+            s.can_cancel = false;
+            s.model_available = None;
+            s.model_warmup_succeeded = false;
+            if s.process_origin == "external" {
+                s.external_server_detected = version.is_some();
+                s.external_server_version = version.clone();
+            }
+            s.installed_version = version;
+        })
+        .await;
+    }
+
     pub async fn ensure_ready_for_model(&self, model: Option<&str>) -> Result<(), ProviderError> {
         let status = self.status().await;
-        let _operation = self.operation_lock.try_lock().map_err(|_| ProviderError::Unavailable {
-            details: format!("Ollama em preparacao: {} ({} bytes recebidos); aguarde ou retome pela tela de inicializacao",status.message,status.bytes_downloaded),
-        })?;
+        let _operation = match self.operation_lock.try_lock() {
+            Ok(lock) => lock,
+            Err(_)
+                if matches!(
+                    status.phase,
+                    RuntimePhase::Downloading | RuntimePhase::Installing | RuntimePhase::Updating
+                ) =>
+            {
+                return Err(ProviderError::Unavailable {
+                    details: format!(
+                        "Ollama em preparacao: {} ({} bytes recebidos)",
+                        status.message, status.bytes_downloaded
+                    ),
+                });
+            }
+            Err(_) => self.operation_lock.lock().await,
+        };
         let status = self.status().await;
         if status.provider_ready {
             // A cached Ready status must not authorize a replacement server on the same port.
             let version = match api_version(&self.client, &self.cfg.base_url).await {
                 Ok(version) => version,
                 Err(error) => {
-                    self.update_status(|s| s.model_warmup_succeeded = false)
-                        .await;
+                    self.record_server_failure(None, &error).await;
                     return Err(error);
                 }
             };
             if let Err(error) = require_compatible_version(&version) {
-                self.update_status(|s| {
-                    s.provider_ready = false;
-                    s.model_warmup_succeeded = false;
-                    s.installed_version = Some(version);
-                })
-                .await;
+                self.record_server_failure(Some(version), &error).await;
                 return Err(error);
             }
             let server_changed = status.installed_version.as_deref() != Some(version.as_str());
@@ -371,7 +496,8 @@ impl OllamaRuntime {
             }
             return Ok(());
         }
-        self.prepare_operation(model.map(ToString::to_string))
+        self.reset_status(model.map(ToString::to_string)).await;
+        self.prepare_operation(model.map(ToString::to_string), false)
             .await?;
         if let Some(model) = model.filter(|value| !value.trim().is_empty()) {
             self.validate_model(model).await?;
@@ -379,7 +505,12 @@ impl OllamaRuntime {
         Ok(())
     }
 
-    async fn prepare_inner(&self, selected_model: Option<&str>) -> Result<(), ProviderError> {
+    async fn prepare_inner(
+        &self,
+        selected_model: Option<&str>,
+        install: bool,
+    ) -> Result<(), ProviderError> {
+        self.ensure_not_cancelled()?;
         if !self.cfg.auto_start {
             // The configured endpoint owns its process and model storage in this mode.
             // A remote Ollama server needs neither a local executable nor an installer.
@@ -469,21 +600,22 @@ impl OllamaRuntime {
                 .await;
                 (runtime.executable.clone(), "system")
             }
-            Ok(None) if self.cfg.auto_install => {
-                (self.install_or_update(system.as_ref()).await?, "managed")
-            }
+            Ok(None) if install => (self.install_or_update(system.as_ref()).await?, "managed"),
+            Ok(None) if self.cfg.auto_install => return self.request_install().await,
             Ok(None) => {
                 return Err(ProviderError::Unavailable {
                     details: unavailable_system_runtime_message(system.as_ref()),
                 })
             }
-            Err(error) if self.cfg.auto_install => {
+            Err(error) if install => {
                 warn!("runtime Ollama ativo invalido, preparando substituto: {error}");
                 (self.install_or_update(system.as_ref()).await?, "managed")
             }
+            Err(_) if self.cfg.auto_install => return self.request_install().await,
             Err(error) => return Err(error),
         };
 
+        self.ensure_not_cancelled()?;
         let startup = self
             .start_and_validate(&executable, selected_model, false, process_origin)
             .await;
@@ -495,6 +627,9 @@ impl OllamaRuntime {
                 error = %startup.as_ref().expect_err("incompatible system runtime"),
                 "system Ollama server version is incompatible; preparing isolated runtime"
             );
+            if !install {
+                return self.request_install().await;
+            }
             let managed = self.install_or_update(system.as_ref()).await?;
             return self
                 .start_and_validate(&managed, selected_model, false, "managed")
@@ -503,8 +638,55 @@ impl OllamaRuntime {
         startup
     }
 
+    async fn request_install(&self) -> Result<(), ProviderError> {
+        let asset = archive::release_asset(std::env::consts::OS, std::env::consts::ARCH)?;
+        let size = if asset == "ollama-windows-amd64.zip"
+            && MANAGED_OLLAMA_VERSION == "0.30.7"
+            && std::env::var_os("APP_OLLAMA_RUNTIME_URL").is_none()
+        {
+            Some(1_456_640_666)
+        } else {
+            let url = release_url(asset);
+            self.client
+                .head(url)
+                .timeout(Duration::from_secs(5))
+                .send()
+                .await
+                .ok()
+                .filter(|response| response.status().is_success())
+                .and_then(|response| {
+                    response
+                        .headers()
+                        .get(reqwest::header::CONTENT_LENGTH)?
+                        .to_str()
+                        .ok()?
+                        .parse()
+                        .ok()
+                })
+        };
+        let details =
+            "Ollama precisa de instalacao gerenciada. Confirme a instalacao para continuar.";
+        self.update_status(|s| {
+            s.phase = RuntimePhase::InstallRequired;
+            s.step = "install_required".into();
+            s.message = details.into();
+            s.install_size_bytes = size;
+            s.install_path = Some(self.cfg.root.display().to_string());
+            s.can_cancel = false;
+        })
+        .await;
+        Err(ProviderError::Unavailable {
+            details: details.into(),
+        })
+    }
+
     async fn reset_status(&self, selected_model: Option<String>) {
+        self.cancel.store(false, Ordering::SeqCst);
         let status = OllamaRuntimeStatus {
+            phase: RuntimePhase::Checking,
+            step: "checking".into(),
+            message: "Verificando o Ollama".into(),
+            can_cancel: true,
             operation_id: Some(Uuid::new_v4().to_string()),
             selected_model,
             ..Default::default()
@@ -603,15 +785,7 @@ impl OllamaRuntime {
         }
 
         let asset = archive::release_asset(std::env::consts::OS, std::env::consts::ARCH)?;
-        let url = std::env::var("APP_OLLAMA_RUNTIME_URL")
-            .ok()
-            .filter(|value| !value.trim().is_empty())
-            .unwrap_or_else(|| {
-                format!(
-                    "https://github.com/ollama/ollama/releases/download/v{0}/{asset}",
-                    MANAGED_OLLAMA_VERSION
-                )
-            });
+        let url = release_url(asset);
         let staging = self.cfg.root.join("staging").join(format!(
             "{}-{}",
             MANAGED_OLLAMA_VERSION,
@@ -913,13 +1087,19 @@ impl OllamaRuntime {
         version: String,
         selected_model: Option<&str>,
     ) -> Result<(), ProviderError> {
-        require_compatible_version(&version)?;
+        self.ensure_not_cancelled()?;
+        if let Err(error) = require_compatible_version(&version) {
+            self.record_server_failure(Some(version), &error).await;
+            return Err(error);
+        }
         if let Some(model) = selected_model.filter(|value| !value.trim().is_empty()) {
             let available = self.model_is_available(model).await?;
             self.update_status(|status| status.model_available = Some(available))
                 .await;
+        } else {
+            self.refresh_catalogue().await?;
         }
-
+        self.ensure_not_cancelled()?;
         self.update_status(|status| {
             status.phase = RuntimePhase::Ready;
             status.step = "ready".to_string();
@@ -950,8 +1130,21 @@ impl OllamaRuntime {
     }
 
     async fn model_is_available(&self, model: &str) -> Result<bool, ProviderError> {
+        if let Err(error) = self.refresh_catalogue().await {
+            self.models.write().await.clear();
+            return Err(error);
+        }
+        Ok(self
+            .models
+            .read()
+            .await
+            .iter()
+            .any(|entry| entry.id == model || entry.name == model))
+    }
+
+    async fn refresh_catalogue(&self) -> Result<(), ProviderError> {
         let tags_url = format!("{}/api/tags", self.cfg.base_url.trim_end_matches('/'));
-        let tags: serde_json::Value = self
+        let tags: crate::OllamaTagsResponse = self
             .client
             .get(tags_url)
             .send()
@@ -961,20 +1154,8 @@ impl OllamaRuntime {
             .json()
             .await
             .map_err(network_error)?;
-        Ok(tags
-            .get("models")
-            .and_then(serde_json::Value::as_array)
-            .map(|models| {
-                models.iter().any(|entry| {
-                    entry
-                        .get("model")
-                        .or_else(|| entry.get("name"))
-                        .and_then(serde_json::Value::as_str)
-                        .map(|value| value == model)
-                        .unwrap_or(false)
-                })
-            })
-            .unwrap_or(false))
+        *self.models.write().await = tags.descriptors();
+        Ok(())
     }
 
     async fn validate_model(&self, model: &str) -> Result<(), ProviderError> {
@@ -1302,6 +1483,30 @@ impl Drop for OllamaRuntime {
             self.cancel.store(true, Ordering::SeqCst);
         }
     }
+}
+
+fn release_url(asset: &str) -> String {
+    std::env::var("APP_OLLAMA_RUNTIME_URL")
+        .ok().filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| format!("https://github.com/ollama/ollama/releases/download/v{MANAGED_OLLAMA_VERSION}/{asset}"))
+}
+
+fn managed_endpoint(url: &str, explicit_start: bool) -> bool {
+    let url = url.trim().trim_end_matches('/');
+    if url.is_empty() || url == DEFAULT_MANAGED_URL {
+        return true;
+    }
+    explicit_start
+        && reqwest::Url::parse(url).is_ok_and(|parsed| {
+            parsed.scheme() == "http"
+                && parsed.host_str() == Some("127.0.0.1")
+                && parsed.port().is_some()
+                && parsed.path() == "/"
+                && parsed.query().is_none()
+                && parsed.fragment().is_none()
+                && parsed.username().is_empty()
+                && parsed.password().is_none()
+        })
 }
 
 fn runtime_root() -> PathBuf {
@@ -2341,6 +2546,60 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn failed_reconnection_discards_cached_catalogue() {
+        let root = std::env::temp_dir().join(format!("mlx-failed-refresh-{}", Uuid::new_v4()));
+        let runtime = OllamaRuntime::new(OllamaRuntimeConfig {
+            root: root.clone(),
+            base_url: DEFAULT_MANAGED_URL.into(),
+            models_dir: root.join("models"),
+            startup_timeout: Duration::from_secs(1),
+            auto_install: false,
+            auto_start: false,
+        });
+        for route in ["/api/version", "/api/tags"] {
+            let tags: crate::OllamaTagsResponse =
+                serde_json::from_str(r#"{"models":[{"name":"tiny"}]}"#).unwrap();
+            *runtime.models.write().await = tags.descriptors();
+            assert_eq!(runtime.cached_models().await.len(), 1);
+            let error = ProviderError::Unavailable {
+                details: format!("{route} unavailable"),
+            };
+            runtime.finish_operation(Err(error)).await.unwrap_err();
+            assert!(runtime.cached_models().await.is_empty());
+            assert_eq!(runtime.status().await.phase, RuntimePhase::Failed);
+        }
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn cancelled_version_check_never_queries_the_catalogue() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let root = std::env::temp_dir().join(format!("mlx-cancel-version-{}", Uuid::new_v4()));
+        let runtime = OllamaRuntime::new(OllamaRuntimeConfig {
+            root: root.clone(),
+            base_url: format!("http://{}", listener.local_addr().unwrap()),
+            models_dir: root.join("models"),
+            startup_timeout: Duration::from_secs(1),
+            auto_install: false,
+            auto_start: false,
+        });
+        runtime.cancel();
+        let result = tokio::time::timeout(
+            Duration::from_secs(1),
+            runtime.validate_serving_runtime(MANAGED_OLLAMA_VERSION.into(), None),
+        )
+        .await
+        .unwrap();
+        assert!(result.is_err());
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), listener.accept())
+                .await
+                .is_err()
+        );
+        assert!(!root.exists());
+    }
+
+    #[tokio::test]
     async fn boot_checks_missing_model_without_loading_or_downloading_it() {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let address = listener.local_addr().unwrap();
@@ -2389,6 +2648,18 @@ mod tests {
     }
 
     #[test]
+    fn custom_endpoints_must_never_bootstrap_a_local_runtime_implicitly() {
+        assert!(managed_endpoint(DEFAULT_MANAGED_URL, false));
+        assert!(!managed_endpoint("http://127.0.0.1:11434", false));
+        assert!(!managed_endpoint("https://server.example.org", true));
+        assert!(!managed_endpoint(
+            "http://127.0.0.1:11438/reverse-proxy",
+            true
+        ));
+        assert!(managed_endpoint("http://127.0.0.1:39113", true));
+    }
+
+    #[test]
     fn compatible_version_range_is_pinned() {
         assert!(version_is_compatible("0.30.0"));
         assert!(version_is_compatible("0.30.7"));
@@ -2434,6 +2705,13 @@ mod tests {
                 ("GET /api/tags ", "200 OK", tags),
                 ("POST /api/generate ", "200 OK", ok),
                 ("GET /api/version ", "200 OK", version),
+                ("GET /api/version ", "200 OK", version),
+                ("GET /api/tags ", "503 Service Unavailable", failure),
+                ("GET /api/version ", "200 OK", version),
+                ("GET /api/tags ", "200 OK", tags),
+                ("POST /api/generate ", "200 OK", ok),
+                ("GET /api/version ", "200 OK", version),
+                ("POST /api/chat ", "503 Service Unavailable", failure),
             ];
             for (route, status, body) in replies {
                 let (mut socket, _) = listener.accept().await.unwrap();
@@ -2520,6 +2798,42 @@ mod tests {
         assert_eq!(state.phase, RuntimePhase::Degraded);
         assert_eq!(state.step, "model_inference_failed");
         assert!(state.error.unwrap().contains("HTTP 500"));
+        assert_eq!(runtime.cached_models().await.len(), 1);
+        runtime
+            .ensure_ready_for_model(Some("other"))
+            .await
+            .unwrap_err();
+        assert!(runtime.cached_models().await.is_empty());
+        assert_eq!(runtime.status().await.model_available, None);
+
+        // Headers alone still use the local runtime, including warmup and 5xx invalidation.
+        let provider = crate::OllamaProvider {
+            cfg: crate::OllamaProviderConfig {
+                base_url: format!("http://{address}"),
+                ..Default::default()
+            },
+            client: runtime.client.clone(),
+            runtime: std::sync::Arc::new(runtime),
+        };
+        let profile = crate::RuntimeProviderConfig {
+            api_key: Some("test".into()),
+            ..Default::default()
+        };
+        let message = crate::ChatMessage::text(crate::MessageRole::User, "Hello");
+        provider
+            .do_chat(
+                "tiny",
+                &[message],
+                &Default::default(),
+                None,
+                Some(&profile),
+            )
+            .await
+            .unwrap_err();
+        let state = provider.runtime_status().await;
+        assert!(!state.model_warmup_succeeded);
+        assert_eq!(state.step, "model_inference_failed");
+        assert!(state.error.unwrap().contains("HTTP 503"));
         tokio::time::timeout(Duration::from_secs(3), server)
             .await
             .unwrap()
@@ -2559,8 +2873,12 @@ mod tests {
             .await
             .unwrap_err();
         assert!(is_incompatible_server_version(&error));
-        assert!(!runtime.status().await.provider_ready);
-        assert!(!runtime.status().await.model_warmup_succeeded);
+        let state = runtime.status().await;
+        assert!(!state.provider_ready);
+        assert!(!state.model_warmup_succeeded);
+        assert_eq!(state.phase, RuntimePhase::Failed);
+        assert_eq!(state.installed_version.as_deref(), Some("0.16.2"));
+        assert!(state.error.unwrap().contains("0.16.2"));
         server.await.unwrap();
         let _ = fs::remove_dir_all(root);
     }
@@ -2606,6 +2924,10 @@ mod tests {
                 result.unwrap();
                 assert_eq!(state.phase, RuntimePhase::Ready);
                 assert_eq!(state.model_available, Some(true));
+                assert_eq!(runtime.cached_models().await[0].id, "tiny");
+                assert_eq!(runtime.cached_models().await.len(), 1);
+                runtime.forget_model("tiny").await;
+                assert!(runtime.cached_models().await.is_empty());
             } else {
                 assert!(is_incompatible_server_version(&result.unwrap_err()));
                 assert_eq!(state.phase, RuntimePhase::Failed);

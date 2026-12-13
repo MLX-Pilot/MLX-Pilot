@@ -12,13 +12,15 @@ use mlx_ollama_core::{
 use reqwest::Url;
 use serde_json::{json, Value};
 use tokio::process::{Child, Command};
-use tokio::sync::Mutex;
+use tokio::sync::{Mutex, MutexGuard, OnceCell};
 use tokio::task;
 use tokio::time::sleep;
 use tracing::{debug, info, warn};
 
 mod provision;
 use provision::EngineVariant;
+
+const DEFAULT_BASE_URL: &str = "http://127.0.0.1:11439";
 
 #[derive(Debug, Clone)]
 pub struct LlamaCppProviderConfig {
@@ -38,8 +40,8 @@ impl Default for LlamaCppProviderConfig {
     fn default() -> Self {
         Self {
             models_dir: default_models_dir(),
-            server_binary: default_llama_server_binary(),
-            base_url: "http://127.0.0.1:11439".to_string(),
+            server_binary: "llama-server".to_string(),
+            base_url: DEFAULT_BASE_URL.to_string(),
             timeout: Duration::from_secs(900),
             startup_timeout: Duration::from_secs(45),
             auto_start: true,
@@ -58,6 +60,7 @@ struct ServerState {
     _job: Option<std::os::windows::io::OwnedHandle>,
     model_path: Option<PathBuf>,
     model_name: Option<String>,
+    context_size: u32,
 }
 
 #[derive(Debug, Clone)]
@@ -65,11 +68,28 @@ pub struct LlamaCppProvider {
     cfg: LlamaCppProviderConfig,
     client: reqwest::Client,
     state: Arc<Mutex<ServerState>>,
+    binary: Arc<OnceCell<String>>,
+}
+
+/// Keep exclusive ownership of the server until the HTTP body closes.
+pub struct LlamaCppChat<'a> {
+    response: reqwest::Response,
+    _server: MutexGuard<'a, ServerState>,
+    model_path: PathBuf,
+    started: Instant,
+}
+
+impl LlamaCppChat<'_> {
+    pub fn response_mut(&mut self) -> &mut reqwest::Response {
+        &mut self.response
+    }
 }
 
 impl LlamaCppProvider {
     pub fn new(cfg: LlamaCppProviderConfig) -> Self {
         let client = reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(cfg.timeout)
             .build()
             .unwrap_or_else(|_| reqwest::Client::new());
@@ -78,6 +98,7 @@ impl LlamaCppProvider {
             cfg,
             client,
             state: Arc::new(Mutex::new(ServerState::default())),
+            binary: Arc::new(OnceCell::new()),
         }
     }
 
@@ -88,12 +109,54 @@ impl LlamaCppProvider {
     /// Prepare and validate the engine binary without starting a model server.
     /// A llama.cpp server is started lazily only after the user selects a GGUF model.
     pub async fn prepare_runtime(&self) -> Result<String, ProviderError> {
-        self.ensure_server_binary().await
+        if !self.cfg.auto_start {
+            let endpoint = Url::parse(self.cfg.base_url.trim()).map_err(|err| {
+                ProviderError::InvalidRequest {
+                    details: format!("APP_LLAMACPP_BASE_URL invalido: {err}"),
+                }
+            })?;
+            if !matches!(endpoint.scheme(), "http" | "https")
+                || !endpoint.username().is_empty()
+                || endpoint.password().is_some()
+                || endpoint.query().is_some()
+                || endpoint.fragment().is_some()
+                || endpoint.origin().ascii_serialization() == DEFAULT_BASE_URL
+            {
+                return Err(ProviderError::Unavailable {
+                    details: "auto_start=false requires an explicit non-default llama.cpp endpoint"
+                        .into(),
+                });
+            }
+            if !self.ping_server().await {
+                return Err(ProviderError::Unavailable {
+                    details: "External llama.cpp endpoint did not respond".into(),
+                });
+            }
+            return Ok(endpoint.origin().ascii_serialization());
+        }
+        self.binary
+            .get_or_try_init(|| async {
+                tokio::time::timeout(self.cfg.startup_timeout, self.ensure_server_binary())
+                    .await
+                    .map_err(|_| ProviderError::Timeout {
+                        seconds: self.cfg.startup_timeout.as_secs(),
+                    })?
+            })
+            .await
+            .cloned()
     }
 
-    async fn ensure_ready_for_model(&self, model_path: &Path) -> Result<String, ProviderError> {
-        let mut state = self.state.lock().await;
-        self.refresh_child_state_locked(&mut state).await?;
+    pub fn prepared_binary(&self) -> Option<String> {
+        self.binary.get().cloned()
+    }
+
+    async fn ensure_ready_for_model(
+        &self,
+        state: &mut ServerState,
+        model_path: &Path,
+        context_size: u32,
+    ) -> Result<String, ProviderError> {
+        self.refresh_child_state_locked(state).await?;
 
         let expected_model = model_path
             .file_name()
@@ -101,7 +164,15 @@ impl LlamaCppProvider {
             .map(ToString::to_string)
             .unwrap_or_else(|| model_path.display().to_string());
 
-        if state.model_path.as_deref() == Some(model_path) && self.ping_server().await {
+        if !self.cfg.auto_start {
+            self.prepare_runtime().await?;
+            return Ok(expected_model);
+        }
+
+        if state.model_path.as_deref() == Some(model_path)
+            && state.context_size == context_size
+            && self.managed_server_ready(state).await?
+        {
             return Ok(state
                 .model_name
                 .clone()
@@ -109,29 +180,46 @@ impl LlamaCppProvider {
         }
 
         if state.child.is_some() {
-            self.stop_child_locked(&mut state).await?;
+            self.stop_child_locked(state).await?;
         }
 
-        let server_binary = self.ensure_server_binary().await?;
-        if !self.cfg.auto_start {
-            return Err(ProviderError::Unavailable {
-                details: "llama.cpp server nao esta em execucao e auto_start=false".to_string(),
-            });
-        }
+        let (host, port) = extract_host_port(&self.cfg.base_url)?;
+        let reserved = tokio::net::TcpListener::bind((host.as_str(), port))
+            .await
+            .map_err(|error| ProviderError::Unavailable {
+                details: format!("Cannot reserve llama.cpp port {port}: {error}"),
+            })?;
+        let server_binary = self.prepare_runtime().await?;
+        // A cancelled or failed cold start drops the provisional child and its Windows job.
+        let mut pending = ServerState::default();
+        drop(reserved);
+        self.spawn_server_locked(
+            &mut pending,
+            &server_binary,
+            model_path,
+            &expected_model,
+            context_size,
+        )
+        .await?;
 
-        self.spawn_server_locked(&mut state, &server_binary, model_path, &expected_model)
-            .await?;
-        drop(state);
-
-        self.wait_for_server().await?;
+        self.wait_for_server(&mut pending).await?;
+        *state = pending;
         Ok(expected_model)
     }
 
     /// Resolve an already installed engine without downloading or starting a model.
     /// The doctor and startup use the same candidates, including the per-user GPU cache.
     pub async fn installed_runtime_binary(&self) -> Option<String> {
+        let configured = self.cfg.server_binary.trim();
+        let bundled;
+        let selected = if matches!(configured, "" | "llama-server" | "llama-server.exe") {
+            bundled = default_llama_server_binary();
+            &bundled
+        } else {
+            configured
+        };
         find_installed_runtime_binary(
-            self.cfg.server_binary.trim(),
+            selected,
             &provision::engine_cache_dir(),
             provision::detect_variant(),
         )
@@ -165,6 +253,7 @@ impl LlamaCppProvider {
                         variant.slug()
                     );
                 }
+                Err(error @ ProviderError::InvalidRequest { .. }) => return Err(error),
                 Err(error) => warn!(
                     "provisionamento do engine '{}' falhou ({error}); caindo para CPU",
                     variant.slug()
@@ -181,12 +270,16 @@ impl LlamaCppProvider {
             });
         }
 
-        if let Ok(path) = provision::provision_variant(EngineVariant::Cpu).await {
-            let candidate = path.display().to_string();
-            if command_available(&candidate).await {
-                info!("engine CPU provisionado em {candidate}");
-                return Ok(candidate);
+        match provision::provision_variant(EngineVariant::Cpu).await {
+            Ok(path) => {
+                let candidate = path.display().to_string();
+                if command_available(&candidate).await {
+                    info!("engine CPU provisionado em {candidate}");
+                    return Ok(candidate);
+                }
             }
+            Err(error @ ProviderError::InvalidRequest { .. }) => return Err(error),
+            Err(error) => warn!("provisionamento do engine CPU falhou ({error})"),
         }
 
         // Last resort for platforms without prebuilt auto-provisioning (e.g. brew on macOS).
@@ -201,12 +294,12 @@ impl LlamaCppProvider {
     }
 
     async fn install_llamacpp(&self) -> Result<(), ProviderError> {
-        if cfg!(target_os = "macos") && command_available("brew").await {
+        if cfg!(target_os = "macos") && tool_available("brew").await {
             run_command("brew", &["install", "llama.cpp"], Duration::from_secs(1800)).await?;
             return Ok(());
         }
 
-        if cfg!(target_os = "windows") && command_available("winget").await {
+        if cfg!(target_os = "windows") && tool_available("winget").await {
             let _ = run_command(
                 "winget",
                 &[
@@ -242,6 +335,7 @@ impl LlamaCppProvider {
         binary: &str,
         model_path: &Path,
         model_name: &str,
+        context_size: u32,
     ) -> Result<(), ProviderError> {
         let (host, port) = extract_host_port(&self.cfg.base_url)?;
         let log_path = std::env::temp_dir().join("mlx-pilot-llamacpp.log");
@@ -266,7 +360,7 @@ impl LlamaCppProvider {
             .arg("-m")
             .arg(model_path)
             .arg("-c")
-            .arg(self.cfg.context_size.to_string())
+            .arg(context_size.to_string())
             .arg("-ngl")
             .arg(self.cfg.gpu_layers.to_string())
             .kill_on_drop(true);
@@ -315,6 +409,7 @@ impl LlamaCppProvider {
         state.child = Some(child);
         state.model_path = Some(model_path.to_path_buf());
         state.model_name = Some(model_name.to_string());
+        state.context_size = context_size;
 
         Ok(())
     }
@@ -357,27 +452,35 @@ impl LlamaCppProvider {
         Ok(())
     }
 
-    async fn wait_for_server(&self) -> Result<(), ProviderError> {
-        let started = Instant::now();
-        let timeout = self.cfg.startup_timeout.max(Duration::from_secs(2));
-
-        loop {
-            if self.ping_server().await {
-                return Ok(());
-            }
-
-            if started.elapsed() >= timeout {
-                return Err(ProviderError::Unavailable {
-                    details: format!("llama.cpp server nao respondeu em {}s", timeout.as_secs()),
-                });
-            }
-
-            sleep(Duration::from_millis(450)).await;
+    async fn managed_server_ready(&self, state: &mut ServerState) -> Result<bool, ProviderError> {
+        let healthy = self.ping_server().await;
+        self.refresh_child_state_locked(state).await?;
+        if state.child.is_none() {
+            return Err(ProviderError::Unavailable {
+                details: "Managed llama.cpp process exited before readiness".into(),
+            });
         }
+        Ok(healthy)
+    }
+
+    async fn wait_for_server(&self, state: &mut ServerState) -> Result<(), ProviderError> {
+        let timeout = self.cfg.startup_timeout.max(Duration::from_secs(2));
+        tokio::time::timeout(timeout, async {
+            while !self.managed_server_ready(state).await? {
+                sleep(Duration::from_millis(450)).await;
+            }
+            Ok(())
+        })
+        .await
+        .map_err(|_| ProviderError::Unavailable {
+            details: format!("llama.cpp server nao respondeu em {}s", timeout.as_secs()),
+        })?
     }
 
     async fn ping_server(&self) -> bool {
         let client = match reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(2))
             .build()
         {
@@ -438,6 +541,107 @@ impl LlamaCppProvider {
 
         Ok(resolved)
     }
+
+    async fn send_chat(
+        &self,
+        request: ChatRequest,
+        stream: bool,
+    ) -> Result<LlamaCppChat<'_>, ProviderError> {
+        if request.messages.is_empty() {
+            return Err(ProviderError::InvalidRequest {
+                details: "messages cannot be empty".to_string(),
+            });
+        }
+
+        let model_path = self.resolve_model_path(&request.model_id).await?;
+        let context_size = request
+            .options
+            .context_window
+            .unwrap_or(self.cfg.context_size);
+        if !(512..=self.cfg.context_size.max(32768)).contains(&context_size) {
+            return Err(ProviderError::InvalidRequest {
+                details: format!("unsupported llama.cpp context window: {context_size}"),
+            });
+        }
+        let mut server = self.state.lock().await;
+        let model_name = self
+            .ensure_ready_for_model(&mut server, &model_path, context_size)
+            .await?;
+        let started = Instant::now();
+
+        let endpoint = format!(
+            "{}/v1/chat/completions",
+            self.cfg.base_url.trim_end_matches('/')
+        );
+
+        let mut payload = json!({
+            "model": model_name,
+            "messages": request.messages.iter().map(|entry| json!({
+                "role": match entry.role {
+                    MessageRole::System => "system",
+                    MessageRole::User => "user",
+                    MessageRole::Assistant => "assistant",
+                    MessageRole::Tool => "tool",
+                },
+                "content": entry.content,
+            })).collect::<Vec<_>>(),
+            "temperature": request.options.temperature,
+            "max_tokens": request.options.max_tokens,
+            "top_p": request.options.top_p,
+            "stream": stream,
+        });
+        if stream {
+            payload["stream_options"] = json!({"include_usage": true});
+        }
+        if !request.options.stop.is_empty() {
+            payload["stop"] = json!(request.options.stop);
+        }
+        if let Some(thinking) = request.options.thinking {
+            payload["chat_template_kwargs"] = json!({"enable_thinking": thinking});
+        }
+        if request.options.json_mode == Some(true) {
+            payload["response_format"] = json!({"type": "json_object"});
+        }
+
+        let response = self
+            .client
+            .post(&endpoint)
+            .json(&payload)
+            .send()
+            .await
+            .map_err(|source| ProviderError::Io {
+                context: "falha consultando llama.cpp /v1/chat/completions".to_string(),
+                source: io::Error::other(source.to_string()),
+            })?;
+
+        let status = response.status();
+        if !status.is_success() {
+            let raw = read_response(response).await?;
+            return Err(ProviderError::Unavailable {
+                details: format!("llama.cpp retornou HTTP {status}: {}", raw.trim()),
+            });
+        }
+        Ok(LlamaCppChat {
+            response,
+            _server: server,
+            model_path,
+            started,
+        })
+    }
+
+    pub async fn chat_stream(
+        &self,
+        request: ChatRequest,
+    ) -> Result<LlamaCppChat<'_>, ProviderError> {
+        self.send_chat(request, true).await
+    }
+}
+
+async fn read_response(response: reqwest::Response) -> Result<String, ProviderError> {
+    response.text().await.map_err(|source| ProviderError::Io {
+        context: "falha lendo resposta llama.cpp".to_string(),
+        source: io::Error::other(source.to_string()),
+    })
 }
 
 #[async_trait]
@@ -502,61 +706,13 @@ impl ModelProvider for LlamaCppProvider {
     }
 
     async fn chat(&self, request: ChatRequest) -> Result<ChatResponse, ProviderError> {
-        if request.messages.is_empty() {
-            return Err(ProviderError::InvalidRequest {
-                details: "messages cannot be empty".to_string(),
-            });
-        }
-
-        let model_path = self.resolve_model_path(&request.model_id).await?;
-        let model_name = self.ensure_ready_for_model(&model_path).await?;
-        let started = Instant::now();
-
-        let endpoint = format!(
-            "{}/v1/chat/completions",
-            self.cfg.base_url.trim_end_matches('/')
-        );
-
-        let payload = json!({
-            "model": model_name,
-            "messages": request.messages.iter().map(|entry| json!({
-                "role": match entry.role {
-                    MessageRole::System => "system",
-                    MessageRole::User => "user",
-                    MessageRole::Assistant => "assistant",
-                    MessageRole::Tool => "tool",
-                },
-                "content": entry.content,
-            })).collect::<Vec<_>>(),
-            "temperature": request.options.temperature,
-            "max_tokens": request.options.max_tokens,
-            "top_p": request.options.top_p,
-            "stream": false,
-        });
-
-        let response = self
-            .client
-            .post(&endpoint)
-            .json(&payload)
-            .send()
-            .await
-            .map_err(|source| ProviderError::Io {
-                context: "falha consultando llama.cpp /v1/chat/completions".to_string(),
-                source: io::Error::other(source.to_string()),
-            })?;
-
-        let status = response.status();
-        let raw = response.text().await.map_err(|source| ProviderError::Io {
-            context: "falha lendo resposta llama.cpp".to_string(),
-            source: io::Error::other(source.to_string()),
-        })?;
-
-        if !status.is_success() {
-            return Err(ProviderError::Unavailable {
-                details: format!("llama.cpp retornou HTTP {status}: {}", raw.trim()),
-            });
-        }
-
+        let LlamaCppChat {
+            response,
+            _server,
+            model_path,
+            started,
+        } = self.send_chat(request, false).await?;
+        let raw = read_response(response).await?;
         let body = serde_json::from_str::<Value>(&raw).map_err(|source| ProviderError::Io {
             context: "falha parseando JSON de resposta llama.cpp".to_string(),
             source: io::Error::other(source.to_string()),
@@ -716,7 +872,13 @@ async fn find_installed_runtime_binary(
     cache: &Path,
     variant: EngineVariant,
 ) -> Option<String> {
-    for candidate in runtime_binary_candidates(configured, cache, variant) {
+    let cache = cache.to_owned();
+    let configured = configured.to_owned();
+    let candidates =
+        task::spawn_blocking(move || runtime_binary_candidates(&configured, &cache, variant))
+            .await
+            .ok()?;
+    for candidate in candidates {
         if command_available(&candidate).await {
             return Some(candidate);
         }
@@ -740,15 +902,21 @@ fn runtime_binary_candidates(
     } else {
         "llama-server"
     };
+    let cached = |kind: EngineVariant| {
+        provision::verified_binary(cache, kind)
+            .unwrap_or_else(|| cache.join(kind.slug()).join(name))
+            .display()
+            .to_string()
+    };
     if variant != EngineVariant::Cpu {
-        candidates.push(cache.join(variant.slug()).join(name).display().to_string());
+        candidates.push(cached(variant));
     }
     candidates.push(if configured.is_empty() {
         name.to_string()
     } else {
         configured.to_string()
     });
-    candidates.push(cache.join("cpu").join(name).display().to_string());
+    candidates.push(cached(EngineVariant::Cpu));
     candidates
 }
 
@@ -802,6 +970,14 @@ pub(crate) fn silence_console(command: &mut Command) {
 }
 
 async fn command_available(command: &str) -> bool {
+    probe_command(command, if cfg!(windows) { 45 } else { 4 }).await
+}
+
+async fn tool_available(command: &str) -> bool {
+    probe_command(command, 4).await
+}
+
+async fn probe_command(command: &str, seconds: u64) -> bool {
     if command.trim().is_empty() {
         return false;
     }
@@ -812,13 +988,12 @@ async fn command_available(command: &str) -> bool {
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     silence_console(&mut cmd);
-    let seconds = if cfg!(windows) { 45 } else { 4 };
     matches!(tokio::time::timeout(Duration::from_secs(seconds), cmd.output()).await, Ok(Ok(output)) if output.status.success())
 }
 
 async fn run_command(program: &str, args: &[&str], timeout: Duration) -> Result<(), ProviderError> {
     let mut cmd = Command::new(program);
-    cmd.args(args);
+    cmd.args(args).kill_on_drop(true);
     silence_console(&mut cmd);
     let output = tokio::time::timeout(timeout, cmd.output())
         .await
@@ -848,6 +1023,208 @@ async fn run_command(program: &str, args: &[&str], timeout: Duration) -> Result<
 #[cfg(test)]
 mod runtime_discovery_tests {
     use super::*;
+
+    fn stalled_launcher(root: &Path) -> PathBuf {
+        let file = root.join("probe.cmd");
+        #[cfg(windows)]
+        std::fs::write(&file, "@echo off\r\n:spin\r\ngoto spin\r\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(&file, "#!/bin/sh\nwhile :; do :; done\n").unwrap();
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o700)).unwrap();
+        }
+        file
+    }
+
+    #[tokio::test]
+    async fn occupied_port_never_receives_managed_requests_or_authorizes_an_exited_child() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let provider = LlamaCppProvider::new(LlamaCppProviderConfig {
+            base_url: format!("http://{}", listener.local_addr().unwrap()),
+            auto_install: false,
+            ..Default::default()
+        });
+        let mut state = ServerState::default();
+        let err = provider
+            .ensure_ready_for_model(&mut state, Path::new("private.gguf"), 4096)
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("Cannot reserve"), "{err}");
+        assert!(
+            tokio::time::timeout(Duration::from_millis(50), listener.accept())
+                .await
+                .is_err()
+        );
+        assert!(provider.prepared_binary().is_none());
+
+        let fixture = tokio::spawn(async move {
+            let mut conn = listener.accept().await.unwrap().0;
+            let mut buf = [0u8; 1024];
+            let n = conn.read(&mut buf).await.unwrap();
+            assert!(buf[..n].starts_with(b"GET /health"));
+            conn.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+        });
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        silence_console(&mut cmd);
+        let mut child = cmd.arg("--list").stdout(Stdio::null()).spawn().unwrap();
+        child.wait().await.unwrap();
+        state.child = Some(child);
+        let err = provider.managed_server_ready(&mut state).await.unwrap_err();
+        assert!(err.to_string().contains("process exited"), "{err}");
+        fixture.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn default_endpoint_stays_disconnected_when_auto_start_is_off() {
+        let provider = LlamaCppProvider::new(LlamaCppProviderConfig {
+            base_url: format!("{DEFAULT_BASE_URL}/"),
+            auto_start: false,
+            ..Default::default()
+        });
+        assert!(provider
+            .prepare_runtime()
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("non-default"));
+        assert!(provider.prepared_binary().is_none());
+    }
+
+    #[tokio::test]
+    async fn cold_start_cancellation_and_timeout_discard_the_unhealthy_child() {
+        let root = tempfile::tempdir().unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let provider = LlamaCppProvider::new(LlamaCppProviderConfig {
+            base_url: format!("http://{}", listener.local_addr().unwrap()),
+            auto_install: false,
+            startup_timeout: Duration::from_secs(2),
+            ..Default::default()
+        });
+        provider
+            .binary
+            .set(stalled_launcher(root.path()).display().to_string())
+            .unwrap();
+        let mut state = ServerState::default();
+        let model = Path::new("pending.gguf");
+        drop(listener);
+        assert!(tokio::time::timeout(
+            Duration::from_millis(150),
+            provider.ensure_ready_for_model(&mut state, model, 4096)
+        )
+        .await
+        .is_err());
+        assert!(state.child.is_none() && state.model_path.is_none());
+        let err = provider
+            .ensure_ready_for_model(&mut state, model, 4096)
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("nao respondeu"), "{err}");
+        assert!(state.child.is_none() && state.model_path.is_none());
+        #[cfg(windows)]
+        assert!(state._job.is_none());
+    }
+
+    #[tokio::test]
+    async fn stalled_binary_probe_has_one_deadline_and_does_not_cache_failure() {
+        let root = tempfile::tempdir().unwrap();
+        let file = stalled_launcher(root.path());
+        let provider = LlamaCppProvider::new(LlamaCppProviderConfig {
+            server_binary: file.display().to_string(),
+            startup_timeout: Duration::from_millis(100),
+            auto_install: false,
+            ..Default::default()
+        });
+        assert!(matches!(
+            provider.prepare_runtime().await,
+            Err(ProviderError::Timeout { .. })
+        ));
+        assert!(provider.prepared_binary().is_none());
+    }
+
+    #[tokio::test]
+    async fn stream_owns_server_until_drop_and_cancels_upstream_connection() {
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+        use tokio::net::TcpListener;
+        use tokio::time::timeout;
+
+        let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("stream.gguf");
+        std::fs::write(&path, b"GGUF").unwrap();
+        let provider = LlamaCppProvider::new(LlamaCppProviderConfig {
+            base_url: format!("http://{}", server.local_addr().unwrap()),
+            auto_start: false,
+            auto_install: false,
+            ..Default::default()
+        });
+        let fixture = tokio::spawn(async move {
+            for is_chat in [false, true] {
+                let mut conn = BufReader::new(server.accept().await.unwrap().0);
+                let mut line = String::new();
+                let mut length = 0;
+                loop {
+                    line.clear();
+                    assert!(conn.read_line(&mut line).await.unwrap() > 0);
+                    if line == "\r\n" {
+                        break;
+                    }
+                    if let Some(size) = line.to_lowercase().strip_prefix("content-length:") {
+                        length = size.trim().parse().unwrap();
+                    }
+                }
+                if !is_chat {
+                    conn.write_all(
+                        b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                    )
+                    .await
+                    .unwrap();
+                    continue;
+                }
+                let mut body = vec![0; length];
+                conn.read_exact(&mut body).await.unwrap();
+                let request: Value = serde_json::from_slice(&body).unwrap();
+                assert_eq!(request["stream"], true);
+                assert_eq!(request["stream_options"]["include_usage"], true);
+                assert_eq!(request["chat_template_kwargs"]["enable_thinking"], false);
+                assert_eq!(request["max_tokens"], 64);
+                conn.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: {}\n\n").await.unwrap();
+                assert_eq!(conn.read(&mut [0; 1]).await.unwrap(), 0);
+            }
+        });
+        let mut request: ChatRequest = serde_json::from_value(json!({
+            "model_id":path, "messages":[{"role":"user","content":"hello"}],
+            "options":{"context_window":8192,"max_tokens":64,"thinking":false}
+        }))
+        .unwrap();
+        let mut stream = timeout(
+            Duration::from_secs(5),
+            provider.chat_stream(request.clone()),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        assert!(stream.response_mut().chunk().await.unwrap().is_some());
+        assert!(provider.prepared_binary().is_none());
+        request.options.context_window = Some(4096);
+        assert!(
+            timeout(Duration::from_millis(50), provider.chat(request.clone()))
+                .await
+                .is_err()
+        );
+        drop(stream);
+        timeout(Duration::from_secs(5), fixture)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(matches!(
+            provider.chat(request).await,
+            Err(ProviderError::Unavailable { .. })
+        ));
+    }
 
     #[test]
     fn custom_engine_path_has_priority_over_cached_acceleration() {

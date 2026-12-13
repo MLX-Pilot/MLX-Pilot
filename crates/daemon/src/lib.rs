@@ -10,6 +10,7 @@ mod hwfit_routes;
 mod jobs;
 mod mcp_servers;
 mod model_catalog;
+mod openai_stream;
 mod plugins;
 mod presentations;
 mod provider_embedder;
@@ -43,7 +44,6 @@ use catalog::{
 use chat_stream::{spawn_chat_stream, ChatRuntimeConfig, ChatStreamEvent};
 use config::AppConfig;
 use llamacpp_provider::{LlamaCppProvider, LlamaCppProviderConfig};
-use mlx_agent_core::embeddings::Embedder;
 use mlx_agent_skills::normalize_env_key;
 use mlx_ollama_core::{ChatRequest, ChatResponse, ModelDescriptor, ModelProvider, ProviderError};
 use mlx_provider::{MlxProvider, MlxProviderConfig};
@@ -56,7 +56,7 @@ use tokio_stream::wrappers::ReceiverStream;
 use tokio_stream::StreamExt;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use tower_http::trace::TraceLayer;
-use tracing::{debug, error, info, warn};
+use tracing::{error, info, warn};
 use tracing_subscriber::EnvFilter;
 
 use crate::channels::{
@@ -91,8 +91,7 @@ struct AppState {
     pub state_db_path: FsPathBuf,
     pub search_service: Arc<search::SearchService>,
     pub search_config: search::SearchConfig,
-    #[allow(dead_code)]
-    pub embedder: Option<Arc<dyn mlx_agent_core::embeddings::Embedder>>,
+    embedder: Arc<provider_embedder::ProviderEmbedder>,
     #[allow(dead_code)]
     pub vault: Option<Arc<SecretsVault>>,
     startup: startup::StartupCoordinator,
@@ -403,6 +402,15 @@ pub(crate) fn silence_console(command: &mut tokio::process::Command) {
     }
 }
 
+fn llama_binary(configured: &str, bundled: Option<String>) -> String {
+    if matches!(configured.trim(), "" | "llama-server" | "llama-server.exe") {
+        if let Some(binary) = bundled {
+            return binary;
+        }
+    }
+    configured.to_owned()
+}
+
 pub async fn run() -> anyhow::Result<()> {
     init_tracing();
 
@@ -426,7 +434,10 @@ pub async fn run() -> anyhow::Result<()> {
 
     let llamacpp_provider = Arc::new(LlamaCppProvider::new(LlamaCppProviderConfig {
         models_dir: cfg.models_dir.clone(),
-        server_binary: cfg.llamacpp_server_binary.clone(),
+        server_binary: llama_binary(
+            &cfg.llamacpp_server_binary,
+            std::env::var("MLX_PILOT_BUNDLED_LLAMA").ok(),
+        ),
         base_url: cfg.llamacpp_base_url.clone(),
         timeout: cfg.llamacpp_timeout,
         startup_timeout: cfg.llamacpp_startup_timeout,
@@ -488,33 +499,19 @@ pub async fn run() -> anyhow::Result<()> {
         cfg.brave_api_key.clone(),
     ));
 
-    // Try to set up the embedder from the Ollama provider.
+    // Open the text index without contacting an inference provider.
     let memory_root = AppConfig::get_settings_path()
         .parent()
         .unwrap_or(std::path::Path::new("."))
         .join("memory");
-    let (embedder, memory): (
-        Option<Arc<dyn mlx_agent_core::embeddings::Embedder>>,
-        Arc<mlx_agent_core::MemoryStore>,
-    ) = {
-        let provider_emb = provider_embedder::ProviderEmbedder::new(
-            &cfg.ollama_base_url,
-            &Some(ollama_provider.clone()),
-        )
-        .await;
-        if provider_emb.is_ready() {
-            let emb: Arc<dyn mlx_agent_core::embeddings::Embedder> = Arc::new(provider_emb);
-            let mem = mlx_agent_core::MemoryStore::with_embedder(memory_root, emb.clone())
-                .await
-                .expect("Failed to initialize memory store with embedder");
-            (Some(emb), Arc::new(mem))
-        } else {
-            let mem = mlx_agent_core::MemoryStore::new(memory_root)
-                .await
-                .expect("Failed to initialize memory store");
-            (None, Arc::new(mem))
-        }
-    };
+    let embedder = Arc::new(provider_embedder::ProviderEmbedder::new(
+        ollama_provider.clone(),
+    ));
+    let memory = Arc::new(
+        mlx_agent_core::MemoryStore::with_embedder(memory_root, embedder.clone())
+            .await
+            .expect("Failed to initialize memory store"),
+    );
 
     let state = AppState {
         provider_mode,
@@ -525,6 +522,7 @@ pub async fn run() -> anyhow::Result<()> {
         brave_api_key: cfg.brave_api_key.clone(),
         catalog,
         chat_runtime: ChatRuntimeConfig {
+            provider: mlx_provider.clone(),
             models_dir: cfg.models_dir.clone(),
             command: cfg.mlx_command.clone(),
             command_prefix_args: cfg.mlx_prefix_args.clone(),
@@ -595,17 +593,10 @@ pub async fn run() -> anyhow::Result<()> {
         state_db_path: state_db_path.clone(),
         search_service: search_service.clone(),
         search_config: search_config.clone(),
-        embedder: embedder.clone(),
+        embedder,
         vault: vault.clone(),
         startup,
     };
-
-    state.startup.start(
-        state.mlx_provider.clone(),
-        state.llamacpp_provider.clone(),
-        state.ollama_provider.clone(),
-        selected_startup_ollama_model(&cfg),
-    );
 
     // Initialize scheduler tables and start the background scheduler.
     jobs::ensure_scheduler_tables(&state.state_db_path)
@@ -1041,13 +1032,7 @@ fn health_body(mode: LocalProviderMode, startup: &startup::StartupSnapshot) -> H
             && (mode == LocalProviderMode::Auto || provider.provider == mode.label())
     });
     HealthBody {
-        status: if !startup.app_ready {
-            "starting".to_string()
-        } else if startup.phase == "failed" {
-            "failed".to_string()
-        } else {
-            "ok".to_string()
-        },
+        status: if startup.app_ready { "ok" } else { "starting" }.to_string(),
         provider: mode.label(),
         provider_ready,
         degraded: startup.degraded,
@@ -1069,23 +1054,33 @@ async fn runtime_startup_get(State(state): State<AppState>) -> Json<startup::Sta
     Json(startup_snapshot(&state).await)
 }
 
-async fn runtime_startup_retry(State(state): State<AppState>) -> Json<startup::StartupSnapshot> {
-    let cfg = AppConfig::load_settings().apply_env();
-    state.startup.start(
-        state.mlx_provider.clone(),
-        state.llamacpp_provider.clone(),
-        state.ollama_provider.clone(),
-        selected_startup_ollama_model(&cfg),
-    );
+async fn runtime_startup_retry(
+    State(state): State<AppState>,
+    Json(request): Json<startup::StartupRequest>,
+) -> Json<startup::StartupSnapshot> {
+    state.startup.start(&state, request).await;
     Json(startup_snapshot(&state).await)
 }
 
-async fn runtime_startup_cancel(State(state): State<AppState>) -> Json<startup::StartupSnapshot> {
-    state.ollama_provider.cancel_runtime_operation();
+async fn runtime_startup_cancel(
+    State(state): State<AppState>,
+    Json(request): Json<startup::StartupRequest>,
+) -> Json<startup::StartupSnapshot> {
+    state
+        .startup
+        .cancel(request.provider, &state.ollama_provider)
+        .await;
     Json(startup_snapshot(&state).await)
 }
 
 async fn startup_snapshot(state: &AppState) -> startup::StartupSnapshot {
+    state
+        .startup
+        .record_mlx_inference(&state.mlx_provider)
+        .await;
+    if let Some(path) = state.llamacpp_provider.prepared_binary() {
+        state.startup.record_llama_binary(path).await;
+    }
     state
         .startup
         .snapshot(
@@ -1093,27 +1088,6 @@ async fn startup_snapshot(state: &AppState) -> startup::StartupSnapshot {
             state.strata_provider.is_ready().await,
         )
         .await
-}
-
-fn selected_startup_ollama_model(cfg: &AppConfig) -> Option<String> {
-    if !cfg.agent.provider.trim().eq_ignore_ascii_case("ollama") {
-        return None;
-    }
-    let without_prefix = cfg
-        .agent
-        .model_id
-        .trim()
-        .strip_prefix("ollama::")
-        .unwrap_or(cfg.agent.model_id.trim());
-    let model = without_prefix
-        .strip_suffix(" [Ollama]")
-        .unwrap_or(without_prefix)
-        .trim();
-    if model.is_empty() {
-        None
-    } else {
-        Some(model.to_string())
-    }
 }
 
 async fn runtime_doctor_get(
@@ -1132,9 +1106,18 @@ async fn runtime_doctor_run(
     Ok(Json(runtime_doctor::inspect_runtime(&state, request).await))
 }
 
-async fn get_config() -> Result<Json<AppConfig>, AppError> {
-    let cfg = AppConfig::load_settings().apply_env();
-    Ok(Json(cfg))
+#[derive(Serialize)]
+struct ConfigSnapshot {
+    #[serde(flatten)]
+    config: AppConfig,
+    default_agent_config: bool,
+}
+
+async fn get_config() -> Json<ConfigSnapshot> {
+    Json(ConfigSnapshot {
+        config: AppConfig::load_settings().apply_env(),
+        default_agent_config: !AppConfig::get_settings_path().exists(),
+    })
 }
 
 async fn update_config(Json(new_config): Json<AppConfig>) -> Result<Json<AppConfig>, AppError> {
@@ -1164,7 +1147,7 @@ async fn list_models_all(
         .map(annotate_agent_model_compatibility)
         .collect::<Vec<_>>();
     let airgap = false; // TODO: read from config/settings
-    let groups = model_catalog::build_unified_models(local, state.vault.as_deref(), airgap).await;
+    let groups = model_catalog::build_unified_models(local, state.vault.as_deref(), airgap);
     Ok(Json(groups))
 }
 
@@ -1587,7 +1570,7 @@ async fn chat_stream(
     let receiver = match routed.provider {
         RoutedProvider::Mlx => spawn_chat_stream(state.chat_runtime.clone(), normalized_request),
         RoutedProvider::Llamacpp => {
-            spawn_provider_compat_stream(state.llamacpp_provider.clone(), normalized_request)
+            spawn_llamacpp_stream(state.llamacpp_provider.clone(), normalized_request)
         }
         RoutedProvider::Ollama => {
             spawn_ollama_stream(state.ollama_provider.clone(), normalized_request)
@@ -1616,6 +1599,20 @@ async fn chat_stream(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bundled_engine_is_only_a_default() {
+        let packaged = Some("app/llama-server.exe".to_owned());
+        assert_eq!(
+            super::llama_binary("llama-server", packaged.clone()),
+            "app/llama-server.exe"
+        );
+        assert_eq!(
+            super::llama_binary("custom/server.exe", packaged),
+            "custom/server.exe"
+        );
+        assert_eq!(super::llama_binary("llama-server", None), "llama-server");
+    }
+
     #[tokio::test]
     async fn health_readiness_matches_the_selected_provider_during_background_preparation() {
         let coordinator = crate::startup::StartupCoordinator::default();
@@ -1656,6 +1653,35 @@ mod tests {
             provider.applicable = false;
         }
         assert!(!crate::health_body(crate::LocalProviderMode::Auto, &snapshot).provider_ready);
+    }
+
+    #[test]
+    fn unknown_and_ambiguous_ids_never_select_the_first_available_engine() {
+        let model = |provider: &str| ModelDescriptor {
+            id: format!("{provider}::small"),
+            provider: provider.to_string(),
+            name: "small".into(),
+            path: "small".into(),
+            is_available: true,
+            agent_tool_mode: None,
+            agent_tool_reason: None,
+            agent_recommended: false,
+        };
+        let models = [model("mlx"), model("ollama")];
+        assert!(matches!(
+            super::resolve_catalogue_id("missing", &models),
+            Err(super::ProviderError::ModelNotFound { .. })
+        ));
+        assert!(matches!(
+            super::resolve_catalogue_id("small", &models),
+            Err(super::ProviderError::InvalidRequest { .. })
+        ));
+        assert_eq!(
+            super::resolve_catalogue_id("small", &models[..1])
+                .unwrap()
+                .provider,
+            super::RoutedProvider::Mlx
+        );
     }
 
     #[test]
@@ -2191,52 +2217,31 @@ async fn brave_web_search(
     }))
 }
 
-fn spawn_provider_compat_stream(
-    provider: Arc<dyn ModelProvider>,
+fn spawn_llamacpp_stream(
+    provider: Arc<LlamaCppProvider>,
     request: ChatRequest,
 ) -> mpsc::Receiver<ChatStreamEvent> {
     let (tx, rx) = mpsc::channel(16);
-
     tokio::spawn(async move {
         let started = Instant::now();
         if tx.send(ChatStreamEvent::status("waiting")).await.is_err() {
             return;
         }
 
-        match provider.chat(request).await {
-            Ok(response) => {
-                let answer = response.message.content.trim().to_string();
-                if !answer.is_empty() {
-                    let _ = tx.send(ChatStreamEvent::answer_delta(answer)).await;
+        // Dropping the body cancels queueing, startup and the upstream HTTP request.
+        tokio::select! {
+            biased;
+            _ = tx.closed() => {}
+            result = async {
+                let mut chat = provider.chat_stream(request).await?;
+                openai_stream::forward(chat.response_mut(), &tx, started, true).await
+            } => {
+                if let Err(error) = result {
+                    let _ = tx.send(ChatStreamEvent::error(error.to_string())).await;
                 }
-
-                let latency_ms = response
-                    .latency_ms
-                    .max(started.elapsed().as_millis() as u64);
-
-                let done_event = ChatStreamEvent {
-                    event: "done".to_string(),
-                    status: Some("completed".to_string()),
-                    delta: None,
-                    message: None,
-                    prompt_tokens: Some(response.usage.prompt_tokens),
-                    completion_tokens: Some(response.usage.completion_tokens),
-                    total_tokens: Some(response.usage.total_tokens),
-                    timings: response.timings(),
-                    peak_memory_gb: None,
-                    latency_ms: Some(latency_ms),
-                    raw_metrics: None,
-                    airllm_required: None,
-                    airllm_used: None,
-                };
-                let _ = tx.send(done_event).await;
-            }
-            Err(error) => {
-                let _ = tx.send(ChatStreamEvent::error(error.to_string())).await;
             }
         }
     });
-
     rx
 }
 
@@ -2244,7 +2249,7 @@ async fn list_chat_models(state: &AppState) -> Result<Vec<ModelDescriptor>, Prov
     match state.provider_mode {
         LocalProviderMode::Mlx => state.mlx_provider.list_models().await,
         LocalProviderMode::Llamacpp => state.llamacpp_provider.list_models().await,
-        LocalProviderMode::Ollama => state.ollama_provider.list_models().await,
+        LocalProviderMode::Ollama => Ok(state.ollama_provider.cached_models().await),
         LocalProviderMode::Auto => {
             let mlx_future = async {
                 if cfg!(target_os = "windows") {
@@ -2256,13 +2261,10 @@ async fn list_chat_models(state: &AppState) -> Result<Vec<ModelDescriptor>, Prov
                 Duration::from_secs(3),
                 state.llamacpp_provider.list_models(),
             );
-            let ollama_future =
-                tokio::time::timeout(Duration::from_secs(2), state.ollama_provider.list_models());
-
-            let (mlx_result, llamacpp_result, ollama_result, strata_models) = tokio::join!(
+            let (mlx_result, llamacpp_result, ollama_models, strata_models) = tokio::join!(
                 mlx_future,
                 llamacpp_future,
-                ollama_future,
+                state.ollama_provider.cached_models(),
                 state.strata_provider.local_entries()
             );
 
@@ -2286,18 +2288,6 @@ async fn list_chat_models(state: &AppState) -> Result<Vec<ModelDescriptor>, Prov
                 }
                 Err(_) => {
                     warn!("llamacpp model listing timed out in auto mode");
-                    Vec::new()
-                }
-            };
-
-            let ollama_models = match ollama_result {
-                Ok(Ok(models)) => models,
-                Ok(Err(error)) => {
-                    debug!("ollama unavailable while listing models in auto mode: {error}");
-                    Vec::new()
-                }
-                Err(_) => {
-                    debug!("ollama model listing timed out in auto mode");
                     Vec::new()
                 }
             };
@@ -2502,7 +2492,6 @@ async fn chat_with_routing(
         return cloud_result;
     }
 
-    let provider_pinned = request_has_explicit_provider(&request.model_id);
     let routed = route_model_request(state, &request.model_id).await?;
     let request = ChatRequest {
         model_id: routed.normalized_model_id,
@@ -2510,48 +2499,7 @@ async fn chat_with_routing(
         options: request.options,
     };
 
-    match send_chat_with_provider(state, routed.provider, request.clone()).await {
-        Ok(response) => Ok(response),
-        Err(error)
-            if provider_pinned
-                || routed.provider == RoutedProvider::Strata
-                || !matches!(state.provider_mode, LocalProviderMode::Auto) =>
-        {
-            Err(error)
-        }
-        Err(mut last_error) => {
-            warn!(
-                "primary routed provider {:?} failed for '{}': {}. trying fallbacks",
-                routed.provider, request.model_id, last_error
-            );
-            for provider in auto_provider_priority() {
-                if provider == routed.provider {
-                    continue;
-                }
-                if !provider_has_model(state, provider, &request.model_id).await {
-                    continue;
-                }
-
-                match send_chat_with_provider(state, provider, request.clone()).await {
-                    Ok(response) => {
-                        warn!(
-                            "fallback provider {:?} succeeded for '{}'",
-                            provider, request.model_id
-                        );
-                        return Ok(response);
-                    }
-                    Err(error) => {
-                        warn!(
-                            "fallback provider {:?} also failed for '{}': {}",
-                            provider, request.model_id, error
-                        );
-                        last_error = error;
-                    }
-                }
-            }
-            Err(last_error)
-        }
-    }
+    send_chat_with_provider(state, routed.provider, request).await
 }
 
 async fn route_model_request(
@@ -2566,7 +2514,16 @@ async fn route_model_request(
         });
     }
 
-    if trimmed.starts_with("strata::") || state.strata_provider.prefers_strata(trimmed).await {
+    if trimmed
+        .split_once(':')
+        .is_some_and(|(prefix, _)| chat_input::CLOUD_PROVIDERS.contains(&prefix))
+    {
+        return Err(ProviderError::Unavailable {
+            details: "Cloud model requires a configured provider and compatible chat mode".into(),
+        });
+    }
+
+    if trimmed.starts_with("strata::") {
         return Ok(RoutedModel {
             provider: RoutedProvider::Strata,
             normalized_model_id: trimmed.to_string(),
@@ -2623,6 +2580,13 @@ async fn route_model_request(
         LocalProviderMode::Auto => {}
     }
 
+    if trimmed.ends_with(".strata") || state.strata_provider.prefers_strata(trimmed).await {
+        return Ok(RoutedModel {
+            provider: RoutedProvider::Strata,
+            normalized_model_id: trimmed.to_string(),
+        });
+    }
+
     if looks_like_llamacpp_model_id(trimmed) {
         return Ok(RoutedModel {
             provider: RoutedProvider::Llamacpp,
@@ -2644,49 +2608,45 @@ async fn route_model_request(
         });
     }
 
-    let mut fallback_provider = None;
-    for provider in auto_provider_priority() {
-        match list_models_for_provider(state, provider).await {
-            Ok(models) => {
-                if models
-                    .iter()
-                    .any(|entry| entry.id == trimmed || entry.path == trimmed)
-                {
-                    return Ok(RoutedModel {
-                        provider,
-                        normalized_model_id: trimmed.to_string(),
-                    });
-                }
-                if fallback_provider.is_none() && !models.is_empty() {
-                    fallback_provider = Some(provider);
-                }
-            }
-            Err(error) => match provider {
-                RoutedProvider::Ollama => {
-                    warn!("ollama unavailable while routing model '{trimmed}': {error}");
-                }
-                RoutedProvider::Llamacpp => {
-                    debug!("llamacpp unavailable while routing model '{trimmed}': {error}");
-                }
-                RoutedProvider::Mlx => {
-                    debug!("mlx unavailable while routing model '{trimmed}': {error}");
-                }
-                RoutedProvider::Strata => {
-                    debug!("strata unavailable while routing model '{trimmed}': {error}");
-                }
-            },
-        }
-    }
+    resolve_catalogue_id(trimmed, &list_chat_models(state).await?)
+}
 
-    if let Some(provider) = fallback_provider {
-        return Ok(RoutedModel {
-            provider,
-            normalized_model_id: trimmed.to_string(),
+fn resolve_catalogue_id(
+    id: &str,
+    models: &[ModelDescriptor],
+) -> Result<RoutedModel, ProviderError> {
+    let mut matches = models.iter().filter(|entry| {
+        entry.id == id
+            || entry.path == id
+            || entry
+                .id
+                .split_once("::")
+                .is_some_and(|(_, local)| local == id)
+    });
+    let Some(model) = matches.next() else {
+        return Err(ProviderError::ModelNotFound {
+            model_id: id.into(),
+        });
+    };
+    if matches.next().is_some() {
+        return Err(ProviderError::InvalidRequest {
+            details: format!("Modelo ambiguo '{id}'. Use o identificador qualificado do catalogo."),
         });
     }
-
-    Err(ProviderError::ModelNotFound {
-        model_id: trimmed.to_string(),
+    let provider = match model.provider.as_str() {
+        "ollama" => RoutedProvider::Ollama,
+        "llamacpp" => RoutedProvider::Llamacpp,
+        "mlx" => RoutedProvider::Mlx,
+        "strata" => RoutedProvider::Strata,
+        _ => {
+            return Err(ProviderError::ModelNotFound {
+                model_id: id.into(),
+            })
+        }
+    };
+    Ok(RoutedModel {
+        provider,
+        normalized_model_id: id.into(),
     })
 }
 
@@ -2701,56 +2661,6 @@ async fn send_chat_with_provider(
         RoutedProvider::Ollama => state.ollama_provider.chat(request).await,
         RoutedProvider::Strata => state.strata_provider.chat(request).await,
     }
-}
-
-async fn list_models_for_provider(
-    state: &AppState,
-    provider: RoutedProvider,
-) -> Result<Vec<ModelDescriptor>, ProviderError> {
-    match provider {
-        RoutedProvider::Mlx => state.mlx_provider.list_models().await,
-        RoutedProvider::Llamacpp => state.llamacpp_provider.list_models().await,
-        RoutedProvider::Ollama => state.ollama_provider.list_models().await,
-        RoutedProvider::Strata => state.strata_provider.list_models().await,
-    }
-}
-
-async fn provider_has_model(state: &AppState, provider: RoutedProvider, model_id: &str) -> bool {
-    list_models_for_provider(state, provider)
-        .await
-        .map(|models| {
-            models
-                .iter()
-                .any(|entry| entry.id == model_id || entry.path == model_id)
-        })
-        .unwrap_or(false)
-}
-
-fn auto_provider_priority() -> Vec<RoutedProvider> {
-    if cfg!(target_os = "macos") && cfg!(target_arch = "aarch64") {
-        vec![
-            RoutedProvider::Mlx,
-            RoutedProvider::Llamacpp,
-            RoutedProvider::Ollama,
-        ]
-    } else {
-        let mut providers = vec![RoutedProvider::Llamacpp, RoutedProvider::Ollama];
-        if !cfg!(target_os = "windows") {
-            providers.push(RoutedProvider::Mlx);
-        }
-        providers
-    }
-}
-
-fn request_has_explicit_provider(model_id: &str) -> bool {
-    let trimmed = model_id.trim();
-    trimmed.starts_with("mlx::")
-        || trimmed.starts_with("ollama::")
-        || trimmed.starts_with("llama::")
-        || trimmed.starts_with("strata::")
-        || trimmed.ends_with(" [MLX]")
-        || trimmed.ends_with(" [Ollama]")
-        || trimmed.ends_with(" [llama.cpp]")
 }
 
 // Providers may already qualify their IDs. The combined catalog adds the namespace once.

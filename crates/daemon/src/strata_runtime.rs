@@ -41,6 +41,8 @@ struct RuntimeState {
 
 struct OwnedServer {
     child: Child,
+    #[cfg(windows)]
+    _job: std::os::windows::io::OwnedHandle,
     model: PathBuf,
     model_id: String,
     context: Option<u32>,
@@ -646,6 +648,9 @@ impl StrataRuntime {
             .stderr(logfile(&directory.path().join("stderr.log"))?);
         let serve_started = Instant::now();
         let mut child = serve.spawn().map_err(io_error("Start Strata server"))?;
+        // Windows can exit the desktop before Tokio drops the Control process and its engine.
+        #[cfg(windows)]
+        let job = mlx_ollama_core::windows_job::attach_kill_on_close_job(&child)?;
         let ready_model = tokio::select! {
             _ = token.cancelled() => Err(cancelled()),
             result = wait_ready(&mut child, &ready, &base_url, &key) => result,
@@ -669,6 +674,8 @@ impl StrataRuntime {
                     serve_readiness_duration_ms = model_load_duration_ms, "Managed Strata is ready");
                 Ok(OwnedServer {
                     child,
+                    #[cfg(windows)]
+                    _job: job,
                     model,
                     model_id,
                     context: actual_context,
@@ -734,6 +741,8 @@ impl StrataRuntime {
         let mut child = command
             .spawn()
             .map_err(io_error("Prepare Strata profile"))?;
+        #[cfg(windows)]
+        let _job = mlx_ollama_core::windows_job::attach_kill_on_close_job(&child)?;
         let result = tokio::select! {
             _ = token.cancelled() => {
                 let _ = stop_child(&mut child).await;

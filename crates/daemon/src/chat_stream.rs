@@ -13,6 +13,7 @@ use mlx_ollama_core::{ChatMessage, ChatRequest, MessageRole};
 
 #[derive(Debug, Clone)]
 pub struct ChatRuntimeConfig {
+    pub provider: std::sync::Arc<mlx_provider::MlxProvider>,
     pub models_dir: PathBuf,
     pub command: String,
     pub command_prefix_args: Vec<String>,
@@ -548,6 +549,7 @@ async fn run_chat_stream(
         .generation_tokens
         .unwrap_or_else(|| parsed.answer.split_whitespace().count());
 
+    cfg.provider.record_inference_success(used_fallback);
     send_event(
         &tx,
         ChatStreamEvent::done(

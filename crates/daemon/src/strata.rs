@@ -7,7 +7,6 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use axum::extract::{Query, State};
 use axum::Json;
-use bytes::BytesMut;
 use http_llm_provider::{HttpLlmProvider, HttpLlmProviderConfig};
 use mlx_ollama_core::{
     ChatRequest, ChatResponse, ChatToolsRequest, ModelDescriptor, ModelProvider, ProviderError,
@@ -31,6 +30,7 @@ pub struct StrataProvider {
     requests: Semaphore,
     http: HttpLlmProvider,
     telemetry: reqwest::Client,
+    tools_key: Mutex<Option<String>>,
 }
 
 impl StrataProvider {
@@ -63,6 +63,7 @@ impl StrataProvider {
                 default_models: Vec::new(),
                 ..Default::default()
             })?,
+            tools_key: Mutex::default(),
             telemetry: reqwest::Client::builder()
                 .no_proxy()
                 .redirect(reqwest::redirect::Policy::none())
@@ -92,11 +93,17 @@ impl StrataProvider {
     fn artifact(&self, model_id: &str) -> Result<PathBuf, ProviderError> {
         let id = artifact_id(model_id);
         let relative = Path::new(id);
-        if relative
-            .file_name()
-            .is_some_and(|name| name.eq_ignore_ascii_case("Qwen4-35B-A3B-MTP.strata"))
-        {
-            return Err(invalid("The Qwen4 MTP sidecar is not a standalone model"));
+        if relative.file_name().is_some_and(|name| {
+            [
+                "Qwen4-35B-A3B-MTP.strata",
+                "Qwen4-35B-A3B-Vision.strata",
+                "Qwen4-35B-A3B-PLE-Q4.gguf",
+                "Qwen4-35B-A3B-PLE-Q8_0.gguf",
+            ]
+            .iter()
+            .any(|sidecar| name.eq_ignore_ascii_case(sidecar))
+        }) {
+            return Err(invalid("Qwen4 sidecars are not standalone models"));
         }
         if relative.as_os_str().is_empty()
             || id.contains(':')
@@ -188,7 +195,7 @@ impl StrataProvider {
     async fn observe(&self, path: &str) -> Result<Value, ProviderError> {
         let (base, key) = self.runtime.connection().await?;
         let mut req = self.telemetry.get(format!("{base}{path}"));
-        if let Some(key) = key {
+        if let Some(key) = &key {
             req = req.bearer_auth(key);
         }
         let response = req
@@ -196,26 +203,30 @@ impl StrataProvider {
             .await
             .and_then(reqwest::Response::error_for_status)
             .map_err(|error| unavailable(error.to_string()))?;
-        response
+        let data: Value = response
             .json()
             .await
-            .map_err(|error| unavailable(error.to_string()))
+            .map_err(|error| unavailable(error.to_string()))?;
+        if path == "/props" {
+            let supports_tools = data
+                .pointer("/chat_template_caps/supports_tools")
+                .and_then(Value::as_bool)
+                == Some(true);
+            *self.tools_key.lock().await = key.filter(|_| supports_tools);
+        }
+        Ok(data)
     }
 
     pub async fn supports_tools(&self) -> bool {
-        self.observe("/props")
-            .await
-            .ok()
-            .and_then(|props| {
-                props
-                    .pointer("/chat_template_caps/supports_tools")
-                    .and_then(Value::as_bool)
-            })
-            .unwrap_or(false)
+        // Only reuse capabilities observed on this exact managed server.
+        let Ok((_, Some(key))) = self.runtime.connection().await else {
+            return false;
+        };
+        self.tools_key.lock().await.as_ref() == Some(&key)
     }
 
     pub async fn is_ready(&self) -> bool {
-        self.runtime.status().await.phase == "ready"
+        self.runtime.connection().await.is_ok()
     }
 
     pub fn stream(self: &Arc<Self>, request: ChatRequest) -> mpsc::Receiver<ChatStreamEvent> {
@@ -251,107 +262,8 @@ impl StrataProvider {
         let mut request = chat_with_no_tools(request);
         let runtime = self.prepare(&mut request).await?;
         let mut incoming = self.http.openai_chat_stream(&request, runtime).await?;
-        let mut pending = BytesMut::new();
-        let mut event_data = Vec::new();
-        let mut done = ChatStreamEvent::status("completed");
-        done.event = "done".to_string();
-        while let Some(chunk) = incoming
-            .chunk()
-            .await
-            .map_err(|error| unavailable(error.to_string()))?
-        {
-            pending.extend_from_slice(&chunk);
-            while let Some(newline) = pending.iter().position(|&byte| byte == b'\n') {
-                let line = pending.split_to(newline + 1);
-                let line = line.strip_suffix(b"\r\n").unwrap_or(&line[..newline]);
-                if let Some(data) = line.strip_prefix(b"data:") {
-                    if !event_data.is_empty() {
-                        event_data.push(b'\n');
-                    }
-                    event_data.extend_from_slice(data.strip_prefix(b" ").unwrap_or(data));
-                } else if line.is_empty() && !event_data.is_empty() {
-                    if event_data == b"[DONE]" {
-                        let elapsed = started.elapsed();
-                        done.latency_ms = Some(elapsed.as_millis() as u64);
-                        done.timings
-                            .record_elapsed(done.completion_tokens, elapsed.as_secs_f64());
-                        let _ = tx.send(done).await;
-                        return Ok(());
-                    }
-                    let payload: Value = serde_json::from_slice(&event_data)
-                        .map_err(|_| unavailable("Invalid Strata SSE payload"))?;
-                    event_data.clear();
-                    for delta in translate_delta(payload, &mut done)? {
-                        done.timings
-                            .time_to_first_token_ms
-                            .get_or_insert_with(|| started.elapsed().as_secs_f64() * 1_000.0);
-                        if tx.send(delta).await.is_err() {
-                            return Ok(());
-                        }
-                    }
-                }
-                if event_data.len() > 1024 * 1024 {
-                    return Err(unavailable("Strata SSE event exceeds 1 MiB"));
-                }
-            }
-            if pending.len() > 1024 * 1024 {
-                return Err(unavailable("Strata SSE line exceeds 1 MiB"));
-            }
-        }
-        Err(unavailable("Strata stream ended before its final event"))
+        crate::openai_stream::forward(&mut incoming, tx, started, false).await
     }
-}
-
-fn translate_delta(
-    payload: Value,
-    done: &mut ChatStreamEvent,
-) -> Result<Vec<ChatStreamEvent>, ProviderError> {
-    if let Some(error) = payload.get("error") {
-        return Err(unavailable(
-            error
-                .get("message")
-                .and_then(Value::as_str)
-                .unwrap_or("Strata stream failed"),
-        ));
-    }
-    if let Some(usage) = payload.get("usage") {
-        done.prompt_tokens = usage
-            .get("prompt_tokens")
-            .and_then(Value::as_u64)
-            .and_then(|n| n.try_into().ok())
-            .or(done.prompt_tokens);
-        done.completion_tokens = usage
-            .get("completion_tokens")
-            .and_then(Value::as_u64)
-            .and_then(|n| n.try_into().ok())
-            .or(done.completion_tokens);
-        done.total_tokens = usage
-            .get("total_tokens")
-            .and_then(Value::as_u64)
-            .and_then(|n| n.try_into().ok())
-            .or(done.total_tokens);
-    }
-    done.timings.record_native(&payload);
-    if let Some(reason) = payload
-        .pointer("/choices/0/finish_reason")
-        .and_then(Value::as_str)
-    {
-        done.message = Some(reason.to_owned());
-    }
-    let delta = |path| {
-        payload
-            .pointer(path)
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned)
-    };
-    Ok([
-        delta("/choices/0/delta/reasoning_content").map(ChatStreamEvent::thinking_delta),
-        delta("/choices/0/delta/content").map(ChatStreamEvent::answer_delta),
-    ]
-    .into_iter()
-    .flatten()
-    .collect())
 }
 
 #[async_trait]
@@ -696,15 +608,20 @@ mod tests {
             StrataProvider::new(dir.into(), models.clone(), dir.join("downloads")).unwrap();
         let model = "Qwen4-35B-A3B-Compact.strata";
         std::fs::write(models.join(model), "model").unwrap();
-        for name in ["Qwen4-35B-A3B-MTP.strata", "Qwen4-35B-A3B-Vision.strata"] {
+        for name in [
+            "Qwen4-35B-A3B-MTP.strata",
+            "Qwen4-35B-A3B-Vision.strata",
+            "Qwen4-35B-A3B-PLE-Q4.gguf",
+            "Qwen4-35B-A3B-PLE-Q8_0.gguf",
+        ] {
             std::fs::write(models.join(name), "sidecar").unwrap();
+            assert!(provider.artifact(name).is_err());
         }
         let catalog = provider.local_entries().await;
         assert_eq!(catalog.len(), 1);
         assert_eq!(catalog[0].id, format!("strata::{model}"));
-        assert!(provider
-            .artifact("strata::Qwen4-35B-A3B-MTP.strata")
-            .is_err());
+        std::fs::write(models.join("other-MTP.strata"), "model").unwrap();
+        assert!(provider.artifact("strata::other-MTP.strata").is_ok());
     }
 
     #[test]
@@ -728,8 +645,9 @@ mod tests {
 
     #[test]
     fn upstream_sse_separates_reasoning_and_counts_only_upstream_usage() {
+        use crate::openai_stream::translate_delta;
         let mut done = ChatStreamEvent::status("done");
-        let deltas = translate_delta(json!({"choices":[{"delta":{"reasoning_content":"think", "content":"answer"},"finish_reason":"stop"}], "usage":{"total_tokens":4,"completion_tokens":3,"completion_tokens_details":{"reasoning_tokens":1}}, "timings":{"predicted_per_second":42.5,"prompt_per_second":500.0,"prompt_ms":2.0,"predicted_ms":70.6,"draft_n":5,"draft_n_accepted":3}}), &mut done).unwrap();
+        let deltas = translate_delta(json!({"choices":[{"delta":{"reasoning_content":"think", "content":"answer"},"finish_reason":"stop"}], "usage":{"total_tokens":4,"completion_tokens":3,"completion_tokens_details":{"reasoning_tokens":1}}, "timings":{"predicted_per_second":42.5,"prompt_per_second":500.0,"prompt_ms":2.0,"predicted_ms":70.6,"draft_n":5,"draft_n_accepted":3}}), &mut done, None).unwrap();
         assert_eq!(
             deltas
                 .iter()
@@ -739,7 +657,7 @@ mod tests {
         );
         assert_eq!(done.total_tokens, Some(4));
         done.timings.record_elapsed(done.completion_tokens, 0.5);
-        translate_delta(json!({"choices":[]}), &mut done).unwrap();
+        translate_delta(json!({"choices":[]}), &mut done, None).unwrap();
         assert_eq!(done.timings.generation_tps, Some(42.5));
         assert_eq!(done.timings.end_to_end_tps, Some(6.0));
         assert_eq!(done.timings.prefill_duration_ms, Some(2.0));
@@ -747,7 +665,9 @@ mod tests {
         assert_eq!(done.timings.reasoning_tokens, Some(1));
         assert_eq!(done.timings.accepted_draft_tokens, Some(3));
         assert_eq!(done.message.as_deref(), Some("stop"));
-        assert!(translate_delta(json!({"error":{"message":"overloaded"}}), &mut done).is_err());
+        assert!(
+            translate_delta(json!({"error":{"message":"overloaded"}}), &mut done, None).is_err()
+        );
     }
 
     #[test]

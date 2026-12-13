@@ -322,9 +322,9 @@ fn configure_embedded_llamacpp(app: &tauri::App) {
         if candidate.is_file() {
             let _ = append_desktop_log_line(
                 "info",
-                &format!("using bundled llama-server at {}", candidate.display()),
+                &format!("bundled llama-server available at {}", candidate.display()),
             );
-            std::env::set_var("APP_LLAMACPP_SERVER_BINARY", &candidate);
+            std::env::set_var("MLX_PILOT_BUNDLED_LLAMA", &candidate);
             // We ship the engine; never fall back to auto-installing it externally.
             if std::env::var("APP_LLAMACPP_AUTO_INSTALL").is_err() {
                 std::env::set_var("APP_LLAMACPP_AUTO_INSTALL", "false");

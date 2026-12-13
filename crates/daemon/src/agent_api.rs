@@ -3942,6 +3942,11 @@ pub(crate) async fn execute_agent_request(
                 .map(|profile| profile.model_id.clone())
         })
         .unwrap_or_else(|| agent_cfg.model_id.clone());
+    if provider.trim().eq_ignore_ascii_case("ollama") && model_id.trim().starts_with("strata::") {
+        return Err(AgentApiError::bad_request(
+            "Strata model conflicts with the selected Ollama provider",
+        ));
+    }
     let provider = if model_id.starts_with("strata::")
         || (matches!(
             provider.as_str(),
@@ -4054,9 +4059,10 @@ pub(crate) async fn execute_agent_request(
     let registry = AgentProviderRegistry;
     let primary = registry.resolve(state, &provider, &model_id, &api_key, &base_url, &headers)?;
 
-    let fallback_enabled = request
-        .fallback_enabled
-        .unwrap_or(agent_cfg.fallback_enabled);
+    let fallback_enabled = !matches!(primary.provider_name.as_str(), "ollama" | "strata")
+        && request
+            .fallback_enabled
+            .unwrap_or(agent_cfg.fallback_enabled);
 
     info!(
         provider = %provider,
@@ -4079,7 +4085,13 @@ pub(crate) async fn execute_agent_request(
         },
     );
 
-    if airgapped_mode && !provider_allowed_in_airgap(&fallback_provider, &base_url) {
+    let fallback_enabled = fallback_enabled
+        && (!fallback_provider.trim().eq_ignore_ascii_case("ollama")
+            || state.ollama_provider.runtime_status().await.provider_ready);
+    if fallback_enabled
+        && airgapped_mode
+        && !provider_allowed_in_airgap(&fallback_provider, &base_url)
+    {
         return Err(AgentApiError::new(
             StatusCode::FORBIDDEN,
             "airgapped_block",
@@ -4094,9 +4106,7 @@ pub(crate) async fn execute_agent_request(
         run_agent_once(state, &agent_cfg, &request, primary, workspace.clone()).await;
     match primary_result {
         Ok(response) => Ok(response),
-        Err(err) if !fallback_enabled || provider == "strata" || err.error != "provider_error" => {
-            Err(err)
-        }
+        Err(err) if !fallback_enabled || err.error != "provider_error" => Err(err),
         Err(err) => {
             warn!("primary provider failed, trying fallback: {}", err.error);
             let fallback = registry.resolve(
@@ -4444,6 +4454,7 @@ pub async fn agent_stream(
 pub async fn agent_providers(
     State(state): State<super::AppState>,
 ) -> Result<Json<Vec<AgentProviderInfo>>, AgentApiError> {
+    let ollama_models = state.ollama_provider.cached_models().await;
     let mut providers = vec![
         AgentProviderInfo {
             id: "mlx".to_string(),
@@ -4484,17 +4495,12 @@ pub async fn agent_providers(
             name: "Ollama".to_string(),
             kind: "local".to_string(),
             requires_api_key: false,
-            supports_tool_calling: true,
+            supports_tool_calling: ollama_models.iter().any(|model| {
+                super::is_known_tool_ready_ollama_family(&model.id.to_ascii_lowercase())
+            }),
             supports_streaming: false,
             default_base_url: None,
-            models: state
-                .ollama_provider
-                .list_models()
-                .await
-                .unwrap_or_default()
-                .into_iter()
-                .map(|m| m.id)
-                .collect(),
+            models: ollama_models.into_iter().map(|m| m.id).collect(),
         },
         AgentProviderInfo {
             id: "strata".to_string(),
