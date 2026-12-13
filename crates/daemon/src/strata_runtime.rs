@@ -15,6 +15,9 @@ use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 mod release;
+mod strata_drafting;
+use strata_drafting::Decision;
+pub(crate) use strata_drafting::Drafting;
 
 const RELEASE: &str = "v0.2.29";
 const READY_TIMEOUT: Duration = Duration::from_secs(300);
@@ -47,6 +50,8 @@ struct OwnedServer {
     profile_prepare_duration_ms: u64,
     model_load_duration_ms: u64,
     launch_profile: LaunchProfile,
+    requested_drafting: Drafting,
+    decision: Decision,
     _directory: tempfile::TempDir,
 }
 
@@ -70,6 +75,7 @@ pub(crate) struct StrataStatus {
     /// Wall time from spawning the serve child to authenticated readiness.
     pub model_load_duration_ms: Option<u64>,
     launch_profile: Option<LaunchProfile>,
+    drafting_decision: Option<Decision>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -94,6 +100,10 @@ impl LaunchProfile {
                 .and_then(|pair| pair[1].as_str())
         };
         let configured_kv = match arg("--kv") {
+            // Control v0.2.29 omits --kv for Metal, whose only Qwen4 format is int8.
+            None if selection.family == "qwen4-35b-a3b" && profile["backend"] == "metal" => {
+                Some("int8")
+            }
             Some("int8") => Some("int8"),
             Some("fp8") => Some("fp8"),
             Some("fp16") => Some("fp16"),
@@ -109,6 +119,7 @@ impl LaunchProfile {
             };
         let configured_drafting = match profile["drafting"].as_str() {
             Some("dflash2") => Some("dflash2"),
+            _ if profile["mtp"] == false => Some("off"),
             _ if profile["qwen4_mtp"].is_string() => Some(if profile["qwen4_mtp_mode"] == "on" {
                 "mtp_on"
             } else {
@@ -174,7 +185,21 @@ impl StrataRuntime {
                 .owned
                 .as_ref()
                 .map(|server| server.launch_profile.clone()),
+            drafting_decision: state.owned.as_ref().map(|server| server.decision.clone()),
         }
+    }
+
+    pub(crate) async fn verified_status(&self) -> StrataStatus {
+        let _operation = self.operation.lock().await;
+        let mut status = self.status().await;
+        if let (Some(decision), Ok((url, Some(key)))) =
+            (&mut status.drafting_decision, self.connection().await)
+        {
+            let observed = strata_drafting::effective(&url, &key).await;
+            decision.effective = observed.map(|(mode, _)| mode);
+            decision.engine_generation = observed.and_then(|(_, generation)| generation);
+        }
+        status
     }
 
     pub(crate) async fn connection(&self) -> Result<(String, Option<String>), ProviderError> {
@@ -243,33 +268,22 @@ impl StrataRuntime {
         import_plan_output(&output)
     }
 
-    pub(crate) async fn start(&self, model: &Path) -> Result<StrataStatus, ProviderError> {
-        self.start_requested(model, None).await
-    }
-
-    pub(crate) async fn start_with_context(
+    pub(crate) async fn start(
         &self,
         model: &Path,
-        context: u32,
+        context: Option<u32>,
+        drafting: Option<Drafting>,
     ) -> Result<StrataStatus, ProviderError> {
-        if !(DEFAULT_CONTEXT..=131_072).contains(&context) {
+        if context.is_some_and(|n| !(DEFAULT_CONTEXT..=131_072).contains(&n)) {
             return Err(ProviderError::InvalidRequest {
                 details: "Strata context must be between 4096 and 131072 tokens".into(),
             });
         }
-        self.start_requested(model, Some(context)).await
-    }
-
-    async fn start_requested(
-        &self,
-        model: &Path,
-        context: Option<u32>,
-    ) -> Result<StrataStatus, ProviderError> {
         let model = model
             .canonicalize()
             .map_err(io_error("Resolve Strata model path"))?;
         let runtime = self.clone();
-        tokio::spawn(async move { runtime.start_owned(model, context).await })
+        tokio::spawn(async move { runtime.start_owned(model, context, drafting).await })
             .await
             .map_err(worker_error)?
     }
@@ -278,6 +292,7 @@ impl StrataRuntime {
         &self,
         model: PathBuf,
         context: Option<u32>,
+        drafting: Option<Drafting>,
     ) -> Result<StrataStatus, ProviderError> {
         let _operation = self.operation.lock().await;
         {
@@ -294,6 +309,11 @@ impl StrataRuntime {
                         "Stop the current Strata model before changing its context",
                     ));
                 }
+                if drafting.is_some_and(|mode| mode != server.requested_drafting) {
+                    return Err(unavailable(
+                        "Stop the current Strata model before changing drafting",
+                    ));
+                }
                 drop(state);
                 return Ok(self.status().await);
             }
@@ -302,8 +322,13 @@ impl StrataRuntime {
         let result = async {
             self.install_control(&token).await?;
             self.state.lock().await.phase = Some(Phase::Starting);
-            self.start_server(model, context.unwrap_or(DEFAULT_CONTEXT), &token)
-                .await
+            self.start_server(
+                model,
+                context.unwrap_or(DEFAULT_CONTEXT),
+                drafting.unwrap_or_default(),
+                &token,
+            )
+            .await
         }
         .await;
         self.end_operation(&token, result.as_ref().err()).await;
@@ -489,6 +514,7 @@ impl StrataRuntime {
         &self,
         model: PathBuf,
         context: u32,
+        requested_drafting: Drafting,
         token: &CancellationToken,
     ) -> Result<OwnedServer, ProviderError> {
         let plan = tokio::select! {
@@ -496,35 +522,97 @@ impl StrataRuntime {
             result = self.plan(&model) => result?,
         };
         let selection = ImportModel::parse(&plan)?;
+        let qwen4 = selection.family == "qwen4-35b-a3b";
+        if !qwen4 && requested_drafting != Drafting::Auto {
+            return Err(ProviderError::InvalidRequest {
+                details: "Drafting selection requires Qwen4-35B-A3B".into(),
+            });
+        }
         tokio::select! {
             _ = token.cancelled() => return Err(cancelled()),
             result = release::install_feed(&self.root) => result?,
         }
         let profile_identity =
             format!("{:x}", Sha256::digest(model.as_os_str().as_encoded_bytes()));
-        let profile_dir = self
+        let mut profile_dir = self
             .root
             .join("profiles")
             .join(format!("{profile_identity}-{context}"));
+        // Keep the original upstream-auto profile untouched by experiments.
+        if requested_drafting != Drafting::Auto {
+            profile_dir = profile_dir.with_file_name(format!(
+                "{profile_identity}-{context}-{}",
+                requested_drafting.name()
+            ));
+        }
         tokio::fs::create_dir_all(&profile_dir)
             .await
             .map_err(io_error("Create Strata profile folder"))?;
+        let directory =
+            tempfile::tempdir_in(&self.root).map_err(io_error("Create Strata run folder"))?;
+        let mut saved = None;
+        if qwen4 && requested_drafting == Drafting::Auto {
+            if let Ok(path) = profile_from_dir(&profile_dir) {
+                let bytes = tokio::fs::read(&path)
+                    .await
+                    .map_err(io_error("Read saved profile"))?;
+                let previous: Value = serde_json::from_slice(&bytes)
+                    .map_err(|_| unavailable("Invalid saved Strata profile"))?;
+                if strata_drafting::manual_profile(&previous) {
+                    // Setup rewrites its input. Preserve the original on disk.
+                    profile_dir = directory.path().join("prepare");
+                    tokio::fs::create_dir(&profile_dir)
+                        .await
+                        .map_err(io_error("Create temporary profile folder"))?;
+                    let name = path
+                        .file_name()
+                        .ok_or_else(|| unavailable("Missing profile name"))?;
+                    tokio::fs::write(profile_dir.join(name), bytes)
+                        .await
+                        .map_err(io_error("Copy saved profile"))?;
+                    saved = Some(previous);
+                }
+            }
+        }
         let prepare_started = Instant::now();
-        let profile = self
-            .prepare_profile(&selection, &profile_dir, context, token)
+        let mut profile = self
+            .prepare_profile(&selection, &profile_dir, context, requested_drafting, token)
             .await?;
         let profile_prepare_duration_ms = prepare_started.elapsed().as_millis() as u64;
-        let generated = tokio::fs::read(&profile)
+        let mut generated = tokio::fs::read(&profile)
             .await
             .ok()
             .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+        let mut decision = Decision::default();
+        if qwen4 {
+            let config = generated
+                .as_mut()
+                .filter(|cfg| cfg.is_object())
+                .ok_or_else(|| unavailable("Invalid generated Strata profile"))?;
+            if let Some(previous) = &saved {
+                strata_drafting::restore_preferences(previous, config);
+            }
+            let launch = LaunchProfile::from_generated(&selection, context, config);
+            decision = tokio::select! {
+                _ = token.cancelled() => return Err(cancelled()),
+                result = strata_drafting::decide(&self.root, &model, &launch, config, requested_drafting) =>
+                    result.map_err(|details| ProviderError::InvalidRequest { details })?,
+            };
+            if saved.is_some() || decision.mode != Drafting::Auto {
+                // Only the disposable copy is passed to serve. Keep Control's profile intact.
+                decision.mode.configure(config);
+                profile = directory.path().join("drafting-profile.json");
+                let bytes = serde_json::to_vec(config).map_err(|e| unavailable(e.to_string()))?;
+                tokio::fs::write(&profile, bytes)
+                    .await
+                    .map_err(io_error("Write drafting profile"))?;
+            }
+        }
         let launch_profile = LaunchProfile::from_generated(
             &selection,
             context,
             generated.as_ref().unwrap_or(&Value::Null),
         );
-        let directory =
-            tempfile::tempdir_in(&self.root).map_err(io_error("Create Strata run folder"))?;
         let ready = directory.path().join("ready.json");
         let port = loopback_port()?;
         let base_url = format!("http://127.0.0.1:{port}");
@@ -565,6 +653,18 @@ impl StrataRuntime {
         match ready_model {
             Ok((model_id, actual_context)) => {
                 let model_load_duration_ms = serve_started.elapsed().as_millis() as u64;
+                if qwen4 {
+                    if let Some((mode, generation)) =
+                        strata_drafting::effective(&base_url, &key).await
+                    {
+                        decision.effective = Some(mode);
+                        decision.engine_generation = generation;
+                    }
+                    if let Err(message) = decision.verify(context, actual_context) {
+                        let _ = stop_child(&mut child).await;
+                        return Err(unavailable(message));
+                    }
+                }
                 info!(%model_id, ?actual_context, ?launch_profile, profile_prepare_duration_ms,
                     serve_readiness_duration_ms = model_load_duration_ms, "Managed Strata is ready");
                 Ok(OwnedServer {
@@ -578,6 +678,8 @@ impl StrataRuntime {
                     profile_prepare_duration_ms,
                     model_load_duration_ms,
                     launch_profile,
+                    requested_drafting,
+                    decision,
                     _directory: directory,
                 })
             }
@@ -594,6 +696,7 @@ impl StrataRuntime {
         selection: &ImportModel,
         dir: &Path,
         context: u32,
+        drafting: Drafting,
         token: &CancellationToken,
     ) -> Result<PathBuf, ProviderError> {
         let log = dir.join("prepare.log");
@@ -627,7 +730,7 @@ impl StrataRuntime {
             // A fixed label in a per-model folder cannot alter any other model's configuration.
             command.args(["--custom-label", "MLX Pilot"]);
         }
-        command.args(selection.qwen4_setup_args());
+        command.args(selection.qwen4_setup_args(drafting));
         let mut child = command
             .spawn()
             .map_err(io_error("Prepare Strata profile"))?;
@@ -668,12 +771,12 @@ struct ImportModel {
 }
 
 impl ImportModel {
-    fn qwen4_setup_args(&self) -> Vec<&'static str> {
+    fn qwen4_setup_args(&self, drafting: Drafting) -> Vec<&'static str> {
         if self.family != "qwen4-35b-a3b" {
             return Vec::new();
         }
         // In local import mode Strata can use a compatible local sidecar, or continue without one.
-        let mut args = vec!["--mtp", "auto", "--effort", "off"];
+        let mut args = vec!["--mtp", drafting.mtp_arg(), "--effort", "off"];
         let model_dir = if self.source.is_dir() {
             self.source.as_path()
         } else {
@@ -989,16 +1092,27 @@ mod tests {
             custom: false,
         };
         assert_eq!(
-            model.qwen4_setup_args(),
+            model.qwen4_setup_args(Drafting::Auto),
             ["--mtp", "auto", "--effort", "off"]
         );
         std::fs::write(dir.path().join("Qwen4-35B-A3B-PLE-Q4.gguf"), []).unwrap();
         assert_eq!(
-            model.qwen4_setup_args(),
+            model.qwen4_setup_args(Drafting::Auto),
             ["--mtp", "auto", "--effort", "off", "--ple", "q4"]
         );
+        assert_eq!(
+            LaunchProfile::from_generated(&model, 8192, &json!({"backend":"metal"})).configured_kv,
+            Some("int8")
+        );
+        for (mode, arg) in [
+            (Drafting::Off, "off"),
+            (Drafting::Mtp, "on"),
+            (Drafting::Dflash2, "auto"),
+        ] {
+            assert_eq!(model.qwen4_setup_args(mode)[1], arg);
+        }
         model.family = "inkling-2-mini".into();
-        assert!(model.qwen4_setup_args().is_empty());
+        assert!(model.qwen4_setup_args(Drafting::Auto).is_empty());
     }
 
     #[test]
@@ -1051,7 +1165,7 @@ mod tests {
         let pack = dir.path().join("fixture.strata");
         std::fs::write(&pack, b"pack").unwrap();
         assert!(matches!(
-            runtime.start_with_context(&pack, 1).await,
+            runtime.start(&pack, Some(1), None).await,
             Err(ProviderError::InvalidRequest { .. })
         ));
         assert!(runtime.connection_for(&pack).await.is_err());

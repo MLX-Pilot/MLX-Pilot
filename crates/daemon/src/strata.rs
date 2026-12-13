@@ -18,7 +18,7 @@ use serde_json::Value;
 use tokio::sync::{mpsc, Mutex, Semaphore};
 
 use crate::chat_stream::ChatStreamEvent;
-use crate::strata_runtime::{StrataRuntime, StrataStatus};
+use crate::strata_runtime::{Drafting, StrataRuntime, StrataStatus};
 use crate::{AppError, AppState};
 
 pub struct StrataProvider {
@@ -560,6 +560,7 @@ async fn choices(provider: &StrataProvider, id: &str) -> ModelBackends {
 pub(crate) struct ModelSelection {
     model_id: String,
     context_size: Option<u32>,
+    drafting: Option<Drafting>,
 }
 
 #[derive(Deserialize)]
@@ -620,8 +621,22 @@ pub(crate) async fn set_model_backend(
     Ok(Json(result))
 }
 
-pub(crate) async fn status(State(state): State<AppState>) -> Json<StrataStatus> {
-    Json(state.strata_provider.runtime.status().await)
+#[derive(Deserialize)]
+pub(crate) struct StatusQuery {
+    #[serde(default)]
+    verify_drafting: bool,
+}
+
+pub(crate) async fn status(
+    State(state): State<AppState>,
+    Query(query): Query<StatusQuery>,
+) -> Json<StrataStatus> {
+    let runtime = &state.strata_provider.runtime;
+    Json(if query.verify_drafting {
+        runtime.verified_status().await
+    } else {
+        runtime.status().await
+    })
 }
 
 pub(crate) async fn install(State(state): State<AppState>) -> Result<Json<StrataStatus>, AppError> {
@@ -635,15 +650,10 @@ pub(crate) async fn start(
     let strata = &state.strata_provider;
     let artifact = strata.artifact(&selection.model_id)?;
     let _turn = strata.turn.lock().await;
-    let result = match selection.context_size {
-        Some(context) => {
-            strata
-                .runtime
-                .start_with_context(&artifact, context)
-                .await?
-        }
-        None => strata.runtime.start(&artifact).await?,
-    };
+    let result = strata
+        .runtime
+        .start(&artifact, selection.context_size, selection.drafting)
+        .await?;
     Ok(Json(result))
 }
 

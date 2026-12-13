@@ -7,12 +7,14 @@
 // Writes JSON to stdout. Runs one warm-up per model. Stops Strata before the comparison runs, if requested.
 
 import { readFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { createInterface } from "node:readline";
 import { Readable } from "node:stream";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const defaultPrompt = "In one short paragraph, explain why local inference tools measure prompt processing and answer generation separately.";
-const metricsKeys = ["prompt_tokens", "completion_tokens", "total_tokens", "prompt_tps", "generation_tps", "peak_memory_gb", "latency_ms"];
+const metricsKeys = ["prompt_tokens", "completion_tokens", "total_tokens", "prompt_tps", "generation_tps", "peak_memory_gb", "latency_ms", "decode_duration_ms", "prefill_duration_ms", "draft_tokens", "accepted_draft_tokens"];
 
 function positiveInteger(value, name) {
   const number = Number(value);
@@ -54,6 +56,7 @@ async function measureChat(daemon, modelId, prompt, maxTokens) {
   let firstOutputMs;
   let firstAnswerMs;
   const usage = {};
+  const hash = createHash("sha256");
   try {
     for await (const line of lines) {
       if (!line.trim()) continue;
@@ -62,6 +65,7 @@ async function measureChat(daemon, modelId, prompt, maxTokens) {
       if (event.event === "error") throw new Error(event.message || "Chat stream reported an error");
       if (typeof event.delta === "string" && event.delta.length) {
         if (event.event === "answer_delta" || event.event === "thinking_delta") firstOutputMs ??= elapsed;
+        if (event.event === "answer_delta") hash.update(event.delta);
         if (event.event === "answer_delta" && event.delta.trim()) firstAnswerMs ??= elapsed;
       }
       for (const key of metricsKeys) {
@@ -69,7 +73,7 @@ async function measureChat(daemon, modelId, prompt, maxTokens) {
       }
       if (event.event === "done") {
         if (firstAnswerMs === undefined) throw new Error("Chat completed without answer content");
-        return { client_first_output_ms: firstOutputMs, client_first_answer_ms: firstAnswerMs, client_completion_ms: elapsed, reported: usage };
+        return { client_first_output_ms: firstOutputMs, client_first_answer_ms: firstAnswerMs, client_completion_ms: elapsed, answer_sha256: hash.digest("hex"), reported: usage };
       }
     }
     throw new Error("Chat stream ended before completion");
@@ -79,19 +83,21 @@ async function measureChat(daemon, modelId, prompt, maxTokens) {
   }
 }
 
-async function main() {
-  const { values } = parseArgs({ options: {
+export async function smoke(args) {
+  const { values } = parseArgs({ args, options: {
     daemon: { type: "string", default: "http://127.0.0.1:11436" },
     model: { type: "string", multiple: true },
     compare: { type: "string", multiple: true, default: [] },
     repeats: { type: "string", default: "3" },
     context: { type: "string" },
+    drafting: { type: "string" },
+    "keep-running": { type: "boolean" },
     "prompt-file": { type: "string" },
     "max-tokens": { type: "string", default: "512" },
     help: { type: "boolean", short: "h" },
   } });
   if (values.help) {
-    console.log("node scripts/strata-hardware-smoke.mjs --model path/model.gguf [--daemon http://127.0.0.1:11436] [--compare llama::path/model.gguf] [--repeats 3] [--context 4096..131072] [--prompt-file file.txt] [--max-tokens 512]");
+    console.log("node scripts/strata-hardware-smoke.mjs --model path/model.gguf [--daemon http://127.0.0.1:11436] [--compare llama::path/model.gguf] [--repeats 3] [--context 4096..131072] [--prompt-file file.txt] [--max-tokens 512] [--drafting auto|off|mtp|dflash2] [--keep-running]");
     return;
   }
   if (!values.model?.length) throw new Error("Pass at least one installed Strata model with --model");
@@ -100,6 +106,9 @@ async function main() {
     || daemon.username || daemon.password || daemon.pathname !== "/" || daemon.search || daemon.hash) {
     throw new Error("--daemon must be a loopback HTTP origin");
   }
+  if (values.drafting !== undefined && !["auto", "off", "mtp", "dflash2"].includes(values.drafting)) throw new Error("Invalid --drafting");
+  if (values.drafting && (values.model.length !== 1 || values.compare.length)) throw new Error("Drafting benchmark requires one model and no --compare");
+  if (values["keep-running"] && !values.drafting) throw new Error("--keep-running requires --drafting");
   const repeats = positiveInteger(values.repeats, "--repeats");
   const maxTokens = positiveInteger(values["max-tokens"], "--max-tokens");
   const contextSize = values.context === undefined ? undefined : positiveInteger(values.context, "--context");
@@ -125,39 +134,72 @@ async function main() {
   for (const { id, artifact } of scenarios) {
     console.error(`Measuring ${id} (${repeats} runs after warm-up)`);
     const result = { model_id: id };
+    let ownedUrl;
     if (artifact !== undefined) {
       const previous = await (await request(daemon.origin, "/runtime/strata")).json();
+      if (values.drafting && !["not_installed", "stopped", "failed"].includes(previous.phase)) throw new Error("Stop Strata before each drafting run");
       const started = performance.now();
       const current = await (await request(daemon.origin, "/runtime/strata/start", {
-        model_id: artifact, context_size: contextSize,
+        model_id: artifact, context_size: contextSize, drafting: values.drafting,
       })).json();
       if (current.phase !== "ready") throw new Error(current.message || `Strata did not become ready for ${artifact}`);
       strataActive = true;
-      result.strata_start = { elapsed_ms: Math.round(performance.now() - started), previous_phase: previous.phase, version: current.version };
+      if (values.drafting) ownedUrl = current.base_url;
+      result.strata_start = { elapsed_ms: Math.round(performance.now() - started), previous_phase: previous.phase, version: current.version, context: current.context, launch_profile: current.launch_profile, drafting_decision: current.drafting_decision };
     } else if (strataActive) {
       const stopped = await (await request(daemon.origin, "/runtime/strata/stop", {})).json();
       if (stopped.phase !== "stopped") throw new Error(stopped.message || "Strata did not stop before the comparison");
       strataActive = false;
     }
 
-    result.warmup = await measureChat(daemon.origin, id, prompt, maxTokens);
-    result.samples = [];
-    for (let index = 0; index < repeats; index++) result.samples.push(await measureChat(daemon.origin, id, prompt, maxTokens));
-    result.client_first_output_ms = latencySummary(result.samples.map(sample => sample.client_first_output_ms));
-    result.client_first_answer_ms = latencySummary(result.samples.map(sample => sample.client_first_answer_ms));
-    result.client_completion_ms = latencySummary(result.samples.map(sample => sample.client_completion_ms));
-    if (artifact !== undefined) {
-      result.strata_telemetry_after_runs = await request(daemon.origin, "/runtime/strata/metrics")
-        .then(response => response.json())
-        .catch(error => ({ unavailable: error.message }));
+    try {
+      const decision = result.strata_start?.drafting_decision;
+      if (values.drafting && values.drafting !== "auto" &&
+          (decision?.effective !== values.drafting || decision.source !== "manual")) {
+        throw new Error("Strata did not confirm the requested drafting mode");
+      }
+      result.warmup = await measureChat(daemon.origin, id, prompt, maxTokens);
+      result.samples = [];
+      for (let index = 0; index < repeats; index++) result.samples.push(await measureChat(daemon.origin, id, prompt, maxTokens));
+      result.client_first_output_ms = latencySummary(result.samples.map(sample => sample.client_first_output_ms));
+      result.client_first_answer_ms = latencySummary(result.samples.map(sample => sample.client_first_answer_ms));
+      result.client_completion_ms = latencySummary(result.samples.map(sample => sample.client_completion_ms));
+      if (artifact !== undefined) {
+        result.strata_telemetry_after_runs = await request(daemon.origin, "/runtime/strata/metrics")
+          .then(response => response.json())
+          .catch(error => ({ unavailable: error.message }));
+      }
+      if (values.drafting) {
+        const after = await (await request(daemon.origin, "/runtime/strata?verify_drafting=true")).json();
+        const verified = after.drafting_decision;
+        if (!ownedUrl || after.phase !== "ready" || after.base_url !== ownedUrl ||
+            after.context !== result.strata_start.context || !decision || !verified ||
+            verified.fingerprint !== decision.fingerprint || verified.effective !== decision.effective ||
+            verified.engine_generation !== decision.engine_generation) {
+          throw new Error("Strata changed during the benchmark");
+        }
+        result.verified_drafting = verified;
+      }
+    } finally {
+      if (ownedUrl && !values["keep-running"]) {
+        const active = await (await request(daemon.origin, "/runtime/strata")).json();
+        if (active.base_url === ownedUrl) {
+          const stopped = await (await request(daemon.origin, "/runtime/strata/stop", {})).json();
+          if (stopped.phase !== "stopped") throw new Error("Strata did not stop after benchmark");
+        }
+      }
     }
     results.push(result);
   }
 
-  console.log(JSON.stringify({ repeats, max_tokens: maxTokens, strata_context_size: contextSize, prompt_bytes: Buffer.byteLength(prompt), results }, null, 2));
+  return { repeats, max_tokens: maxTokens, strata_context_size: contextSize, prompt_bytes: Buffer.byteLength(prompt), prompt_sha256: createHash("sha256").update(prompt).digest("hex"), requested_drafting: values.drafting, results };
 }
 
-main().catch(error => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  smoke(process.argv.slice(2)).then(report => {
+    if (report) console.log(JSON.stringify(report, null, 2));
+  }).catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}

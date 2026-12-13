@@ -54,6 +54,8 @@ On the RTX 5070, use current drivers satisfying the pinned CUDA 13 engine requir
 
 The runtime currently manages one model at a time. Changing the active model or its context requires stopping the existing instance. A new profile defaults to 4,096 context tokens and one slot. The runtime accepts requests for 4,096 to 131,072 context tokens, subject to the model and machine limits Strata reports. Multimodal input, managed caller-controlled accelerator tuning, automatic retry with exponential backoff, automatic migration of existing external runtimes, and throughput parity across macOS, Linux and Windows require separate implementation or qualification. Strata embeddings are not wired in. A successful plan is evidence of an artifact format the upstream recognizes, and the engine can still reject it at load time.
 
+For Qwen4 35B A3B, see [local drafting calibration](strata-drafting.md) to compare off, MTP and compatible DFlash2 runs for a specific machine, model and context.
+
 ### Reproduce the hardware test
 
 Start MLX-Pilot with the model folder visible to the catalog. Run the harness against its local daemon.

@@ -25,6 +25,16 @@ test("Strata is optional, stores model preferences, and rejects untrusted model 
   const status = await assertOkJson(base, "GET", "/runtime/strata");
   assert.equal(status.phase, "not_installed");
   assert.equal(status.version, null);
+  const verified = await assertOkJson(base, "GET", "/runtime/strata?verify_drafting=true");
+  assert.equal(verified.drafting_decision, null);
+  const badMode = await requestJson(base, "POST", "/runtime/strata/start", {
+    model_id: "model.gguf", context_size: 8192, drafting: "invalid",
+  });
+  assert.equal(badMode.status, 422);
+  const badContext = await requestJson(base, "POST", "/runtime/strata/start", {
+    model_id: "model.gguf", context_size: 2048, drafting: "mtp",
+  });
+  assert.equal(badContext.status, 400);
   const model = "llama::model.gguf";
   const modelRoute = `/models/backend?model_id=${encodeURIComponent(model)}`;
   const options = await assertOkJson(base, "GET", modelRoute);

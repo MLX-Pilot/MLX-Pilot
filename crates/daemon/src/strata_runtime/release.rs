@@ -97,7 +97,7 @@ pub(super) fn control_asset() -> Option<Asset> {
     })
 }
 
-const FEED: Asset = Asset {
+pub(super) const FEED: Asset = Asset {
     name: "strata-feed.json",
     bytes: 59231,
     sha256: "91623d89f1a76334c09b271fbbf08fbd1eaedfaf8f8762563e08db390e991cd3",
