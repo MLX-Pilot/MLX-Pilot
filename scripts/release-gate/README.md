@@ -15,12 +15,15 @@ fallback, window sizes, scale factors and both locales.
 
 Testing Windows packages requires the extracted binary with its resources,
 WebView2, Python 3.12+, Playwright, psutil, Ollama and a local `qwen3:0.6b`.
-Run once against the baseline and again with the new build.
+Run once against the baseline and again with the new build. To validate
+llama.cpp independently of Ollama, supply a local Qwen3 GGUF. The gate
+checks the idle catalog, activates only the requested backend and requires
+multiple answer deltas and multiple visible updates in the installed app.
 
 ```powershell
 python scripts/release-gate/desktop-inference.py $oldExe $oldOutput $ollama $models
 python scripts/release-gate/desktop-inference.py $newExe $newOutput $ollama $models --before "$oldOutput/report.json"
-python scripts/release-gate/desktop-inference.py $newExe $llamaOutput $ollama $models --llamacpp
+python scripts/release-gate/desktop-inference.py $newExe $llamaOutput --llamacpp --gguf $gguf
 ```
 
 Set `$ollama` to the Ollama executable and `$models` to the directory

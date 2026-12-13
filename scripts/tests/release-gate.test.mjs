@@ -151,7 +151,8 @@ test("CLI fixtures exit zero for GO and nonzero for partial NO-GO, honoring outp
       const runners = Object.fromEntries(blocks.map(b => [b.block, async () => b]));
       await runReleaseGateCli(${JSON.stringify(args)}, {runners});`;
     const result = spawnSync(process.execPath, ["--input-type=module", "--eval", code], {
-      windowsHide: true, encoding: "utf8", timeout: process.platform === "win32" ? 60_000 : 10_000,
+      // The child runs two sequential Git checks with a 60 s deadline each on Windows.
+    windowsHide: true, encoding: "utf8", timeout: process.platform === "win32" ? 135_000 : 10_000,
       env: { ...process.env, RELEASE_GATE_OUTPUT_DIR: partial ? path.join(directory, "unused") : outputDir },
     });
     assert.ifError(result.error);

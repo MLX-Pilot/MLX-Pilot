@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Windows release check. Requires playwright, psutil and a local Ollama model store.
+"""Windows release check. Requires playwright, psutil and a local model.
+
+For a standalone Windows build, pass --llamacpp --gguf PATH without Ollama.
 
 Use a fresh evidence directory per run. Only the isolated application's WebView2
 receives a loopback debugging port. Never attach to a running user instance.
@@ -123,6 +125,9 @@ def launch(binary, runtime, folder, state, attempt, pw, run, llamacpp=False):
                WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=(
                    f'--remote-debugging-port={cdp} --remote-debugging-address=127.0.0.1 '
                    '--disable-background-networking --disable-component-update'))
+    if llamacpp:
+        env.pop('APP_OLLAMA_SYSTEM_EXECUTABLE')
+        env['APP_LLAMACPP_EXTRA_ARGS'] = '-np 1 --slots -lv 4'
     started = clock()
     with (folder / f'console-{attempt}.log').open('w') as log_file:
         app = subprocess.Popen([str(binary)], env=env, cwd=state, stdout=log_file, stderr=log_file)
@@ -147,16 +152,27 @@ def launch(binary, runtime, folder, state, attempt, pw, run, llamacpp=False):
         page.set_default_timeout(60000)
         page.locator('#splash').wait_for(state='hidden', timeout=120000)
         run['visible_ms'] = round((clock() - started) * 1000)
+        startup_snapshot = reopen.request(base, '/runtime/startup')
+        # Only older reference binaries lack the new idle lifecycle.
+        if not llamacpp and not any(p.get('phase') == 'idle' for p in startup_snapshot['providers']) and 'install_path' not in startup_snapshot['providers'][0]:
+            run['legacy_startup'] = True
+        else:
+            run['idle'] = reopen.activate(base, provider)
         startup = wait(lambda: ready(base, folder / f'startup-{attempt}.json', provider), 210)
         run['ready_ms'] = round((clock() - started) * 1000)
         if not llamacpp:
             assert startup['pid'] in [p.pid for p in process.children()] and listen(startup['pid'], engine)
         run['runtime'] = {k: startup.get(k) for k in ('provider','version','pid','process_origin','gpu_name','backend')}
         assert reopen.request(base, '/health')['provider_ready']
+        if llamacpp:
+            assert not (state / 'ollama/runtime-state.json').exists()
         assert reopen.request(base, '/config')['local_provider'] == provider
         save(folder / f'hardware-{attempt}.json', reopen.request(base, '/api/hwfit/system'))
         print('Native readiness', run, flush=True)
         page.screenshot(path=folder / f'home-{attempt}.png')
+        # The catalog was read while idle. Reload the WebView after out-of-band activation.
+        page.reload(wait_until='domcontentloaded')
+        page.locator('#splash').wait_for(state='hidden', timeout=120000)
         page.locator('[data-panel=chat]').click()
         page.locator('#panel-chat.active').wait_for()
         toggle = page.locator('#web-search-toggle')
@@ -239,6 +255,7 @@ def details(events, streaming=True, compat=False):
     chunks = [e['delta'] for e in events if e['event'] == 'answer_delta']
     assert len(chunks) >= (2 if streaming else 1) and ''.join(chunks).strip(), events[-1:]
     done = events[-1]
+    assert sum(e['event'] in ('done', 'error') for e in events) == 1, events[-2:]
     assert done['event'] == 'done' and done['status'] == 'completed', done
     assert (done['completion_tokens'] > 0 and done['latency_ms'] > 0) if compat else done['generation_tps'] > 0, done
     return {**done, 'answer_deltas': len(chunks), 'answer': ''.join(chunks)}
@@ -338,8 +355,9 @@ def prepare():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
     parser.add_argument('evidence', type=Path)
-    parser.add_argument('ollama', type=Path)
-    parser.add_argument('models', type=Path)
+    parser.add_argument('ollama', type=Path, nargs='?')
+    parser.add_argument('models', type=Path, nargs='?')
+    parser.add_argument('--gguf', type=Path, help='Use a local Qwen3 GGUF without an Ollama installation')
     parser.add_argument('--before', type=Path)
     parser.add_argument('--repetitions', type=int, default=5)
     parser.add_argument('--smoke', action='store_true', help='Exercise functionality without collecting a benchmark')
@@ -348,12 +366,19 @@ def prepare():
     assert os.name == 'nt' and args.repetitions >= 3
     assert not args.llamacpp or not (args.before or args.smoke)
     args.binary = args.binary.resolve(strict=True)
-    args.ollama = args.ollama.resolve(strict=True)
+    if args.gguf:
+        if not args.llamacpp or args.ollama or args.models:
+            parser.error('--gguf replaces both Ollama paths and requires --llamacpp')
+        args.gguf = args.gguf.resolve(strict=True)
+    else:
+        if not args.ollama or not args.models:
+            parser.error('provide both Ollama paths or --llamacpp --gguf PATH')
+        args.ollama = args.ollama.resolve(strict=True)
     args.evidence = args.evidence.resolve()
     args.evidence.mkdir(parents=True, exist_ok=False)
     report = dict(status='FAIL', platform=platform.platform(), arch=platform.machine(),
-                  model=GGUF if args.llamacpp else MODEL, quantization='Q4_K_M',
-                  binary=str(args.binary), binary_sha256=sha(args.binary), ollama_sha256=sha(args.ollama),
+                  model=GGUF if args.llamacpp else MODEL, quantization=None if args.gguf else 'Q4_K_M',
+                  binary=str(args.binary), binary_sha256=sha(args.binary), ollama_sha256=sha(args.ollama) if args.ollama else None,
                   runs=[], samples={}, summaries={})
     return args, report
 
@@ -365,8 +390,16 @@ def profile(args, report):
     try:
         for directory in ('tmp', 'workspace', 'models', 'downloads', 'AppData/Local', 'AppData/Roaming'):
             (state / directory).mkdir(parents=True)
-        report['model_digest'] = copy_model(args.models, state / 'ollama/models')
-        if args.llamacpp:
+        if args.llamacpp and args.gguf:
+            with args.gguf.open('rb') as source:
+                if source.read(4) != b'GGUF':
+                    raise ValueError('Not a GGUF model')
+            report['model_digest'] = 'sha256:' + sha(args.gguf)
+            shutil.copyfile(args.gguf, state / 'models' / GGUF)
+            assert 'sha256:' + sha(state / 'models' / GGUF) == report['model_digest']
+        else:
+            report['model_digest'] = copy_model(args.models, state / 'ollama/models')
+        if args.llamacpp and not args.gguf:
             blob = report['model_digest'].replace(':', '-')
             (state / 'models' / GGUF).hardlink_to(state / 'ollama/models/blobs' / blob)
         yield state
@@ -542,7 +575,7 @@ def recovery(page, process, run, args):
     child.wait(30)
     assert listen(process.pid, int(base.rsplit(':', 1)[1]))
     run['failed_engine_pid'] = child.pid
-    reopen.request(base, '/runtime/startup/retry', {})
+    reopen.request(base, '/runtime/startup/retry', {'provider': 'ollama'})
     restarted = wait(lambda: next((p.pid for p in process.children() if p.pid != child.pid
                                    and p.name() == 'ollama.exe' and listen(p.pid, port)), None), 210)
     startup = wait(lambda: ready(base, args.evidence / 'recovery.json'), 210)
@@ -566,15 +599,20 @@ def main():
                 report['runs'].append(run)
                 with launch(args.binary, args.ollama, args.evidence, state, attempt, pw, run, args.llamacpp) as (page, process):
                     if args.before:
+                        assert 'idle' in run, 'The new build did not start idle'
                         assert run['choices'] == [OLLAMA_ID] and run['selected'] == OLLAMA_ID, run['choices']
                     if args.llamacpp:
                         run['completion'], report['payload'] = message(
-                            page, run['endpoint'], 'Reply with just the word HELLO. /no_think', model=run['selected'])
+                            page, run['endpoint'], PROMPT, model=run['selected'])
+                        assert run['completion']['dom_changes'] > 1, run['completion']
                         child = next(p for p in process.children() if p.name() == 'llama-server.exe')
                         assert Path(child.exe()).samefile(args.binary.parent / 'llamacpp/llama-server.exe')
                         assert listen(child.pid, int(run['engine'].rsplit(':', 1)[1]))
                         run['runtime'].update(pid=child.pid, sha256=sha(Path(child.exe())))
                         assert not run.get('exceptions'), run
+                        assert not (state / 'ollama/runtime-state.json').exists()
+                        log = state / 'tmp/mlx-pilot-llamacpp.log'
+                        shutil.copyfile(log, args.evidence / 'llamacpp.log')
                         page.screenshot(path=args.evidence / 'llama.png')
                         break
                     if attempt == 1:

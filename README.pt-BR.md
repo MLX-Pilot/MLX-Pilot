@@ -9,7 +9,7 @@
 Projeto em Rust para execucao local de LLMs com roteamento multi-provider:
 - MLX (Apple Silicon)
 - llama.cpp embutido (cross-platform via `llama-server` gerenciado pelo daemon)
-- Ollama (compatibilidade)
+- Ollama (opcional)
 
 Tambem oferece descoberta/download de modelos e interface desktop (Tauri).
 
@@ -20,10 +20,22 @@ as fontes locais e a geração dos ícones do aplicativo.
 
 O aplicativo abre em inglês por padrão. Use **Language / Idioma** na barra superior para alternar entre inglês e português do Brasil. A preferência é mantida após reiniciar. A interface recarrega ao trocar o idioma e o trabalho salvo continua disponível.
 
+## Executar um GGUF sem Ollama
+
+Ao abrir o MLX Pilot, o daemon local inicia. Você pode consultar biblioteca, configurações e histórico com os motores ociosos. Selecionar um modelo ou reabrir uma conversa não dispara o carregamento dos pesos.
+
+1. Baixe um GGUF compatível ou coloque o arquivo em `APP_MODELS_DIR` (normalmente `~/mlx-pilot-models` ou `MLX-Pilot-Data/models` no Windows portátil).
+2. Abra **Modelos → Instalados**. Localize o GGUF principal, escolha **llama.cpp** em **Motor de inferência** se necessário e clique em **Chat**.
+3. Envie uma pergunta. O primeiro pedido inicia o `llama-server` privado e carrega o modelo. A resposta aparece aos poucos. **Interromper geração** ou **Ctrl+.** cancela o pedido. O chat salva o texto recebido como resposta incompleta. O ícone ao lado das métricas copia a resposta em Markdown.
+
+**O Ollama é opcional.** Use **Modelos → Motores → Conectar Ollama** para conectar antes do primeiro envio. Se precisar da instalação gerenciada, confira a versão, o tamanho do download e o destino antes de confirmar **Instalar Ollama**. Um perfil salvo do Ollama mantém o endereço e o modelo. Se a conexão falhar, tente novamente nesse provedor ou escolha outro modelo.
+
+O [guia de desenvolvimento](README_DEV.pt-BR.md#provedores-sob-demanda) mostra exemplos da API e do empacotamento para Windows.
+
 ## Executar um modelo com o Strata
 
 1. Abra **Configurações → Strata** e instale o motor. O MLX Pilot baixa e verifica a versão fixada do Strata sob demanda.
-2. Em **Descobrir → Instalados**, abra as opções de motor de um modelo local. A verificação do Strata inspeciona o conjunto de arquivos GGUF ou o pacote nativo instalado e informa se o reconhece.
+2. Em **Modelos → Instalados**, abra as opções de motor de um modelo local. A verificação do Strata inspeciona o conjunto de arquivos GGUF ou o pacote nativo instalado e informa se o reconhece.
 3. Selecione **Strata** para o modelo e inicie o motor. Use o mesmo modelo no Chat ou no Agente. Os controles e a telemetria ficam em Configurações.
 
 O Strata usa os artefatos compatíveis no local em que já estão armazenados. Mantenha as partes do modelo e os arquivos auxiliares obrigatórios juntos. Consulte o [guia de integração e testes de hardware](docs/strata-integration.md) para os requisitos e as plataformas validadas.
@@ -152,14 +164,13 @@ Os vídeos da apresentação documentam plugins, edição e exportação; não m
 uma nova inferência desse modelo. O exemplo editorial do terceiro vídeo foi
 preparado por direção de arte assistida e tem procedência registrada no material.
 
-Com o MLX-Pilot aberto e seu Ollama gerenciado em execução:
+Para reproduzir esse perfil, conecte o Ollama em **Modelos → Motores**. Com o cliente `ollama` no PATH e o servidor gerenciado em execução na porta padrão, baixe o modelo.
 
 ```bash
 OLLAMA_HOST=http://127.0.0.1:11438 ollama pull qwen3.5:9b
 ```
 
-Depois clique em **Chat → Atualizar modelos** no Studio. O aplicativo valida a
-compatibilidade do Ollama e instala a versão aprovada quando necessário.
+Para um servidor externo, ajuste `OLLAMA_HOST` ao perfil antes do download. Atualize a lista em cache com `POST /runtime/startup/retry` e `{"provider":"ollama"}`. Depois clique em **Chat → Atualizar modelos** no Studio.
 
 ### Desenvolver um plugin com backend e frontend
 
@@ -450,7 +461,7 @@ Neste projeto, o daemon e um servidor HTTP local (por padrao `127.0.0.1:11435`) 
 - Integracao com Hugging Face para busca, detalhes e downloads.
 
 3. Interface desktop (Tauri)
-- App nativo com abas de Chat e Descobrir Modelos.
+- App nativo com abas de Chat e Modelos.
 
 ### Workspace Cargo
 
@@ -470,9 +481,9 @@ O repositorio e um workspace Rust com multiplas crates (core, providers e daemon
 - `POST /catalog/downloads`
 - `GET /catalog/downloads`
 - `GET /catalog/downloads/{job_id}`
-- Provider MLX para modelos locais via CLI (`python3 -m mlx_lm.generate`, por padrao).
+- Provedor MLX para modelos locais via CLI (`mlx_lm.generate` por padrão).
 - Provider llama.cpp embutido com `llama-server` gerenciado pelo daemon.
-- Provider Ollama para compatibilidade.
+- Provedor opcional do Ollama, ativado sob demanda.
 - UI desktop (Tauri + frontend estatico).
 
 ---
@@ -625,7 +636,6 @@ cargo install tauri-cli --locked
 
 - Rust 1.100.1 via `rustup` (versão usada na compilação da 0.1.5)
 - Ferramentas de build nativas do sistema
-- (Opcional) `scripts/run-desktop.sh` e `scripts/stop-daemon.sh` para fluxo rapido
 
 ---
 
@@ -637,49 +647,16 @@ cargo install tauri-cli --locked
 cargo run -p mlx-ollama-daemon
 ```
 
-### Opcao B: daemon + desktop
+### Desktop com daemon integrado
 
-#### Windows (PowerShell)
+Na raiz do repositório, execute o Tauri em um único terminal.
 
-Terminal 1:
-
-```powershell
-cd g:\ai\mlx-ollama-pilot
-cargo run -p mlx-ollama-daemon
-```
-
-Terminal 2:
-
-```powershell
-cd g:\ai\mlx-ollama-pilot\apps\desktop-ui\src-tauri
+```sh
+cd apps/desktop-ui/src-tauri
 cargo tauri dev
 ```
 
-Se estiver no **Developer Command Prompt for VS 2022** (`cmd`), use:
-
-```cmd
-cd /d g:\ai\mlx-ollama-pilot
-cargo run -p mlx-ollama-daemon
-```
-
-```cmd
-cd /d g:\ai\mlx-ollama-pilot\apps\desktop-ui\src-tauri
-cargo tauri dev
-```
-
-No `cmd`, `cd g:\...` pode nao trocar a unidade. Use `cd /d ...` (ou rode `g:` antes).
-
-#### macOS/Linux
-
-```bash
-./scripts/run-desktop.sh
-```
-
-Para parar o daemon:
-
-```bash
-./scripts/stop-daemon.sh
-```
+O próprio desktop inicia o daemon, normalmente na porta 11435. Para usar um daemon separado, defina `MLX_PILOT_DISABLE_EMBEDDED_DAEMON=1` antes de abrir o Tauri. Para testar a inicialização sob demanda, use o comando acima. O script legado `scripts/run-desktop.sh` pode instalar dependências e reiniciar o daemon.
 
 ---
 
@@ -692,6 +669,8 @@ cargo build -p mlx-ollama-daemon --release
 ```
 
 ### Desktop (Tauri)
+
+No Windows, prepare o motor antes do build. Consulte o [Guia do pacote Windows](README_DEV.pt-BR.md#motor-do-windows).
 
 ```bash
 cd apps/desktop-ui/src-tauri
@@ -726,9 +705,9 @@ Confira o arquivo baixado com `SHA256SUMS.txt`. Extraia todo o pacote portátil 
 |---|---|---|
 | `APP_BIND_ADDR` | `127.0.0.1:11435` | Endereco e porta do daemon |
 | `APP_LOCAL_PROVIDER` | `auto` | `auto`, `mlx`, `llamacpp` ou `ollama` |
-| `APP_MODELS_DIR` | `/Users/kaike/models` | Pasta raiz de modelos locais |
-| `APP_MLX_COMMAND` | `python3` | Comando base para inferencia |
-| `APP_MLX_PREFIX_ARGS` | `-m mlx_lm.generate` | Args antes do modelo/prompt |
+| `APP_MODELS_DIR` | `~/mlx-pilot-models` | Diretório local dos modelos |
+| `APP_MLX_COMMAND` | `mlx_lm.generate` | Comando do MLX, priorizando o ambiente `~/mlx-env` |
+| `APP_MLX_PREFIX_ARGS` | vazio | Argumentos antes do modelo e do prompt |
 | `APP_MLX_SUFFIX_ARGS` | vazio | Args apos o prompt |
 | `APP_MLX_TIMEOUT_SECS` | `900` | Timeout da inferencia |
 | `APP_MLX_AIRLLM_ENABLED` | `true` | Ativa fallback de memoria para modelos grandes (orquestrado no Rust) |
@@ -738,12 +717,14 @@ Confira o arquivo baixado com `SHA256SUMS.txt`. Extraia todo o pacote portátil 
 | `APP_MLX_AIRLLM_BACKEND` | `auto` | Backend do bridge: `auto`, `original` (AirLLM) ou `legacy` (mlx_lm) |
 | `APP_LLAMACPP_SERVER_BINARY` | `llama-server` | Binario do llama.cpp |
 | `APP_LLAMACPP_BASE_URL` | `http://127.0.0.1:11439` | URL do servidor llama.cpp |
-| `APP_LLAMACPP_AUTO_START` | `true` | Sobe `llama-server` automaticamente |
-| `APP_LLAMACPP_AUTO_INSTALL` | `true` | Tenta instalar llama.cpp automaticamente |
+| `APP_LLAMACPP_AUTO_START` | `true` | Permite iniciar `llama-server` ao solicitar inferência |
+| `APP_LLAMACPP_AUTO_INSTALL` | `true` | Permite obter o motor sob demanda. O desktop desativa essa opção por padrão ao encontrar o binário privado |
 | `APP_LLAMACPP_CONTEXT_SIZE` | `16384` | Context window |
 | `APP_LLAMACPP_GPU_LAYERS` | `999` | Camadas na GPU |
-| `APP_OLLAMA_BASE_URL` | `http://127.0.0.1:11434` | URL do Ollama |
-| `APP_REMOTE_DOWNLOADS_DIR` | `/Users/kaike/models` | Destino dos downloads do catalogo |
+| `APP_OLLAMA_BASE_URL` | `http://127.0.0.1:11438` | Endpoint gerenciado. Perfis existentes preservam o endereço configurado |
+| `APP_OLLAMA_AUTO_START` | `true` | Permite iniciar o Ollama gerenciado sob demanda. Use `false` para um servidor externo |
+| `APP_OLLAMA_AUTO_INSTALL` | `true` | Permite oferecer instalação gerenciada mediante confirmação |
+| `APP_REMOTE_DOWNLOADS_DIR` | `APP_MODELS_DIR` | Destino dos downloads do catálogo |
 | `APP_HF_API_BASE` | `https://huggingface.co` | Base da API Hugging Face |
 | `APP_HF_PYTHON` | venv ou `python3` | Python para ferramentas HF |
 | `APP_HF_TOKEN` | vazio | Token HF (modelos privados/gated) |

@@ -32,11 +32,26 @@ class InferenceEvidence(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 gate.canonical(dict(payload, model_id=other))
 
+    def test_llamacpp_profile_needs_no_ollama_and_preserves_source(self):
+        with TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            source = root / 'local.gguf'
+            source.write_bytes(b'GGUF test fixture')
+            args = SimpleNamespace(evidence=root, gguf=source, llamacpp=True)
+            with gate.profile(args, {}) as state:
+                self.assertFalse((state / 'ollama').exists())
+                self.assertEqual((state / 'models' / gate.GGUF).read_bytes(), source.read_bytes())
+            self.assertTrue(source.exists())
+            source.write_bytes(b'invalid')
+            with self.assertRaises(ValueError):
+                with gate.profile(args, {}):
+                    self.fail('accepted a non-GGUF file')
+
     def test_complete_stream_required(self):
         chunk = {'event': 'answer_delta', 'delta': 'hello'}
         done = {'event': 'done', 'status': 'completed', 'generation_tps': 42}
         self.assertEqual(gate.details([chunk, chunk, done])['answer_deltas'], 2)
-        for invalid in ([chunk, done], [chunk, chunk], [chunk, chunk, {**done, 'generation_tps': 0}]):
+        for invalid in ([chunk, done], [chunk, chunk], [chunk, chunk, done, done], [chunk, chunk, {**done, 'generation_tps': 0}]):
             with self.assertRaises(AssertionError):
                 gate.details(invalid)
         compat = {'event': 'done', 'status': 'completed', 'completion_tokens': 1, 'latency_ms': 5}

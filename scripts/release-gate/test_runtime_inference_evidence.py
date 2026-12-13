@@ -5,12 +5,28 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
 import unittest
+from unittest.mock import patch
 from urllib.error import HTTPError
 
 spec = importlib.util.spec_from_file_location(
     'runtime_reopen', Path(__file__).with_name('runtime-reopen.py'))
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
+
+
+class StartupTests(unittest.TestCase):
+    def test_explicit_activation_is_scoped_and_requires_idle(self):
+        for phase in ('idle', 'ready'):
+            state = {'app_ready': True, 'ready': False, 'providers': [{'phase': phase, 'ready': False}]}
+            with patch.object(gate, 'request', return_value=state) as request:
+                if phase == 'idle':
+                    gate.activate('base', 'ollama')
+                    request.assert_called_with('base', '/runtime/startup/retry',
+                                               {'provider': 'ollama', 'install': False}, timeout=60)
+                else:
+                    with self.assertRaises(AssertionError):
+                        gate.activate('base', 'ollama', install=True)
+                    self.assertFalse(any('/retry' in c.args[1] for c in request.call_args_list))
 
 
 class InferenceEvidenceTests(unittest.TestCase):

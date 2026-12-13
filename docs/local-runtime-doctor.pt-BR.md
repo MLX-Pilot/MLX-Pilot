@@ -2,10 +2,7 @@
 
 [English](local-runtime-doctor.md) · Português (Brasil)
 
-O daemon agora expõe um diagnóstico nativo do runtime local em:
-
-- `GET /runtime/doctor`
-- `POST /runtime/doctor`
+As rotas `GET /runtime/doctor` e `POST /runtime/doctor` executam um diagnóstico explícito. Elas podem chamar programas, acessar serviços e executar inferência. Para uma consulta passiva na abertura, use `GET /health` e `GET /runtime/startup`. Os motores começam em `idle`. Veja como preparar e cancelar cada [provedor sob demanda](../README_DEV.pt-BR.md#provedores-sob-demanda).
 
 ## Objetivo
 
@@ -16,14 +13,16 @@ O endpoint detecta e consolida:
 - modelos locais disponíveis
 - backend ativo recomendado
 - fallback chain
-- smoke test do backend ativo
+- teste de inferência quando o motor recomendado é Ollama e há um modelo elegível. Confira `validation.attempted` e `validation.success`. Para o llama.cpp, envie uma solicitação de chat com um GGUF separadamente.
 
 Além da resposta JSON, um snapshot do relatório é salvo em:
 
 - `%TEMP%/mlx-pilot-runtime-doctor-report.json` no Windows
 - `${TMPDIR:-/tmp}/mlx-pilot-runtime-doctor-report.json` em macOS/Linux
 
-## Comportamento de fallback
+## Recomendação do diagnóstico
+
+O diagnóstico sugere um motor conforme os modelos e provedores disponíveis. Um provedor escolhido explicitamente para o chat permanece selecionado mesmo se o pedido falhar. As listas abaixo indicam as preferências usuais do diagnóstico.
 
 ### macOS Apple Silicon
 
@@ -57,30 +56,27 @@ Prioridade:
 }
 ```
 
-## Auto-fixes seguros deste ciclo
+O padrão de `run_validation` é `true`. Use `false` para pular o teste de inferência. As demais verificações continuam ativas.
 
-- bootstrap do Ollama quando instalado mas offline
-- normalização do Python do AIRLLM para `py` em Windows
-- remoção do fallback implícito incorreto para `MLX` em hosts não suportados
-- correção da auto-instalação do `llama.cpp` no provider Windows
+## Ações do diagnóstico
 
-## Compatibilidade obrigatória do Ollama
+Com `apply_fixes: true`, o diagnóstico pode tentar iniciar um Ollama instalado se o servidor configurado estiver indisponível e o perfil permitir a inicialização. A aprovação de uma instalação usa as rotas de preparo do provedor. O diagnóstico também informa problemas com o alias do Python no Windows e verifica o executável do llama.cpp.
 
-O MLX-Pilot instala o Ollama **0.30.7** e aceita servidores estáveis no
+## Compatibilidade ao usar Ollama
+
+O Ollama é opcional. O instalador gerenciado usa **0.30.7**. O provedor aceita servidores estáveis no
 intervalo **>= 0.30.0 e < 0.31.0**. A versão mais recente publicada não é
 necessariamente compatível. A política fica em
 `crates/providers/ollama/src/runtime.rs`: ao atualizar a versão aprovada,
 revise também os limites de compatibilidade e os testes do provedor.
 
-A validação usa `GET /api/version` antes de listar ou excluir modelos e
-antes de gerar respostas, incluindo streaming, URLs configuradas manualmente
-e conexões que já estavam prontas. Versões incompatíveis, pré-lançamentos
+O provedor consulta `GET /api/version` no acesso ao serviço, inclusive na geração de respostas e no streaming. Na abertura, a lista de modelos do desktop usa o cache do Ollama sem conectar ao servidor. Versões incompatíveis, pré-lançamentos
 e respostas de versão inválidas são recusados antes da operação. Servidores
 configurados manualmente devem ser atualizados pelo responsável pelo endpoint.
 
-Com `APP_OLLAMA_AUTO_INSTALL=true` e `APP_OLLAMA_AUTO_START=true` (padrões),
-o runtime gerenciado substitui uma instalação de sistema incompatível pelo
-pacote aprovado. O pacote depende do sistema e da arquitetura: TGZ no macOS,
+Use **Modelos → Motores → Conectar Ollama** ou envie `{"provider":"ollama"}` a `POST /runtime/startup/retry`. Se o provedor gerenciado entrar em `install_required`, confira os detalhes do pacote antes de confirmar **Instalar Ollama**. Pela API, envie `{"provider":"ollama","install":true}` à mesma rota somente após aprovação. O padrão `APP_OLLAMA_AUTO_INSTALL=true` permite essa operação. Com `APP_OLLAMA_AUTO_START=false`, o provedor usa o servidor configurado como externo.
+
+Os formatos do pacote são TGZ no macOS,
 TAR.ZST no Linux e ZIP no Windows, com binários para ARM64 e x86-64.
 Bibliotecas e permissões de execução são preservadas. O pacote extraído só
 é ativado depois de confirmar a versão exata 0.30.7; uma instalação
@@ -101,7 +97,10 @@ Desativar a instalação automática não desativa a exigência de compatibilida
 
 ### Ollama
 
+Se o cliente de linha de comando estiver instalado, ajuste `OLLAMA_HOST` no terminal atual conforme o perfil. Este exemplo usa o endereço gerenciado.
+
 ```powershell
+$env:OLLAMA_HOST = "http://127.0.0.1:11438"
 ollama --version
 ollama list
 ollama run qwen3.5:9b "Reply with exactly OK."
@@ -109,9 +108,7 @@ ollama run qwen3.5:9b "Reply with exactly OK."
 
 ### llama.cpp no Windows
 
-```powershell
-winget install --id ggml.llama.cpp -e
-```
+O desktop pode usar seu `llama-server` privado. Para compilar o aplicativo, veja o [motor do Windows](../README_DEV.pt-BR.md#motor-do-windows). Os pacotes de CPU e Vulkan usam DLLs diferentes. Confira o dispositivo e as camadas efetivamente alocadas na GPU nos logs do servidor.
 
 ### Python alias do Windows
 

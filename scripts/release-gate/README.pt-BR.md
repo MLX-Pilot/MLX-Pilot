@@ -16,12 +16,15 @@ reduzido, retorno sem Canvas, dimensionamento e os dois idiomas.
 O teste do pacote Windows exige o executável extraído com os recursos ao
 lado, WebView2, Python 3.12+, Playwright, psutil, Ollama e o modelo local
 `qwen3:0.6b`. Execute uma vez com o pacote de referência e novamente com
-o novo, passando `--before` apenas na segunda execução.
+o novo, passando `--before` apenas na segunda execução. Para testar o
+llama.cpp sem Ollama, indique um GGUF local do Qwen3. O teste confere o
+catálogo em repouso, ativa apenas o provedor escolhido e exige vários
+trechos de resposta e atualizações visíveis no aplicativo instalado.
 
 ```powershell
 python scripts/release-gate/desktop-inference.py $exeAnterior $saidaAnterior $ollama $modelos
 python scripts/release-gate/desktop-inference.py $exeNovo $saidaNova $ollama $modelos --before "$saidaAnterior/report.json"
-python scripts/release-gate/desktop-inference.py $exeNovo $saidaLlama $ollama $modelos --llamacpp
+python scripts/release-gate/desktop-inference.py $exeNovo $saidaLlama --llamacpp --gguf $gguf
 ```
 
 Em `$ollama`, informe o executável do Ollama. Em `$modelos`, informe a pasta

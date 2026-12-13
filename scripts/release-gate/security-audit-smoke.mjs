@@ -22,7 +22,6 @@ import {
   statMode,
   stopDaemon,
   waitForHealth,
-  writeExecutable,
   writeJson,
 } from "./_lib.mjs";
 
@@ -44,8 +43,12 @@ async function checkChatInputs(baseUrl, llama, agentProvider) {
     const control = await requestJson(baseUrl, "POST", route, { model_id: model, messages: message("Olá\nOlá") },
       process.platform === "win32" ? { timeoutMs: 90_000 } : {});
     const modelCalls = calls() - before;
+    const frames = route === "/chat" ? [] : control.text.trim().split("\n").map((line) => JSON.parse(line));
+    const deltas = frames.filter((frame) => frame.event === "answer_delta");
     const complete = route === "/chat" ? control.payload?.message?.content === "gate-ready"
-      : control.text.split("\n").filter(Boolean).map((line) => JSON.parse(line)).some((frame) => frame.event === "done");
+      : deltas.length === 2 && deltas.map((frame) => frame.delta).join("") === "gate-ready"
+        && frames.filter((frame) => frame.event === "done").length === 1
+        && frames.at(-1).event === "done" && frames.at(-1).completion_tokens === 2;
     checks.push({ route, input: "valid multiline", status: control.status, model_calls: modelCalls,
       passed: control.status === 200 && complete && modelCalls === 1 });
     await reject(route, "no messages", { model_id: model, messages: [] }, "messages cannot be empty");
@@ -86,18 +89,22 @@ export async function runSecurityAuditSmoke() {
       toolCallArguments: { command: "git --version" },
       finalPrefix: "policy-allow",
     });
-    // The test owns the loopback model server. The launcher's successful return
-    // leaves the already-listening fixture in place on each platform.
-    llama = await startJsonServer(({ req }) => {
+    // Use the explicit external endpoint. The daemon must not spawn a competing server.
+    llama = await startJsonServer(async ({ req, body, res }) => {
       if (req.url === "/health") return { body: { status: "ok" } };
       if (req.method === "POST" && req.url === "/v1/chat/completions") {
+        if (body.stream) {
+          res.writeHead(200, { "content-type": "text/event-stream" });
+          res.write('data: {"choices":[{"delta":{"content":"ga');
+          await new Promise((resolve) => setImmediate(resolve));
+          res.write('te-"}}]}\r\n\r\ndata: {"choices":[{"delta":{"content":"ready"},"finish_reason":"stop"}]}\n\n');
+          res.end('data: {"choices":[],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}\n\ndata: [DONE]\n\n');
+          return;
+        }
         return { body: { choices: [{ message: { role: "assistant", content: "gate-ready" } }] } };
       }
       return { status: 404 };
     }, "security-chat-provider");
-    const windows = process.platform === "win32";
-    const launcher = path.join(harness.root, windows ? "fixture-server.cmd" : "fixture-server");
-    await writeExecutable(launcher, windows ? "@exit /b 0\r\n" : "#!/bin/sh\nexit 0\n");
     const modelsDir = path.join(harness.root, "models");
     await fs.mkdir(modelsDir, { recursive: true });
     await fs.writeFile(path.join(modelsDir, "fixture.gguf"), "HTTP model fixture");
@@ -109,7 +116,7 @@ export async function runSecurityAuditSmoke() {
       workspace: harness.workspace,
       settingsPath: harness.settingsPath,
       port: daemonPort,
-      llamaFixture: { port: llama.port, launcher },
+      llamaFixture: { port: llama.port },
       env: { TMPDIR: temporary, TMP: temporary, TEMP: temporary },
       name: "release-gate-security",
     });

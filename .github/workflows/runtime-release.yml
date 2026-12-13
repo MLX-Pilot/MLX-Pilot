@@ -150,6 +150,9 @@ jobs:
         with:
           workspaces: apps/desktop-ui/src-tauri -> target
           cache-on-failure: true
+      - name: Stage verified Windows CPU engine
+        shell: pwsh
+        run: ./scripts/fetch-llama-engine.ps1 -Variant cpu
       - name: Build NSIS installer
         working-directory: apps/desktop-ui
         shell: pwsh

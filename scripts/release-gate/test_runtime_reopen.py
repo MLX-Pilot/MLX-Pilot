@@ -1,8 +1,10 @@
 """Regression tests for the installed desktop readiness evidence."""
 import importlib.util
+import io
 import json
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
     'runtime_reopen', Path(__file__).with_name('runtime-reopen.py'))
@@ -17,6 +19,26 @@ def record(endpoint=BASE, event='webview_daemon_connected', launch_id=LAUNCH):
     return '1778200000000 [INFO] event: ' + json.dumps({
         'event': event, 'endpoint': endpoint, 'launch_id': launch_id,
     }) + '\n'
+
+
+class LinuxStartupTests(unittest.TestCase):
+    def test_only_requested_model_starts_ollama(self):
+        spec = importlib.util.spec_from_file_location(
+            'linux_smoke', Path(__file__).with_name('linux-package-smoke.py'))
+        smoke = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(smoke)
+
+        def state(ready):
+            return io.BytesIO(json.dumps({'daemon_ready': True, 'provider_ready': ready}).encode())
+
+        with patch.object(smoke, 'urlopen', side_effect=[state(False), state(False),
+                                                         io.BytesIO(b'{}'), state(True)]) as call:
+            self.assertFalse(smoke.wait_for_runtime(BASE, None)['provider_ready'])
+            self.assertEqual(call.call_count, 1)
+            self.assertTrue(smoke.wait_for_runtime(BASE, 'qwen3:0.6b')['provider_ready'])
+            request = call.call_args_list[2].args[0]
+            self.assertEqual(request.full_url, BASE + '/runtime/startup/retry')
+            self.assertEqual(json.loads(request.data), {'provider': 'ollama'})
 
 
 class WebviewConnectionTests(unittest.TestCase):

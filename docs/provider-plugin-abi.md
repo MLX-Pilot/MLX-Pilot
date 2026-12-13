@@ -44,7 +44,7 @@ O provider requer `compute`. Para inferência remota, o host exige autorização
 | --- | --- |
 | MLX executa o runtime local; a rota de streaming usa `spawn_chat_stream`. | Manter o acesso ao processo e aos pesos no backend nativo. O provider WASM precisa de uma capacidade explícita do host para usar um motor local. |
 | Ollama usa HTTP, oferece `chat_with_tools_with_runtime` e o daemon lê o fluxo com `begin_chat_stream`. | Mapear definições de ferramenta e deltas preservando os limites do broker. O broker de plugins atual expõe respostas HTTP completas e não transmite um fluxo HTTP incremental. |
-| llama.cpp chama o binário local. O daemon adapta a resposta completa em `spawn_provider_compat_stream`. | Apresentar o resultado final quando o provider declara `streaming: false`. A capacidade de streaming descreve deltas produzidos pelo guest. |
+| llama.cpp usa `llama-server` sob demanda. `spawn_llamacpp_stream` converte SSE em NDJSON incremental. O fechamento da conexão cancela o pedido. | Apresentar o resultado final quando o provider declara `streaming: false`. A capacidade de streaming descreve deltas produzidos pelo guest. |
 | O agente resolve IDs conhecidos em `AgentProviderRegistry`; o core exige `provider_id() -> &'static str`. | Introduzir registro por workspace e identidade com vida útil adequada para IDs carregados antes de ligar a ABI ao roteamento. Resolver a mesma identidade no chat e no agente. |
 | `Package::invoke` valida uma ferramenta e cria uma instância por invocação. O SDK 2 publica ferramentas e frontends. | Acrescentar um adaptador próprio com limites de tokens, bytes, combustível, tempo e operações concorrentes. Usar os limites atuais do runtime como teto. SDK e instalador precisarão distinguir os dois tipos de pacote. |
 

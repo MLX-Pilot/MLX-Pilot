@@ -105,6 +105,17 @@ def webview_connected(log_text, daemon_base, launch_id):
     return False
 
 
+def activate(base, provider, *, install=False):
+    # A read-only client must not start any engine or trigger discovery.
+    for route in ('/health', '/models', '/models/all', '/agent/providers'):
+        request(base, route, timeout=30)
+    initial = request(base, '/runtime/startup')
+    assert initial['app_ready'] and not initial['ready'], initial
+    assert all(p['phase'] == 'idle' and not p['ready'] for p in initial['providers']), initial
+    request(base, '/runtime/startup/retry', {'provider': provider, 'install': install}, timeout=60)
+    return initial
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
@@ -153,6 +164,18 @@ def main():
                 started = time.monotonic()
                 try:
                     deadline = started + (1500 if attempt == 1 else 120)
+                    while time.monotonic() < deadline:
+                        assert app.poll() is None, f'Desktop exited with {app.returncode}'
+                        if desktop_log.exists() and webview_connected(desktop_log.read_text(errors='replace'), daemon_base, launch_id):
+                            current['webview_connected'] = True
+                            break
+                        time.sleep(.25)
+                    else:
+                        raise AssertionError('Native WebView did not connect to the embedded daemon')
+                    current['interactive_seconds'] = round(time.monotonic() - started, 3)
+                    initial = activate(daemon_base, 'ollama', install=attempt == 1)
+                    (evidence / f'startup-idle-{attempt}.json').write_text(json.dumps(initial, indent=2))
+                    current['phases'].append('idle')
                     ready = False
                     while time.monotonic() < deadline:
                         assert app.poll() is None, f'Desktop exited with {app.returncode}'
@@ -164,7 +187,7 @@ def main():
                             if not current['phases'] or current['phases'][-1] != phase:
                                 current['phases'].append(phase)
                                 print(f'Launch {attempt}: {phase}', flush=True)
-                            if phase in ('failed', 'cancelled'):
+                            if phase in ('failed', 'cancelled', 'install_required'):
                                 raise AssertionError(ollama.get('error') or ollama)
                             ready = ollama['ready']
                             if ready:
@@ -175,17 +198,6 @@ def main():
                     assert ready, 'Managed Ollama did not become ready before the QA deadline'
                     current['runtime_api_ready'] = True
                     current['ready_after_seconds'] = round(time.monotonic() - started, 2)
-                    deadline = time.monotonic() + 30
-                    while time.monotonic() < deadline:
-                        assert app.poll() is None, f'Desktop exited with {app.returncode}'
-                        if desktop_log.exists():
-                            log_text = desktop_log.read_text(errors='replace')
-                            if webview_connected(log_text, daemon_base, launch_id):
-                                current['webview_connected'] = True
-                                break
-                        time.sleep(.5)
-                    else:
-                        raise AssertionError('Native WebView did not connect to the embedded daemon')
                     active = json.loads((runtime / 'active.json').read_text())
                     runtime_state = json.loads((runtime / 'runtime-state.json').read_text())
                     assert runtime_state['provider_ready'] and runtime_state['process_origin'] == 'managed'
@@ -207,6 +219,9 @@ def main():
                         'messages': [{'role': 'user', 'content': 'Say hello in one short sentence. /no_think'}],
                         'options': {'temperature': 0, 'max_tokens': 128, 'thinking': False},
                     }, current, 'chat', timeout=180)
+                    snapshot = json.loads((runtime / 'runtime-state.json').read_text())
+                    assert snapshot['provider_ready'] and snapshot['model_available'] and snapshot['model_warmup_succeeded'], snapshot
+                    assert snapshot['selected_model'] == args.model, snapshot
                     current['answer'] = answer['message']['content']
                     current['status'] = 'pass'
                 finally:
