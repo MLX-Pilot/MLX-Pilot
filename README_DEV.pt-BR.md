@@ -247,6 +247,7 @@ Para reproduzir o processo de validação, consulte a [guia do release gate](scr
 | `APP_LLAMACPP_AUTO_INSTALL` | `true` | Permite obter o motor sob demanda. O desktop desativa essa opção por padrão ao encontrar o binário privado |
 | `APP_LLAMACPP_CONTEXT_SIZE` | `16384` | Context window |
 | `APP_LLAMACPP_GPU_LAYERS` | `999` | Camadas na GPU |
+| `APP_LLAMACPP_EXTRA_ARGS` | vazio | No Windows com uma única GPU NVIDIA via Vulkan, o motor gerenciado usa lotes de 64 e desativa CoopMat2 para agilizar o cancelamento. Isso pode reduzir a velocidade de leitura de prompts. Definir lote ou dispositivo manualmente desativa esse ajuste. Exemplo de lote padrão do b9601 com `-b 2048 -ub 512` |
 | `APP_OLLAMA_BASE_URL` | `http://127.0.0.1:11438` | Endpoint gerenciado. Perfis existentes preservam o endereço configurado |
 | `APP_OLLAMA_AUTO_START` | `true` | Permite iniciar o Ollama gerenciado sob demanda. Use `false` para um servidor externo |
 | `APP_OLLAMA_AUTO_INSTALL` | `true` | Permite oferecer instalação gerenciada mediante confirmação |

@@ -192,13 +192,13 @@ impl LlamaCppProvider {
         let server_binary = self.prepare_runtime().await?;
         // A cancelled or failed cold start drops the provisional child and its Windows job.
         let mut pending = ServerState::default();
-        drop(reserved);
         self.spawn_server_locked(
             &mut pending,
             &server_binary,
             model_path,
             &expected_model,
             context_size,
+            reserved,
         )
         .await?;
 
@@ -336,6 +336,7 @@ impl LlamaCppProvider {
         model_path: &Path,
         model_name: &str,
         context_size: u32,
+        reserved: tokio::net::TcpListener,
     ) -> Result<(), ProviderError> {
         let (host, port) = extract_host_port(&self.cfg.base_url)?;
         let log_path = std::env::temp_dir().join("mlx-pilot-llamacpp.log");
@@ -365,9 +366,19 @@ impl LlamaCppProvider {
             .arg(self.cfg.gpu_layers.to_string())
             .kill_on_drop(true);
 
-        for arg in &self.cfg.extra_args {
-            command.arg(arg);
+        #[cfg(windows)]
+        if [
+            "LLAMA_ARG_BATCH",
+            "LLAMA_ARG_UBATCH",
+            "LLAMA_ARG_DEVICE",
+            "LLAMA_ARG_N_GPU_LAYERS",
+        ]
+        .iter()
+        .all(|key| std::env::var_os(key).is_none())
+        {
+            configure_vulkan_prefill(&mut command, binary, &self.cfg).await;
         }
+        command.args(&self.cfg.extra_args);
 
         match stdout_file {
             Some(file) => {
@@ -395,6 +406,7 @@ impl LlamaCppProvider {
             port
         );
 
+        drop(reserved);
         let child = command.spawn().map_err(|source| ProviderError::Io {
             context: format!("falha iniciando '{binary}' para {}", model_path.display()),
             source,
@@ -592,6 +604,10 @@ impl LlamaCppProvider {
         });
         if stream {
             payload["stream_options"] = json!({"include_usage": true});
+            if self.cfg.auto_start {
+                // Writes between prompt batches let llama-server notice a dropped stream before decode.
+                payload["return_progress"] = json!(true);
+            }
         }
         if !request.options.stop.is_empty() {
             payload["stop"] = json!(request.options.stop);
@@ -852,6 +868,60 @@ fn should_skip_model_dir(name: &str) -> bool {
             | ".venv"
             | "venv"
     )
+}
+
+#[cfg(windows)]
+async fn configure_vulkan_prefill(cmd: &mut Command, binary: &str, cfg: &LlamaCppProviderConfig) {
+    if cfg.gpu_layers == 0
+        || cfg.extra_args.iter().any(|arg| {
+            matches!(
+                arg.split_once('=')
+                    .map_or(arg.as_str(), |(key, _)| key)
+                    .replace('_', "-")
+                    .as_str(),
+                "-b" | "--batch-size"
+                    | "-ub"
+                    | "--ubatch-size"
+                    | "-dev"
+                    | "--device"
+                    | "-ngl"
+                    | "--gpu-layers"
+                    | "--n-gpu-layers"
+            )
+        })
+        || (!matches!(binary, "llama-server" | "llama-server.exe")
+            && !Path::new(binary)
+                .with_file_name("ggml-vulkan.dll")
+                .is_file())
+    {
+        return;
+    }
+
+    let mut probe = Command::new(binary);
+    silence_console(&mut probe);
+    probe.arg("--list-devices").kill_on_drop(true);
+    let Ok(Ok(output)) = tokio::time::timeout(Duration::from_secs(2), probe.output()).await else {
+        return;
+    };
+    let listing = String::from_utf8_lossy(&output.stdout);
+    let mut devices = listing
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty());
+    if output.status.success()
+        && devices.next() == Some("Available devices:")
+        && devices
+            .next()
+            .is_some_and(|line| line.starts_with("Vulkan0: NVIDIA "))
+        && devices.next().is_none()
+    {
+        // b9601 drains cancellations between logical batches. The first large
+        // coopmat2 batch can occupy the slot for tens of seconds on NVIDIA.
+        cmd.args(["--batch-size", "64"]);
+        if std::env::var_os("GGML_VK_DISABLE_COOPMAT2").is_none() {
+            cmd.env("GGML_VK_DISABLE_COOPMAT2", "1");
+        }
+    }
 }
 
 fn extract_host_port(base_url: &str) -> Result<(String, u16), ProviderError> {
@@ -1189,6 +1259,7 @@ mod runtime_discovery_tests {
                 let request: Value = serde_json::from_slice(&body).unwrap();
                 assert_eq!(request["stream"], true);
                 assert_eq!(request["stream_options"]["include_usage"], true);
+                assert!(request.get("return_progress").is_none());
                 assert_eq!(request["chat_template_kwargs"]["enable_thinking"], false);
                 assert_eq!(request["max_tokens"], 64);
                 conn.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\ndata: {}\n\n").await.unwrap();
@@ -1254,6 +1325,56 @@ mod runtime_discovery_tests {
         );
         assert_eq!(candidates[1], "llama-server");
         assert!(candidates[2].contains("cpu"));
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn vulkan_prefill_preserves_manual_settings_and_other_devices() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("devices.cmd");
+        std::fs::write(root.path().join("ggml-vulkan.dll"), []).unwrap();
+        let nvidia = "Vulkan0: NVIDIA GeForce RTX 5070";
+        for (listing, layers, args, tune) in [
+            (nvidia, 999, "-np 1 --slots", true),
+            (nvidia, 0, "", false),
+            (nvidia, 999, "-b 512", false),
+            (nvidia, 999, "--batch-size=256", false),
+            (nvidia, 999, "--ubatch-size 128", false),
+            (nvidia, 999, "--ubatch_size 128", false),
+            (nvidia, 999, "--n_gpu_layers=0", false),
+            (nvidia, 999, "-ub 128", false),
+            (nvidia, 999, "--device none", false),
+            (nvidia, 999, "-ngl 0", false),
+            ("Vulkan0: AMD Radeon", 999, "", false),
+            ("CUDA0: NVIDIA GeForce RTX 5070", 999, "", false),
+            ("Vulkan0: NVIDIA GPU\r\necho Vulkan1: Other", 999, "", false),
+        ] {
+            std::fs::write(
+                &file,
+                format!("@echo off\r\necho Available devices:\r\necho {listing}\r\n"),
+            )
+            .unwrap();
+            let cfg = LlamaCppProviderConfig {
+                gpu_layers: layers,
+                extra_args: args.split_whitespace().map(String::from).collect(),
+                ..Default::default()
+            };
+            let mut cmd = Command::new(&file);
+            configure_vulkan_prefill(&mut cmd, file.to_str().unwrap(), &cfg).await;
+            let cmd = cmd.as_std();
+            if tune {
+                assert!(cmd.get_args().eq(["--batch-size", "64"]));
+                if std::env::var_os("GGML_VK_DISABLE_COOPMAT2").is_none() {
+                    assert!(cmd
+                        .get_envs()
+                        .any(|(name, value)| name == "GGML_VK_DISABLE_COOPMAT2"
+                            && value == Some("1".as_ref())));
+                }
+            } else {
+                assert_eq!(cmd.get_args().count(), 0);
+                assert_eq!(cmd.get_envs().count(), 0);
+            }
+        }
     }
 
     #[cfg(windows)]

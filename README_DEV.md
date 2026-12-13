@@ -248,6 +248,7 @@ To reproduce validation, see the [release gate guide](scripts/release-gate/READM
 | `APP_LLAMACPP_AUTO_INSTALL` | `true` | Allows provisioning on demand. Desktop disables this by default when it finds the bundled binary |
 | `APP_LLAMACPP_CONTEXT_SIZE` | `16384` | Context window |
 | `APP_LLAMACPP_GPU_LAYERS` | `999` | Layers on the GPU |
+| `APP_LLAMACPP_EXTRA_ARGS` | empty | On Windows with a single NVIDIA Vulkan GPU, the managed engine uses batches of 64 and disables CoopMat2 for faster cancellation. This can slow prompt processing. Explicit batch or device options bypass this tuning. Use `-b 2048 -ub 512` for the b9601 batch defaults |
 | `APP_OLLAMA_BASE_URL` | `http://127.0.0.1:11438` | Managed endpoint. Saved profiles keep their configured URL |
 | `APP_OLLAMA_AUTO_START` | `true` | Allows the managed process to start on demand. Set to `false` for an external server |
 | `APP_OLLAMA_AUTO_INSTALL` | `true` | Allows a managed installation after explicit approval |

@@ -165,6 +165,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn prefill_progress_is_not_an_answer_or_a_first_token() {
+        let data = concat!(
+            "data: {\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":null}}],",
+            "\"prompt_progress\":{\"total\":3052,\"processed\":64,\"cache\":3}}\n\n",
+            "data: [DONE]\n\n"
+        );
+        let mut input = axum::http::Response::new(data.to_owned()).into();
+        let (tx, mut events) = mpsc::channel(4);
+        forward(&mut input, &tx, Instant::now(), true)
+            .await
+            .unwrap();
+        let done = events.recv().await.unwrap();
+        assert_eq!(done.event, "done");
+        assert!(done.timings.time_to_first_token_ms.is_none());
+        assert!(done.timings.time_to_first_answer_ms.is_none());
+        assert!(events.try_recv().is_err());
+    }
+
+    #[tokio::test]
     async fn fragmented_sse_emits_before_done_and_preserves_native_timings() {
         let (input, chunks) = mpsc::channel(8);
         let (tx, mut events) = mpsc::channel(8);
