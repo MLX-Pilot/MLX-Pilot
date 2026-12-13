@@ -612,8 +612,8 @@ impl LlamaCppProvider {
         if !request.options.stop.is_empty() {
             payload["stop"] = json!(request.options.stop);
         }
-        if let Some(thinking) = request.options.thinking {
-            payload["chat_template_kwargs"] = json!({"enable_thinking": thinking});
+        if let Some(kwargs) = request.options.chat_template_kwargs() {
+            payload["chat_template_kwargs"] = kwargs;
         }
         if request.options.json_mode == Some(true) {
             payload["response_format"] = json!({"type": "json_object"});
@@ -734,15 +734,16 @@ impl ModelProvider for LlamaCppProvider {
             source: io::Error::other(source.to_string()),
         })?;
 
-        let answer = extract_chat_content(&body);
+        let message = extract_chat_message(&body);
         let prompt_tokens = body
             .pointer("/usage/prompt_tokens")
             .and_then(Value::as_u64)
             .unwrap_or(0) as usize;
-        let completion_tokens =
-            body.pointer("/usage/completion_tokens")
-                .and_then(Value::as_u64)
-                .unwrap_or_else(|| answer.split_whitespace().count() as u64) as usize;
+        let completion_tokens = body
+            .pointer("/usage/completion_tokens")
+            .and_then(Value::as_u64)
+            .unwrap_or_else(|| message.content.split_whitespace().count() as u64)
+            as usize;
         let total_tokens =
             body.pointer("/usage/total_tokens")
                 .and_then(Value::as_u64)
@@ -751,7 +752,7 @@ impl ModelProvider for LlamaCppProvider {
         Ok(ChatResponse {
             model_id: model_path.display().to_string(),
             provider: self.provider_id().to_string(),
-            message: ChatMessage::text(MessageRole::Assistant, answer),
+            message,
             usage: TokenUsage {
                 prompt_tokens,
                 completion_tokens,
@@ -761,6 +762,19 @@ impl ModelProvider for LlamaCppProvider {
             raw_output: Some(raw),
         })
     }
+}
+
+fn extract_chat_message(body: &Value) -> ChatMessage {
+    let mut message = ChatMessage::text(MessageRole::Assistant, extract_chat_content(body));
+    message.reasoning = ["reasoning_content", "reasoning"]
+        .into_iter()
+        .find_map(|key| {
+            body["choices"][0]["message"][key]
+                .as_str()
+                .filter(|text| !text.trim().is_empty())
+                .map(str::to_owned)
+        });
+    message
 }
 
 fn extract_chat_content(body: &Value) -> String {
@@ -1093,6 +1107,38 @@ async fn run_command(program: &str, args: &[&str], timeout: Duration) -> Result<
 #[cfg(test)]
 mod runtime_discovery_tests {
     use super::*;
+    use mlx_ollama_core::{GenerationOptions, ReasoningEffort};
+
+    #[test]
+    fn reasoning_uses_template_kwargs_and_leaves_the_native_default_unset() {
+        let mut options = GenerationOptions::default();
+        assert_eq!(options.chat_template_kwargs(), None);
+        for (effort, expected) in [
+            (ReasoningEffort::Off, json!({"enable_thinking": false})),
+            (ReasoningEffort::On, json!({"enable_thinking": true})),
+            (
+                ReasoningEffort::Low,
+                json!({"enable_thinking": true, "reasoning_effort": "low"}),
+            ),
+            (
+                ReasoningEffort::Xhigh,
+                json!({"enable_thinking": true, "reasoning_effort": "xhigh"}),
+            ),
+        ] {
+            options.reasoning_effort = Some(effort);
+            assert_eq!(options.chat_template_kwargs(), Some(expected));
+        }
+    }
+
+    #[test]
+    fn nonstream_reasoning_stays_separate_from_the_answer() {
+        for key in ["reasoning_content", "reasoning"] {
+            let body = json!({"choices":[{"message":{"content":"answer", (key):"thought"}}]});
+            let message = extract_chat_message(&body);
+            assert_eq!(message.content, "answer");
+            assert_eq!(message.reasoning.as_deref(), Some("thought"));
+        }
+    }
 
     fn stalled_launcher(root: &Path) -> PathBuf {
         let file = root.join("probe.cmd");

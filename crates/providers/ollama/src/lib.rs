@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use mlx_ollama_core::{
     ChatMessage, ChatRequest, ChatResponse, ChatToolsRequest, GenerationOptions, MessageRole,
-    ModelDescriptor, ModelProvider, ProviderError, RuntimeProviderConfig, TokenUsage,
+    ModelDescriptor, ModelProvider, ProviderError, ReasoningEffort, RuntimeProviderConfig,
+    TokenUsage,
 };
 use reqwest::StatusCode;
 use serde::{Deserialize, Serialize};
@@ -328,7 +329,7 @@ struct OllamaChatRequestBody {
     messages: Vec<OllamaChatMessage>,
     stream: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    think: Option<bool>,
+    think: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     format: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -531,7 +532,6 @@ impl OllamaProvider {
     ) -> Result<reqwest::Response, ProviderError> {
         let mut body = self.build_chat_request(model_id, messages, options, None)?;
         body.stream = true;
-        body.think = Some(options.thinking.unwrap_or(true));
         self.ensure_ready_for_model(model_id).await?;
 
         let endpoint = self.endpoint("/api/chat")?;
@@ -733,11 +733,26 @@ impl OllamaProvider {
             })
             .collect();
 
+        let think = match options.reasoning_effort {
+            Some(ReasoningEffort::Off) => Some(false.into()),
+            Some(ReasoningEffort::On) => Some(true.into()),
+            Some(ReasoningEffort::Minimal | ReasoningEffort::Xhigh | ReasoningEffort::Max) => {
+                return Err(ProviderError::InvalidRequest {
+                    details: format!(
+                        "reasoning_effort incompatível com Ollama {MANAGED_OLLAMA_VERSION}"
+                    ),
+                });
+            }
+            Some(level) => Some(level.as_str().into()),
+            // Ollama enables thinking by default only when the model supports it.
+            None => options.thinking.map(Into::into),
+        };
+
         Ok(OllamaChatRequestBody {
             model: model_id.to_string(),
             messages: mapped_messages,
             stream: false,
-            think: options.thinking,
+            think,
             format: (options.json_mode == Some(true)).then_some("json"),
             options: Some(OllamaOptions {
                 temperature: options.temperature,
@@ -769,6 +784,37 @@ mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+
+    #[test]
+    fn chat_maps_reasoning_to_ollama_booleans_or_named_levels() {
+        use serde_json::json;
+        use ReasoningEffort::*;
+        let provider = OllamaProvider::new(OllamaProviderConfig::default());
+        let messages = [ChatMessage::text(MessageRole::User, "Hello")];
+        let build = |model, effort| {
+            let options = GenerationOptions {
+                reasoning_effort: Some(effort),
+                ..Default::default()
+            };
+            provider.build_chat_request(model, &messages, &options, None)
+        };
+        for (model, effort, expected) in [
+            ("qwen3", Off, json!(false)),
+            ("qwen3", On, json!(true)),
+            ("gpt-oss", Low, json!("low")),
+            ("gpt-oss", Medium, json!("medium")),
+            ("gpt-oss", High, json!("high")),
+        ] {
+            let payload = serde_json::to_value(build(model, effort).unwrap()).unwrap();
+            assert_eq!(payload["think"], expected);
+        }
+        for effort in [Xhigh, Minimal, Max] {
+            assert!(matches!(
+                build("gpt-oss", effort),
+                Err(ProviderError::InvalidRequest { .. })
+            ));
+        }
+    }
 
     #[test]
     fn json_mode_preserves_generation_options_messages_and_tools() {

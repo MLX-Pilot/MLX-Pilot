@@ -506,8 +506,12 @@ code { font-family: var(--font-mono); }
   border-radius: var(--r-sm);
 }
 .desktop-language:hover { background: var(--bg-hover); }
-.desktop-language:focus-within { outline: 2px solid var(--cyan); }
-.desktop-language select {
+#reasoning-picker { position: relative; }
+#reasoning-picker:has(:disabled) { opacity: .65; }
+#reasoning-effort { color-scheme: dark; }
+#reasoning-effort:disabled { cursor: default; }
+.desktop-language:focus-within, #reasoning-picker:focus-within { outline: 2px solid var(--cyan); }
+.desktop-language select, #reasoning-effort {
   position: absolute;
   inset: 0;
   width: 100%;

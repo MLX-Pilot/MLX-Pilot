@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use mlx_ollama_core::{
     ChatMessage, ChatRequest, ChatResponse, ChatToolsRequest, MessageRole, ModelDescriptor,
-    ModelProvider, ProviderError, RuntimeProviderConfig, TokenUsage, ToolCallRequest,
+    ModelProvider, ProviderError, ReasoningEffort, RuntimeProviderConfig, TokenUsage,
+    ToolCallRequest,
 };
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, CONTENT_TYPE};
 use reqwest::StatusCode;
@@ -275,21 +276,9 @@ impl HttpLlmProvider {
     ) -> Result<reqwest::Response, ProviderError> {
         let endpoint = Self::endpoint(&runtime.base_url, "/chat/completions");
         let headers = self.build_headers(runtime, true)?;
-        let mut payload = map_openai_request(request);
+        let mut payload = map_openai_request(request, &self.cfg.provider_name);
         payload.stream = stream;
         payload.stream_options = stream.then(|| json!({"include_usage": true}));
-        if self.cfg.provider_name == "strata" {
-            payload.response_format = request
-                .options
-                .json_mode
-                .filter(|enabled| *enabled)
-                .map(|_| json!({"type": "json_object"}));
-            payload.chat_template_kwargs = request
-                .options
-                .thinking
-                .map(|enabled| json!({"enable_thinking": enabled}));
-        }
-
         let response = self
             .client
             .post(endpoint)
@@ -559,6 +548,8 @@ struct OpenAiRequestBody {
     response_format: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     chat_template_kwargs: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_effort: Option<ReasoningEffort>,
 }
 
 #[derive(Debug, Serialize)]
@@ -650,7 +641,7 @@ struct OpenAiUsage {
     total_tokens: usize,
 }
 
-fn map_openai_request(request: &ChatToolsRequest) -> OpenAiRequestBody {
+fn map_openai_request(request: &ChatToolsRequest, provider: &str) -> OpenAiRequestBody {
     let messages = request
         .messages
         .iter()
@@ -703,7 +694,7 @@ fn map_openai_request(request: &ChatToolsRequest) -> OpenAiRequestBody {
         })
         .collect::<Vec<_>>();
 
-    OpenAiRequestBody {
+    let mut payload = OpenAiRequestBody {
         model: request.model_id.clone(),
         messages,
         temperature: request.options.temperature,
@@ -720,7 +711,23 @@ fn map_openai_request(request: &ChatToolsRequest) -> OpenAiRequestBody {
         stream_options: None,
         response_format: None,
         chat_template_kwargs: None,
+        reasoning_effort: None,
+    };
+    if provider == "strata" {
+        payload.response_format = request
+            .options
+            .json_mode
+            .filter(|enabled| *enabled)
+            .map(|_| json!({"type": "json_object"}));
+        match request.options.reasoning_effort {
+            Some(ReasoningEffort::On | ReasoningEffort::Off) | None => {
+                payload.chat_template_kwargs = request.options.chat_template_kwargs();
+            }
+            Some(level) => payload.reasoning_effort = Some(level),
+        }
     }
+
+    payload
 }
 
 #[derive(Debug, Serialize)]
@@ -887,5 +894,46 @@ fn map_anthropic_request(request: &ChatToolsRequest) -> AnthropicRequestBody {
         messages,
         tools,
         stream: false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_strata_receives_the_selected_local_reasoning_control() {
+        let mut request = ChatToolsRequest {
+            model_id: "qwen4-35b-a3b-compact".into(),
+            messages: vec![],
+            tools: vec![],
+            options: Default::default(),
+        };
+        let body = |req: &ChatToolsRequest, provider: &str| {
+            serde_json::to_value(map_openai_request(req, provider)).unwrap()
+        };
+        let default = body(&request, "strata");
+        assert!(
+            default.get("reasoning_effort").is_none()
+                && default.get("chat_template_kwargs").is_none()
+        );
+        for level in [
+            ReasoningEffort::Low,
+            ReasoningEffort::High,
+            ReasoningEffort::Xhigh,
+        ] {
+            request.options.reasoning_effort = Some(level);
+            let payload = body(&request, "strata");
+            assert_eq!(payload["reasoning_effort"], level.as_str());
+            assert!(payload.get("chat_template_kwargs").is_none());
+            assert_eq!(body(&request, "openai"), default);
+        }
+        request.options.reasoning_effort = Some(ReasoningEffort::Off);
+        let off = body(&request, "strata");
+        assert_eq!(off["chat_template_kwargs"]["enable_thinking"], false);
+        assert!(off.get("reasoning_effort").is_none());
+        request.options.reasoning_effort = None;
+        request.options.thinking = Some(false);
+        assert_eq!(body(&request, "strata"), off);
     }
 }

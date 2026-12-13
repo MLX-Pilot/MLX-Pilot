@@ -128,6 +128,34 @@ pub struct RuntimeProviderConfig {
 
 // ── Generation options ─────────────────────────────────────────────
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReasoningEffort {
+    Off,
+    On,
+    Minimal,
+    Low,
+    Medium,
+    High,
+    Xhigh,
+    Max,
+}
+
+impl ReasoningEffort {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::On => "on",
+            Self::Minimal => "minimal",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Xhigh => "xhigh",
+            Self::Max => "max",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GenerationOptions {
     #[serde(default)]
@@ -144,9 +172,24 @@ pub struct GenerationOptions {
     pub context_window: Option<u32>,
     #[serde(default)]
     pub thinking: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<ReasoningEffort>,
     /// Request constrained JSON output from providers that support JSON mode.
     #[serde(default)]
     pub json_mode: Option<bool>,
+}
+
+impl GenerationOptions {
+    /// Template parameters shared by llama.cpp and mlx_lm.generate.
+    pub fn chat_template_kwargs(&self) -> Option<serde_json::Value> {
+        use serde_json::json;
+        Some(match self.reasoning_effort {
+            Some(ReasoningEffort::Off) => json!({"enable_thinking": false}),
+            Some(ReasoningEffort::On) => json!({"enable_thinking": true}),
+            Some(level) => json!({"enable_thinking": true, "reasoning_effort": level}),
+            None => json!({"enable_thinking": self.thinking?}),
+        })
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -1228,6 +1228,43 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     ];
   }
 
+  const reasoningEffort = document.getElementById('reasoning-effort');
+  const reasoningPicker = document.getElementById('reasoning-picker');
+  const effortLabels = {
+    off: appText('Off'), on: appText('On'), minimal: appText('Minimal'), low: appText('Low'),
+    medium: appText('Medium'), high: appText('High'), xhigh: appText('Extra high'), max: appText('Max'),
+  };
+
+  function updateReasoningLabel() {
+    setText('reasoning-label', reasoningEffort.selectedOptions[0]?.textContent || '');
+    reasoningPicker.classList.toggle('active', !!reasoningEffort.value);
+  }
+
+  function renderReasoningPicker() {
+    const id = activeModelId();
+    const model = state.models.find(m => m.id === id);
+    const levels = Array.isArray(model?.reasoning_levels)
+      ? model.reasoning_levels.filter(level => typeof level === 'string' && Object.hasOwn(effortLabels, level))
+      : [];
+    reasoningEffort.replaceChildren();
+    reasoningPicker.hidden = !levels.length || (model.provider === 'mlx' && state.airllmEnabled);
+    if (reasoningPicker.hidden) return;
+    const key = 'mlxPilotReasoningEffort:' + model.provider + ':' + id;
+    const saved = readStorage(key);
+    const fallback = levels.includes(model.reasoning_default) ? effortLabels[model.reasoning_default] : '';
+    reasoningEffort.add(new Option(appText('Default') + (fallback ? ' (' + fallback + ')' : ''), ''));
+    for (const level of new Set(levels)) reasoningEffort.add(new Option(effortLabels[level], level));
+    if (levels.includes(saved)) reasoningEffort.value = saved;
+    reasoningEffort.onchange = () => {
+      updateReasoningLabel();
+      try {
+        if (reasoningEffort.value) localStorage.setItem(key, reasoningEffort.value);
+        else localStorage.removeItem(key);
+      } catch { /* Session only. */ }
+    };
+    updateReasoningLabel();
+  }
+
   function hydrateModelShell() {
     const configuredModel = resolveModelId(state.agentConfig?.model_id || '', state.agentConfig?.provider);
     if (configuredModel) {
@@ -2179,6 +2216,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   function renderModelPicker() {
+    renderReasoningPicker();
     const menu = document.getElementById('model-menu');
     if (!menu) return;
     menu.innerHTML = '';
@@ -2771,6 +2809,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   function setGenerating(active) {
     state.isStreaming = active;
+    reasoningEffort.disabled = active;
     state.streamController = active ? new AbortController() : null;
     document.getElementById('send-btn').hidden = active;
     document.getElementById('stop-chat').hidden = !active;
@@ -2780,6 +2819,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   async function sendChatMessage(text) {
     if (!text.trim() || state.isStreaming || chatHistoryLoading) return;
     const modelId = activeModelId();
+    const options = { temperature: 0.2, airllm_enabled: state.airllmEnabled };
+    if (reasoningEffort.value) options.reasoning_effort = reasoningEffort.value;
     if (!modelId) { addSystemMsg(appText('Select a model first.')); return; }
     try {
       ensureRuntimeReadyForModel(modelId);
@@ -2818,7 +2859,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       const payload = {
         model_id: modelId,
         messages: await buildWebAugmentedMessages(text, messages, signal),
-        options: { temperature: 0.2, airllm_enabled: state.airllmEnabled },
+        options,
       };
       signal.throwIfAborted();
       const res = await fetch(state.daemonUrl + '/chat/stream', {
@@ -3018,7 +3059,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const c = el?.querySelector('.msg-content');
     if (!c || !['thinking', 'answering'].includes(status)) return;
     renderedMarkdown.delete(c);
-    if (status === 'thinking') c.innerHTML = appText('<div class="thinking-indicator"><span>Thinking</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>');
+    if (status === 'thinking') c.innerHTML = appText('<div class="thinking-indicator"><span>Generating</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>');
     else c.innerHTML = '';
   }
 
@@ -6095,13 +6136,14 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     chip.addEventListener('click', () => {
       state[key] = chip.classList.toggle('active');
       chip.setAttribute('aria-pressed', String(state[key]));
+      if (key === 'airllmEnabled') renderReasoningPicker();
     });
   });
 
   // -- Chat Input ---------------------------------------------
   const chatInput = document.getElementById('chat-input');
   chatInput?.closest('.chat-input-wrapper')?.addEventListener('click', (e) => {
-    if (!e.target.closest('textarea, button, .preset-menu')) chatInput.focus({ preventScroll: true });
+    if (!e.target.closest('textarea, button, #reasoning-picker, .preset-menu')) chatInput.focus({ preventScroll: true });
   });
   chatInput?.addEventListener('input', () => resizeTextArea(chatInput, 160));
   chatInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChatMessage(chatInput.value); } });

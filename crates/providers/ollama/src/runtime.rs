@@ -2753,8 +2753,20 @@ mod tests {
                 ("GET /api/tags ", "200 OK", tags),
                 ("POST /api/generate ", "200 OK", ok),
                 ("GET /api/version ", "200 OK", version),
+                ("POST /api/chat ", "200 OK", ok),
+                ("GET /api/version ", "200 OK", version),
+                ("GET /api/version ", "200 OK", version),
+                ("POST /api/chat ", "200 OK", ok),
+                ("GET /api/version ", "200 OK", version),
+                ("GET /api/version ", "200 OK", version),
                 ("POST /api/chat ", "503 Service Unavailable", failure),
             ];
+            let mut chats = [
+                (true, None),
+                (true, Some(serde_json::json!("low"))),
+                (false, None),
+            ]
+            .into_iter();
             for (route, status, body) in replies {
                 let (mut socket, _) = listener.accept().await.unwrap();
                 let mut request = Vec::new();
@@ -2777,6 +2789,13 @@ mod tests {
                             })
                             .unwrap_or(0);
                         if request.len() >= end + 4 + length {
+                            if route == "POST /api/chat " {
+                                let payload: serde_json::Value =
+                                    serde_json::from_slice(&request[end + 4..]).unwrap();
+                                let (stream, think) = chats.next().unwrap();
+                                assert_eq!(payload["stream"], stream);
+                                assert_eq!(payload.get("think"), think.as_ref());
+                            }
                             break;
                         }
                     }
@@ -2862,6 +2881,17 @@ mod tests {
             ..Default::default()
         };
         let message = crate::ChatMessage::text(crate::MessageRole::User, "Hello");
+        // Switching effort must not rewarm the same model or force an omitted think value.
+        for reasoning_effort in [None, Some(crate::ReasoningEffort::Low)] {
+            let options = crate::GenerationOptions {
+                reasoning_effort,
+                ..Default::default()
+            };
+            provider
+                .begin_chat_stream("tiny", std::slice::from_ref(&message), &options)
+                .await
+                .unwrap();
+        }
         provider
             .do_chat(
                 "tiny",

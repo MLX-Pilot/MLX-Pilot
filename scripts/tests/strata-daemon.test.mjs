@@ -45,6 +45,18 @@ test("Strata is optional, stores model preferences, and rejects untrusted model 
   assert.equal(rejected.status, 400);
   const traversal = await requestJson(base, "POST", "/runtime/strata/start", { model_id: "strata::../outside.gguf" });
   assert.equal(traversal.status, 400);
+  const candidate = "Qwen4-35B-A3B-Compact.strata";
+  await writeFile(path.join(harness.root, "models", candidate), "fixture");
+  const request = { model_id: "strata::" + candidate, messages: [{ role: "user", content: "hello" }] };
+  for (const route of ["/chat", "/chat/stream"]) {
+    for (const options of [{ reasoning_effort: "medium" }, { reasoning_effort: "low", thinking: false }]) {
+      const invalid = await requestJson(base, "POST", route, { ...request, options });
+      assert.equal(invalid.status, 400);
+    }
+  }
+  // A compatible level reaches the selected provider and cannot fall back to another one.
+  const inactive = await requestJson(base, "POST", "/chat", { ...request, options: { reasoning_effort: "xhigh" } });
+  assert.equal(inactive.status, 503);
   const missing = await requestJson(base, "POST", "/chat", {
     model_id: "strata::missing.gguf",
     messages: [{ role: "user", content: "hello" }],

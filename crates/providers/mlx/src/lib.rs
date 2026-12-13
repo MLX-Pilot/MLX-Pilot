@@ -7,8 +7,8 @@ use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use mlx_ollama_core::{
-    ChatMessage, ChatRequest, ChatResponse, MessageRole, ModelDescriptor, ModelProvider,
-    ProviderError, TokenUsage,
+    ChatMessage, ChatRequest, ChatResponse, GenerationOptions, MessageRole, ModelDescriptor,
+    ModelProvider, ProviderError, TokenUsage,
 };
 use tokio::process::Command;
 use tokio::time::timeout;
@@ -88,6 +88,52 @@ impl MlxProvider {
 
     pub fn config(&self) -> &MlxProviderConfig {
         &self.cfg
+    }
+
+    pub fn supports_reasoning(&self) -> bool {
+        let command = Path::new(&self.cfg.command)
+            .file_name()
+            .and_then(|s| s.to_str());
+        let prefix = &self.cfg.command_prefix_args;
+        let generate = matches!(command, Some("mlx_lm.generate" | "mlx_lm.generate.exe"))
+            || prefix.iter().take(2).eq(["-m", "mlx_lm.generate"])
+            || prefix.iter().take(3).eq(["-m", "mlx_lm", "generate"]);
+        generate
+            && !prefix
+                .iter()
+                .chain(&self.cfg.command_suffix_args)
+                .any(|arg| {
+                    matches!(
+                        arg.split('=').next(),
+                        Some(
+                            "--ignore-chat-template"
+                                | "--use-default-chat-template"
+                                | "--chat-template-config"
+                        )
+                    )
+                })
+    }
+
+    pub fn append_reasoning_args(
+        &self,
+        args: &mut Vec<String>,
+        options: &GenerationOptions,
+    ) -> Result<(), String> {
+        let Some(kwargs) = options.chat_template_kwargs() else {
+            return Ok(());
+        };
+        if options.airllm_enabled == Some(true) {
+            return Err(
+                "AirLLM does not support reasoning controls. Choose the model default.".into(),
+            );
+        }
+        if !self.supports_reasoning() {
+            return Err(
+                "The configured MLX command does not allow chat template overrides.".into(),
+            );
+        }
+        args.extend(["--chat-template-config".to_string(), kwargs.to_string()]);
+        Ok(())
     }
 
     /// Validate whether the MLX runtime is usable on this platform.
@@ -877,6 +923,8 @@ impl ModelProvider for MlxProvider {
         }
 
         primary_args.extend(self.cfg.command_suffix_args.clone());
+        self.append_reasoning_args(&mut primary_args, &request.options)
+            .map_err(|details| ProviderError::InvalidRequest { details })?;
 
         if should_try_airllm {
             Self::append_large_model_guard_args(&mut primary_args);
@@ -943,6 +991,7 @@ impl ModelProvider for MlxProvider {
             if primary.status.success() {
                 primary.stdout
             } else if should_try_airllm
+                && request.options.chat_template_kwargs().is_none()
                 && Self::is_memory_pressure_error(&primary.stdout, &primary.stderr)
             {
                 let runner_path = PathBuf::from(&self.cfg.airllm_runner);
@@ -1022,9 +1071,45 @@ impl ModelProvider for MlxProvider {
 
 #[cfg(test)]
 mod tests {
-    use mlx_ollama_core::{ChatMessage, MessageRole};
+    use mlx_ollama_core::{ChatMessage, GenerationOptions, MessageRole, ReasoningEffort};
 
-    use super::MlxProvider;
+    use super::{MlxProvider, MlxProviderConfig};
+
+    #[test]
+    fn mlx_only_passes_explicit_template_options_to_native_generation() {
+        let mut provider = MlxProvider::new(MlxProviderConfig::default());
+        let mut args = Vec::new();
+        let mut options = GenerationOptions::default();
+        provider.append_reasoning_args(&mut args, &options).unwrap();
+        assert!(args.is_empty());
+
+        options.thinking = Some(false);
+        provider.append_reasoning_args(&mut args, &options).unwrap();
+        assert_eq!(
+            args,
+            ["--chat-template-config", r#"{"enable_thinking":false}"#]
+        );
+        args.clear();
+        options.thinking = None;
+        options.reasoning_effort = Some(ReasoningEffort::Low);
+        provider.append_reasoning_args(&mut args, &options).unwrap();
+        assert_eq!(
+            args,
+            [
+                "--chat-template-config",
+                r#"{"enable_thinking":true,"reasoning_effort":"low"}"#
+            ]
+        );
+        args.clear();
+        options.airllm_enabled = Some(true);
+        assert!(provider.append_reasoning_args(&mut args, &options).is_err());
+        options.airllm_enabled = None;
+        for flag in ["--ignore-chat-template", "--chat-template-config={}"] {
+            provider.cfg.command_suffix_args = vec![flag.to_string()];
+            assert!(provider.append_reasoning_args(&mut args, &options).is_err());
+        }
+        assert!(args.is_empty());
+    }
 
     #[test]
     fn prompt_contains_all_roles_and_assistant_suffix() {

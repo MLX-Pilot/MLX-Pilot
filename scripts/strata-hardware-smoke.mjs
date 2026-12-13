@@ -45,7 +45,8 @@ async function measureChat(daemon, modelId, prompt, maxTokens) {
   const response = await request(daemon, "/chat/stream", {
     model_id: modelId,
     messages: [{ role: "user", content: prompt }],
-    options: { temperature: 0, max_tokens: maxTokens },
+    // Keep Strata benchmarks in direct-answer mode regardless of the chat default.
+    options: { temperature: 0, max_tokens: maxTokens, ...(modelId.startsWith("strata::") && { thinking: false }) },
   });
   if (!response.headers.get("content-type")?.startsWith("application/x-ndjson") || !response.body) {
     throw new Error("The daemon did not return a chat event stream");

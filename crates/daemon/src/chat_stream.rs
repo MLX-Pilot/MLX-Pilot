@@ -318,6 +318,9 @@ async fn run_chat_stream(
     }
 
     args.extend(cfg.command_suffix_args.clone());
+    cfg.provider
+        .append_reasoning_args(&mut args, &request.options)
+        .map_err(ChatStreamError::InvalidRequest)?;
     if should_try_airllm {
         append_large_model_guard_args(&mut args);
     }
@@ -494,7 +497,9 @@ async fn run_chat_stream(
                 (raw_output, prompt_text, latency_ms, false)
             }
             Err(ChatStreamError::CommandFailed(message))
-                if should_try_airllm && is_memory_pressure_error(&message) =>
+                if should_try_airllm
+                    && request.options.chat_template_kwargs().is_none()
+                    && is_memory_pressure_error(&message) =>
             {
                 send_event(&tx, ChatStreamEvent::status("fallback_airllm")).await?;
                 announce_airllm_start(&cfg, &tx).await?;

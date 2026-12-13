@@ -76,6 +76,8 @@ Both POST routes require a JSON body with a single target `provider` (`llamacpp`
 
 Ollama is optional. If the provider reports `install_required`, present `install_version`, `install_size_bytes` (when available) and `install_path` for approval before sending `install:true`. An unavailable external endpoint stays selected. Explicit Ollama requests do not switch engines on failure.
 
+Read `reasoning_levels` and `reasoning_default` from `GET /models` or `GET /models/all` for each local model. Send one advertised value as `options.reasoning_effort` to `/chat` or `/chat/stream`. Omit it for the engine default. The legacy boolean `options.thinking` must be used alone. The daemon rejects unsupported effort levels before inference. See the [model and engine profiles](crates/daemon/src/reasoning.rs).
+
 For a local GGUF, copy its exact `id` from `GET /models`. In automatic mode, llama.cpp IDs start with `llama::`. The first request prepares the engine and loads that model. Use `POST /chat` for one JSON response or send the same body to `POST /chat/stream` for incremental NDJSON.
 
 ```bash

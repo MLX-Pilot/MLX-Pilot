@@ -1101,6 +1101,89 @@ test("chat composer whitespace focuses the editor while controls keep their own 
   assert.equal(fetchCalls.filter(({ path }) => path === "/chat/stream").length, 1);
 });
 
+test("chat only sends supported, per-model reasoning levels captured at send time", async (t) => {
+  const models = [
+    { id: "strata::qwen4", provider: "strata", reasoning_levels: ["off", "low", "high", "xhigh"], reasoning_default: "high" },
+    { id: "llama::hybrid.gguf", provider: "llamacpp", reasoning_levels: ["off", "on"] },
+    { id: "ollama::plain", provider: "ollama" },
+  ];
+  const fixture = createFixture({
+    modelsResponse: models.map(model => ({ ...model, name: model.id, is_available: true })),
+    cachedCurrentModel: models[0].id, language: "pt-BR",
+  });
+  t.after(() => fixture.cleanup());
+  await flush(10);
+  const { document, window, fetchCalls } = fixture;
+  const select = document.getElementById("reasoning-effort");
+  const picker = document.getElementById("reasoning-picker");
+  const switchTo = index => document.querySelector(`#model-menu [data-model="${models[index].id}"]`).click();
+  const choose = value => {
+    select.value = value;
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+  };
+  const send = () => {
+    document.getElementById("chat-input").value = "Hello";
+    document.getElementById("send-btn").click();
+    assert.ok(select.disabled);
+  };
+  assert.equal(picker.hidden, false);
+  assert.equal(select.getAttribute("aria-label"), "Nível de raciocínio");
+  assert.deepEqual([...select.options].map(o => o.value), ["", "off", "low", "high", "xhigh"]);
+  assert.equal(document.getElementById("reasoning-label").textContent, "Padrão (Alto)");
+  select.focus();
+  select.click();
+  assert.equal(document.activeElement, select);
+  choose("xhigh");
+  send();
+  switchTo(1);
+  await flush(8);
+  assert.equal(select.disabled, false);
+  assert.deepEqual([...select.options].map(o => o.value), ["", "off", "on"]);
+  assert.equal(select.value, "");
+  choose("off");
+  send();
+  await flush(8);
+  switchTo(2);
+  assert.ok(picker.hidden);
+  send();
+  await flush(8);
+  switchTo(0);
+  assert.equal(select.value, "xhigh");
+  choose("");
+  send();
+  await flush(8);
+  switchTo(1);
+  assert.equal(select.value, "off");
+  const requests = fetchCalls.filter(call => call.path === "/chat/stream").map(call => call.body);
+  assert.deepEqual(requests.map(r => r.model_id), [models[0].id, models[1].id, models[2].id, models[0].id]);
+  assert.deepEqual(requests.map(r => r.options.reasoning_effort), ["xhigh", "off", undefined, undefined]);
+});
+
+test("forcing AirLLM suspends the MLX effort without changing an in-flight request", async (t) => {
+  const model = { id: "mlx::hybrid", name: "Hybrid", provider: "mlx", is_available: true, reasoning_levels: ["off", "on"] };
+  const fixture = createFixture({
+    modelsResponse: [model], cachedCurrentModel: model.id,
+    startupResponse: { phase: "ready", app_ready: true, providers: [{ provider: "mlx", ready: true, phase: "ready" }] },
+  });
+  t.after(() => fixture.cleanup());
+  await flush(10);
+  const { document, window, fetchCalls } = fixture;
+  const select = document.getElementById("reasoning-effort");
+  const toggle = document.getElementById("airllm-toggle");
+  select.value = "on";
+  select.dispatchEvent(new window.Event("change"));
+  for (const message of ["MLX", "AirLLM"]) {
+    document.getElementById("chat-input").value = message;
+    document.getElementById("send-btn").click();
+    toggle.click();
+    assert.equal(document.getElementById("reasoning-picker").hidden, message === "MLX");
+    await flush(8);
+  }
+  assert.equal(select.value, "on");
+  const requests = fetchCalls.filter(call => call.path === "/chat/stream").map(call => call.body.options);
+  assert.deepEqual(requests.map(o => [o.airllm_enabled, o.reasoning_effort]), [[false, "on"], [true, undefined]]);
+});
+
 test("chat stream shows thinking and renders markdown output", async () => {
   const fixture = createFixture({ chatStreamMetrics: [
     { generation_tps: 24.56, reasoning_tokens: 3, model_load_duration_ms: 0,

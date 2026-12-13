@@ -36,6 +36,12 @@ See the [development guide](README_DEV.md#on-demand-providers) for API examples 
 
 Strata uses supported artifacts in place. Keep the model shards and any required companion files together. Read the [Strata integration and hardware test guide](docs/strata-integration.md) for requirements and validated platforms.
 
+## Reasoning in Chat
+
+Choose **Reasoning** in the message composer. MLX Pilot remembers the choice per model and engine on this device. **Default** clears the preference. Qwen4-35B-A3B on Strata defaults to **High** and also supports **Off**, **Low** and **Extra high**. Change levels between messages without reloading the model.
+
+The menu appears for recognized local model and engine combinations. Some models only support an on/off switch. A collapsible section appears when the engine returns separate reasoning. The chosen level does not guarantee a particular token count.
+
 ## Presentation Studio and WASM plugins
 
 Use the **Plugins** tab to manage packages with WASM tools and optional HTML, CSS, and JavaScript frontends. The bundled **Presentation Studio** opens under **Presentations**.

@@ -3,9 +3,9 @@
 //! Provides a curated offline catalog of cloud models per provider and the unified `/models/all` endpoint that groups models by
 //! provider — Local (Ollama/MLX/llama.cpp) and Cloud (DeepSeek, OpenAI, etc.).
 
+use crate::reasoning::{Capability, ChatModel};
 use crate::secrets_vault::SecretsVault;
 use http_llm_provider::HttpApiKind;
-use mlx_ollama_core::ModelDescriptor;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -40,6 +40,8 @@ pub struct ModelGroupEntry {
     pub label: String, // display name
     pub provider: String, // group provider key
     pub badge: String, // "local" | "cloud"
+    #[serde(flatten)]
+    pub reasoning: Capability,
     pub context: usize,
     pub flags: Vec<String>,
 }
@@ -246,7 +248,7 @@ pub fn cloud_provider_configs() -> Vec<CloudProviderConfig> {
 
 /// Build the unified model list: Local models + configured Cloud models.
 pub fn build_unified_models(
-    local_models: Vec<ModelDescriptor>,
+    local_models: Vec<ChatModel>,
     vault: Option<&SecretsVault>,
     airgap: bool,
 ) -> Vec<ModelGroup> {
@@ -256,7 +258,8 @@ pub fn build_unified_models(
     // ── Local group ───────────────────────────────────────────────────
     let local_entries: Vec<ModelGroupEntry> = local_models
         .into_iter()
-        .map(|m| {
+        .map(|row| {
+            let m = row.model;
             let id = if m.provider == "ollama" {
                 crate::qualify_local_model_id("ollama", &m.id)
             } else if m.provider == "llamacpp" {
@@ -271,6 +274,7 @@ pub fn build_unified_models(
                 label: m.name,
                 provider: "local".to_string(),
                 badge: "local".to_string(),
+                reasoning: row.reasoning,
                 context: 0,
                 flags: if m.agent_recommended {
                     vec!["recommended".to_string()]
@@ -313,6 +317,7 @@ pub fn build_unified_models(
                 label: m.label.clone(),
                 provider: config.provider_key.clone(),
                 badge: "cloud".to_string(),
+                reasoning: Capability::default(),
                 context: m.context,
                 flags: m.flags.clone(),
             })

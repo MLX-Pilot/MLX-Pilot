@@ -785,7 +785,7 @@ impl ImportModel {
             return Vec::new();
         }
         // In local import mode Strata can use a compatible local sidecar, or continue without one.
-        let mut args = vec!["--mtp", drafting.mtp_arg(), "--effort", "off"];
+        let mut args = vec!["--mtp", drafting.mtp_arg()];
         let model_dir = if self.source.is_dir() {
             self.source.as_path()
         } else {
@@ -1100,14 +1100,11 @@ mod tests {
             source: dir.path().join("fixture.strata"),
             custom: false,
         };
-        assert_eq!(
-            model.qwen4_setup_args(Drafting::Auto),
-            ["--mtp", "auto", "--effort", "off"]
-        );
+        assert_eq!(model.qwen4_setup_args(Drafting::Auto), ["--mtp", "auto"]);
         std::fs::write(dir.path().join("Qwen4-35B-A3B-PLE-Q4.gguf"), []).unwrap();
         assert_eq!(
             model.qwen4_setup_args(Drafting::Auto),
-            ["--mtp", "auto", "--effort", "off", "--ple", "q4"]
+            ["--mtp", "auto", "--ple", "q4"]
         );
         assert_eq!(
             LaunchProfile::from_generated(&model, 8192, &json!({"backend":"metal"})).configured_kv,

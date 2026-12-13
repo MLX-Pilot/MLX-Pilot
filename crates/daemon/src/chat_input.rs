@@ -45,6 +45,9 @@ pub(crate) fn validate_chat(request: &ChatRequest) -> Result<(), &'static str> {
     if request.messages.is_empty() {
         return Err("messages cannot be empty");
     }
+    if request.options.thinking.is_some() && request.options.reasoning_effort.is_some() {
+        return Err("use reasoning_effort or thinking, not both");
+    }
     for sequence in &request.options.stop {
         text(sequence)?;
     }

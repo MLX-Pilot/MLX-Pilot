@@ -14,6 +14,7 @@ mod openai_stream;
 mod plugins;
 mod presentations;
 mod provider_embedder;
+mod reasoning;
 mod research_routes;
 mod runtime_doctor;
 mod search;
@@ -1129,23 +1130,20 @@ async fn update_config(Json(new_config): Json<AppConfig>) -> Result<Json<AppConf
 
 async fn list_models(
     State(state): State<AppState>,
-) -> Result<Json<Vec<ModelDescriptor>>, AppError> {
+) -> Result<Json<Vec<reasoning::ChatModel>>, AppError> {
     let models = list_chat_models(&state)
         .await?
         .into_iter()
         .map(annotate_agent_model_compatibility)
-        .collect::<Vec<_>>();
+        .map(|model| state.chat_model(model))
+        .collect();
     Ok(Json(models))
 }
 
 async fn list_models_all(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<model_catalog::ModelGroup>>, AppError> {
-    let local = list_chat_models(&state)
-        .await?
-        .into_iter()
-        .map(annotate_agent_model_compatibility)
-        .collect::<Vec<_>>();
+    let Json(local) = list_models(State(state.clone())).await?;
     let airgap = false; // TODO: read from config/settings
     let groups = model_catalog::build_unified_models(local, state.vault.as_deref(), airgap);
     Ok(Json(groups))
@@ -1560,11 +1558,10 @@ async fn chat_stream(
         details: details.into(),
     })?;
 
-    let routed = route_model_request(&state, &request.model_id).await?;
+    let routed = route_chat(&state, &request).await?;
     let normalized_request = ChatRequest {
-        model_id: routed.normalized_model_id.clone(),
-        messages: request.messages.clone(),
-        options: request.options.clone(),
+        model_id: routed.normalized_model_id,
+        ..request
     };
 
     let receiver = match routed.provider {
@@ -2451,6 +2448,11 @@ async fn try_cloud_chat(
 
     let provider_key = cloud_provider?;
     let model = cloud_model?;
+    if request.options.reasoning_effort.is_some() {
+        return Some(Err(ProviderError::InvalidRequest {
+            details: "reasoning_effort is only available for supported local chat models".into(),
+        }));
+    }
 
     let config = model_catalog::find_cloud_config(provider_key)?;
     let api_key = model_catalog::get_api_key(state.vault.as_deref(), &config)?;
@@ -2492,14 +2494,19 @@ async fn chat_with_routing(
         return cloud_result;
     }
 
-    let routed = route_model_request(state, &request.model_id).await?;
+    let routed = route_chat(state, &request).await?;
     let request = ChatRequest {
         model_id: routed.normalized_model_id,
-        messages: request.messages,
-        options: request.options,
+        ..request
     };
 
     send_chat_with_provider(state, routed.provider, request).await
+}
+
+async fn route_chat(state: &AppState, request: &ChatRequest) -> Result<RoutedModel, ProviderError> {
+    let routed = route_model_request(state, &request.model_id).await?;
+    state.validate_effort(&routed, request.options.reasoning_effort)?;
+    Ok(routed)
 }
 
 async fn route_model_request(

@@ -40,6 +40,12 @@ O [guia de desenvolvimento](README_DEV.pt-BR.md#provedores-sob-demanda) mostra e
 
 O Strata usa os artefatos compatíveis no local em que já estão armazenados. Mantenha as partes do modelo e os arquivos auxiliares obrigatórios juntos. Consulte o [guia de integração e testes de hardware](docs/strata-integration.md) para os requisitos e as plataformas validadas.
 
+## Raciocínio no chat
+
+Selecione **Raciocínio** na caixa de mensagem. O MLX Pilot lembra a escolha por modelo e motor neste dispositivo. **Padrão** remove a preferência. O Qwen4-35B-A3B no Strata usa **Alto** por padrão e também aceita **Desativado**, **Baixo** e **Muito alto**. Você pode mudar o nível entre mensagens sem recarregar o modelo.
+
+O menu aparece nas combinações locais reconhecidas pelo catálogo. Alguns modelos só permitem ligar ou desligar o raciocínio. O chat mostra o bloco expansível quando o motor envia raciocínio separado. O nível escolhido não fixa a quantidade de tokens.
+
 ## Presentation Studio e plugins WASM
 
 A aba **Plugins** é a central de ferramentas: cada plugin pode ter backend WASM,

@@ -77,6 +77,8 @@ As duas rotas POST exigem um corpo JSON com um único alvo em `provider` (`llama
 
 O Ollama é opcional. Se o provedor informar `install_required`, apresente `install_version`, `install_size_bytes` (quando disponível) e `install_path` para aprovação antes de enviar `install:true`. Um servidor externo indisponível permanece selecionado. Pedidos explícitos ao Ollama não mudam de motor em caso de falha.
 
+Use `reasoning_levels` e `reasoning_default` de `GET /models` ou `GET /models/all` para montar o seletor de cada modelo local. Envie o valor escolhido em `options.reasoning_effort` em `/chat` e `/chat/stream`. Omita esse campo para usar o padrão do motor. O campo legado `options.thinking` aceita um booleano e deve ser usado sozinho. O daemon rejeita níveis incompatíveis antes de iniciar a inferência. Veja os [perfis por modelo e motor](crates/daemon/src/reasoning.rs).
+
 Para usar um GGUF local, copie o `id` exato de `GET /models`. No modo automático, os IDs do llama.cpp começam com `llama::`. O primeiro pedido prepara o motor e carrega o modelo. Use `POST /chat` para uma resposta JSON ou envie o mesmo corpo a `POST /chat/stream` para receber NDJSON incremental.
 
 ```bash

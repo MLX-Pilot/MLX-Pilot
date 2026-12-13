@@ -134,6 +134,7 @@ for (const scenario of ["cuda", "metal", "failed", "restart", "busy"]) {
         }
         const { options } = JSON.parse(body);
         assert.equal(options.temperature, 0);
+        assert.equal(options.thinking, false);
         const mode = state.drafting_decision.mode;
         const { reported } = arm(mode, options.max_tokens, mode === "off" ? 100 : 60).results[0].warmup;
         await delay(3);

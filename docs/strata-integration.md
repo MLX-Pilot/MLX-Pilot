@@ -46,6 +46,10 @@ On Windows the daemon also suppresses console windows for subprocesses launched 
 
 The primary daemon endpoints are `GET /runtime/strata`, `POST /runtime/strata/install`, `POST /runtime/strata/start`, `POST /runtime/strata/stop`, `GET /runtime/strata/metrics` and `GET /runtime/strata/capabilities`. The ordinary `/models`, `/chat`, `/chat/stream` and `/agent` endpoints retain their request shapes. [Pinned server API](https://github.com/Niko1221/Strata/blob/v0.2.29/docs/DETAILS.md#using-it) · [MLX-Pilot runtime routes](../crates/daemon/src/lib.rs)
 
+### Reasoning in Chat
+
+The managed Qwen4 profile leaves effort at the [model default](https://huggingface.co/Qwen/Qwen4-35B-A3B), `high`. Select `off`, `low`, `high` or `xhigh` for one turn with `options.reasoning_effort`. Strata accepts named levels on the request and a boolean template switch for direct answers. Streaming separates `thinking_delta` and `answer_delta`. The hardware smoke test explicitly disables thinking on Strata requests to preserve the direct-answer benchmark.
+
 ## Hardware qualification
 
 The smallest native Qwen4 variant for this pinned runtime is Compact with PLE-Q4. Its two required payloads total 23,009,555,440 bytes plus tokenizer and metadata. The available test artifact is the Apache-2.0 snapshot `7075570aadec5c33168c9295521d032bc2b83c48`. The base weights and PLE files have SHA-256 values `57bd0ebba1813cbbc0677803fe63ea35a09bb6131273da765a8a2dde979a4829` and `2d98fe1c307fa80497dfc5e10ac47afddee0154a210f420431fe51831cda2c60`, respectively. Keep the snapshot's tokenizer files beside the pack. [Pinned model files](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/tree/7075570aadec5c33168c9295521d032bc2b83c48) · [Upstream Qwen4 requirements](https://github.com/Niko1221/Strata/blob/v0.2.29/docs/QWEN4_35B.md)
