@@ -437,6 +437,7 @@ fn chat_with_no_tools(request: ChatRequest) -> ChatToolsRequest {
         messages: request.messages,
         options: request.options,
         tools: Vec::new(),
+        require_tool: false,
     }
 }
 

@@ -3974,7 +3974,7 @@ async fn run_agent_once(
             );
 
             let response = agent
-                .run_message(user)
+                .run_with_input(user, Some(&request.message))
                 .await
                 .map_err(AgentApiError::from_agent_error)?;
 

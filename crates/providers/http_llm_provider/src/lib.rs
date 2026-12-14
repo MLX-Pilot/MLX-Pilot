@@ -489,6 +489,7 @@ impl ModelProvider for HttpLlmProvider {
                 model_id: request.model_id,
                 messages: request.messages,
                 tools: Vec::new(),
+                require_tool: false,
                 options: request.options,
             },
             runtime,
@@ -748,6 +749,8 @@ fn map_openai_request(request: &ChatToolsRequest, provider: &str) -> OpenAiReque
         stop: request.options.stop.clone(),
         tool_choice: if tools.is_empty() {
             None
+        } else if provider == "strata" && request.require_tool {
+            Some("required".into())
         } else {
             Some("auto".to_string())
         },
@@ -958,6 +961,7 @@ mod tests {
         let mut request = ChatToolsRequest {
             model_id: "model".into(),
             messages: vec![user],
+            require_tool: false,
             options: Default::default(),
             tools: vec![mlx_ollama_core::FunctionDef {
                 name: "read_file".into(),
@@ -974,6 +978,26 @@ mod tests {
         assert_eq!(local[1]["image_url"]["url"], "data:image/png;base64,second");
         assert_eq!(local[2]["text"], "Inspect these");
         assert_eq!(parts(&request, "openai")[0]["type"], "text");
+        assert_eq!(
+            map_openai_request(&request, "strata")
+                .tool_choice
+                .as_deref(),
+            Some("auto")
+        );
+        request.require_tool = true;
+        request.options.reasoning_effort = Some(ReasoningEffort::Off);
+        let forced = map_openai_request(&request, "strata");
+        assert_eq!(forced.tool_choice.as_deref(), Some("required"));
+        assert_eq!(
+            serde_json::to_value(forced).unwrap()["chat_template_kwargs"]["enable_thinking"],
+            false
+        );
+        assert_eq!(
+            map_openai_request(&request, "openai")
+                .tool_choice
+                .as_deref(),
+            Some("auto")
+        );
         request.messages[0].content.clear();
         assert_eq!(parts(&request, "strata")[0], local[0]);
     }
@@ -984,6 +1008,7 @@ mod tests {
             model_id: "qwen4-35b-a3b-compact".into(),
             messages: vec![],
             tools: vec![],
+            require_tool: false,
             options: Default::default(),
         };
         let body = |req: &ChatToolsRequest, provider: &str| {

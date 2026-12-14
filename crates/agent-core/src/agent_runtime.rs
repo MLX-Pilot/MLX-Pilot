@@ -342,7 +342,9 @@ impl AgentRuntime {
                 Err(error) => Err(error),
             }
         } else {
-            loop_runner.run_message(user.clone()).await
+            loop_runner
+                .run_with_input(user.clone(), Some(user_message))
+                .await
         };
 
         if let Some(listener) = &mut listener {

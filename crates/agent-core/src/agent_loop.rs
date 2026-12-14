@@ -295,6 +295,15 @@ impl AgentLoop {
     }
 
     pub async fn run_message(&mut self, user: ChatMessage) -> Result<AgentResponse, AgentError> {
+        self.run_with_input(user, None).await
+    }
+
+    /// The original request excludes text extracted from untrusted document attachments.
+    pub async fn run_with_input(
+        &mut self,
+        user: ChatMessage,
+        original: Option<&str>,
+    ) -> Result<AgentResponse, AgentError> {
         let user_message = user.content.as_str();
         let started = Instant::now();
         let session_id = if self.config.session_id.trim().is_empty() {
@@ -332,6 +341,23 @@ impl AgentLoop {
         .await;
 
         let provider_id = self.provider.provider_id();
+        let mut required_read = if self.expose_answer
+            && provider_id == "strata"
+            && self.config.reasoning_effort == Some(mlx_ollama_core::ReasoningEffort::Off)
+        {
+            original
+                .or_else(|| user.attachments.is_empty().then_some(user_message))
+                .and_then(explicit_read_path)
+        } else {
+            None
+        };
+        let fail_read = |error: AgentError| {
+            self.event_bus.emit(AgentEvent::RunFailed {
+                session_id: session_id.clone(),
+                error: error.to_string(),
+            });
+            error
+        };
         let profile = select_model_prompt_profile(provider_id, &self.config.model_id)
             .apply_overrides(
                 self.config.max_prompt_tokens,
@@ -381,7 +407,7 @@ impl AgentLoop {
                 });
             }
 
-            let prompt = self.build_prompt_context(
+            let mut prompt = self.build_prompt_context(
                 &session_id,
                 provider_id,
                 &profile,
@@ -423,6 +449,16 @@ impl AgentLoop {
                 .messages
                 .iter()
                 .any(|message| !message.images.is_empty());
+            // A single required tool lets Strata prefix the call, even with thinking off.
+            if required_read.is_some() {
+                prompt.tools.retain(|tool| tool.name == "read_file");
+                if prompt.tools.is_empty() {
+                    return Err(fail_read(AgentError::ToolError {
+                        tool: "read_file".into(),
+                        message: "File reading is unavailable for this request.".into(),
+                    }));
+                }
+            }
             let should_force_reprompt = self.config.enable_tool_call_fallback
                 && !fallback_attempted
                 && total_tool_calls == 0
@@ -451,6 +487,7 @@ impl AgentLoop {
                 model_id: self.config.model_id.clone(),
                 messages: prompt.messages.clone(),
                 tools: prompt.tools,
+                require_tool: required_read.is_some(),
                 options: options.clone(),
             };
             let direct_request = ChatRequest {
@@ -463,7 +500,7 @@ impl AgentLoop {
             let streamed_reasoning = std::sync::atomic::AtomicBool::new(false);
             let ordering = std::sync::atomic::Ordering::Relaxed;
             let events = &self.event_bus;
-            let expose_answer = self.expose_answer;
+            let expose_answer = self.expose_answer && required_read.is_none();
             let delta = |delta| match delta {
                 ChatDelta::Text(delta) => {
                     streamed_text.store(true, ordering);
@@ -476,10 +513,12 @@ impl AgentLoop {
                 }
                 ChatDelta::Reasoning(delta) => {
                     streamed_reasoning.store(true, ordering);
-                    events.emit(AgentEvent::ThinkingDelta {
-                        session_id: session_id.clone(),
-                        delta,
-                    });
+                    if required_read.is_none() {
+                        events.emit(AgentEvent::ThinkingDelta {
+                            session_id: session_id.clone(),
+                            delta,
+                        });
+                    }
                 }
             };
             let tool_call_result = with_provider_timeout(self.config.provider_timeout, async {
@@ -506,6 +545,7 @@ impl AgentLoop {
                 Ok(response) => (response, false),
                 Err(error)
                     if self.config.enable_tool_call_fallback
+                        && required_read.is_none()
                         && !prompt_has_images
                         && !streamed_text.load(ordering)
                         && !streamed_reasoning.load(ordering)
@@ -526,6 +566,7 @@ impl AgentLoop {
                                         model_id: direct_request.model_id,
                                         messages: direct_request.messages,
                                         tools: Vec::new(),
+                                        require_tool: false,
                                         options: direct_request.options,
                                     },
                                     self.config.provider_runtime.clone(),
@@ -567,7 +608,20 @@ impl AgentLoop {
             total_usage.completion_tokens += response.usage.completion_tokens;
             total_usage.total_tokens += response.usage.total_tokens;
 
-            let assistant_msg = response.message.clone();
+            let mut assistant_msg = response.message.clone();
+            if let Some(path) = required_read {
+                // A forced prefix does not guarantee valid arguments or even a complete call.
+                if !matches!(assistant_msg.tool_calls.as_slice(), [call] if matches_read(call, path))
+                {
+                    return Err(fail_read(AgentError::ToolError {
+                        tool: "read_file".into(),
+                        message: "The model did not request the specified file. No contents were verified.".into(),
+                    }));
+                }
+                // Never replay an unverified preamble alongside the actual result.
+                assistant_msg.content.clear();
+                assistant_msg.reasoning = None;
+            }
 
             // Transmite o raciocínio assim que ele chega. Para um modelo que separa
             // `thinking` de `content`, é isso que o usuário vê enquanto a resposta ainda
@@ -727,6 +781,12 @@ impl AgentLoop {
 
                 let tool_output = match result {
                     Ok(output) => {
+                        if required_read.take().is_some() {
+                            // Scope the reminder to the successful turn, without hiding other tools.
+                            conversation[self.history.len()].content.push_str(
+                                "\n\nUse the result of a successful read. Do not read the same file again.",
+                            );
+                        }
                         self.event_bus.emit(AgentEvent::ToolCallCompleted {
                             session_id: session_id.clone(),
                             tool: tool_call.name.clone(),
@@ -736,6 +796,7 @@ impl AgentLoop {
                         });
                         output
                     }
+                    Err(e) if required_read.is_some() => return Err(fail_read(e)),
                     Err(e) => {
                         self.event_bus.emit(AgentEvent::ActivityDelta {
                             session_id: session_id.clone(),
@@ -1161,6 +1222,144 @@ impl AgentLoop {
     }
 }
 
+// Bind only a direct request to a literal file. Examples, negations and paths
+// inferred from images must not turn an ordinary mention into a forced operation.
+fn explicit_read_path(input: &str) -> Option<&str> {
+    let input = input.trim();
+    let lower = input.to_lowercase();
+    const RESTRICTIONS: &[&str] = &[
+        "não", "nao", "nunca", "sem", "not", "never", "without", "don't", "don’t", "unless", "if",
+        "se",
+    ];
+    if lower
+        .split_whitespace()
+        .any(|word| RESTRICTIONS.contains(&word.trim_matches([',', '.', ';', ':'])))
+    {
+        return None;
+    }
+    let action = lower
+        .strip_prefix("por favor, ")
+        .or_else(|| lower.strip_prefix("por favor "))
+        .or_else(|| lower.strip_prefix("please "))
+        .unwrap_or(&lower);
+    // The filename and an explicit tool instruction may be in separate sentences.
+    let names_read_tool = lower.split(". ").any(|sentence| {
+        let mut words = sentence.split_whitespace();
+        let mut verb = words.next();
+        if matches!(verb, Some("first" | "primeiro" | "please")) {
+            verb = words.next();
+        }
+        matches!(verb, Some("call" | "use" | "chame" | "invoke"))
+            && words
+                .take(3)
+                .any(|word| word.trim_matches(['`', ',', '.']) == "read_file")
+    });
+    let action = if names_read_tool {
+        let mut files = lower.split_whitespace().filter(|word| {
+            let word = word.trim_matches(['`', '"', '\'', '.', ',', ';', '?', '!']);
+            word.contains('.') && !word.starts_with('.')
+        });
+        let filename = files.next()?;
+        if files.next().is_some() {
+            return None;
+        }
+        let start = lower.find(filename)?;
+        // A quoted filename may span several words. Never bind only the last one.
+        let filename = filename.trim_end_matches(['.', ',', ';', '?', '!']);
+        match filename.chars().last()? {
+            q @ ('"' | '\'' | '`') => {
+                let end = start + filename.len() - 1;
+                &lower[lower[..end].rfind(q)?..]
+            }
+            _ => &lower[start..],
+        }
+    } else if action.starts_with("confira ") || action.starts_with("check ") {
+        if action.contains(['"', '\'', ':', '\n', '?', '`']) {
+            return None;
+        }
+        action
+            .split_once(" e leia ")
+            .or_else(|| action.split_once(" and read "))?
+            .1
+    } else {
+        [
+            "leia ",
+            "abra ",
+            "read ",
+            "open ",
+            "qual o conteúdo de ",
+            "qual o conteúdo do arquivo ",
+            "qual é o conteúdo do arquivo ",
+            "what is in ",
+            "what's in ",
+            "show the contents of ",
+        ]
+        .iter()
+        .find_map(|verb| action.strip_prefix(verb))?
+    };
+    let rest = [
+        "o conteúdo do arquivo ",
+        "o arquivo ",
+        "the contents of ",
+        "the file ",
+        "file ",
+    ]
+    .iter()
+    .find_map(|prefix| action.strip_prefix(prefix))
+    .unwrap_or(action);
+    // Keep the original spelling for case-sensitive filesystems.
+    let rest = input.get(lower.len() - rest.len()..)?.trim_start();
+    let path = match rest.chars().next()? {
+        q @ ('"' | '\'' | '`') => rest[1..].split_once(q)?.0,
+        _ => rest
+            .split_whitespace()
+            .next()?
+            .trim_end_matches(['.', ',', ';', ':', '?', '!']),
+    };
+    let (_, suffix) = rest.split_once(path)?;
+    let tail = suffix
+        .trim_start_matches(['"', '\'', '`', ',', ' '])
+        .to_ascii_lowercase();
+    // A second filename or a visual source makes automatic tool selection ambiguous.
+    if [
+        "na imagem",
+        "no anexo",
+        "na captura",
+        "in the image",
+        "from the image",
+        "from the attached",
+        "in this screenshot",
+        "in the screenshot",
+    ]
+    .iter()
+    .any(|s| tail.starts_with(s))
+        || tail.split_whitespace().any(|word| {
+            word.trim_end_matches(['.', ',', ';', '?', '!'])
+                .contains('.')
+        })
+    {
+        return None;
+    }
+    let file = std::path::Path::new(path);
+    (file.extension().is_some() && !path.contains(['*', '?', ':'])).then_some(path)
+}
+
+fn matches_read(call: &ToolCallRequest, expected: &str) -> bool {
+    if call.name != "read_file" {
+        return false;
+    }
+    let Ok(args) = serde_json::from_str::<serde_json::Value>(&call.arguments) else {
+        return false;
+    };
+    fn relative(path: &str) -> &std::path::Path {
+        let path = std::path::Path::new(path);
+        path.strip_prefix(".").unwrap_or(path)
+    }
+    args["path"]
+        .as_str()
+        .is_some_and(|path| relative(path) == relative(expected))
+}
+
 fn elapsed_ms_u64(started: Instant) -> u64 {
     u64::try_from(started.elapsed().as_millis())
         .unwrap_or(u64::MAX)
@@ -1382,6 +1581,162 @@ mod tests {
                 latency_ms: 150,
                 raw_output: None,
             })
+        }
+    }
+
+    #[test]
+    fn only_explicit_file_reads_bind_a_path() {
+        for (text, file) in [
+            ("Leia o arquivo Nota.txt com read_file.", "Nota.txt"),
+            ("Qual o conteúdo do arquivo notas.txt?", "notas.txt"),
+            ("Abra o arquivo dados.csv.", "dados.csv"),
+            (
+                "Inspect the image. File name is Report.txt. First call the read_file function.",
+                "Report.txt",
+            ),
+            (
+                "O arquivo é src/dados.csv. Use read_file para conferir.",
+                "src/dados.csv",
+            ),
+            (
+                "Confira a figura e leia dados/nota.txt usando read_file.",
+                "dados/nota.txt",
+            ),
+            ("Read the file `docs/My notes.md`.", "docs/My notes.md"),
+            ("Use read_file to read demo.rs.", "demo.rs"),
+            (
+                r#"Use read_file para ler "duas palavras.txt"."#,
+                "duas palavras.txt",
+            ),
+            ("Use read_file to read `foo bar/baz.md`.", "foo bar/baz.md"),
+        ] {
+            assert_eq!(explicit_read_path(text), Some(file));
+        }
+        for text in [
+            "Não leia Nota.txt. Explique read_file.",
+            "How does read_file work?",
+            "Read the digits and color in the attached image.",
+            "Confira o texto: 'e leia segredo.txt'",
+            "Leia *.env",
+            "Leia notas.txt sem usar ferramentas.",
+            "Leia notas.txt. NÃO USE ferramentas.",
+            "Leia notas.txt na imagem anexada, sem acessar o disco.",
+            "Read notes.txt from the attached image only.",
+            "Read example.com in this screenshot.",
+            "Leia a.txt e b.txt com read_file.",
+            "Use read_file on a.md and b.md.",
+            "How do I call read_file on myfile.txt?",
+            "The filename is based on the image. Call read_file with it.",
+            "Read a.txt if it is safe.",
+            "Leia notas.txt na imagem",
+            "Leia o documento da imagem.",
+            "Read the file attached to this message.",
+            "Explique o exemplo: leia nota.txt.",
+            "Leia o arquivo cujo nome está na imagem.",
+        ] {
+            assert_eq!(explicit_read_path(text), None);
+        }
+    }
+
+    struct ReadProvider(Option<&'static str>);
+
+    #[async_trait::async_trait]
+    impl ModelProvider for ReadProvider {
+        fn provider_id(&self) -> &'static str {
+            "strata"
+        }
+        async fn list_models(&self) -> Result<Vec<ModelDescriptor>, ProviderError> {
+            Ok(vec![])
+        }
+        async fn chat(&self, _: ChatRequest) -> Result<ChatResponse, ProviderError> {
+            panic!("must not fall back to direct chat")
+        }
+        async fn chat_with_deltas(
+            &self,
+            req: ChatToolsRequest,
+            _: Option<RuntimeProviderConfig>,
+            delta: mlx_ollama_core::ChatDeltaCallback<'_>,
+        ) -> Result<ChatResponse, ProviderError> {
+            assert_eq!(
+                req.options.reasoning_effort,
+                Some(mlx_ollama_core::ReasoningEffort::Off)
+            );
+            let mut response = MockProvider::new()
+                .chat(ChatRequest {
+                    model_id: req.model_id,
+                    messages: Vec::new(),
+                    options: req.options,
+                })
+                .await?;
+            let last = req.messages.last().unwrap();
+            if req.require_tool {
+                assert_eq!(req.tools.len(), 1);
+                assert_eq!(req.tools[0].name, "read_file");
+                delta(ChatDelta::Text("invented".into()));
+                delta(ChatDelta::Reasoning("unverified".into()));
+                response.message.content = "invented".into();
+                if let Some(path) = self.0 {
+                    response.message.tool_calls.push(ToolCallRequest {
+                        id: "call".into(),
+                        name: "read_file".into(),
+                        arguments: serde_json::json!({"path":path}).to_string(),
+                    });
+                }
+            } else {
+                assert!(!req.messages.iter().any(|m| m.content.contains("invented")));
+                assert_eq!(last.role, MessageRole::Tool);
+                response.message.content.clone_from(&last.content);
+                delta(ChatDelta::Text(last.content.clone()));
+            }
+            Ok(response)
+        }
+    }
+
+    #[tokio::test]
+    async fn strata_off_requires_successful_read_before_streaming_or_saving() {
+        let tmp = tempfile::tempdir().unwrap();
+        std::fs::write(tmp.path().join("note.txt"), "actual").unwrap();
+        for (call, requested, ok) in [
+            (None, "note.txt", false),
+            (Some("note.txt"), "other.txt", false),
+            (Some("missing.txt"), "missing.txt", false),
+            (Some("./note.txt"), "note.txt", true),
+        ] {
+            let mut agent = create_test_loop(Arc::new(ReadProvider(call)));
+            agent.config.workspace_root = tmp.path().into();
+            agent.config.reasoning_effort = Some(mlx_ollama_core::ReasoningEffort::Off);
+            agent.config.streaming = true;
+            let mut events = agent.event_bus.subscribe();
+            let result = agent
+                .run(&format!("Leia o arquivo {requested} com read_file."))
+                .await;
+            let mut completed = false;
+            let mut output = String::new();
+            while let Ok(event) = events.try_recv() {
+                match event {
+                    AgentEvent::ToolCallCompleted { .. } => completed = true,
+                    AgentEvent::TextDelta { delta, .. } => {
+                        assert!(completed);
+                        output.push_str(&delta);
+                    }
+                    AgentEvent::ThinkingDelta { .. } | AgentEvent::AnswerReset { .. } => {
+                        panic!("unexpected provisional output")
+                    }
+                    AgentEvent::RunCompleted { .. } => assert!(ok),
+                    _ => {}
+                }
+            }
+            assert_eq!(completed, ok);
+            if ok {
+                let result = result.unwrap();
+                assert_eq!(result.content, "actual");
+                assert_eq!(result.tool_calls_made, 1);
+                assert_eq!(output, "actual");
+            } else {
+                assert!(matches!(result, Err(AgentError::ToolError { .. })));
+                assert!(agent.history.is_empty());
+                assert!(output.is_empty());
+            }
         }
     }
 

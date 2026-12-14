@@ -157,6 +157,9 @@ pub struct ChatToolsRequest {
     pub messages: Vec<ChatMessage>,
     #[serde(default)]
     pub tools: Vec<FunctionDef>,
+    /// Internal, per-inference constraint. Never accept it from a client payload.
+    #[serde(skip)]
+    pub require_tool: bool,
     #[serde(default)]
     pub options: GenerationOptions,
 }

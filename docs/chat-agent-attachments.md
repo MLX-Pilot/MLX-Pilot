@@ -16,6 +16,10 @@ Em modelos com visão, use **+**, Ctrl+V no Windows, Cmd+V no macOS ou arraste o
 
 No Strata com ferramentas, o Agent envia as imagens na ordem dos anexos e depois a instrução de texto. Se faltar uma chamada e a nova tentativa estiver habilitada, o Agent reapresenta o pedido com os anexos e descarta a resposta provisória. A ferramenta continua sujeita à autorização. Para conferir uma transcrição, compare o valor com a imagem e o resultado da ferramenta.
 
+No Strata com raciocínio **Off**, o Agent exige uma chamada real de `read_file` quando reconhece um pedido direto de leitura de um arquivo do workspace, como “Leia o arquivo `notas.txt` e confira os números na imagem”. Aguarda a leitura antes de exibir a resposta. Se o modelo omitir a chamada, pedir outro caminho ou a leitura falhar, o Agent informa o erro. As permissões e a aprovação continuam valendo.
+
+A verificação usa o pedido original em português ou inglês. Anexos e histórico não ativam a exigência. Para nomes com espaços, use aspas ou crases. Pedidos ambíguos, múltiplos arquivos, nomes deduzidos pela imagem e fases internas do planejamento continuam dependendo da seleção de ferramentas pelo modelo. Confira o evento de leitura para cada arquivo.
+
 Para tarefas longas, veja [planejamento por etapas e limites de contexto](ooda-runtime.md#continuidade-entre-etapas).
 
 ## Qwen4 Compact com visão no Windows
