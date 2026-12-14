@@ -290,6 +290,8 @@ fn estimate_message_tokens(message: &ChatMessage) -> usize {
     role_tokens
         .saturating_add(content_tokens)
         .saturating_add(tool_calls_tokens)
+        // shortcut: conservative reservation, refine when engines expose per-image tokenization
+        .saturating_add(message.images.len().saturating_mul(1024))
 }
 
 fn estimate_text_tokens(text: &str) -> usize {

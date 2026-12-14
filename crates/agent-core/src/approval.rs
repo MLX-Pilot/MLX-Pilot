@@ -108,16 +108,30 @@ pub trait ApprovalService: Send + Sync {
 pub struct DefaultApprovalService {
     mode: std::sync::RwLock<ApprovalMode>,
     state: Arc<ApprovalState>,
+    events: Option<Arc<crate::events::EventBus>>,
 }
 
 #[derive(Default)]
 struct ApprovalState {
     // Pending requests waiting for user decision.
-    pending: tokio::sync::Mutex<
+    pending: std::sync::Mutex<
         std::collections::HashMap<String, tokio::sync::oneshot::Sender<ApprovalDecision>>,
     >,
     // Persistent allowlist (tool_name -> Vec<pattern>)
     allowlist: std::sync::RwLock<std::collections::HashMap<String, Vec<String>>>,
+}
+
+struct PendingApproval<'a> {
+    state: &'a ApprovalState,
+    id: &'a str,
+}
+
+impl Drop for PendingApproval<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut pending) = self.state.pending.lock() {
+            pending.remove(self.id);
+        }
+    }
 }
 
 impl DefaultApprovalService {
@@ -129,6 +143,7 @@ impl DefaultApprovalService {
         Self {
             mode: std::sync::RwLock::new(mode),
             state: Arc::default(),
+            events: None,
         }
     }
 
@@ -137,7 +152,18 @@ impl DefaultApprovalService {
         Self {
             mode: std::sync::RwLock::new(mode),
             state: Arc::clone(&self.state),
+            events: None,
         }
+    }
+
+    pub fn for_run_with_events(
+        &self,
+        mode: ApprovalMode,
+        events: Arc<crate::events::EventBus>,
+    ) -> Self {
+        let mut service = self.for_run(mode);
+        service.events = Some(events);
+        service
     }
 
     pub fn set_mode(&self, mode: ApprovalMode) {
@@ -174,24 +200,46 @@ impl ApprovalService for DefaultApprovalService {
 
         let (tx, rx) = tokio::sync::oneshot::channel();
 
-        {
-            let mut pending = self.state.pending.lock().await;
-            pending.insert(request.id.clone(), tx);
-        }
+        self.state
+            .pending
+            .lock()
+            .map_err(|_| ApprovalError::Unavailable)?
+            .insert(request.id.clone(), tx);
+        let _guard = PendingApproval {
+            state: &self.state,
+            id: &request.id,
+        };
 
-        match tokio::time::timeout(timeout, rx).await {
+        if let Some(events) = &self.events {
+            events.emit(crate::events::AgentEvent::ApprovalRequired {
+                request: request.clone(),
+            });
+        }
+        let result = match tokio::time::timeout(timeout, rx).await {
             Ok(Ok(decision)) => Ok(decision),
             Ok(Err(_)) => Err(ApprovalError::Unavailable),
-            Err(_) => {
-                let mut pending = self.state.pending.lock().await;
-                pending.remove(&request.id);
-                Err(ApprovalError::Timeout(timeout))
-            }
+            Err(_) => Err(ApprovalError::Timeout(timeout)),
+        };
+        if let Some(events) = &self.events {
+            let decision = match &result {
+                Ok(ApprovalDecision::Deny) => "denied",
+                Ok(_) => "approved",
+                Err(_) => "expired",
+            };
+            events.emit(crate::events::AgentEvent::ApprovalReceived {
+                id: request.id.clone(),
+                decision: decision.into(),
+            });
         }
+        result
     }
 
     async fn resolve(&self, id: &str, decision: ApprovalDecision) -> Result<(), ApprovalError> {
-        let mut pending = self.state.pending.lock().await;
+        let mut pending = self
+            .state
+            .pending
+            .lock()
+            .map_err(|_| ApprovalError::Unavailable)?;
         if let Some(sender) = pending.remove(id) {
             let _ = sender.send(decision);
             Ok(())
@@ -283,6 +331,35 @@ mod tests {
             expires_at: Utc::now(),
             risk: risk.map(ToString::to_string),
         }
+    }
+
+    #[tokio::test]
+    async fn cancelling_a_pending_approval_removes_it() {
+        let bus = Arc::new(crate::events::EventBus::default());
+        let mut events = bus.subscribe();
+        let service =
+            Arc::new(DefaultApprovalService::new().for_run_with_events(ApprovalMode::Ask, bus));
+        let request = request_with_risk(Some("high"));
+        let id = request.id.clone();
+        let waiting = tokio::spawn({
+            let service = service.clone();
+            async move {
+                service
+                    .request_approval(request, Duration::from_secs(30))
+                    .await
+            }
+        });
+        let event = events.recv().await.unwrap();
+        assert!(matches!(
+            event,
+            crate::events::AgentEvent::ApprovalRequired { .. }
+        ));
+        waiting.abort();
+        assert!(waiting.await.unwrap_err().is_cancelled());
+        assert!(matches!(
+            service.resolve(&id, ApprovalDecision::AllowOnce).await,
+            Err(ApprovalError::NotFound { .. })
+        ));
     }
 
     #[tokio::test]

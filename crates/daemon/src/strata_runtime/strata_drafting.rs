@@ -320,16 +320,29 @@ fn fingerprint(
     }
     files.sort_by_cached_key(Value::to_string);
     // Omit volatile free RAM, detection time and the mode being compared.
-    let identity = json!({
+    let mut identity = json!({
         "schema":1, "release":super::RELEASE, "feed":super::release::FEED.sha256,
         "engine":cfg["exe"], "backend":cfg["backend"], "gpu":cfg["gpu"],
         "os":h.platform, "arch":std::env::consts::ARCH, "driver":driver,
         "cpu":h.cpu_name, "cores":h.cpu_cores, "ram":h.ram_gb, "gpus":h.gpus,
         "model":file_stamp(model)?, "files":files, "packs":packs,
         "family":launch.family, "variant":launch.variant, "context":launch.requested_context,
-        "parallel":launch.parallel, "vision":false, "kv":launch.configured_kv,
+        "parallel":launch.parallel, "vision":launch.configured_vision, "kv":launch.configured_kv,
         "ple":launch.configured_ple, "loop":launch.configured_loop
     });
+    if launch.configured_vision {
+        let args = cfg["args"].as_array()?;
+        let sidecar = cfg
+            .pointer("/vision/mmproj")
+            .and_then(Value::as_str)
+            .or_else(|| {
+                args.windows(2)
+                    .rfind(|pair| pair[0] == "--vision")
+                    .and_then(|pair| pair[1].as_str())
+            })?;
+        identity["vision_sidecar"] = file_stamp(Path::new(sidecar))?;
+        identity["vision_pack_sha256"] = json!(super::release::QWEN4_VISION.sha256);
+    }
     Some(format!(
         "{:x}",
         Sha256::digest(identity.to_string().as_bytes())
@@ -381,6 +394,7 @@ mod tests {
             configured_ple: Some("q4"),
             configured_drafting: None,
             configured_loop: false,
+            configured_vision: false,
         }
     }
 
@@ -432,6 +446,27 @@ mod tests {
         let baseline = key(&gpu(), "621", &launch());
         fs::write(dir.path().join("mtp.strata"), "draft").unwrap();
         assert_ne!(baseline, key(&gpu(), "621", &launch()));
+    }
+
+    #[test]
+    fn visual_sidecar_is_part_of_the_benchmark_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = dir.path().join("model.strata");
+        let sidecar = dir.path().join("encoder.bin");
+        fs::write(&model, "weights").unwrap();
+        fs::write(&sidecar, "vision").unwrap();
+        let cfg = json!({"exe":"component:strata-q4-lite", "args":["--vision", sidecar]});
+        let visual = LaunchProfile {
+            configured_vision: true,
+            ..launch()
+        };
+        let key = |profile: &LaunchProfile| fingerprint(&gpu(), "621", &model, profile, &cfg, &[]);
+        assert_ne!(key(&launch()), key(&visual));
+        let original = key(&visual).unwrap();
+        fs::write(&sidecar, "replacement").unwrap();
+        assert_ne!(Some(original), key(&visual));
+        fs::remove_file(&sidecar).unwrap();
+        assert_eq!(key(&visual), None);
     }
 
     #[test]

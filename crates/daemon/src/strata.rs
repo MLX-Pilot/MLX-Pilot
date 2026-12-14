@@ -9,16 +9,27 @@ use axum::extract::{Query, State};
 use axum::Json;
 use http_llm_provider::{HttpLlmProvider, HttpLlmProviderConfig};
 use mlx_ollama_core::{
-    ChatRequest, ChatResponse, ChatToolsRequest, ModelDescriptor, ModelProvider, ProviderError,
-    RuntimeProviderConfig,
+    ChatDeltaCallback, ChatRequest, ChatResponse, ChatToolsRequest, ModelDescriptor, ModelProvider,
+    ProviderError, RuntimeProviderConfig,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio::sync::{mpsc, Mutex, Semaphore};
 
 use crate::chat_stream::ChatStreamEvent;
-use crate::strata_runtime::{Drafting, StrataRuntime, StrataStatus};
+use crate::strata_runtime::{
+    confirmed_visual_input, model_properties, Drafting, StrataRuntime, StrataStatus,
+};
 use crate::{AppError, AppState};
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub(crate) struct StrataVisionStatus {
+    pub vision_status: &'static str,
+    pub vision_tools: bool,
+    pub download_bytes: Option<u64>,
+    pub available_bytes: Option<u64>,
+    pub reload_required: bool,
+}
 
 pub struct StrataProvider {
     runtime: StrataRuntime,
@@ -199,12 +210,78 @@ impl StrataProvider {
             .collect()
     }
 
+    pub(crate) async fn vision_status(&self, model_id: &str) -> StrataVisionStatus {
+        let unsupported = StrataVisionStatus {
+            vision_status: "unsupported",
+            ..Default::default()
+        };
+        let Ok(artifact) = self.artifact(model_id) else {
+            return unsupported;
+        };
+        let active = self.runtime.connection_for(&artifact).await.ok();
+        if let Some((_, base, key)) = &active {
+            if let Ok(props) = self.observe_at(base, key.as_deref(), "/props").await {
+                let (_, tools) = visual_capabilities(&props);
+                if confirmed_visual_input(
+                    &self.telemetry,
+                    base,
+                    key.as_deref(),
+                    &props,
+                    self.runtime.status().await.vision,
+                )
+                .await
+                .unwrap_or(false)
+                {
+                    return StrataVisionStatus {
+                        vision_status: "ready",
+                        vision_tools: tools,
+                        download_bytes: Some(0),
+                        ..Default::default()
+                    };
+                }
+            }
+        }
+        if let Some((download_bytes, available_bytes)) = self.runtime.vision_install_info(&artifact)
+        {
+            StrataVisionStatus {
+                vision_status: "setup",
+                vision_tools: false,
+                download_bytes: Some(download_bytes),
+                available_bytes,
+                reload_required: active.is_some(),
+            }
+        } else {
+            unsupported
+        }
+    }
+
     async fn prepare(
         &self,
         request: &mut ChatToolsRequest,
     ) -> Result<RuntimeProviderConfig, ProviderError> {
         let artifact = self.artifact(&request.model_id)?;
         let (model, base, key) = self.runtime.connection_for(&artifact).await?;
+        if request
+            .messages
+            .iter()
+            .any(|message| !message.images.is_empty())
+        {
+            let props = self.observe_at(&base, key.as_deref(), "/props").await?;
+            let (_, tools) = visual_capabilities(&props);
+            let vision = confirmed_visual_input(
+                &self.telemetry,
+                &base,
+                key.as_deref(),
+                &props,
+                self.runtime.status().await.vision,
+            )
+            .await?;
+            if !vision || (!request.tools.is_empty() && !tools) {
+                return Err(invalid(
+                    "The running Strata model cannot accept images with these options",
+                ));
+            }
+        }
         request.model_id = model;
         Ok(RuntimeProviderConfig {
             base_url: Some(format!("{base}/v1")),
@@ -215,25 +292,19 @@ impl StrataProvider {
 
     async fn observe(&self, path: &str) -> Result<Value, ProviderError> {
         let (base, key) = self.runtime.connection().await?;
-        let mut req = self.telemetry.get(format!("{base}{path}"));
-        if let Some(key) = &key {
-            req = req.bearer_auth(key);
-        }
-        let response = req
-            .send()
-            .await
-            .and_then(reqwest::Response::error_for_status)
-            .map_err(|error| unavailable(error.to_string()))?;
-        let data: Value = response
-            .json()
-            .await
-            .map_err(|error| unavailable(error.to_string()))?;
+        self.observe_at(&base, key.as_deref(), path).await
+    }
+
+    async fn observe_at(
+        &self,
+        base: &str,
+        key: Option<&str>,
+        path: &str,
+    ) -> Result<Value, ProviderError> {
+        let data = model_properties(&self.telemetry, base, key, path).await?;
         if path == "/props" {
-            let supports_tools = data
-                .pointer("/chat_template_caps/supports_tools")
-                .and_then(Value::as_bool)
-                == Some(true);
-            *self.tools_key.lock().await = key.filter(|_| supports_tools);
+            let (_, supports_tools) = visual_capabilities(&data);
+            *self.tools_key.lock().await = key.filter(|_| supports_tools).map(str::to_owned);
         }
         Ok(data)
     }
@@ -319,6 +390,35 @@ impl ModelProvider for StrataProvider {
         answer.model_id = model_id;
         Ok(answer)
     }
+
+    async fn chat_with_deltas(
+        &self,
+        mut request: ChatToolsRequest,
+        _runtime: Option<RuntimeProviderConfig>,
+        on_delta: ChatDeltaCallback<'_>,
+    ) -> Result<ChatResponse, ProviderError> {
+        let _request = self
+            .requests
+            .try_acquire()
+            .map_err(|_| unavailable("The Strata request queue is full"))?;
+        let _turn = self.turn.lock().await;
+        let model_id = request.model_id.clone();
+        let runtime = self.prepare(&mut request).await?;
+        let mut answer = self
+            .http
+            .chat_with_deltas(request, Some(runtime), on_delta)
+            .await?;
+        answer.model_id = model_id;
+        Ok(answer)
+    }
+}
+
+fn visual_capabilities(props: &Value) -> (bool, bool) {
+    let enabled = |p| props.pointer(p).and_then(Value::as_bool) == Some(true);
+    (
+        enabled("/modalities/vision"),
+        enabled("/chat_template_caps/supports_tools"),
+    )
 }
 
 fn chat_with_no_tools(request: ChatRequest) -> ChatToolsRequest {
@@ -591,9 +691,43 @@ pub(crate) async fn start(
     let _turn = strata.turn.lock().await;
     let result = strata
         .runtime
-        .start(&artifact, selection.context_size, selection.drafting)
+        .start(&artifact, selection.context_size, selection.drafting, false)
         .await?;
     Ok(Json(result))
+}
+
+pub(crate) async fn vision_status(
+    State(state): State<AppState>,
+    Query(selection): Query<ModelSelection>,
+) -> Result<Json<StrataVisionStatus>, AppError> {
+    crate::chat_input::validate_model_id(&selection.model_id).map_err(invalid)?;
+    Ok(Json(
+        state
+            .strata_provider
+            .vision_status(&selection.model_id)
+            .await,
+    ))
+}
+
+pub(crate) async fn enable_vision(
+    State(state): State<AppState>,
+    Json(selection): Json<ModelSelection>,
+) -> Result<Json<StrataVisionStatus>, AppError> {
+    crate::chat_input::validate_model_id(&selection.model_id).map_err(invalid)?;
+    let strata = &state.strata_provider;
+    let artifact = strata.artifact(&selection.model_id)?;
+    let _turn = strata.turn.lock().await;
+    strata
+        .runtime
+        .start(&artifact, selection.context_size, selection.drafting, true)
+        .await?;
+    let status = strata.vision_status(&selection.model_id).await;
+    if status.vision_status != "ready" {
+        return Err(
+            unavailable("The loaded Strata engine did not confirm visual input support").into(),
+        );
+    }
+    Ok(Json(status))
 }
 
 pub(crate) async fn stop(State(state): State<AppState>) -> Result<Json<StrataStatus>, AppError> {
@@ -606,11 +740,24 @@ pub(crate) async fn metrics(State(state): State<AppState>) -> Result<Json<Value>
 
 pub(crate) async fn capabilities(State(state): State<AppState>) -> Result<Json<Value>, AppError> {
     let strata = &state.strata_provider;
-    let (models, props) = tokio::try_join!(strata.observe("/v1/models"), strata.observe("/props"))?;
+    let (base, key) = strata.runtime.connection().await?;
+    let (models, props) = tokio::try_join!(
+        strata.observe_at(&base, key.as_deref(), "/v1/models"),
+        strata.observe_at(&base, key.as_deref(), "/props")
+    )?;
+    let vision = confirmed_visual_input(
+        &strata.telemetry,
+        &base,
+        key.as_deref(),
+        &props,
+        strata.runtime.status().await.vision,
+    )
+    .await?;
     Ok(Json(serde_json::json!({
         "models": models.get("data"),
         "chat_template_caps": props.get("chat_template_caps"),
-        "engine_version": props.get("engine_version"),
+        "modalities": {"vision": vision},
+        "engine_version": props.get("engine_version").or_else(|| props.get("build_info")),
     })))
 }
 
@@ -618,6 +765,26 @@ pub(crate) async fn capabilities(State(state): State<AppState>) -> Result<Json<V
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn visual_input_and_tools_are_independent_capabilities() {
+        assert_eq!(visual_capabilities(&json!({})), (false, false));
+        assert_eq!(
+            visual_capabilities(&json!({"modalities":{"vision":true}})),
+            (true, false)
+        );
+        assert_eq!(
+            visual_capabilities(&json!({"chat_template_caps":{"supports_tools":true}})),
+            (false, true)
+        );
+        assert_eq!(
+            visual_capabilities(&json!({
+                "modalities":{"vision":true},
+                "chat_template_caps":{"supports_tools":true}
+            })),
+            (true, true)
+        );
+    }
 
     #[tokio::test]
     async fn qwen4_sidecars_are_not_chat_models() {

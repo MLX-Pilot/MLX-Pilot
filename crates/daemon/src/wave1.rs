@@ -383,6 +383,9 @@ pub struct AppendMessageRequest {
     content: String,
     metrics: Option<std::collections::BTreeMap<String, f64>>,
     #[serde(default)]
+    attachments: Vec<String>,
+    attachment_scope: Option<String>,
+    #[serde(default)]
     interrupted: bool,
 }
 
@@ -391,8 +394,16 @@ pub async fn session_append_message(
     Path(id): Path<String>,
     Json(req): Json<AppendMessageRequest>,
 ) -> ApiResult<Value> {
-    if req.content.trim().is_empty() {
+    if req.content.trim().is_empty() && req.attachments.is_empty() {
         return Err(bad_request("Message content is empty"));
+    }
+    if !req.attachments.is_empty() {
+        if !matches!(req.role, TranscriptRole::User) {
+            return Err(bad_request("Attachments require a user message"));
+        }
+        crate::uploads::check_ids(&state, &req.attachments, req.attachment_scope.as_deref())
+            .await
+            .map_err(|_| bad_request("Attachment unavailable in this conversation"))?;
     }
     state
         .session_store
@@ -401,7 +412,15 @@ pub async fn session_append_message(
         .map_err(internal)?
         .ok_or_else(|| not_found("Session not found"))?;
     let message = match req.role {
-        TranscriptRole::User => SessionMessage::user(req.content),
+        TranscriptRole::User => {
+            let mut message = SessionMessage::user(req.content);
+            if !req.attachments.is_empty() {
+                message.metadata_json = Some(json!({
+                    "attachments": req.attachments, "attachment_scope": req.attachment_scope,
+                }));
+            }
+            message
+        }
         TranscriptRole::Assistant => {
             let mut message = SessionMessage::assistant(req.content);
             if req.metrics.is_some() || req.interrupted {

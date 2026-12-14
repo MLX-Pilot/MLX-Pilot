@@ -96,9 +96,11 @@ const wave1Text = globalThis.MLXPilotLocale?.createTranslator("wave1") ??
     return presetCache;
   }
 
-  function renderPresetMenu() {
-    const menu = $('preset-menu');
-    if (!menu) return;
+  function renderPresetMenu(menu) {
+    if (!menu) {
+      document.querySelectorAll('.preset-menu:not(.hidden)').forEach(renderPresetMenu);
+      return;
+    }
     let html = '';
     if (!presetCache.length) {
       html += wave1Text('<div class="preset-item" style="cursor:default;color:var(--text-tertiary,#8a8aa0)">No presets yet</div>');
@@ -114,8 +116,8 @@ const wave1Text = globalThis.MLXPilotLocale?.createTranslator("wave1") ??
     menu.innerHTML = html;
   }
 
-  function applyPresetToInput(preset) {
-    const input = $('chat-input');
+  function applyPresetToInput(preset, prefix) {
+    const input = $(prefix ? 'agent-command-input' : 'chat-input');
     if (!input) { toast(wave1Text('Open Chat to use a preset'), 'error'); return; }
     const current = input.value || '';
     let composed = '';
@@ -124,8 +126,8 @@ const wave1Text = globalThis.MLXPilotLocale?.createTranslator("wave1") ??
     input.value = composed;
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.focus();
-    const chip = $('preset-toggle');
-    const label = $('preset-active-label');
+    const chip = $(prefix + 'preset-toggle');
+    const label = $(prefix + 'preset-active-label');
     if (label) label.textContent = preset.name.length > 14 ? preset.name.slice(0, 13) + '…' : preset.name;
     if (chip) chip.classList.add('preset-on');
     toast('Preset "' + preset.name + wave1Text('" applied to the message'));
@@ -219,13 +221,13 @@ const wave1Text = globalThis.MLXPilotLocale?.createTranslator("wave1") ??
       });
   }
 
-  function initPresets() {
-    const toggle = $('preset-toggle');
-    const menu = $('preset-menu');
+  function bindPresetPicker(prefix) {
+    const toggle = $(prefix + 'preset-toggle');
+    const menu = $(prefix + 'preset-menu');
     if (!toggle || !menu) return;
-    const picker = $('preset-picker');
+    const picker = $(prefix + 'preset-picker');
     function showMenu(open) {
-      if (open) renderPresetMenu();
+      if (open) renderPresetMenu(menu);
       toggle.setAttribute('aria-expanded', String(open));
       menu.classList.toggle('hidden', !open);
       if (open) menu.querySelector('button').focus();
@@ -247,12 +249,17 @@ const wave1Text = globalThis.MLXPilotLocale?.createTranslator("wave1") ??
       if (applyId) {
         const p = presetCache.find(function (x) { return x.id === applyId.getAttribute('data-apply'); });
         showMenu(false);
-        if (p) applyPresetToInput(p);
+        if (p) applyPresetToInput(p, prefix);
       }
     });
     document.addEventListener('click', function (e) {
       if (!menu.classList.contains('hidden') && !picker.contains(e.target)) showMenu(false);
     }, true);
+  }
+
+  function initPresets() {
+    bindPresetPicker('');
+    bindPresetPicker('agent-');
     loadPresets();
   }
 

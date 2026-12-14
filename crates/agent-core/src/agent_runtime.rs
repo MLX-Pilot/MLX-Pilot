@@ -169,7 +169,7 @@ impl AgentRuntime {
     #[allow(clippy::too_many_arguments)]
     pub async fn run(
         &self,
-        mut loop_config: AgentLoopConfig,
+        loop_config: AgentLoopConfig,
         provider_id: &str,
         provider: Arc<dyn ModelProvider>,
         tool_registry: ToolRegistry,
@@ -178,6 +178,37 @@ impl AgentRuntime {
         approval: Arc<dyn ApprovalService>,
         audit: Arc<AuditLog>,
         user_message: &str,
+    ) -> Result<AgentRuntimeResponse, AgentError> {
+        self.run_message(
+            loop_config,
+            provider_id,
+            provider,
+            tool_registry,
+            skill_runtime,
+            policy,
+            approval,
+            audit,
+            mlx_ollama_core::ChatMessage::text(mlx_ollama_core::MessageRole::User, user_message),
+            user_message,
+            None,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub async fn run_message(
+        &self,
+        mut loop_config: AgentLoopConfig,
+        provider_id: &str,
+        provider: Arc<dyn ModelProvider>,
+        tool_registry: ToolRegistry,
+        skill_runtime: SkillRuntime,
+        policy: Arc<dyn PolicyEngine>,
+        approval: Arc<dyn ApprovalService>,
+        audit: Arc<AuditLog>,
+        user: mlx_ollama_core::ChatMessage,
+        user_message: &str,
+        attachment_scope: Option<&str>,
     ) -> Result<AgentRuntimeResponse, AgentError> {
         let memory_manager = MemoryManager::new(self.memory.clone(), self.sessions.clone());
         let session_id = if loop_config.session_id.trim().is_empty() {
@@ -243,16 +274,26 @@ impl AgentRuntime {
                 .filter(|value| !value.trim().is_empty()),
         });
         self.sessions
-            .append(&session_id, &SessionMessage::user(user_message.to_string()))
+            .append(
+                &session_id,
+                &SessionMessage::user_with_attachments(
+                    user_message.to_string(),
+                    &user.attachments,
+                    attachment_scope,
+                ),
+            )
             .await
             .map_err(anyhow::Error::from)?;
 
-        let listener = self.spawn_persistence_listener(&session_id);
+        let mut listener = self.spawn_persistence_listener(&session_id);
 
         // `loop_config` é movido para dentro do `AgentLoop`; o modelo é o único campo que
         // a resposta sintética do OODA precisa depois.
         let model_id_snapshot = loop_config.model_id.clone();
 
+        if self.config.variant == RuntimeVariant::Ooda && !user.attachments.is_empty() {
+            loop_config.initial_history.push(user.clone());
+        }
         let mut loop_runner = AgentLoop::new(
             loop_config,
             provider,
@@ -280,11 +321,14 @@ impl AgentRuntime {
                 Err(error) => Err(error),
             }
         } else {
-            loop_runner.run(user_message).await
+            loop_runner.run_message(user.clone()).await
         };
 
-        if let Some(task) = listener {
-            let _ = task.await;
+        if let Some(listener) = &mut listener {
+            if let Some(stop) = listener.stop.take() {
+                let _ = stop.send(());
+            }
+            let _ = (&mut listener.task).await;
         }
 
         match result {
@@ -292,7 +336,11 @@ impl AgentRuntime {
                 self.sessions
                     .append(
                         &session_id,
-                        &SessionMessage::assistant(response.content.clone()),
+                        &SessionMessage::assistant_with_metrics(
+                            response.content.clone(),
+                            response.metrics(),
+                            response.reasoning.as_deref(),
+                        ),
                     )
                     .await
                     .map_err(anyhow::Error::from)?;
@@ -414,7 +462,7 @@ impl AgentRuntime {
         }
     }
 
-    fn spawn_persistence_listener(&self, session_id: &str) -> Option<tokio::task::JoinHandle<()>> {
+    fn spawn_persistence_listener(&self, session_id: &str) -> Option<PersistenceListener> {
         if !self.config.persist_tool_events {
             return None;
         }
@@ -422,8 +470,19 @@ impl AgentRuntime {
         let mut subscription = self.event_bus.subscribe();
         let session_id = session_id.to_string();
         let sessions = self.sessions.clone();
-        Some(tokio::spawn(async move {
-            while let Ok(event) = subscription.recv().await {
+        let (stop, mut finished) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            loop {
+                let pending = tokio::select! {
+                    biased;
+                    event = subscription.recv() => event,
+                    _ = &mut finished => break,
+                };
+                let event = match pending {
+                    Ok(event) => event,
+                    Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(_) => break,
+                };
                 match event {
                     AgentEvent::ToolCallStarted {
                         session_id: event_session_id,
@@ -452,18 +511,25 @@ impl AgentRuntime {
                             )
                             .await;
                     }
-                    AgentEvent::RunCompleted {
-                        session_id: event_session_id,
-                        ..
-                    }
-                    | AgentEvent::RunFailed {
-                        session_id: event_session_id,
-                        ..
-                    } if event_session_id == session_id => break,
                     _ => {}
                 }
             }
-        }))
+        });
+        Some(PersistenceListener {
+            task,
+            stop: Some(stop),
+        })
+    }
+}
+
+struct PersistenceListener {
+    task: tokio::task::JoinHandle<()>,
+    stop: Option<tokio::sync::oneshot::Sender<()>>,
+}
+
+impl Drop for PersistenceListener {
+    fn drop(&mut self) {
+        self.task.abort();
     }
 }
 
@@ -481,6 +547,7 @@ fn ooda_response(
         timings: Default::default(),
         session_id: session_id.to_string(),
         content: outcome.final_response.clone(),
+        reasoning: None,
         iterations: outcome.cycles.len(),
         tool_calls_made: outcome.tool_calls_made,
         usage: mlx_ollama_core::TokenUsage {
@@ -668,6 +735,9 @@ mod tests {
                     provider: "mock".to_string(),
                     message: ChatMessage {
                         role: MessageRole::Assistant,
+                        attachments: Vec::new(),
+                        images: Vec::new(),
+                        attachment_scope: None,
                         content: String::new(),
                         tool_calls: vec![ToolCallRequest {
                             id: "call_1".to_string(),
@@ -763,6 +833,9 @@ mod tests {
         let response = runtime
             .run(
                 AgentLoopConfig {
+                    reasoning_effort: None,
+                    airllm_enabled: None,
+                    streaming: false,
                     session_id: SessionStore::new_session_id(),
                     model_id: "mock-model".to_string(),
                     workspace_root: temp.path().to_path_buf(),

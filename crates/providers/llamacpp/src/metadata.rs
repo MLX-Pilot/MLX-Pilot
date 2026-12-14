@@ -69,6 +69,39 @@ pub(super) fn is_sidecar(path: &Path) -> bool {
     ["mmproj", "mtp-", "dspark", "imatrix", "qwen4-35b-a3b-ple-"]
         .iter()
         .any(|prefix| name.starts_with(prefix))
+        || name
+            .strip_suffix(".gguf")
+            .is_some_and(|stem| stem.ends_with("-mmproj"))
+}
+
+pub(super) fn is_vision_projector(path: &Path) -> bool {
+    (|| {
+        let file = File::open(path).ok()?;
+        let mut reader = MetadataReader {
+            limit: file.metadata().ok()?.len().min(8 * 1024 * 1024),
+            input: BufReader::new(file),
+            offset: 0,
+            string_count: 0,
+        };
+        if &reader.bytes::<4>()? != b"GGUF" || !matches!(reader.u32()?, 2 | 3) || reader.u64()? == 0
+        {
+            return None;
+        }
+        let count = reader.u64()?;
+        if count > 8192 {
+            return None;
+        }
+        for _ in 0..count {
+            let key = reader.string(4096)?;
+            let kind = reader.u32()?;
+            if key == "general.architecture" && kind == STRING {
+                return Some(reader.string(128)? == "clip");
+            }
+            reader.skip_value(kind)?;
+        }
+        None
+    })()
+    .unwrap_or(false)
 }
 
 const U16: u32 = 2;

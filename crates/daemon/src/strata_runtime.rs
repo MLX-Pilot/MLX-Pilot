@@ -77,6 +77,7 @@ pub(crate) struct StrataStatus {
     pub message: String,
     pub base_url: Option<String>,
     pub model_id: Option<String>,
+    pub vision: bool,
     pub context: Option<u32>,
     pub profile_prepare_duration_ms: Option<u64>,
     /// Wall time from spawning the serve child to authenticated readiness.
@@ -95,6 +96,7 @@ struct LaunchProfile {
     configured_ple: Option<&'static str>,
     configured_drafting: Option<&'static str>,
     configured_loop: bool,
+    configured_vision: bool,
 }
 
 impl LaunchProfile {
@@ -146,6 +148,10 @@ impl LaunchProfile {
             configured_ple,
             configured_drafting,
             configured_loop: profile["qwen4_loop"].is_string(),
+            configured_vision: profile["args"]
+                .as_array()
+                .is_some_and(|args| args.iter().any(|arg| arg == "--vision"))
+                || profile["vision"].is_object(),
         }
     }
 }
@@ -179,6 +185,10 @@ impl StrataRuntime {
             message,
             base_url: state.owned.as_ref().map(|server| server.base_url.clone()),
             model_id: state.owned.as_ref().map(|server| server.model_id.clone()),
+            vision: state
+                .owned
+                .as_ref()
+                .is_some_and(|server| server.launch_profile.configured_vision),
             context: state.owned.as_ref().and_then(|server| server.context),
             profile_prepare_duration_ms: state
                 .owned
@@ -336,11 +346,33 @@ impl StrataRuntime {
         import_plan_output(&output)
     }
 
+    pub(crate) fn vision_install_info(&self, model: &Path) -> Option<(u64, Option<u64>)> {
+        release::control_asset()?;
+        qwen4_native_pack(model)?;
+        let managed = self.root.join("data/models/qwen4-35b-a3b");
+        let bytes = if model
+            .parent()
+            .and_then(release::qwen4_vision_path)
+            .is_some()
+            || release::qwen4_vision_path(&managed).is_some()
+        {
+            0
+        } else {
+            release::QWEN4_VISION.bytes
+        };
+        let available = managed
+            .ancestors()
+            .find(|path| path.is_dir())
+            .and_then(|path| fs2::available_space(path).ok());
+        Some((bytes, available))
+    }
+
     pub(crate) async fn start(
         &self,
         model: &Path,
         context: Option<u32>,
         drafting: Option<Drafting>,
+        vision: bool,
     ) -> Result<StrataStatus, ProviderError> {
         if context.is_some_and(|n| !(DEFAULT_CONTEXT..=131_072).contains(&n)) {
             return Err(ProviderError::InvalidRequest {
@@ -351,7 +383,7 @@ impl StrataRuntime {
             .canonicalize()
             .map_err(io_error("Resolve Strata model path"))?;
         let runtime = self.clone();
-        tokio::spawn(async move { runtime.start_owned(model, context, drafting).await })
+        tokio::spawn(async move { runtime.start_owned(model, context, drafting, vision).await })
             .await
             .map_err(worker_error)?
     }
@@ -361,9 +393,10 @@ impl StrataRuntime {
         model: PathBuf,
         context: Option<u32>,
         drafting: Option<Drafting>,
+        vision: bool,
     ) -> Result<StrataStatus, ProviderError> {
         let _operation = self.operation.lock().await;
-        {
+        let current = {
             let mut state = self.state.lock().await;
             Self::refresh(&mut state);
             if let Some(server) = &state.owned {
@@ -382,21 +415,43 @@ impl StrataRuntime {
                         "Stop the current Strata model before changing drafting",
                     ));
                 }
-                drop(state);
-                return Ok(self.status().await);
+                if !vision || server.launch_profile.configured_vision {
+                    drop(state);
+                    return Ok(self.status().await);
+                }
+                Some((server.requested_context, server.requested_drafting))
+            } else {
+                None
             }
-        }
+        };
         let token = self.begin_operation().await;
         let result = async {
+            if vision && self.vision_install_info(&model).is_none() {
+                return Err(unavailable(
+                    "This Strata artifact has no verified vision binding",
+                ));
+            }
             self.install_control(&token).await?;
-            self.state.lock().await.phase = Some(Phase::Starting);
-            self.start_server(
-                model,
+            if vision {
+                self.state.lock().await.phase = Some(Phase::Installing);
+                tokio::select! {
+                    _ = token.cancelled() => return Err(cancelled()),
+                    result = release::install_qwen4_vision(&self.root, &model) => result?,
+                }
+            }
+            if current.is_some() {
+                let server = self.state.lock().await.owned.take();
+                if let Some(server) = server {
+                    Self::unload(server).await?;
+                }
+            }
+            let (context, drafting) = current.unwrap_or((
                 context.unwrap_or(DEFAULT_CONTEXT),
                 drafting.unwrap_or_default(),
-                &token,
-            )
-            .await
+            ));
+            self.state.lock().await.phase = Some(Phase::Starting);
+            self.start_server(model, context, drafting, vision, &token)
+                .await
         }
         .await;
         self.end_operation(&token, result.as_ref().err()).await;
@@ -437,17 +492,8 @@ impl StrataRuntime {
             state.phase = Some(Phase::Stopping);
             state.owned.take()
         };
-        let result = if let Some(mut server) = server {
-            // Unload via Strata so its GPU engine has a chance to drain and exit normally.
-            if let Ok(client) = local_client() {
-                let _ = client
-                    .post(format!("{}/v1/unload", server.base_url))
-                    .bearer_auth(&server.key)
-                    .json(&serde_json::json!({}))
-                    .send()
-                    .await;
-            }
-            stop_child(&mut server.child).await
+        let result = if let Some(server) = server {
+            Self::unload(server).await
         } else {
             Ok(())
         };
@@ -457,6 +503,19 @@ impl StrataRuntime {
             .map(|error| Phase::Failed(error.to_string()));
         result?;
         Ok(self.status().await)
+    }
+
+    async fn unload(mut server: OwnedServer) -> Result<(), ProviderError> {
+        // Give the engine a chance to drain and release GPU memory before relaunching.
+        if let Ok(client) = local_client() {
+            let _ = client
+                .post(format!("{}/v1/unload", server.base_url))
+                .bearer_auth(&server.key)
+                .json(&serde_json::json!({}))
+                .send()
+                .await;
+        }
+        stop_child(&mut server.child).await
     }
 
     fn refresh(state: &mut RuntimeState) {
@@ -497,7 +556,7 @@ impl StrataRuntime {
     async fn end_operation(&self, token: &CancellationToken, error: Option<&ProviderError>) {
         let mut state = self.state.lock().await;
         state.active = None;
-        state.phase = if token.is_cancelled() {
+        state.phase = if token.is_cancelled() || state.owned.is_some() {
             None
         } else {
             error.map(|error| Phase::Failed(error.to_string()))
@@ -583,6 +642,7 @@ impl StrataRuntime {
         model: PathBuf,
         context: u32,
         requested_drafting: Drafting,
+        vision: bool,
         token: &CancellationToken,
     ) -> Result<OwnedServer, ProviderError> {
         let plan = tokio::select! {
@@ -602,17 +662,18 @@ impl StrataRuntime {
         }
         let profile_identity =
             format!("{:x}", Sha256::digest(model.as_os_str().as_encoded_bytes()));
-        let mut profile_dir = self
-            .root
-            .join("profiles")
-            .join(format!("{profile_identity}-{context}"));
-        // Keep the original upstream-auto profile untouched by experiments.
+        // Keep text and vision profiles independent, including existing manual preferences.
+        let mut profile_name = format!("{profile_identity}-{context}");
         if requested_drafting != Drafting::Auto {
-            profile_dir = profile_dir.with_file_name(format!(
-                "{profile_identity}-{context}-{}",
-                requested_drafting.name()
-            ));
+            profile_name.push('-');
+            profile_name.push_str(requested_drafting.name());
         }
+        let profiles = self.root.join("profiles");
+        let text_profile = profiles.join(&profile_name);
+        if vision {
+            profile_name.push_str("-vision");
+        }
+        let mut profile_dir = profiles.join(profile_name);
         tokio::fs::create_dir_all(&profile_dir)
             .await
             .map_err(io_error("Create Strata profile folder"))?;
@@ -620,7 +681,14 @@ impl StrataRuntime {
             tempfile::tempdir_in(&self.root).map_err(io_error("Create Strata run folder"))?;
         let mut saved = None;
         if qwen4 && requested_drafting == Drafting::Auto {
-            if let Ok(path) = profile_from_dir(&profile_dir) {
+            let previous_profile = profile_from_dir(&profile_dir).or_else(|error| {
+                if vision {
+                    profile_from_dir(&text_profile)
+                } else {
+                    Err(error)
+                }
+            });
+            if let Ok(path) = previous_profile {
                 let bytes = tokio::fs::read(&path)
                     .await
                     .map_err(io_error("Read saved profile"))?;
@@ -644,7 +712,14 @@ impl StrataRuntime {
         }
         let prepare_started = Instant::now();
         let mut profile = self
-            .prepare_profile(&selection, &profile_dir, context, requested_drafting, token)
+            .prepare_profile(
+                &selection,
+                &profile_dir,
+                context,
+                requested_drafting,
+                vision,
+                token,
+            )
             .await?;
         let profile_prepare_duration_ms = prepare_started.elapsed().as_millis() as u64;
         let mut generated = tokio::fs::read(&profile)
@@ -681,6 +756,11 @@ impl StrataRuntime {
             context,
             generated.as_ref().unwrap_or(&Value::Null),
         );
+        if vision && !launch_profile.configured_vision {
+            return Err(unavailable(
+                "Strata Control did not enable the verified vision component",
+            ));
+        }
         let reasoning_template = self
             .profile_reasoning_template(generated.as_ref().unwrap_or(&Value::Null))
             .await;
@@ -727,6 +807,24 @@ impl StrataRuntime {
         match ready_model {
             Ok((model_id, actual_context)) => {
                 let model_load_duration_ms = serve_started.elapsed().as_millis() as u64;
+                if vision {
+                    let result = async {
+                        let client = local_client()?;
+                        let props =
+                            model_properties(&client, &base_url, Some(&key), "/props").await?;
+                        if !confirmed_visual_input(&client, &base_url, Some(&key), &props, true)
+                            .await?
+                        {
+                            return Err(unavailable("The loaded Strata engine cannot read images"));
+                        }
+                        Ok(())
+                    }
+                    .await;
+                    if let Err(error) = result {
+                        let _ = stop_child(&mut child).await;
+                        return Err(log_error(error, &directory.path().join("stderr.log"), &key));
+                    }
+                }
                 if qwen4 {
                     if let Some((mode, generation)) =
                         strata_drafting::effective(&base_url, &key).await
@@ -774,6 +872,7 @@ impl StrataRuntime {
         dir: &Path,
         context: u32,
         drafting: Drafting,
+        vision: bool,
         token: &CancellationToken,
     ) -> Result<PathBuf, ProviderError> {
         let log = dir.join("prepare.log");
@@ -789,7 +888,7 @@ impl StrataRuntime {
                 "--context",
                 &context.to_string(),
                 "--vision",
-                "no",
+                if vision { "yes" } else { "no" },
                 "--family",
                 &selection.family,
                 "--model",
@@ -840,6 +939,46 @@ impl StrataRuntime {
         }
         profile_from_dir(dir)
     }
+}
+
+pub(crate) async fn model_properties(
+    client: &Client,
+    base: &str,
+    key: Option<&str>,
+    path: &str,
+) -> Result<Value, ProviderError> {
+    let mut req = client
+        .get(format!("{base}{path}"))
+        .header("Accept", "application/json");
+    if let Some(key) = key {
+        req = req.bearer_auth(key);
+    }
+    req.send()
+        .await
+        .and_then(reqwest::Response::error_for_status)
+        .map_err(|error| unavailable(format!("Read Strata {path}: {error}")))?
+        .json()
+        .await
+        .map_err(|error| unavailable(format!("Decode Strata {path}: {error}")))
+}
+
+pub(crate) async fn confirmed_visual_input(
+    client: &Client,
+    base: &str,
+    key: Option<&str>,
+    props: &Value,
+    configured_vision: bool,
+) -> Result<bool, ProviderError> {
+    if props.pointer("/modalities/vision").and_then(Value::as_bool) == Some(true) {
+        return Ok(true);
+    }
+    if !configured_vision {
+        return Ok(false);
+    }
+    // Control v0.2.29 omits the native Qwen4 reader in /props. The actual
+    // engine's INFO images=1 determines whether its serving path accepts pixels.
+    let metrics = model_properties(client, base, key, "/metrics").await?;
+    Ok(metrics.pointer("/engine/images").and_then(Value::as_u64) == Some(1))
 }
 
 fn confined_file(root: &Path, file: &Path) -> Option<PathBuf> {
@@ -1307,7 +1446,7 @@ mod tests {
         let pack = dir.path().join("fixture.strata");
         std::fs::write(&pack, b"pack").unwrap();
         assert!(matches!(
-            runtime.start(&pack, Some(1), None).await,
+            runtime.start(&pack, Some(1), None, false).await,
             Err(ProviderError::InvalidRequest { .. })
         ));
         assert!(runtime.connection_for(&pack).await.is_err());

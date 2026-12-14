@@ -344,6 +344,33 @@ impl OllamaRuntime {
             .clone()
     }
 
+    pub(crate) async fn model_modalities(&self, model: &str) -> Option<(bool, bool)> {
+        let cached = self
+            .catalogue
+            .read()
+            .await
+            .models
+            .iter()
+            .find(|entry| entry.descriptor.id == model || entry.descriptor.name == model)
+            .map(|entry| entry.modalities)?;
+        if cached.is_some() {
+            return cached;
+        }
+        let (reasoning, modalities) = self.show_capabilities(model).await?;
+        if let Some(entry) = self
+            .catalogue
+            .write()
+            .await
+            .models
+            .iter_mut()
+            .find(|entry| entry.descriptor.id == model || entry.descriptor.name == model)
+        {
+            entry.modalities = Some(modalities);
+            entry.reasoning = reasoning;
+        }
+        Some(modalities)
+    }
+
     pub async fn forget_model(&self, model: &str) {
         self.catalogue
             .write()
@@ -1204,16 +1231,19 @@ impl OllamaRuntime {
                     .filter_map(|entry| {
                         Some((
                             (entry.descriptor.id.as_str(), entry.digest.as_deref()?),
-                            entry.reasoning.as_ref()?,
+                            (entry.reasoning.clone(), entry.modalities?),
                         ))
                     })
                     .collect();
                 for entry in &mut models {
-                    entry.reasoning = entry.digest.as_deref().and_then(|digest| {
-                        known
-                            .get(&(entry.descriptor.id.as_str(), digest))
-                            .map(|value| (*value).clone())
-                    });
+                    if let Some((reasoning, modalities)) = entry
+                        .digest
+                        .as_deref()
+                        .and_then(|digest| known.get(&(entry.descriptor.id.as_str(), digest)))
+                    {
+                        entry.reasoning = reasoning.clone();
+                        entry.modalities = Some(*modalities);
+                    }
                 }
             }
         }
@@ -1222,7 +1252,7 @@ impl OllamaRuntime {
             .enumerate()
             .filter(|(_, entry)| {
                 entry.digest.is_some()
-                    && entry.reasoning.is_none()
+                    && entry.modalities.is_none()
                     && selected_model.is_none_or(|model| {
                         entry.descriptor.id == model || entry.descriptor.name == model
                     })
@@ -1232,7 +1262,7 @@ impl OllamaRuntime {
         if !pending.is_empty() {
             let mut shows = stream::iter(pending)
                 .map(|(index, model): (usize, String)| async move {
-                    (index, self.show_reasoning(&model).await)
+                    (index, self.show_capabilities(&model).await)
                 })
                 .buffer_unordered(4);
             let deadline = tokio::time::Instant::now() + SHOW_CATALOGUE_BUDGET;
@@ -1242,7 +1272,10 @@ impl OllamaRuntime {
                 else {
                     break;
                 };
-                models[index].reasoning = reasoning;
+                if let Some((reasoning, modalities)) = reasoning {
+                    models[index].reasoning = reasoning;
+                    models[index].modalities = Some(modalities);
+                }
             }
         }
         self.ensure_not_cancelled()?;
@@ -1253,7 +1286,10 @@ impl OllamaRuntime {
         Ok(())
     }
 
-    async fn show_reasoning(&self, model: &str) -> Option<OllamaReasoning> {
+    async fn show_capabilities(
+        &self,
+        model: &str,
+    ) -> Option<(Option<OllamaReasoning>, (bool, bool))> {
         let url = format!("{}/api/show", self.cfg.base_url.trim_end_matches('/'));
         let mut response = self
             .client
@@ -1272,9 +1308,14 @@ impl OllamaRuntime {
             }
             body.extend_from_slice(&chunk);
         }
-        serde_json::from_slice::<OllamaShowResponse>(&body)
-            .ok()?
-            .reasoning()
+        let show = serde_json::from_slice::<OllamaShowResponse>(&body).ok()?;
+        let has = |name: &str| {
+            show.capabilities
+                .as_ref()
+                .is_some_and(|caps| caps.iter().any(|cap| cap == name))
+        };
+        let modalities = (has("vision"), has("tools"));
+        Some((show.reasoning(), modalities))
     }
 
     async fn validate_model(&self, model: &str) -> Result<(), ProviderError> {

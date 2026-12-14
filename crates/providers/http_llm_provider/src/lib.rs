@@ -14,6 +14,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tracing::debug;
 
+mod tool_stream;
+pub use tool_stream::collect_openai_stream;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HttpApiKind {
@@ -361,6 +364,9 @@ impl HttpLlmProvider {
                 content: choice.message.content.unwrap_or_default(),
                 tool_calls,
                 tool_call_id: None,
+                attachments: Vec::new(),
+                attachment_scope: None,
+                images: Vec::new(),
                 reasoning: choice.message.reasoning_content,
             },
             usage,
@@ -436,6 +442,9 @@ impl HttpLlmProvider {
                 content: content_parts.join("\n"),
                 tool_calls,
                 tool_call_id: None,
+                attachments: Vec::new(),
+                attachment_scope: None,
+                images: Vec::new(),
                 reasoning: None,
             },
             usage,
@@ -492,6 +501,30 @@ impl ModelProvider for HttpLlmProvider {
         request: ChatToolsRequest,
     ) -> Result<ChatResponse, ProviderError> {
         self.chat_with_tools_with_runtime(request, None).await
+    }
+
+    async fn chat_with_deltas(
+        &self,
+        request: ChatToolsRequest,
+        runtime: Option<RuntimeProviderConfig>,
+        on_delta: mlx_ollama_core::ChatDeltaCallback<'_>,
+    ) -> Result<ChatResponse, ProviderError> {
+        let runtime = self.merge_runtime(runtime);
+        match self.cfg.api_kind {
+            HttpApiKind::OpenAiCompatible => {
+                let started = Instant::now();
+                let incoming = self.send_openai_chat(&request, &runtime, true).await?;
+                collect_openai_stream(
+                    incoming,
+                    request.model_id,
+                    self.cfg.provider_name.clone(),
+                    started,
+                    on_delta,
+                )
+                .await
+            }
+            HttpApiKind::Anthropic => self.do_anthropic_chat(request, &runtime).await,
+        }
     }
 
     async fn chat_with_tools_with_runtime(
@@ -556,7 +589,9 @@ struct OpenAiRequestBody {
 struct OpenAiRequestMessage {
     role: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    content: Option<String>,
+    content: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reasoning_content: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     tool_call_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -674,7 +709,10 @@ fn map_openai_request(request: &ChatToolsRequest, provider: &str) -> OpenAiReque
 
             OpenAiRequestMessage {
                 role,
-                content: Some(m.content.clone()),
+                content: Some(m.openai_content()),
+                reasoning_content: matches!(provider, "strata" | "deepseek")
+                    .then(|| m.reasoning.clone())
+                    .flatten(),
                 tool_call_id: m.tool_call_id.clone(),
                 tool_calls,
             }

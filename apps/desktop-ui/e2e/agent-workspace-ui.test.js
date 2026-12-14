@@ -74,6 +74,8 @@ function createFixture({
   truncateChatStream = false,
   chatStreamMetrics = [],
   agentStreamMetrics = { total_tokens: 128, latency_ms: 900 },
+  agentStreamHandler,
+  agentApprovalHandler,
   unavailableHealthChecks = 0,
   healthResponse = () => jsonResponse(healthOk),
   language,
@@ -87,6 +89,7 @@ function createFixture({
   let nextSession = 3;
   const transcripts = new Map();
   const fetchCalls = [];
+  const uploads = new Map();
   const nativeWarnings = [];
   const virtualConsole = new VirtualConsole().on("warn", (...args) => nativeWarnings.push(args));
   const hiddenEnvironment = environmentResponseHidden ?? { variables: [] };
@@ -188,9 +191,24 @@ function createFixture({
     const requestUrl = new URL(url, "http://localhost/");
     const path = `${requestUrl.pathname}${requestUrl.search}`;
     const method = options.method || "GET";
-    const body = options.body ? JSON.parse(options.body) : null;
+    const body = options.body instanceof window.FormData ? options.body : options.body ? JSON.parse(options.body) : null;
 
     fetchCalls.push({ method, path, body, url: requestUrl.toString() });
+
+    if (requestUrl.pathname === '/api/uploads' && method === 'POST') {
+      assert.ok(body.get('scope'));
+      assert.equal(new Headers(options.headers).get('Content-Type'), null);
+      const blob = body.get('file');
+      const meta = { id: 'upload-' + (uploads.size + 1), name: blob.name, mime: blob.type, size: blob.size };
+      uploads.set(meta.id, { meta, blob, scope: body.get('scope') });
+      return jsonResponse(meta);
+    }
+    const upload = /^\/api\/uploads\/([^/]+)(\/raw)?$/.exec(requestUrl.pathname);
+    if (upload) {
+      const record = uploads.get(upload[1]);
+      if (!record || requestUrl.searchParams.get('scope') !== record.scope) return jsonResponse({}, 404);
+      return upload[2] ? { ok: true, blob: async () => record.blob } : jsonResponse(record.meta);
+    }
 
     if (strataHandler && (/^\/runtime\/strata(?:\/|$)/.test(path) || requestUrl.pathname === '/models/backend')) {
       return strataHandler({ method, requestUrl, body });
@@ -693,6 +711,7 @@ function createFixture({
     }
 
     if (path === "/agent/stream" && method === "POST") {
+      if (agentStreamHandler) return agentStreamHandler(body, options);
       return streamingResponse([
         JSON.stringify({ event: "status", status: "thinking", session_id: body?.session_id || "sess-1" }),
         JSON.stringify({ event: "thinking_delta", delta: "Planejando...", session_id: body?.session_id || "sess-1" }),
@@ -703,6 +722,9 @@ function createFixture({
       ]);
     }
 
+    if (path === "/agent/approve" && method === "POST" && agentApprovalHandler) {
+      return agentApprovalHandler(body);
+    }
     if (path === "/agent/run" && method === "POST") {
       return jsonResponse({
         session_id: body?.session_id || "sess-1",
@@ -1057,7 +1079,10 @@ test("agent workspace freeform submits runs and creates sessions", async () => {
     const agentAssistantHtml = fixture.document.querySelector("#agent-chat-messages .assistant-message .msg-content")?.innerHTML || "";
     assert.match(agentAssistantHtml, /<h2>Resposta do agent<\/h2>/);
     assert.match(agentAssistantHtml, /<li>Ajuste aplicado<\/li>/);
-    assert.equal(fixture.document.querySelector("#agent-chat-messages .assistant-message .msg-metrics")?.textContent, "Decode 22.4 tokens/s");
+    assert.equal(fixture.document.querySelector("#agent-chat-messages .assistant-message .msg-metrics")?.textContent.trim(), "Decode 22.4 tokens/s");
+    assert.ok(fixture.document.querySelector("#agent-chat-messages .assistant-message .answer-copy"));
+    assert.match(fixture.document.querySelector("#agent-chat-messages .agent-activity").textContent, /read_file/);
+    assert.doesNotMatch(fixture.document.querySelector("#agent-chat-messages .thinking-content").textContent, /read_file/);
 
     fixture.document.getElementById("btn-new-session")?.click();
     await flush();
@@ -1231,8 +1256,9 @@ test("chat stream shows thinking and renders markdown output", async () => {
     const thinking = answer.closest(".msg-body").querySelector(".thinking-content");
     assert.equal(changes.filter(record => record.target === thinking).length, 2);
     const firstFooter = answer.closest(".msg-body").querySelector(".msg-metrics");
-    const copy = firstFooter.firstElementChild;
-    assert.ok(copy.matches('button.answer-copy[aria-label="Copy answer"]'));
+    const copy = firstFooter.querySelector('button.answer-copy[aria-label="Copy answer"]');
+    assert.ok(copy);
+    assert.ok(firstFooter.querySelector('.msg-timing-details').compareDocumentPosition(copy) & fixture.window.Node.DOCUMENT_POSITION_FOLLOWING);
     assert.ok(copy.querySelector('svg[aria-hidden="true"]'));
     assert.equal(copy.textContent.trim(), "");
     copy.focus();
@@ -2927,4 +2953,156 @@ test("a failed background runtime exposes retry after the splash is dismissed", 
     await flush(5);
     assert.deepEqual(fixture.fetchCalls.filter(r => r.path === "/runtime/startup/retry" && r.method === "POST").map(r => r.body), [{ provider: "ollama" }]);
   } finally { fixture.cleanup(); }
+});
+
+for (const panel of ['chat', 'agent']) {
+  test(`${panel} pastes an image-only message and sends the chosen reasoning level`, async t => {
+    const id = 'ollama::vision';
+    const fixture = createFixture({
+      modelsResponse: [{ id, name: 'Vision', provider: 'ollama', is_available: true,
+        vision_status: 'ready', vision_tools: true, reasoning_levels: ['off', 'high'], reasoning_default: 'high' }],
+      cachedCurrentModel: id,
+      agentConfigResponse: { provider: 'ollama', model_id: 'vision', execution_mode: 'full', approval_mode: 'ask' },
+    });
+    t.after(fixture.cleanup);
+    await flush(12);
+    const { window, document, fetchCalls } = fixture;
+    document.querySelector(`.tab[data-panel="${panel}"]`).click();
+    await flush();
+    const section = document.getElementById('panel-' + panel);
+    const input = section.querySelector('.composer-editor textarea');
+    assert.equal(section.querySelector('.composer-attach').hidden, false);
+    const select = document.getElementById(panel === 'agent' ? 'agent-reasoning-effort' : 'reasoning-effort');
+    select.value = 'off';
+    select.dispatchEvent(new window.Event('change'));
+    const paste = new window.Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: {
+      files: [new window.File(['image'], 'capture.png', { type: 'image/png' })], getData: () => '',
+    } });
+    assert.equal(input.dispatchEvent(paste), false);
+    assert.match(section.querySelector('.composer-attachments').textContent, /capture.png/);
+    assert.equal(fetchCalls.filter(call => call.path === '/api/uploads').length, 0);
+    document.getElementById(panel === 'agent' ? 'agent-send-btn' : 'send-btn').click();
+    await flush(8);
+    const upload = fetchCalls.find(call => call.path === '/api/uploads');
+    const run = fetchCalls.find(call => call.path === '/' + panel + '/stream');
+    assert.ok(upload);
+    assert.ok(run);
+    assert.equal(run.body.attachment_scope, upload.body.get('scope'));
+    const message = panel === 'chat' ? run.body.messages.at(-1) : run.body;
+    assert.deepEqual(message.attachments, ['upload-1']);
+    assert.equal(panel === 'chat' ? message.content : message.message, '');
+    assert.equal(panel === 'chat' ? run.body.options.reasoning_effort : run.body.reasoning_effort, 'off');
+    assert.equal(section.querySelector('.composer-attachments').hidden, true);
+    assert.match(section.querySelector('.user-message .message-attachments').textContent, /capture.png/);
+  });
+}
+
+test('Agent aborts the current stream and preserves a copyable partial answer', async t => {
+  let capturedSignal;
+  const fixture = createFixture({ agentStreamHandler: (body, options) => {
+    capturedSignal = options.signal;
+    const encoder = new TextEncoder();
+    let pending = false;
+    return {
+      ok: true,
+      body: { getReader: () => ({
+        read() {
+          if (!pending) {
+            pending = true;
+            return Promise.resolve({ value: encoder.encode(JSON.stringify({
+              event: 'answer_delta', delta: 'A partial answer.', session_id: body.session_id, run_id: 'active',
+            }) + '\n') });
+          }
+          return new Promise((resolve, reject) => capturedSignal.addEventListener('abort', () => reject(capturedSignal.reason), { once: true }));
+        },
+        cancel() { return Promise.resolve(); },
+      }) },
+    };
+  } });
+  t.after(fixture.cleanup);
+  await flush(12);
+  const { window, document, fetchCalls } = fixture;
+  document.querySelector('.tab[data-panel="agent"]').click();
+  await flush();
+  document.getElementById('agent-command-input').value = 'Interrupt this.';
+  document.getElementById('agent-send-btn').click();
+  await flush(8);
+  assert.ok(capturedSignal);
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { ctrlKey: true, key: '.', bubbles: true }));
+  await flush(8);
+  assert.equal(capturedSignal.aborted, true);
+  assert.equal(fetchCalls.filter(call => call.path === '/agent/run').length, 0);
+  assert.equal(document.getElementById('stop-agent').hidden, true);
+  const assistant = document.querySelector('#agent-chat-messages .assistant-message');
+  assert.match(assistant.textContent, /A partial answer/);
+  assert.match(assistant.querySelector('.msg-time').textContent, /Incomplete response/);
+  assert.ok(assistant.querySelector('.answer-copy'));
+});
+
+test('Agent never repeats a request when an accepted stream has no reader', async t => {
+  const fixture = createFixture({ agentStreamHandler: () => ({ ok: true, status: 200, body: null }) });
+  t.after(fixture.cleanup);
+  await flush(12);
+  const { document, fetchCalls } = fixture;
+  document.querySelector('.tab[data-panel="agent"]').click();
+  await flush();
+  document.getElementById('agent-command-input').value = 'Run once.';
+  document.getElementById('agent-send-btn').click();
+  await flush(8);
+  assert.equal(fetchCalls.filter(call => call.path === '/agent/stream').length, 1);
+  assert.equal(fetchCalls.filter(call => call.path === '/agent/run').length, 0);
+  assert.match(document.getElementById('agent-chat-messages').textContent, /stream ended early/);
+});
+
+test('Agent tool approval waits for an explicit action and sends the scoped decision once', async t => {
+  let finish;
+  const resolution = new Promise(resolve => { finish = resolve; });
+  const fixture = createFixture({
+    agentStreamHandler: () => ({
+      ok: true,
+      body: { getReader: () => {
+        let pending = false;
+        const frame = payload => ({ value: new TextEncoder().encode(JSON.stringify({ run_id: 'approval-run', ...payload }) + '\n') });
+        return {
+          async read() {
+            if (pending) {
+              await resolution;
+              return frame({ event: 'done', status: 'completed' });
+            }
+            pending = true;
+            return frame({
+              event: 'approval_required',
+              approval: { id: 'permission-1', tool_name: 'read_file', description: 'Read fixture', params_summary: '<file>', risk: 'low' },
+            });
+          },
+          cancel: async () => {},
+        };
+      } },
+    }),
+    agentApprovalHandler: body => {
+      assert.deepEqual(body, { id: 'permission-1', decision: 'allow_once' });
+      finish();
+      return jsonResponse({ message: 'ok' });
+    },
+  });
+  t.after(fixture.cleanup);
+  const { document, fetchCalls } = fixture;
+  await flush(12);
+  document.querySelector('.tab[data-panel="agent"]').click();
+  document.getElementById('agent-command-input').value = 'Please read the fixture.';
+  await flush(4);
+  document.getElementById('agent-send-btn').click();
+  await flush(6);
+  const card = document.querySelector('.agent-approval');
+  assert.ok(card);
+  assert.match(card.textContent, /Read fixture · <file>/);
+  assert.equal(card.querySelector('file'), null);
+  assert.equal(fetchCalls.filter(call => call.path === '/agent/approve').length, 0);
+  const allow = [...card.querySelectorAll('button')].find(button => button.textContent === 'Allow once');
+  allow.click();
+  allow.click();
+  await flush(6);
+  assert.equal(fetchCalls.filter(call => call.path === '/agent/approve').length, 1);
+  assert.ok([...card.querySelectorAll('button')].every(button => button.disabled));
 });

@@ -53,6 +53,9 @@ pub(crate) fn validate_chat(request: &ChatRequest) -> Result<(), &'static str> {
     }
     for turn in &request.messages {
         text(&turn.content)?;
+        if turn.role != MessageRole::User && !turn.attachments.is_empty() {
+            return Err("attachments require a user message");
+        }
         if let Some(reasoning) = &turn.reasoning {
             text(reasoning)?;
         }
@@ -77,7 +80,8 @@ pub(crate) fn validate_chat(request: &ChatRequest) -> Result<(), &'static str> {
         let has_content = match turn.role {
             MessageRole::Assistant => !turn.is_blank(),
             MessageRole::Tool => turn.tool_call_id.is_some() || !turn.content.trim().is_empty(),
-            MessageRole::System | MessageRole::User => !turn.content.trim().is_empty(),
+            MessageRole::System => !turn.content.trim().is_empty(),
+            MessageRole::User => !turn.content.trim().is_empty() || !turn.attachments.is_empty(),
         };
         if !has_content {
             return Err("message cannot be empty");
@@ -88,7 +92,7 @@ pub(crate) fn validate_chat(request: &ChatRequest) -> Result<(), &'static str> {
 
 pub(crate) fn validate_agent(request: &AgentRunRequest) -> Result<(), &'static str> {
     text(&request.message)?;
-    if request.message.trim().is_empty() {
+    if request.message.trim().is_empty() && request.attachments.is_empty() {
         return Err("message cannot be empty");
     }
     if let Some(prompt) = &request.system_prompt {

@@ -3,18 +3,27 @@ use serde::{Deserialize, Serialize};
 
 use crate::{AppState, RoutedModel, RoutedProvider};
 
-#[derive(Serialize)]
+#[derive(Debug, Serialize)]
 pub(super) struct ChatModel {
     #[serde(flatten)]
     pub model: ModelDescriptor,
     #[serde(flatten)]
     pub reasoning: Capability,
+    #[serde(flatten)]
+    pub vision: VisionCapability,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub(super) struct VisionCapability {
+    pub vision_status: Option<String>,
+    pub vision: bool,
+    pub vision_tools: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub(super) struct Capability {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    reasoning_levels: Vec<ReasoningEffort>,
+    pub(super) reasoning_levels: Vec<ReasoningEffort>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reasoning_default: Option<ReasoningEffort>,
 }
@@ -305,7 +314,7 @@ async fn classify_template(
 }
 
 impl AppState {
-    async fn reasoning_capability(&self, provider: &str, model_id: &str) -> Capability {
+    pub(super) async fn reasoning_capability(&self, provider: &str, model_id: &str) -> Capability {
         let id = model_id.rsplit_once("::").map_or(model_id, |(_, id)| id);
         let mlx_supported = self.mlx_provider.supports_reasoning();
         let fallback = || Capability::for_model(provider, id, mlx_supported);
@@ -366,9 +375,70 @@ impl AppState {
         }
     }
 
-    pub(super) async fn chat_model(&self, model: ModelDescriptor) -> ChatModel {
-        let reasoning = self.reasoning_capability(&model.provider, &model.id).await;
-        ChatModel { model, reasoning }
+    pub(super) async fn vision_capability(
+        &self,
+        provider: &str,
+        model_id: &str,
+    ) -> VisionCapability {
+        let id = model_id.rsplit_once("::").map_or(model_id, |(_, id)| id);
+        let (status, tools) = match provider {
+            "strata" => {
+                let status = self.strata_provider.vision_status(model_id).await;
+                (status.vision_status, status.vision_tools)
+            }
+            "ollama" if self.ollama_provider.is_local_endpoint() => {
+                match self.ollama_provider.model_modalities(id).await {
+                    Some((true, tools)) => ("ready", tools),
+                    _ => ("unsupported", false),
+                }
+            }
+            "llamacpp" | "llama" if self.llamacpp_provider.may_use_vision(id).await => {
+                ("ready", false)
+            }
+            _ => ("unsupported", false),
+        };
+        VisionCapability {
+            vision_status: Some(status.into()),
+            vision: status == "ready",
+            vision_tools: status == "ready" && tools,
+        }
+    }
+
+    pub(super) async fn ensure_image_route(
+        &self,
+        provider: &str,
+        model_id: &str,
+        with_tools: bool,
+    ) -> Result<(), crate::AppError> {
+        let capability = self.vision_capability(provider, model_id).await;
+        if !capability.vision || (with_tools && !capability.vision_tools) {
+            let details = if capability.vision && with_tools {
+                "This model cannot use images and tools together. Choose a compatible model or a direct response."
+            } else {
+                "Visual input is not ready for this model and provider"
+            };
+            return Err(ProviderError::InvalidRequest {
+                details: details.into(),
+            }
+            .into());
+        }
+        Ok(())
+    }
+
+    pub(super) async fn chat_model(&self, mut model: ModelDescriptor) -> ChatModel {
+        let (reasoning, vision) = tokio::join!(
+            self.reasoning_capability(&model.provider, &model.id),
+            self.vision_capability(&model.provider, &model.id),
+        );
+        if vision.vision_tools {
+            model.agent_tool_mode = Some("tool_ready".into());
+            model.agent_tool_reason = None;
+        }
+        ChatModel {
+            model,
+            reasoning,
+            vision,
+        }
     }
 
     pub(super) async fn validate_effort(

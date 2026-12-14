@@ -150,9 +150,12 @@
     const query = searchKey(search.value);
     const options = document.createDocumentFragment();
     search.removeAttribute('aria-activedescendant');
-    const buttons = document.querySelectorAll('.tab-bar [data-panel], #btn-new-chat, #chat-history .history-item, #model-menu button[data-model]');
+    const history = app.dataset.activePanel === 'agent'
+      ? '#btn-new-session, #agent-session-list .agent-session-item'
+      : '#btn-new-chat, #chat-history .history-item';
+    const buttons = document.querySelectorAll('.tab-bar [data-panel], ' + history + ', #model-menu button[data-model]');
     for (const button of buttons) {
-      const session = button.querySelector('.history-label');
+      const session = button.querySelector('.history-label, .agent-session-name');
       const model = button.querySelector('.model-menu-name');
       const label = (session || model || button).textContent.trim();
       const kind = model ? t('Model') : session ? t('Session') : t('Navigate');

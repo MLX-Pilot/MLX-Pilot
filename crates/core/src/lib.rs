@@ -16,10 +16,30 @@ pub enum MessageRole {
     Tool,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+pub struct ChatImage {
+    pub mime: String,
+    pub data: String,
+}
+
+impl std::fmt::Debug for ChatImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChatImage")
+            .field("mime", &self.mime)
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatMessage {
     pub role: MessageRole,
     pub content: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment_scope: Option<String>,
+    #[serde(skip)]
+    pub images: Vec<ChatImage>,
     /// Tool calls requested by the assistant (only set when role=Assistant).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tool_calls: Vec<ToolCallRequest>,
@@ -43,6 +63,9 @@ impl ChatMessage {
             role,
             content: content.into(),
             tool_calls: Vec::new(),
+            attachments: Vec::new(),
+            attachment_scope: None,
+            images: Vec::new(),
             tool_call_id: None,
             reasoning: None,
         }
@@ -54,6 +77,9 @@ impl ChatMessage {
             role: MessageRole::Tool,
             content: content.into(),
             tool_calls: Vec::new(),
+            attachments: Vec::new(),
+            attachment_scope: None,
+            images: Vec::new(),
             tool_call_id: Some(tool_call_id.into()),
             reasoning: None,
         }
@@ -65,11 +91,31 @@ impl ChatMessage {
     /// só não o escreveu como resposta.
     pub fn is_blank(&self) -> bool {
         self.content.trim().is_empty()
+            && self.images.is_empty()
+            && self.attachments.is_empty()
             && self.tool_calls.is_empty()
             && self
                 .reasoning
                 .as_deref()
                 .is_none_or(|value| value.trim().is_empty())
+    }
+
+    pub fn openai_content(&self) -> serde_json::Value {
+        use serde_json::json;
+        if self.images.is_empty() {
+            return json!(self.content);
+        }
+        let mut parts = Vec::with_capacity(self.images.len() + 1);
+        if !self.content.is_empty() {
+            parts.push(json!({"type": "text", "text": self.content}));
+        }
+        parts.extend(self.images.iter().map(|image| {
+            json!({
+                "type": "image_url",
+                "image_url": {"url": format!("data:{};base64,{}", image.mime, image.data)}
+            })
+        }));
+        json!(parts)
     }
 
     /// Se o turno raciocinou mas não escreveu resposta nem chamou ferramenta.
@@ -277,6 +323,9 @@ impl InferenceTiming {
         let ollama_rate = |tokens, duration| {
             positive_rate(count(tokens)? as f64 * 1_000_000_000.0 / count(duration)? as f64)
         };
+        self.time_to_first_token_ms = ms("/time_to_first_token_ms").or(self.time_to_first_token_ms);
+        self.time_to_first_answer_ms =
+            ms("/time_to_first_answer_ms").or(self.time_to_first_answer_ms);
         self.prefill_duration_ms = ms("/timings/prompt_ms")
             .or_else(|| ns_to_ms("/prompt_eval_duration"))
             .or(self.prefill_duration_ms);
@@ -351,6 +400,13 @@ pub enum ProviderError {
     Unavailable { details: String },
 }
 
+pub enum ChatDelta {
+    Text(String),
+    Reasoning(String),
+}
+
+pub type ChatDeltaCallback<'a> = &'a (dyn Fn(ChatDelta) + Send + Sync);
+
 // async-trait adds #[must_use] to generated future-returning methods.
 // Newer Clippy considers that redundant; scope the allowance to this trait.
 #[allow(clippy::double_must_use)]
@@ -392,6 +448,27 @@ pub trait ModelProvider: Send + Sync {
         })
     }
 
+    async fn chat_with_deltas(
+        &self,
+        request: ChatToolsRequest,
+        runtime: Option<RuntimeProviderConfig>,
+        _on_delta: ChatDeltaCallback<'_>,
+    ) -> Result<ChatResponse, ProviderError> {
+        if request.tools.is_empty() {
+            self.chat_with_runtime(
+                ChatRequest {
+                    model_id: request.model_id,
+                    messages: request.messages,
+                    options: request.options,
+                },
+                runtime,
+            )
+            .await
+        } else {
+            self.chat_with_tools_with_runtime(request, runtime).await
+        }
+    }
+
     /// Chat with tool-calling support and runtime overrides.
     async fn chat_with_tools_with_runtime(
         &self,
@@ -415,6 +492,9 @@ mod chat_message_tests {
             role: MessageRole::Assistant,
             content: String::new(),
             tool_calls: Vec::new(),
+            attachments: Vec::new(),
+            attachment_scope: None,
+            images: Vec::new(),
             tool_call_id: None,
             reasoning: Some("O usuario quer a soma de 17 e 25.".to_string()),
         };

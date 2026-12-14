@@ -3,7 +3,7 @@
 //! Provides a curated offline catalog of cloud models per provider and the unified `/models/all` endpoint that groups models by
 //! provider — Local (Ollama/MLX/llama.cpp) and Cloud (DeepSeek, OpenAI, etc.).
 
-use crate::reasoning::{Capability, ChatModel};
+use crate::reasoning::{Capability, ChatModel, VisionCapability};
 use crate::secrets_vault::SecretsVault;
 use http_llm_provider::HttpApiKind;
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,8 @@ pub struct ModelGroupEntry {
     pub badge: String, // "local" | "cloud"
     #[serde(flatten)]
     pub reasoning: Capability,
+    #[serde(flatten)]
+    pub vision: VisionCapability,
     pub context: usize,
     pub flags: Vec<String>,
 }
@@ -275,6 +277,7 @@ pub fn build_unified_models(
                 provider: "local".to_string(),
                 badge: "local".to_string(),
                 reasoning: row.reasoning,
+                vision: row.vision,
                 context: 0,
                 flags: if m.agent_recommended {
                     vec!["recommended".to_string()]
@@ -318,6 +321,7 @@ pub fn build_unified_models(
                 provider: config.provider_key.clone(),
                 badge: "cloud".to_string(),
                 reasoning: Capability::default(),
+                vision: VisionCapability::default(),
                 context: m.context,
                 flags: m.flags.clone(),
             })

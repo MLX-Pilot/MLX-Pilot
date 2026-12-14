@@ -11,7 +11,7 @@ const DOWNLOADS: &str = "https://github.com/Niko1221/Strata/releases/download";
 
 pub(super) struct Asset {
     name: &'static str,
-    bytes: u64,
+    pub(super) bytes: u64,
     pub(super) sha256: &'static str,
 }
 
@@ -95,6 +95,86 @@ pub(super) fn control_asset() -> Option<Asset> {
         bytes,
         sha256,
     })
+}
+
+// Control v0.2.29's released Qwen4 catalog, pinned to the matching Hugging Face revision.
+pub(super) const QWEN4_VISION: Asset = Asset {
+    name: "Qwen4-35B-A3B-Vision.strata",
+    bytes: 893_190_144,
+    sha256: "950cf1924f70cc7022d77a8608e2530441c877c4668095571392ded39f2005b0",
+};
+const QWEN4_VISION_URL: &str = concat!(
+    "https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/resolve/",
+    "7075570aadec5c33168c9295521d032bc2b83c48/Qwen4-35B-A3B-Vision.strata"
+);
+
+pub(super) fn qwen4_vision_path(directory: &Path) -> Option<PathBuf> {
+    let path = super::confined_file(directory, &directory.join(QWEN4_VISION.name))?;
+    (std::fs::metadata(&path).ok()?.len() == QWEN4_VISION.bytes).then_some(path)
+}
+
+pub(super) async fn install_qwen4_vision(root: &Path, model: &Path) -> Result<(), ProviderError> {
+    let target = root.join("data/models/qwen4-35b-a3b");
+    for directory in model
+        .parent()
+        .into_iter()
+        .chain(std::iter::once(target.as_path()))
+    {
+        let path = directory.join(QWEN4_VISION.name);
+        if std::fs::symlink_metadata(&path).is_ok_and(|info| !info.is_file()) {
+            return Err(unavailable(
+                "The Qwen4 vision component must be a regular file",
+            ));
+        }
+    }
+    let existing = model
+        .parent()
+        .and_then(qwen4_vision_path)
+        .or_else(|| qwen4_vision_path(&target));
+    if let Some(path) = existing {
+        let verified = tokio::task::spawn_blocking(move || {
+            let mut input = std::fs::File::open(path)?;
+            let mut hash = Sha256::new();
+            let bytes = io::copy(&mut input, &mut hash)?;
+            Ok::<_, io::Error>(
+                bytes == QWEN4_VISION.bytes
+                    && format!("{:x}", hash.finalize()) == QWEN4_VISION.sha256,
+            )
+        })
+        .await
+        .map_err(|error| unavailable(format!("Vision integrity worker ended: {error}")))?
+        .map_err(io_error("Validate the Qwen4 vision sidecar"))?;
+        return if verified {
+            Ok(())
+        } else {
+            Err(unavailable(
+                "The existing Qwen4 vision sidecar failed SHA-256 verification",
+            ))
+        };
+    }
+    tokio::fs::create_dir_all(&target)
+        .await
+        .map_err(io_error("Create the managed Qwen4 model folder"))?;
+    let path = target.join(QWEN4_VISION.name);
+    if tokio::fs::symlink_metadata(&path).await.is_ok() {
+        return Err(unavailable(
+            "The managed Qwen4 vision sidecar is incomplete",
+        ));
+    }
+    if fs2::available_space(&target).is_ok_and(|bytes| bytes < QWEN4_VISION.bytes) {
+        return Err(unavailable(
+            "Not enough disk space to install the Qwen4 vision sidecar",
+        ));
+    }
+    let staging =
+        tempfile::tempdir_in(&target).map_err(io_error("Stage the Qwen4 vision sidecar"))?;
+    let file = QWEN4_VISION
+        .download_from(staging.path(), QWEN4_VISION_URL)
+        .await?;
+    // Link atomically without replacing an asset installed by another process.
+    tokio::fs::hard_link(file, path)
+        .await
+        .map_err(io_error("Activate the verified Qwen4 vision sidecar"))
 }
 
 pub(super) const FEED: Asset = Asset {

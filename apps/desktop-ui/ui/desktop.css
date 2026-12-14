@@ -61,7 +61,7 @@ button svg { transition: transform var(--fast) var(--settle); }
   transform-origin: left;
   pointer-events: none;
 }
-#open-commands, #commands button, #welcome-runtime, #jump-latest {
+#open-commands, #commands button, #welcome-runtime, :is(#jump-latest, #agent-jump-latest) {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -72,7 +72,7 @@ button svg { transition: transform var(--fast) var(--settle); }
   border-radius: var(--r-sm);
   font: 500 12px var(--font-mono);
 }
-#open-commands:hover, #commands button:hover, #welcome-runtime:hover, #jump-latest:hover {
+#open-commands:hover, #commands button:hover, #welcome-runtime:hover, :is(#jump-latest, #agent-jump-latest):hover {
   color: var(--text-primary);
   background-color: var(--bg-hover);
 }
@@ -245,7 +245,7 @@ button svg { transition: transform var(--fast) var(--settle); }
   border-color: var(--cyan);
   box-shadow: 0 0 0 3px var(--cyan-soft), 0 12px 32px #02061430;
 }
-#jump-latest {
+:is(#jump-latest, #agent-jump-latest) {
   position: absolute;
   left: 50%;
   top: -42px;
@@ -257,7 +257,7 @@ button svg { transition: transform var(--fast) var(--settle); }
   border: var(--surface-edge);
   box-shadow: var(--shadow-md);
 }
-#stop-chat { background: var(--text-primary); color: var(--text-inverse); }
+:is(#stop-chat, #stop-agent) { background: var(--text-primary); color: var(--text-inverse); }
 #chat-messages .msg-time { display: inline-block; }
 .message-action {
   color: var(--text-tertiary);
@@ -267,7 +267,7 @@ button svg { transition: transform var(--fast) var(--settle); }
   margin-left: 6px;
 }
 .message-action:hover { background: var(--bg-hover); color: var(--cyan); }
-#chat-messages :is(.msg-metrics, .msg-actions) { display: flex; align-items: center; position: relative; }
+:is(#chat-messages, #agent-chat-messages) :is(.msg-metrics, .msg-actions) { display: flex; align-items: center; position: relative; }
 .answer-copy { display: grid; place-items: center; width: 30px; height: 30px; margin: 0; padding: 0; }
 .answer-copy :is(.copy-success, .copy-error), .answer-copy[data-result] g { display: none; }
 .answer-copy[data-result=success] .copy-success { display: block; color: var(--green); }

@@ -64,6 +64,12 @@ impl OllamaProvider {
         }
     }
 
+    pub fn is_local_endpoint(&self) -> bool {
+        reqwest::Url::parse(&self.cfg.base_url)
+            .ok()
+            .is_some_and(|url| matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")))
+    }
+
     pub fn config(&self) -> &OllamaProviderConfig {
         &self.cfg
     }
@@ -87,6 +93,10 @@ impl OllamaProvider {
     /// Reads capabilities discovered from the connected server's model catalogue.
     pub async fn reasoning_capability(&self, model_id: &str) -> Option<OllamaReasoning> {
         self.runtime.reasoning_capability(model_id).await
+    }
+
+    pub async fn model_modalities(&self, model_id: &str) -> Option<(bool, bool)> {
+        self.runtime.model_modalities(model_id).await
     }
 
     pub async fn runtime_status(&self) -> OllamaRuntimeStatus {
@@ -307,6 +317,7 @@ impl OllamaTagsResponse {
                 Some(OllamaModel {
                     digest: entry.digest.filter(|digest| !digest.is_empty()),
                     reasoning: None,
+                    modalities: None,
                     descriptor: ModelDescriptor {
                         id: id.clone(),
                         name,
@@ -348,6 +359,7 @@ struct OllamaModel {
     descriptor: ModelDescriptor,
     digest: Option<String>,
     reasoning: Option<OllamaReasoning>,
+    modalities: Option<(bool, bool)>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -468,6 +480,8 @@ struct OllamaChatMessage {
     content: String,
     #[serde(skip_serializing_if = "Vec::is_empty", default)]
     tool_calls: Vec<OllamaToolCall>,
+    #[serde(skip_serializing_if = "Vec::is_empty", default)]
+    images: Vec<String>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -617,6 +631,23 @@ impl ModelProvider for OllamaProvider {
         .await
     }
 
+    async fn chat_with_deltas(
+        &self,
+        request: ChatToolsRequest,
+        runtime: Option<RuntimeProviderConfig>,
+        on_delta: mlx_ollama_core::ChatDeltaCallback<'_>,
+    ) -> Result<ChatResponse, ProviderError> {
+        self.do_chat_inner(
+            &request.model_id,
+            &request.messages,
+            &request.options,
+            Some(request.tools),
+            runtime.as_ref(),
+            Some(on_delta),
+        )
+        .await
+    }
+
     async fn chat_with_tools_with_runtime(
         &self,
         request: ChatToolsRequest,
@@ -702,13 +733,36 @@ impl OllamaProvider {
         tools: Option<Vec<mlx_ollama_core::FunctionDef>>,
         runtime: Option<&RuntimeProviderConfig>,
     ) -> Result<ChatResponse, ProviderError> {
+        self.do_chat_inner(model_id, messages, options, tools, runtime, None)
+            .await
+    }
+
+    async fn do_chat_inner(
+        &self,
+        model_id: &str,
+        messages: &[ChatMessage],
+        options: &GenerationOptions,
+        tools: Option<Vec<mlx_ollama_core::FunctionDef>>,
+        runtime: Option<&RuntimeProviderConfig>,
+        on_delta: Option<mlx_ollama_core::ChatDeltaCallback<'_>>,
+    ) -> Result<ChatResponse, ProviderError> {
         if messages.is_empty() {
             return Err(ProviderError::InvalidRequest {
                 details: "messages cannot be empty".to_string(),
             });
         }
 
-        let body = self.build_chat_request(model_id, messages, options, tools)?;
+        if runtime.and_then(|cfg| cfg.base_url.as_ref()).is_some()
+            && messages
+                .iter()
+                .any(|message| !message.attachments.is_empty() || !message.images.is_empty())
+        {
+            return Err(ProviderError::InvalidRequest {
+                details: "Attachments require the local Ollama profile".into(),
+            });
+        }
+        let mut body = self.build_chat_request(model_id, messages, options, tools)?;
+        body.stream = on_delta.is_some();
         let custom_endpoint = runtime.and_then(|cfg| cfg.base_url.as_ref()).is_some();
         if custom_endpoint {
             self.check_server_version(runtime).await?;
@@ -745,11 +799,14 @@ impl OllamaProvider {
             return Err(Self::http_error(status, detail));
         }
 
-        let payload: OllamaChatResponseBody =
+        let payload: OllamaChatResponseBody = if let Some(on_delta) = on_delta {
+            Self::collect_chat_stream(response, on_delta).await?
+        } else {
             response.json().await.map_err(|error| ProviderError::Io {
                 context: "falha parseando /api/chat".to_string(),
                 source: io::Error::other(error.to_string()),
-            })?;
+            })?
+        };
 
         let content = payload
             .message
@@ -800,6 +857,9 @@ impl OllamaProvider {
             content,
             tool_calls,
             tool_call_id: None,
+            attachments: Vec::new(),
+            attachment_scope: None,
+            images: Vec::new(),
             reasoning,
         };
 
@@ -817,6 +877,79 @@ impl OllamaProvider {
         })
     }
 
+    async fn collect_chat_stream(
+        mut response: reqwest::Response,
+        on_delta: mlx_ollama_core::ChatDeltaCallback<'_>,
+    ) -> Result<OllamaChatResponseBody, ProviderError> {
+        use mlx_ollama_core::ChatDelta;
+        let fail = |details: String| ProviderError::Unavailable { details };
+        let mut message = OllamaChatResponseMessage {
+            content: String::new(),
+            thinking: None,
+            tool_calls: None,
+        };
+        let mut buf = Vec::new();
+        loop {
+            let chunk = response.chunk().await.map_err(Self::map_network_error)?;
+            let done = chunk.is_none();
+            if let Some(chunk) = chunk {
+                buf.extend_from_slice(&chunk);
+            }
+            let mut consumed = 0;
+            while consumed < buf.len() {
+                let tail = &buf[consumed..];
+                let end = match tail.iter().position(|&c| c == b'\n') {
+                    Some(at) => at + 1,
+                    None if done => tail.len(),
+                    None => break,
+                };
+                let line = &tail[..end];
+                consumed += end;
+                if line.iter().all(u8::is_ascii_whitespace) {
+                    continue;
+                }
+                let value: serde_json::Value = serde_json::from_slice(line)
+                    .map_err(|e| fail(format!("Invalid Ollama stream event: {e}")))?;
+                if let Some(error) = value["error"].as_str() {
+                    return Err(fail(error.to_owned()));
+                }
+                let complete = value["done"].as_bool().unwrap_or_default();
+                let mut event: OllamaChatResponseBody = serde_json::from_value(value)
+                    .map_err(|e| fail(format!("Invalid Ollama stream payload: {e}")))?;
+                if let Some(delta) = event.message.take() {
+                    if let Some(thinking) = delta.thinking.filter(|s| !s.is_empty()) {
+                        message
+                            .thinking
+                            .get_or_insert_with(String::new)
+                            .push_str(&thinking);
+                        on_delta(ChatDelta::Reasoning(thinking));
+                    }
+                    if !delta.content.is_empty() {
+                        message.content.push_str(&delta.content);
+                        on_delta(ChatDelta::Text(delta.content));
+                    }
+                    if let Some(calls) = delta.tool_calls {
+                        message
+                            .tool_calls
+                            .get_or_insert_with(Vec::new)
+                            .extend(calls);
+                    }
+                }
+                if complete {
+                    event.message = Some(message);
+                    return Ok(event);
+                }
+            }
+            buf.drain(..consumed);
+            if buf.len() > 1024 * 1024 {
+                return Err(fail("Ollama stream event is too large".into()));
+            }
+            if done {
+                return Err(fail("Ollama stream closed before completion".into()));
+            }
+        }
+    }
+
     fn build_chat_request(
         &self,
         model_id: &str,
@@ -830,6 +963,15 @@ impl OllamaProvider {
             });
         }
 
+        if messages
+            .iter()
+            .any(|m| !m.attachments.is_empty() || !m.images.is_empty())
+            && !self.is_local_endpoint()
+        {
+            return Err(ProviderError::InvalidRequest {
+                details: "Images require loopback Ollama".into(),
+            });
+        }
         let mut mapped_messages = Vec::with_capacity(messages.len());
         for message in messages {
             let role = match message.role {
@@ -853,6 +995,11 @@ impl OllamaProvider {
             mapped_messages.push(OllamaChatMessage {
                 role,
                 content: message.content.clone(),
+                images: message
+                    .images
+                    .iter()
+                    .map(|image| image.data.clone())
+                    .collect(),
                 tool_calls,
             });
         }

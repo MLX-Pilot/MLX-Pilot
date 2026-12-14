@@ -60,6 +60,7 @@ struct ServerState {
     #[cfg(windows)]
     _job: Option<std::os::windows::io::OwnedHandle>,
     model_path: Option<PathBuf>,
+    projector: Option<(PathBuf, u64, Option<std::time::SystemTime>)>,
     model_name: Option<String>,
     context_size: u32,
 }
@@ -153,6 +154,56 @@ impl LlamaCppProvider {
         self.binary.get().cloned()
     }
 
+    pub fn is_local_endpoint(&self) -> bool {
+        Url::parse(&self.cfg.base_url)
+            .ok()
+            .is_some_and(|url| matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]")))
+    }
+
+    fn explicit_projector(&self) -> Option<PathBuf> {
+        self.cfg.extra_args.iter().enumerate().find_map(|(i, arg)| {
+            if arg == "--mmproj" {
+                self.cfg.extra_args.get(i + 1).map(PathBuf::from)
+            } else {
+                arg.strip_prefix("--mmproj=").map(PathBuf::from)
+            }
+        })
+    }
+
+    pub async fn may_use_vision(&self, model: &str) -> bool {
+        if !self.is_local_endpoint() {
+            return false;
+        }
+        if !self.cfg.auto_start {
+            return self.server_accepts_images().await;
+        }
+        let Ok(path) = self.resolve_model_path(model).await else {
+            return false;
+        };
+        self.explicit_projector()
+            .or_else(|| companion_projector(&path))
+            .is_some_and(|path| metadata::is_vision_projector(&path))
+    }
+
+    async fn server_accepts_images(&self) -> bool {
+        let url = format!("{}/props", self.cfg.base_url.trim_end_matches('/'));
+        let Ok(response) = self
+            .client
+            .get(url)
+            .timeout(Duration::from_secs(2))
+            .send()
+            .await
+        else {
+            return false;
+        };
+        if !response.status().is_success() {
+            return false;
+        }
+        response.json::<Value>().await.ok().is_some_and(|props| {
+            props.pointer("/modalities/vision").and_then(Value::as_bool) == Some(true)
+        })
+    }
+
     async fn ensure_ready_for_model(
         &self,
         state: &mut ServerState,
@@ -172,7 +223,14 @@ impl LlamaCppProvider {
             return Ok(expected_model);
         }
 
+        let explicit = self.explicit_projector();
+        let projector = explicit.clone().or_else(|| companion_projector(model_path));
+        let identity = projector.as_ref().and_then(|path| {
+            let metadata = path.metadata().ok()?;
+            Some((path.clone(), metadata.len(), metadata.modified().ok()))
+        });
         if state.model_path.as_deref() == Some(model_path)
+            && state.projector == identity
             && state.context_size == context_size
             && self.managed_server_ready(state).await?
         {
@@ -204,6 +262,7 @@ impl LlamaCppProvider {
             reserved,
         )
         .await?;
+        pending.projector = identity;
 
         self.wait_for_server(&mut pending).await?;
         *state = pending;
@@ -380,6 +439,14 @@ impl LlamaCppProvider {
         .all(|key| std::env::var_os(key).is_none())
         {
             configure_vulkan_prefill(&mut command, binary, &self.cfg).await;
+        }
+        if let Some(projector) = self
+            .explicit_projector()
+            .is_none()
+            .then(|| companion_projector(model_path))
+            .flatten()
+        {
+            command.arg("--mmproj").arg(projector);
         }
         command.args(&self.cfg.extra_args);
 
@@ -632,6 +699,16 @@ impl LlamaCppProvider {
             });
         }
 
+        if !self.is_local_endpoint()
+            && request
+                .messages
+                .iter()
+                .any(|m| !m.attachments.is_empty() || !m.images.is_empty())
+        {
+            return Err(ProviderError::InvalidRequest {
+                details: "Attachments require loopback llama.cpp".into(),
+            });
+        }
         let model_path = self.resolve_model_path(&request.model_id).await?;
         let context_size = request
             .options
@@ -646,6 +723,16 @@ impl LlamaCppProvider {
         let model_name = self
             .ensure_ready_for_model(&mut server, &model_path, context_size)
             .await?;
+        if request
+            .messages
+            .iter()
+            .any(|message| !message.images.is_empty())
+            && (!self.is_local_endpoint() || !self.server_accepts_images().await)
+        {
+            return Err(ProviderError::InvalidRequest {
+                details: "llama.cpp did not confirm a visual model and projector".into(),
+            });
+        }
         let started = Instant::now();
 
         let endpoint = format!(
@@ -662,7 +749,7 @@ impl LlamaCppProvider {
                     MessageRole::Assistant => "assistant",
                     MessageRole::Tool => "tool",
                 },
-                "content": entry.content,
+                "content": entry.openai_content(),
             })).collect::<Vec<_>>(),
             "temperature": request.options.temperature,
             "max_tokens": request.options.max_tokens,
@@ -796,6 +883,39 @@ impl ModelProvider for LlamaCppProvider {
         self.list_models_in(&self.cfg.models_dir).await
     }
 
+    async fn chat_with_deltas(
+        &self,
+        request: mlx_ollama_core::ChatToolsRequest,
+        _runtime: Option<mlx_ollama_core::RuntimeProviderConfig>,
+        on_delta: mlx_ollama_core::ChatDeltaCallback<'_>,
+    ) -> Result<ChatResponse, ProviderError> {
+        if !request.tools.is_empty() {
+            return Err(ProviderError::Unavailable {
+                details: "This llama.cpp route does not support tool-calling".into(),
+            });
+        }
+        let LlamaCppChat {
+            response,
+            _server,
+            model_path,
+            started,
+        } = self
+            .chat_stream(ChatRequest {
+                model_id: request.model_id,
+                messages: request.messages,
+                options: request.options,
+            })
+            .await?;
+        http_llm_provider::collect_openai_stream(
+            response,
+            model_path.display().to_string(),
+            self.provider_id().into(),
+            started,
+            on_delta,
+        )
+        .await
+    }
+
     async fn chat(&self, request: ChatRequest) -> Result<ChatResponse, ProviderError> {
         let LlamaCppChat {
             response,
@@ -881,6 +1001,44 @@ fn extract_chat_content(body: &Value) -> String {
     }
 
     String::new()
+}
+
+fn companion_projector(model: &Path) -> Option<PathBuf> {
+    let name = model.file_stem()?.to_str()?.to_ascii_lowercase();
+    let mut candidates = Vec::new();
+    let mut model_count = 0;
+    for entry in std::fs::read_dir(model.parent()?).ok()?.flatten() {
+        let path = entry.path();
+        if !path
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("gguf"))
+        {
+            continue;
+        }
+        let Some(stem) = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .map(str::to_ascii_lowercase)
+        else {
+            continue;
+        };
+        if stem.starts_with("mmproj") || stem.ends_with("-mmproj") {
+            if !metadata::is_vision_projector(&path) {
+                continue;
+            }
+            if stem == format!("mmproj-{name}") || stem == format!("{name}-mmproj") {
+                return Some(path);
+            }
+            candidates.push(path);
+        } else if !metadata::is_sidecar(&path) {
+            model_count += 1;
+        }
+    }
+    if candidates.len() == 1 && model_count == 1 {
+        candidates.pop()
+    } else {
+        None
+    }
 }
 
 pub fn discover_model_files(root: &Path, extension: &str) -> Result<Vec<PathBuf>, io::Error> {

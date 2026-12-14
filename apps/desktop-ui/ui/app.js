@@ -347,7 +347,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const provider = String(model.provider || inferModelProvider(model.id, '')).trim().toLowerCase();
     const label = `${model.id || ''} ${model.name || ''}`.toLowerCase();
     if (provider !== 'ollama') return 'chat_only';
-    if (/(embed|embedding|nomic-embed|mxbai-embed|qwen3-vl|vision|-vl\b)/.test(label)) return 'chat_only';
+    if (/(embed|embedding|nomic-embed|mxbai-embed)/.test(label)) return 'chat_only';
     if (/(deepseek-r1|dolphin3|dolphin-mixtral|mythomax)/.test(label)) return 'chat_only';
     if (/(llama3\.1|qwen2\.5|qwen2\.5-coder|qwen3:8b|qwen3:14b|qwen3\.5:9b)/.test(label)) return 'tool_ready';
     return 'unknown';
@@ -842,7 +842,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const { timeoutMs = inferredTimeoutMs, headers: requestHeaders = {}, ...fetchOpts } = opts;
     const headers = { ...requestHeaders };
 
-    if (fetchOpts.body != null && !Object.keys(headers).some(key => key.toLowerCase() === 'content-type')) {
+    if (fetchOpts.body != null && !(fetchOpts.body instanceof FormData) && !Object.keys(headers).some(key => key.toLowerCase() === 'content-type')) {
       headers['Content-Type'] = 'application/json';
     }
 
@@ -1209,7 +1209,9 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const normalizedId = resolveModelId(modelId, provider);
     if (!normalizedId) return;
 
-    const displayName = humanizeModelLabel(modelId) || normalizedId;
+    const cached = readJsonStorage(MODEL_CACHE_KEY, []);
+    const previous = Array.isArray(cached) ? cached.find(model => model.id === normalizedId) : null;
+    const displayName = previous?.name || humanizeModelLabel(modelId) || normalizedId;
 
     if (state.models.some(model => model.id === normalizedId)) return;
 
@@ -1228,41 +1230,429 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     ];
   }
 
+  const agentActions = document.querySelector('.chat-input-actions').cloneNode(true);
+  agentActions.querySelectorAll('[id]').forEach(el => { el.id = 'agent-' + el.id; });
+  agentActions.querySelectorAll('[aria-controls]').forEach(el => {
+    el.setAttribute('aria-controls', 'agent-' + el.getAttribute('aria-controls'));
+  });
+  agentActions.querySelector('#agent-stop-chat').id = 'stop-agent';
+  document.querySelector('.agent-input-box').classList.add('chat-input-wrapper');
+  document.getElementById('agent-send-btn').remove();
+  document.querySelector('.agent-input-box').append(agentActions);
+  document.getElementById('agent-command-input').classList.add('chat-input');
+  document.querySelector('.agent-input-zone').append(document.querySelector('.chat-hint').cloneNode(true));
+  document.querySelector('.agent-input-zone').prepend(Object.assign(document.createElement('button'), {
+    id: 'agent-jump-latest', type: 'button', hidden: true, textContent: '↓',
+    title: appText('Go to latest message'), ariaLabel: appText('Go to latest message'),
+  }));
+
+  const composers = Object.fromEntries(['chat', 'agent'].map(panel => [
+    panel, mountAttachmentComposer(panel),
+  ]));
+  let agentStreamController = null;
   const reasoningEffort = document.getElementById('reasoning-effort');
-  const reasoningPicker = document.getElementById('reasoning-picker');
+  const agentReasoningEffort = document.getElementById('agent-reasoning-effort');
   const effortLabels = {
     off: appText('Off'), on: appText('On'), minimal: appText('Minimal'), low: appText('Low'),
     medium: appText('Medium'), high: appText('High'), xhigh: appText('Extra high'), max: appText('Max'),
   };
 
-  function updateReasoningLabel() {
-    setText('reasoning-label', reasoningEffort.selectedOptions[0]?.textContent || '');
-    reasoningPicker.classList.toggle('active', !!reasoningEffort.value);
+  function composerModel(panel) {
+    const id = panel === 'agent' ? activeAgentModelId() : activeModelId();
+    const provider = panel === 'agent' ? normalizeProviderId(state.agentConfig?.provider) : inferModelProvider(id, '');
+    return state.models.find(m => m.id === id && (!provider || m.provider === provider))
+      || state.models.find(m => m.id === id);
+  }
+
+  function composerToggle(panel, action) {
+    const id = action === 'web' ? 'web-search-toggle' : 'airllm-toggle';
+    return document.getElementById((panel === 'agent' ? 'agent-' : '') + id);
+  }
+
+  function composerAirllm(panel) {
+    return composerModel(panel)?.provider === 'mlx' && composerToggle(panel, 'airllm')?.classList.contains('active');
   }
 
   function renderReasoningPicker() {
-    const id = activeModelId();
-    const model = state.models.find(m => m.id === id);
-    const levels = Array.isArray(model?.reasoning_levels)
-      ? model.reasoning_levels.filter(level => typeof level === 'string' && Object.hasOwn(effortLabels, level))
-      : [];
-    reasoningEffort.replaceChildren();
-    reasoningPicker.hidden = !levels.length || (model.provider === 'mlx' && state.airllmEnabled);
-    if (reasoningPicker.hidden) return;
-    const key = 'mlxPilotReasoningEffort:' + model.provider + ':' + id;
-    const saved = readStorage(key);
-    const fallback = levels.includes(model.reasoning_default) ? effortLabels[model.reasoning_default] : '';
-    reasoningEffort.add(new Option(appText('Default') + (fallback ? ' (' + fallback + ')' : ''), ''));
-    for (const level of new Set(levels)) reasoningEffort.add(new Option(effortLabels[level], level));
-    if (levels.includes(saved)) reasoningEffort.value = saved;
-    reasoningEffort.onchange = () => {
-      updateReasoningLabel();
-      try {
-        if (reasoningEffort.value) localStorage.setItem(key, reasoningEffort.value);
-        else localStorage.removeItem(key);
-      } catch { /* Session only. */ }
+    for (const panel of ['chat', 'agent']) {
+      const model = composerModel(panel);
+      const select = panel === 'chat' ? reasoningEffort : agentReasoningEffort;
+      const picker = select.closest('label');
+      const label = document.getElementById(panel === 'chat' ? 'reasoning-label' : 'agent-reasoning-label');
+      const levels = Array.isArray(model?.reasoning_levels)
+        ? model.reasoning_levels.filter(level => typeof level === 'string' && Object.hasOwn(effortLabels, level))
+        : [];
+      const airllmToggle = composerToggle(panel, 'airllm');
+      airllmToggle.hidden = model?.provider !== 'mlx';
+      select.replaceChildren();
+      picker.hidden = !levels.length || composerAirllm(panel);
+      if (!picker.hidden) {
+        const profile = panel === 'agent' && !isLocalProvider(model.provider)
+          ? String(state.agentConfig?.provider_profile_id || '') : '';
+        const key = 'mlxPilotReasoningEffort:' + model.provider + ':' + (profile ? profile + ':' : '') + model.id;
+        const saved = readStorage(key);
+        const fallback = levels.includes(model.reasoning_default) ? effortLabels[model.reasoning_default] : '';
+        select.add(new Option(appText('Default') + (fallback ? ' (' + fallback + ')' : ''), ''));
+        for (const level of new Set(levels)) select.add(new Option(effortLabels[level], level));
+        if (levels.includes(saved)) select.value = saved;
+        const update = () => {
+          label.textContent = select.selectedOptions[0]?.textContent || '';
+          picker.classList.toggle('active', !!select.value);
+        };
+        update();
+        select.onchange = () => {
+          update();
+          try {
+            if (select.value) localStorage.setItem(key, select.value);
+            else localStorage.removeItem(key);
+          } catch { /* Session only. */ }
+          renderReasoningPicker();
+        };
+      } else {
+        select.onchange = null;
+      }
+      renderAttachmentComposer(panel);
+    }
+  }
+
+  function attachmentVision(panel) {
+    if (composerAirllm(panel)) return 'unsupported';
+    const model = composerModel(panel);
+    if (!model || !isLocalProvider(model.provider)) return 'unsupported';
+    return model.vision_status || (model.vision === true ? 'ready' : 'unsupported');
+  }
+
+  function mountAttachmentComposer(panel) {
+    const input = document.getElementById(panel === 'chat' ? 'chat-input' : 'agent-command-input');
+    const wrapper = input.closest('.chat-input-wrapper');
+    const media = document.createElement('div');
+    media.className = 'composer-attachments';
+    media.hidden = true;
+    media.setAttribute('aria-label', appText('Attachments'));
+    const notice = document.createElement('p');
+    notice.className = 'composer-attachment-notice';
+    notice.setAttribute('role', 'status');
+    notice.hidden = true;
+    const row = document.createElement('div');
+    row.className = 'composer-editor';
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.multiple = true;
+    picker.hidden = true;
+    picker.accept = '.png,.jpeg,.jpg,.webp,.pdf,.txt,.md,.csv';
+    const plus = Object.assign(document.createElement('button'), {
+      type: 'button', className: 'toggle-chip composer-attach', hidden: true, textContent: '+',
+    });
+    input.before(media, notice, row);
+    row.append(plus, input, picker);
+    const composer = {
+      input, plus, media, notice, session: null, drafts: new Map(), processing: false,
+      draft: { text: '', files: [], scope: null, message: '' },
     };
-    updateReasoningLabel();
+    plus.addEventListener('click', async () => {
+      if (attachmentVision(panel) === 'ready') { picker.click(); return; }
+      if (attachmentVision(panel) !== 'setup' || composer.processing) return;
+      const model = composerModel(panel);
+      const draft = composer.draft;
+      composer.processing = true;
+      renderAttachmentComposer(panel);
+      try {
+        const info = await api('/runtime/strata/vision?model_id=' + encodeURIComponent(model.id));
+        if (composerModel(panel)?.id !== model.id) return;
+        if (info.download_bytes && Number.isFinite(info.available_bytes) && info.available_bytes < info.download_bytes) {
+          throw new Error(appText('There is not enough disk space for the vision component.'));
+        }
+        const details = [
+          info.download_bytes ? appText`Download size ${fmtBytes(info.download_bytes)}` : '',
+          Number.isFinite(info.available_bytes) ? appText`Disk space available ${fmtBytes(info.available_bytes)}` : '',
+          info.reload_required ? appText('The runtime will reload the model.') : '',
+        ].filter(Boolean).join('\n');
+        if (!window.confirm([appText('Enable vision?'), details].filter(Boolean).join('\n'))) return;
+        setAttachmentNotice(panel, appText('Preparing vision…'), draft);
+        await api('/runtime/strata/vision', {
+          method: 'POST', body: JSON.stringify({ model_id: model.id }), timeoutMs: 900000,
+        });
+        await loadModels({ force: true });
+        setAttachmentNotice(panel, '', draft);
+        input.focus();
+      } catch (error) {
+        setAttachmentNotice(panel, error.message, draft);
+      } finally {
+        composer.processing = false;
+        renderAttachmentComposer(panel);
+      }
+    });
+    picker.addEventListener('change', () => {
+      queueAttachments(panel, picker.files);
+      picker.value = '';
+      input.focus();
+    });
+    input.addEventListener('paste', event => {
+      const clipboard = event.clipboardData;
+      const files = clipboard?.files?.length ? [...clipboard.files]
+        : [...(clipboard?.items || [])].filter(item => item.kind === 'file').map(item => item.getAsFile()).filter(Boolean);
+      if (!files.length) return;
+      event.preventDefault();
+      queueAttachments(panel, files);
+      const text = clipboard.getData('text/plain');
+      if (text) {
+        input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    for (const kind of ['dragenter', 'dragover', 'drop']) {
+      wrapper.addEventListener(kind, event => {
+        if (!event.dataTransfer || !Array.from(event.dataTransfer.types || []).includes('Files')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (kind === 'drop') queueAttachments(panel, event.dataTransfer.files);
+      });
+    }
+    return composer;
+  }
+
+  function setAttachmentNotice(panel, message, draft = composers[panel].draft) {
+    draft.message = message;
+    if (composers[panel].draft === draft) renderAttachmentComposer(panel);
+  }
+
+  function queueAttachments(panel, files) {
+    const composer = composers[panel];
+    const vision = attachmentVision(panel);
+    if (!['ready', 'setup', 'unknown', 'checking'].includes(vision)) {
+      setAttachmentNotice(panel, appText('Choose a model that can receive images and files.'));
+      return;
+    }
+    const draft = composer.draft;
+    let unsupported = false;
+    for (const file of files || []) {
+      if (!/\.(png|jpe?g|webp|pdf|txt|md|csv)$/i.test(file.name) && !/^image\/(png|jpeg|webp)$/.test(file.type)) {
+        unsupported = true;
+        continue;
+      }
+      if (draft.files.some(item => item.file === file)) continue;
+      draft.files.push({ file, name: file.name || appText('Image'), mime: file.type, size: file.size });
+    }
+    if (panel === 'agent' && draft.files.length) state.pendingAgentShortcut = null;
+    setAttachmentNotice(panel, unsupported ? appText('Supported formats are PNG, JPEG, WebP, PDF, TXT, Markdown and CSV.') : '');
+  }
+
+  function changeComposerSession(panel, session, adoptDraft = false) {
+    const composer = composers[panel];
+    if (composer.session === session) return;
+    composer.draft.text = composer.input.value;
+    if (adoptDraft) {
+      composer.drafts.delete(composer.session);
+    } else {
+      composer.drafts.set(composer.session, composer.draft);
+      composer.draft = composer.drafts.get(session) || { text: '', files: [], scope: null, message: '' };
+      composer.input.value = composer.draft.text;
+      resizeTextArea(composer.input);
+      if (panel === 'agent') state.pendingAgentShortcut = null;
+    }
+    composer.session = session;
+    renderAttachmentComposer(panel);
+  }
+
+  function renderAttachmentComposer(panel) {
+    const { draft, media, notice, plus, processing } = composers[panel];
+    const vision = attachmentVision(panel);
+    plus.hidden = vision !== 'ready' && vision !== 'setup';
+    plus.disabled = processing;
+    plus.title = appText(vision === 'setup' ? 'Enable vision' : 'Add attachments');
+    plus.setAttribute('aria-label', plus.title);
+    notice.textContent = draft.message || (draft.files.length && vision !== 'ready'
+      ? appText(vision === 'setup' ? 'Enable vision to send these attachments.'
+        : 'The selected model cannot receive these attachments yet.') : '');
+    notice.hidden = !notice.textContent;
+    media.hidden = !draft.files.length;
+    const rendered = composers[panel].renderedFiles || [];
+    if (rendered.length === draft.files.length && rendered.every((item, index) => item === draft.files[index])) return;
+    composers[panel].renderedFiles = [...draft.files];
+    media.querySelectorAll('img').forEach(image => URL.revokeObjectURL?.(image.src));
+    media.replaceChildren(...draft.files.map(item => attachmentChip(item, () => {
+      const index = draft.files.indexOf(item);
+      if (index >= 0) draft.files.splice(index, 1);
+      setAttachmentNotice(panel, '');
+      composers[panel].input.focus();
+    })));
+  }
+
+  function attachmentRoute(id, scope, path = '') {
+    return '/api/uploads/' + encodeURIComponent(id) + path + '?scope=' + encodeURIComponent(scope);
+  }
+
+  async function attachmentBlob(item) {
+    if (item.file) return item.file;
+    const res = await fetch(state.daemonUrl + attachmentRoute(item.id, item.scope, '/raw'));
+    if (!res.ok) throw new Error(appText('This file is unavailable. Attach it again to resend it.'));
+    return res.blob();
+  }
+
+  async function copyAttachmentImage(item) {
+    const blob = await attachmentBlob(item);
+    if (blob.type === 'image/png') {
+      await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+      return;
+    }
+    const bitmap = await createImageBitmap(blob);
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext('2d').drawImage(bitmap, 0, 0);
+      const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (!png) throw new Error(appText('Copy failed'));
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    } finally { bitmap.close(); }
+  }
+
+  async function openAttachmentImage(item, trigger) {
+    const blob = await attachmentBlob(item);
+    if (!blob.type.startsWith('image/')) return;
+    const url = URL.createObjectURL(blob);
+    const image = Object.assign(document.createElement('img'), { alt: item.name, src: url });
+    openAttachmentDialog(item.name, image, trigger, () => URL.revokeObjectURL(url));
+  }
+
+  function openAttachmentDialog(label, content, trigger, cleanup) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'attachment-dialog';
+    dialog.setAttribute('aria-label', label);
+    const close = Object.assign(document.createElement('button'), {
+      className: 'toggle-chip', type: 'button', textContent: appText('Close'),
+    });
+    close.onclick = () => dialog.close();
+    dialog.addEventListener('close', () => {
+      cleanup?.();
+      dialog.remove();
+      trigger.focus();
+    }, { once: true });
+    dialog.append(close, content);
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  function attachmentChip(item, remove) {
+    const chip = document.createElement('div');
+    chip.className = 'attachment-chip';
+    const name = Object.assign(document.createElement('span'), { textContent: item.name || appText('Attachment') });
+    const status = document.createElement('span');
+    status.className = 'attachment-chip-status';
+    status.setAttribute('role', 'status');
+    chip.title = item.size ? item.name + ' · ' + fmtBytes(item.size) : item.name;
+    chip.append(name, status);
+    if (item.mime?.startsWith('image/')) {
+      const preview = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'attachment-preview', ariaLabel: appText`View ${item.name}`,
+      });
+      preview.onclick = () => void openAttachmentImage(item, preview).catch(e => { status.textContent = e.message; });
+      attachmentBlob(item).then(blob => {
+        if (!preview.isConnected || !URL.createObjectURL) return;
+        const url = URL.createObjectURL(blob);
+        const image = Object.assign(document.createElement('img'), { alt: '', src: url });
+        if (!item.file) {
+          image.onload = image.onerror = () => URL.revokeObjectURL(url);
+        }
+        preview.append(image);
+      }).catch(e => { status.textContent = e.message; });
+      const copy = () => void copyAttachmentImage(item).then(() => {
+        status.textContent = appText('Copied');
+      }).catch(() => { status.textContent = appText('Copy failed'); });
+      preview.onkeydown = event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
+          event.preventDefault();
+          copy();
+        }
+      };
+      const copyButton = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'attachment-action', textContent: '⧉',
+        title: appText('Copy image'), ariaLabel: appText('Copy image'),
+      });
+      copyButton.onclick = copy;
+      chip.prepend(preview);
+      chip.append(copyButton);
+    } else if (item.id && item.scope) {
+      const viewText = appText('View text used from this file');
+      const textButton = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'attachment-action', textContent: '≡',
+        title: viewText, ariaLabel: viewText,
+      });
+      textButton.onclick = async () => {
+        try {
+          const extracted = await api(attachmentRoute(item.id, item.scope, '/extract'));
+          const content = Object.assign(document.createElement('pre'), { textContent: extracted.content });
+          openAttachmentDialog(viewText + ' · ' + item.name, content, textButton);
+        } catch (error) {
+          status.textContent = error.message;
+        }
+      };
+      chip.append(textButton);
+    }
+    if (remove) {
+      const button = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'attachment-action', textContent: '×',
+        ariaLabel: appText`Remove ${item.name}`,
+      });
+      button.onclick = remove;
+      chip.append(button);
+    }
+    return chip;
+  }
+
+  async function uploadDraftAttachments(draft, signal) {
+    if (!draft.files.length) return [];
+    draft.scope ||= crypto.randomUUID();
+    const items = [...draft.files];
+    for (const item of items) {
+      if (item.id && item.scope === draft.scope) continue;
+      const body = new FormData();
+      body.set('scope', draft.scope);
+      body.set('file', item.file);
+      Object.assign(item, await api('/api/uploads', { method: 'POST', body, signal, timeoutMs: 120000 }), { scope: draft.scope });
+    }
+    return items;
+  }
+
+  function attachmentMetadata(message) {
+    let metadata = message.metadata_json;
+    if (typeof metadata === 'string') {
+      try { metadata = JSON.parse(metadata); } catch { metadata = {}; }
+    }
+    return {
+      scope: message.attachment_scope || metadata?.attachment_scope,
+      attachments: message.attachments || metadata?.attachments || [],
+    };
+  }
+
+  function renderMessageAttachments(element, message) {
+    const { scope, attachments } = attachmentMetadata(message);
+    if (!attachments.length || !scope) return;
+    const list = document.createElement('div');
+    list.className = 'message-attachments';
+    for (const entry of attachments) {
+      const id = typeof entry === 'string' ? entry : entry?.id;
+      if (!id) continue;
+      const placeholder = document.createElement('span');
+      placeholder.className = 'attachment-chip';
+      placeholder.textContent = entry.name || appText('Attachment');
+      list.append(placeholder);
+      const item = typeof entry === 'string' ? api(attachmentRoute(id, scope)) : Promise.resolve(entry);
+      void item.then(meta => placeholder.replaceWith(attachmentChip({ ...meta, id, scope }))).catch(() => {
+        placeholder.textContent = appText('Attachment unavailable');
+      });
+    }
+    element.querySelector('.msg-content').before(list);
+  }
+
+  function validateComposerAttachments(panel) {
+    const draft = composers[panel].draft;
+    const historical = panel === 'agent' ? agentHistoryHasAttachments
+      : state.messages.some(message => attachmentMetadata(message).attachments.length);
+    if (!draft.files.length && !historical) return;
+    if (attachmentVision(panel) !== 'ready') {
+      throw new Error(appText('Choose a compatible model or enable vision to send this conversation with attachments.'));
+    }
   }
 
   function hydrateModelShell() {
@@ -1513,21 +1903,33 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   let renderedAgentSession = null;
   let agentHistoryRequest = 0;
+  let agentHistoryHasAttachments = false;
+  let agentHistoryLoad = Promise.resolve();
 
   function renderAgentChatEmptyState() {
     const box = document.getElementById('agent-chat-messages');
     const template = document.getElementById('agent-empty-template');
     if (!box || !template) return;
     renderedAgentSession = state.currentSessionId;
+    changeComposerSession('agent', state.currentSessionId);
+    agentHistoryHasAttachments = false;
+    agentHistoryLoad = Promise.resolve();
     agentHistoryRequest++;
     box.replaceChildren(template.content.cloneNode(true));
   }
 
-  async function loadAgentConversation(sessionId) {
+  function loadAgentConversation(sessionId) {
+    agentHistoryLoad = readAgentConversation(sessionId);
+    return agentHistoryLoad;
+  }
+
+  async function readAgentConversation(sessionId) {
     const box = document.getElementById('agent-chat-messages');
     if (!box || !sessionId) return;
     const request = ++agentHistoryRequest;
     renderedAgentSession = sessionId;
+    changeComposerSession('agent', sessionId);
+    agentHistoryHasAttachments = false;
     const note = document.createElement('p');
     note.className = 'agent-thread-note';
     note.textContent = appText('Loading conversation…');
@@ -1536,14 +1938,28 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       const messages = await api(`/agent/sessions/${encodeURIComponent(sessionId)}`);
       if (request !== agentHistoryRequest || state.currentSessionId !== sessionId) return;
       const visible = (Array.isArray(messages) ? messages : []).filter(message =>
-        ['user', 'assistant'].includes(message.role) && String(message.content || '').trim()
+        ['user', 'assistant'].includes(message.role)
+          && (String(message.content || '').trim() || attachmentMetadata(message).attachments.length)
       );
+      for (const message of visible) {
+        const { attachments, scope } = attachmentMetadata(message);
+        if (attachments.length) {
+          agentHistoryHasAttachments = true;
+          composers.agent.draft.scope ||= scope;
+        }
+      }
       if (!visible.length) { renderAgentChatEmptyState(); return; }
       box.replaceChildren();
       for (const message of visible) {
         const assistant = message.role === 'assistant';
-        const element = addMessage(message.role, assistant ? '' : message.content, box);
-        if (assistant) renderAssistantOutput(element, { rawAnswer: message.content, finalize: true });
+        const element = addMessage(message.role, assistant ? '' : message.content, box, message);
+        if (assistant) {
+          renderAssistantOutput(element, {
+            rawAnswer: message.content, streamedThinking: message.metadata_json?.reasoning || '', finalize: true,
+          });
+          addMetrics(element, message.metadata_json?.chat_metrics || {});
+          if (message.metadata_json?.chat_interrupted) markInterruptedAnswer(element);
+        }
       }
       box.scrollTop = box.scrollHeight;
     } catch (error) {
@@ -1604,6 +2020,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
     const exportBtn = document.getElementById('btn-export-session');
     if (exportBtn) exportBtn.disabled = !state.currentSessionId;
+    renderReasoningPicker();
   }
 
   // -- Daemon Config (/config) --------------------------------
@@ -2217,6 +2634,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   function renderModelPicker() {
     renderReasoningPicker();
+    const modelId = isAgentPanelActive() ? activeAgentModelId() : activeModelId();
+    setText('current-model', isAgentPanelActive() ? currentAgentModelLabel() : currentModelLabel());
     const menu = document.getElementById('model-menu');
     if (!menu) return;
     menu.innerHTML = '';
@@ -2229,8 +2648,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       const badge = capabilityBadge(modelCapabilityMode(m));
       const item = document.createElement('button');
       item.type = 'button';
-      item.className = 'model-menu-item' + (state.currentModel === m.id ? ' selected' : '');
-      item.setAttribute('aria-current', String(state.currentModel === m.id));
+      item.className = 'model-menu-item' + (modelId === m.id ? ' selected' : '');
+      item.setAttribute('aria-current', String(modelId === m.id));
       item.dataset.model = m.id;
       item.title = modelCapabilityReason(m);
       item.innerHTML = `
@@ -2253,6 +2672,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   function selectModel(id, { persistAgentConfig = false } = {}) {
     const resolvedId = resolveChatModelId(id);
+    if (persistAgentConfig) {
+      void persistAgentModelSelection(resolvedId || id);
+      return;
+    }
     state.currentModel = resolvedId || id;
     try {
       localStorage.setItem(CURRENT_MODEL_KEY, state.currentModel);
@@ -2262,7 +2685,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     setText('current-model', currentModelLabel());
     renderModelPicker();
     updateAgentWorkspaceSummary();
-    if (persistAgentConfig) void persistAgentModelSelection(state.currentModel);
   }
 
   function renderModelBackends(container, modelId, { selected, choices }) {
@@ -2460,21 +2882,19 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     ].join('\n');
   }
 
-  async function buildWebAugmentedMessages(userText, messages, signal) {
-    if (!isWebSearchEnabled() || signal.aborted) return messages;
+  async function requestWebContext(text, signal) {
+    const response = await api('/web/brave/search', {
+      method: 'POST', signal, timeoutMs: API_SLOW_TIMEOUT_MS,
+      body: JSON.stringify({ query: text, max_results: 5 }),
+    });
+    return { context: renderWebSearchContext(response), count: Array.isArray(response?.results) ? response.results.length : 0 };
+  }
+
+  async function buildWebAugmentedMessages(userText, messages, signal, enabled) {
+    if (!enabled || !userText.trim() || signal.aborted) return messages;
 
     try {
-      const searchResponse = await api('/web/brave/search', {
-        method: 'POST',
-        signal,
-        timeoutMs: API_SLOW_TIMEOUT_MS,
-        body: JSON.stringify({
-          query: userText,
-          max_results: 5,
-        }),
-      });
-      const webContext = renderWebSearchContext(searchResponse);
-      const resultCount = Array.isArray(searchResponse?.results) ? searchResponse.results.length : 0;
+      const { context: webContext, count: resultCount } = await requestWebContext(userText, signal);
       if (!webContext) {
         if (state.messages === messages) addSystemMsg(appText('The web search returned no relevant results.'));
         return messages;
@@ -2817,15 +3237,19 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   async function sendChatMessage(text) {
-    if (!text.trim() || state.isStreaming || chatHistoryLoading) return;
+    const draft = composers.chat.draft;
+    if ((!text.trim() && !draft.files.length) || state.isStreaming || chatHistoryLoading) return;
     const modelId = activeModelId();
-    const options = { temperature: 0.2, airllm_enabled: state.airllmEnabled };
+    const options = { temperature: 0.2, airllm_enabled: Boolean(composerAirllm('chat')) };
+    const webSearch = isWebSearchEnabled();
     if (reasoningEffort.value) options.reasoning_effort = reasoningEffort.value;
     if (!modelId) { addSystemMsg(appText('Select a model first.')); return; }
     try {
+      validateComposerAttachments('chat');
       ensureRuntimeReadyForModel(modelId);
     } catch (error) {
-      addSystemMsg(error.message);
+      if (draft.files.length) setAttachmentNotice('chat', error.message, draft);
+      else addSystemMsg(error.message);
       return;
     }
 
@@ -2836,17 +3260,26 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     setGenerating(true);
     const signal = state.streamController.signal;
     try {
+      const files = await uploadDraftAttachments(draft, signal);
+      signal.throwIfAborted();
+      if (files.length) Object.assign(userMessage, { attachments: files.map(file => file.id), attachment_scope: draft.scope });
       if (!sessionId) {
-        const session = await api('/agent/sessions', { method: 'POST', body: '{}' });
+        const session = await api('/agent/sessions', { method: 'POST', body: '{}', signal });
         if (!session?.id) throw new Error(appText('Could not create the conversation.'));
         sessionId = session.id;
-        if (state.messages === messages) chatSessionId = sessionId;
+        if (state.messages === messages) {
+          chatSessionId = sessionId;
+          changeComposerSession('chat', sessionId, true);
+        }
       }
       await appendChatMessage(sessionId, userMessage);
       messages.push(userMessage);
+      const sent = new Set(files);
+      draft.files = draft.files.filter(item => !sent.has(item));
+      setAttachmentNotice('chat', '', draft);
 
       if (state.messages === messages) {
-        addMessage('user', text);
+        addMessage('user', text, undefined, userMessage);
         const input = document.getElementById('chat-input');
         if (input?.value === text) { input.value = ''; input.style.height = 'auto'; }
         document.querySelector('.welcome-message')?.remove();
@@ -2858,7 +3291,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
       const payload = {
         model_id: modelId,
-        messages: await buildWebAugmentedMessages(text, messages, signal),
+        messages: await buildWebAugmentedMessages(text, messages, signal, webSearch),
+        ...(draft.scope ? { attachment_scope: draft.scope } : {}),
         options,
       };
       signal.throwIfAborted();
@@ -2967,28 +3401,46 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   // -- Message DOM helpers ------------------------------------
-  function addMessage(role, content, container = document.getElementById('chat-messages')) {
+  function addMessage(role, content, container = document.getElementById('chat-messages'), message = {}) {
     if (!container) return null;
     const div = document.createElement('div');
     div.className = `message ${role}-message`;
     const letter = role === 'user' ? 'U' : container.id === 'agent-chat-messages' ? '›_' : 'AI';
     const cls = role === 'assistant' ? ' assistant' : '';
-    const now = new Date();
+    const parsedTime = message.timestamp ? new Date(message.timestamp) : null;
+    const now = parsedTime && Number.isFinite(parsedTime.getTime()) ? parsedTime : new Date();
     const time = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
     div.innerHTML = `<div class="msg-avatar${cls}">${letter}</div><div class="msg-body"><div class="msg-content markdown-body">${esc(content)}</div><div class="msg-time">${time}</div></div>`;
+    const follow = container.scrollHeight - container.clientHeight - container.scrollTop < 72;
     container.appendChild(div);
-    if (!chatHistoryLoading) container.scrollTop = container.scrollHeight;
-    if (container.id === 'chat-messages' && role === 'user') {
+    if (follow && !chatHistoryLoading) container.scrollTop = container.scrollHeight;
+    if (role === 'user') {
+      const panel = container.id === 'agent-chat-messages' ? 'agent' : 'chat';
+      const attachmentInfo = attachmentMetadata(message);
+      if (!String(content || '').trim()) div.querySelector('.msg-content').hidden = true;
+      renderMessageAttachments(div, message);
       const action = document.createElement('button');
       action.className = 'message-action';
       action.type = 'button';
       action.textContent = appText('Reuse prompt');
-      action.addEventListener('click', () => {
-        if (chatInput.value) {
-          chatInput.setRangeText(content, chatInput.selectionStart, chatInput.selectionEnd, 'end');
-        } else chatInput.value = content;
-        chatInput.dispatchEvent(new Event('input'));
-        chatInput.focus();
+      action.addEventListener('click', async () => {
+        const { input, draft } = composers[panel];
+        if (input.value) input.setRangeText(content, input.selectionStart, input.selectionEnd, 'end');
+        else input.value = content;
+        input.dispatchEvent(new Event('input'));
+        input.focus();
+        if (!attachmentInfo.attachments.length || !attachmentInfo.scope) return;
+        try {
+          const files = await Promise.all(attachmentInfo.attachments.map(async entry => {
+            const id = typeof entry === 'string' ? entry : entry.id;
+            const meta = typeof entry === 'string' ? await api(attachmentRoute(id, attachmentInfo.scope)) : entry;
+            const blob = await attachmentBlob({ id, scope: attachmentInfo.scope });
+            return new File([blob], meta.name, { type: meta.mime || blob.type });
+          }));
+          if (composers[panel].draft === draft) queueAttachments(panel, files);
+        } catch (error) {
+          setAttachmentNotice(panel, error.message, draft);
+        }
       });
       div.querySelector('.msg-time').after(action);
     }
@@ -3012,6 +3464,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (!container) return;
     const request = ++chatHistoryRequest;
     chatSessionId = sessionId;
+    changeComposerSession('chat', sessionId);
     chatHistoryLoading = true;
     state.messages = [];
     container.innerHTML = appText('<div style="text-align:center;padding:24px;font-size:12px;color:var(--text-tertiary)">Loading conversation...</div>');
@@ -3021,16 +3474,23 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       container.innerHTML = '';
       const visible = (Array.isArray(messages) ? messages : []).filter(m => {
         const role = m && m.role;
-        return (role === 'user' || role === 'assistant') && String(m.content || '').trim();
+        return (role === 'user' || role === 'assistant')
+          && (String(m.content || '').trim() || attachmentMetadata(m).attachments.length);
       });
-      state.messages = visible.map(({ role, content }) => ({ role, content }));
+      state.messages = visible.map(message => {
+        const { role, content } = message;
+        const { scope, attachments } = attachmentMetadata(message);
+        if (!attachments.length) return { role, content };
+        composers.chat.draft.scope ||= scope;
+        return { role, content, attachments, attachment_scope: scope };
+      });
       if (!visible.length) {
         addSystemMsg(appText('This conversation contains no visible messages.'));
         return;
       }
       visible.forEach(m => {
         const role = m.role === 'assistant' ? 'assistant' : 'user';
-        const el = addMessage(role, role === 'assistant' ? '' : m.content);
+        const el = addMessage(role, role === 'assistant' ? '' : m.content, container, m);
         if (role === 'assistant' && el) {
           updateAnswer(el, m.content);
           addMetrics(el, m.metadata_json?.chat_metrics || {});
@@ -3162,76 +3622,173 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     return new Decoder();
   }
 
-  async function sendAgentMessageStreaming(payload, assistantEl) {
+  function agentActivity(el) {
+    const body = el?.querySelector('.msg-body');
+    if (!body) return null;
+    let activity = body.querySelector('.agent-activity');
+    if (!activity) {
+      activity = document.createElement('details');
+      activity.className = 'agent-activity';
+      const summary = document.createElement('summary');
+      summary.textContent = appText('Agent activity');
+      activity.append(summary);
+      body.prepend(activity);
+    }
+    return activity;
+  }
+
+  function updateAgentActivity(el, line) {
+    if (!line) return;
+    const activity = agentActivity(el);
+    if (!activity) return;
+    const step = document.createElement('p');
+    step.textContent = line;
+    activity.append(step);
+  }
+
+  function agentApprovalCard(assistantEl, id) {
+    return [...(assistantEl?.querySelectorAll('[data-approval-id]') || [])].find(card => card.dataset.approvalId === id);
+  }
+
+  function showAgentApproval(assistantEl, approval, signal) {
+    const id = approval?.id;
+    if (!id || agentApprovalCard(assistantEl, id)) return;
+    const activity = agentActivity(assistantEl);
+    if (!activity) return;
+    const card = document.createElement('section');
+    card.className = 'agent-approval';
+    card.dataset.approvalId = id;
+    card.setAttribute('aria-label', appText('Tool approval required'));
+    const heading = document.createElement('strong');
+    heading.textContent = appText('Tool approval required') + ' · ' + (approval.tool_name || '');
+    const details = document.createElement('p');
+    details.textContent = [approval.description, approval.params_summary, approval.risk].filter(Boolean).join(' · ');
+    const controls = document.createElement('div');
+    controls.className = 'agent-approval-controls';
+    const status = document.createElement('span');
+    status.setAttribute('role', 'status');
+    const buttons = [];
+    for (const [decision, label] of [['allow_once', 'Allow once'], ['deny', 'Deny']]) {
+      const button = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'toggle-chip', textContent: appText(label),
+      });
+      buttons.push(button);
+      controls.append(button);
+      button.onclick = async () => {
+        buttons.forEach(item => { item.disabled = true; });
+        try {
+          await api('/agent/approve', { method: 'POST', body: JSON.stringify({ id, decision }), signal });
+          if (!card.dataset.resolved) status.textContent = appText('Decision sent');
+        } catch (error) {
+          if (signal.aborted || card.dataset.resolved) return;
+          status.textContent = error.message;
+          buttons.forEach(item => { item.disabled = false; });
+        }
+      };
+    }
+    signal.addEventListener('abort', () => {
+      buttons.forEach(item => { item.disabled = true; });
+      status.textContent = appText('Generation interrupted.');
+    }, { once: true });
+    card.append(heading, details, controls, status);
+    activity.append(card);
+    activity.open = true;
+  }
+
+  async function sendAgentMessageStreaming(payload, assistantEl, signal) {
     let streamedThinking = '';
     let rawAnswer = '';
     let metrics = {};
-    pushConsoleEntry('info', 'agent', appText`Starting stream: provider=${payload.provider || '-'} model=${payload.model_id || '-'} session=${payload.session_id || appText('new')}`);
+    let reader;
+    try {
+      const res = await fetch(state.daemonUrl + '/agent/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, streaming: true }),
+        signal,
+      });
+      if (!res.ok) {
+        if ([404, 405, 501].includes(res.status)) return null;
+        throw new Error(`HTTP ${res.status} ${await res.text()}`.trim());
+      }
 
-    const res = await fetch(state.daemonUrl + '/agent/stream', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, streaming: true }),
-    });
-
-    if (!res.ok) {
-      if (res.status === 404 || res.status === 405 || res.status === 501) return null;
-      throw new Error(`HTTP ${res.status}`);
-    }
-
-    const reader = res.body?.getReader?.();
-    if (!reader) return null;
-    const decoder = createStreamDecoder();
-    let buffer = '';
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let idx;
-      while ((idx = buffer.indexOf('\n')) >= 0) {
-        const line = buffer.slice(0, idx).trim();
-        buffer = buffer.slice(idx + 1);
-        if (!line) continue;
-        const evt = JSON.parse(line);
-        if (evt.event === 'status') {
-          pushConsoleEntry('info', 'agent', `Status: ${evt.status || 'desconhecido'} session=${evt.session_id || payload.session_id || '-'}`);
-          updateStreamStatus(assistantEl, evt.status);
-        } else if (evt.event === 'thinking_delta') {
-          streamedThinking += evt.delta || '';
-          renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-        } else if (evt.event === 'answer_delta') {
-          rawAnswer += evt.delta || '';
-          renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-        } else if (evt.event === 'tool_call_started') {
-          pushConsoleEntry('info', 'agent-tool', appText`Started: ${evt.tool || '?'} session=${evt.session_id || payload.session_id || '-'}`);
-          streamedThinking = joinThinkingSections(streamedThinking, appText`Running tool '${evt.tool || '?'}'...`);
-          renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-        } else if (evt.event === 'tool_call_completed') {
-          const preview = evt.message ? `: ${evt.message}` : '';
-          pushConsoleEntry('info', 'agent-tool', appText`Completed: ${evt.tool || '?'}${preview}`);
-          streamedThinking = joinThinkingSections(streamedThinking, appText`Tool '${evt.tool || '?'}' completed${preview}`);
-          renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-        } else if (evt.event === 'tool_call_denied') {
-          const preview = evt.message ? `: ${evt.message}` : '';
-          pushConsoleEntry('warn', 'agent-tool', appText`Denied: ${evt.tool || '?'}${preview}`);
-          streamedThinking = joinThinkingSections(streamedThinking, appText`Tool '${evt.tool || '?'} denied${preview}`);
-          renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-        } else if (evt.event === 'metrics') {
-          metrics = { ...metrics, ...evt };
-        } else if (evt.event === 'done') {
-          metrics = { ...metrics, ...evt };
-          pushConsoleEntry('info', 'agent', appText`Completed: tokens=${evt.total_tokens ?? '-'} latency=${evt.latency_ms ?? '-'}ms session=${evt.session_id || payload.session_id || '-'}`);
-        } else if (evt.event === 'error') {
-          pushConsoleEntry('error', 'agent', evt.message || appText('Agent streaming failed'));
-          throw new Error(evt.message || appText('Agent streaming failed'));
+      reader = res.body?.getReader?.();
+      if (!reader) throw new Error(appText('The response stream ended early.'));
+      const decoder = createStreamDecoder();
+      let buffer = '';
+      let runId;
+      for (;;) {
+        const { value, done } = await reader.read();
+        signal.throwIfAborted();
+        if (done) throw new Error(appText('The response stream ended early.'));
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const evt = JSON.parse(line);
+          if (evt.run_id) {
+            runId ||= evt.run_id;
+            if (evt.run_id !== runId) continue;
+          }
+          if (evt.session_id) metrics.session_id = evt.session_id;
+          if (evt.event === 'status' && !rawAnswer) {
+            updateStreamStatus(assistantEl, evt.status);
+          } else if (evt.event === 'thinking_delta') {
+            streamedThinking += evt.delta || '';
+            renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+          } else if (evt.event === 'answer_delta') {
+            rawAnswer += evt.delta || '';
+            renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+          } else if (evt.event === 'answer_reset') {
+            rawAnswer = '';
+            streamedThinking = '';
+            updateThinking(assistantEl, '');
+            updateStreamStatus(assistantEl, 'thinking');
+          } else if (evt.event === 'activity_delta') {
+            updateAgentActivity(assistantEl, evt.delta || evt.message);
+          } else if (evt.event === 'approval_required') {
+            showAgentApproval(assistantEl, evt.approval, signal);
+          } else if (evt.event === 'approval_resolved') {
+            const card = agentApprovalCard(assistantEl, evt.approval_id);
+            if (card) {
+              card.dataset.resolved = 'true';
+              card.querySelectorAll('button').forEach(item => { item.disabled = true; });
+              card.querySelector('[role=status]').textContent = appText('Approval resolved');
+            }
+          } else if (evt.event === 'tool_call_started') {
+            pushConsoleEntry('info', 'agent-tool', appText`Started: ${evt.tool || '?'}`);
+            updateAgentActivity(assistantEl, appText`Running tool '${evt.tool || '?'}'...`);
+          } else if (evt.event === 'tool_call_completed') {
+            pushConsoleEntry('info', 'agent-tool', appText`Completed: ${evt.tool || '?'}`);
+            updateAgentActivity(assistantEl, appText`Tool '${evt.tool || '?'}' completed`);
+          } else if (evt.event === 'tool_call_denied') {
+            pushConsoleEntry('warn', 'agent-tool', appText`Denied: ${evt.tool || '?'}`);
+            updateAgentActivity(assistantEl, appText`Tool '${evt.tool || '?'}' denied`);
+          } else if (evt.event === 'metrics') {
+            metrics = { ...metrics, ...evt };
+          } else if (evt.event === 'done') {
+            if (evt.status && evt.status !== 'completed') throw new Error(evt.message || evt.status);
+            metrics = { ...metrics, ...evt };
+            const { answer } = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
+            addMetrics(assistantEl, metrics);
+            return { answer, metrics, session_id: metrics.session_id || payload.session_id || null };
+          } else if (evt.event === 'error') {
+            throw new Error(evt.message || appText('Agent streaming failed'));
+          }
         }
       }
+    } catch (error) {
+      if (rawAnswer) {
+        renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
+        markInterruptedAnswer(assistantEl);
+        addMetrics(assistantEl, metrics);
+      }
+      return { error, session_id: metrics.session_id || payload.session_id || null };
+    } finally {
+      void reader?.cancel?.()?.catch(() => {});
+      assistantEl?.querySelectorAll('.agent-approval button').forEach(button => { button.disabled = true; });
     }
-
-    const rendered = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
-    addMetrics(assistantEl, metrics);
-    return { answer: rendered.answer, metrics, session_id: metrics?.session_id || payload.session_id || null };
   }
 
   function addAnswerCopy(footer, markdown) {
@@ -3262,7 +3819,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         feedback.textContent = '';
       }, 1600);
     });
-    footer.prepend(button, feedback);
+    footer.append(button, feedback);
   }
 
   function addMetrics(el, m) {
@@ -3297,7 +3854,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       ['End-to-end speed', rate(m.end_to_end_tps)],
     ].filter(([, value]) => value !== '').map(([label, value]) => `<dt>${appText(label)}</dt><dd>${value}</dd>`).join('');
     if (rows) h += `<details class="msg-timing-details"><summary>${appText('Performance details')}</summary><dl>${rows}</dl></details>`;
-    const markdown = el.closest('#chat-messages') && renderedMarkdown.get(body.querySelector('.msg-content'));
+    const markdown = renderedMarkdown.get(body.querySelector('.msg-content'));
+    body.querySelector('.msg-metrics, .msg-actions')?.remove();
     if (!h && !markdown) return;
     const div = document.createElement('div');
     div.className = h ? 'msg-metrics' : 'msg-actions';
@@ -3356,8 +3914,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
           <span class="history-count">${fmtNum(count)}</span>`;
       }
       item.addEventListener('click', event => {
-        state.currentSessionId = s.id;
         if (variant === 'agent') {
+          state.currentSessionId = s.id;
           if (renderedAgentSession !== s.id) void loadAgentConversation(s.id);
         } else {
           switchTab('chat');
@@ -5888,10 +6446,11 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     ].join('\n');
   }
 
-  async function runAgentShortcut(kind, assistantEl) {
+  async function runAgentShortcut(kind, assistantEl, signal) {
     pushConsoleEntry('info', 'agent-shortcut', appText`Running shortcut: ${kind}`);
-    updateThinking(assistantEl, appText('Collecting daemon status...\nGenerating local diagnostics...'));
+    updateAgentActivity(assistantEl, appText('Collecting daemon status...\nGenerating local diagnostics...'));
     const snapshot = await loadAgentShortcutSnapshot();
+    signal.throwIfAborted();
     const answer = buildAgentShortcutResponse(kind, snapshot);
     renderAssistantOutput(assistantEl, { rawAnswer: answer, finalize: true });
     pushConsoleEntry('info', 'agent-shortcut', appText`Shortcut completed: ${kind}`);
@@ -5921,84 +6480,149 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     resizeTextArea(agentInput);
   });
   agentSendBtn?.addEventListener('click', async () => {
-    if (!agentInput?.value.trim()) return;
+    const draft = composers.agent.draft;
     const msg = agentInput.value.trim();
+    if ((!msg && !draft.files.length) || agentStreamController) return;
     const startedInSession = state.currentSessionId;
-    renderedAgentSession = startedInSession;
-    agentHistoryRequest++;
-    const shortcut = state.pendingAgentShortcut;
-    state.pendingAgentShortcut = null;
-    agentInput.value = '';
-    resizeTextArea(agentInput);
-
-    const box = ensureAgentChatReady();
-    if (!box) return;
-
-    box.insertAdjacentHTML('beforeend', `<div class="message user-message"><div class="msg-avatar">U</div><div class="msg-body"><div class="msg-content">${esc(msg)}</div></div></div>`);
-    const agDiv = document.createElement('div');
-    agDiv.className = 'message assistant-message';
-    agDiv.innerHTML = appText`<div class="msg-avatar assistant" aria-label="Agent">›_</div><div class="msg-body"><div class="msg-content markdown-body"><div class="thinking-indicator"><span>Processing</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div></div></div>`;
-    box.appendChild(agDiv);
     agentSendBtn.disabled = true;
-    appEl.setAttribute('data-agent-busy', '');
-    box.scrollTop = box.scrollHeight;
-
     try {
+      await Promise.all([agentConfigWrite, agentHistoryLoad]);
+    } catch (error) {
+      setAttachmentNotice('agent', error.message, draft);
+      return;
+    } finally {
+      agentSendBtn.disabled = false;
+    }
+    if (state.currentSessionId !== startedInSession || composers.agent.draft !== draft) return;
+    const modelId = activeAgentModelId();
+    const provider = state.agentConfig?.provider || inferModelProvider(modelId, 'ollama') || 'ollama';
+    const model = composerModel('agent');
+    const reasoning = agentReasoningEffort.value;
+    const airllm = Boolean(composerAirllm('agent'));
+    const web = composerToggle('agent', 'web').classList.contains('active');
+    const shortcut = draft.files.length ? null : state.pendingAgentShortcut;
+    const needsVision = draft.files.length || agentHistoryHasAttachments;
+    let visionOnly = false;
+    try {
+      if (!shortcut) {
+        if (!modelId) throw new Error(appText('Select a valid model before running the agent.'));
+        validateComposerAttachments('agent');
+        ensureRuntimeReadyForModel(modelId, provider);
+        if (needsVision && model?.vision_tools === false) {
+          visionOnly = window.confirm(appText('This model can read images but cannot use tools with them. Continue with a direct response?'));
+          if (!visionOnly) return;
+        }
+      }
+    } catch (error) {
+      setAttachmentNotice('agent', error.message, draft);
+      return;
+    }
+
+    agentStreamController = new AbortController();
+    const signal = agentStreamController.signal;
+    const stop = document.getElementById('stop-agent');
+    agentSendBtn.hidden = true;
+    agentSendBtn.disabled = true;
+    stop.hidden = false;
+    agentReasoningEffort.disabled = true;
+    appEl.setAttribute('data-agent-busy', '');
+    let agDiv;
+    let resultSession;
+    try {
+      const files = shortcut ? [] : await uploadDraftAttachments(draft, signal);
+      signal.throwIfAborted();
+      const attachmentFields = files.length ? { attachments: files.map(file => file.id), attachment_scope: draft.scope } : {};
+      if (state.currentSessionId === startedInSession) {
+        renderedAgentSession = startedInSession;
+        agentHistoryRequest++;
+        state.pendingAgentShortcut = null;
+        if (agentInput.value.trim() === msg) {
+          agentInput.value = '';
+          resizeTextArea(agentInput);
+        }
+        const box = ensureAgentChatReady();
+        addMessage('user', msg, box, attachmentFields);
+        agDiv = addMessage('assistant', '', box);
+        agDiv?.classList.add('generating');
+        updateStreamStatus(agDiv, 'thinking');
+      }
+      const sent = new Set(files);
+      draft.files = draft.files.filter(item => !sent.has(item));
+      setAttachmentNotice('agent', '', draft);
       if (shortcut) {
-        await runAgentShortcut(shortcut, agDiv);
+        await runAgentShortcut(shortcut, agDiv, signal);
+        addMetrics(agDiv, {});
         return;
       }
-      await agentConfigWrite;
-      const modelId = activeAgentModelId();
-      if (!modelId) throw new Error(appText('Select a valid model before running the agent.'));
-      ensureRuntimeReadyForModel(modelId, state.agentConfig?.provider || 'ollama');
+
       const payload = {
-        session_id: state.currentSessionId,
+        session_id: startedInSession,
         message: msg,
-        provider: state.agentConfig?.provider || inferModelProvider(modelId, 'ollama') || 'ollama',
+        provider,
         model_id: modelId,
         max_iterations: 25,
+        ...attachmentFields,
+        ...(reasoning ? { reasoning_effort: reasoning } : {}),
+        ...(airllm ? { airllm_enabled: true } : {}),
+        ...(visionOnly ? { vision_only: true } : {}),
       };
-      pushConsoleEntry('info', 'agent', appText`Sending message: provider=${payload.provider} model=${payload.model_id} session=${payload.session_id || appText('new')}`);
-      let res = null;
-      const streamed = await sendAgentMessageStreaming(payload, agDiv);
-      if (!streamed) {
-        pushConsoleEntry('info', 'agent', appText('Streaming unavailable. Falling back to /agent/run'));
-        res = await api('/agent/run', { method: 'POST', body: JSON.stringify(payload) });
-      } else if (streamed.session_id) {
-        state.currentSessionId = streamed.session_id;
-        await loadSessions();
-      }
-      if (res?.session_id) {
-        if (state.currentSessionId === startedInSession) {
-          state.currentSessionId = res.session_id;
-          renderedAgentSession = res.session_id;
+      if (web && msg) {
+        try {
+          const { context } = await requestWebContext(msg, signal);
+          if (context) payload.web_context = context;
+        } catch (error) {
+          signal.throwIfAborted();
+          if (agDiv) updateAgentActivity(agDiv, appText`Web search could not run: ${error.message}`);
         }
-        await loadSessions();
+      }
+      const streamed = await sendAgentMessageStreaming(payload, agDiv, signal);
+      if (streamed) {
+        resultSession = streamed.session_id;
+        if (streamed.error) throw streamed.error;
+      } else {
+        const res = await api('/agent/run', { method: 'POST', body: JSON.stringify(payload), signal });
+        resultSession = res?.session_id;
+        renderAssistantOutput(agDiv, { rawAnswer: res?.final_response || appText('No response.'), finalize: true });
+        addMetrics(agDiv, res || {});
+      }
+      if (state.currentSessionId === startedInSession) agentHistoryHasAttachments ||= Boolean(files.length);
+    } catch (error) {
+      if (!signal.aborted) pushConsoleEntry('error', 'agent', error.message);
+      if (agDiv?.isConnected) {
+        const note = document.createElement('p');
+        note.className = 'chat-notice';
+        note.setAttribute('role', 'status');
+        note.textContent = signal.aborted ? appText('Generation interrupted.') : appText`Error: ${error.message}`;
+        agDiv.after(note);
+      } else if (composers.agent.draft === draft) {
+        setAttachmentNotice('agent', signal.aborted ? appText('Generation interrupted.') : error.message);
+      }
+    } finally {
+      agDiv?.classList.remove('generating');
+      agDiv?.querySelector('.thinking-indicator')?.remove();
+      if (agDiv && !agDiv.querySelector('.msg-content').textContent && !agDiv.querySelector('.agent-activity, .msg-thinking')) agDiv.remove();
+      if (resultSession) {
+        if (state.currentSessionId === startedInSession) {
+          state.currentSessionId = resultSession;
+          renderedAgentSession = resultSession;
+          changeComposerSession('agent', resultSession, !startedInSession);
+        }
+        void loadSessions();
       } else {
         updateAgentWorkspaceSummary();
       }
-      if (res) {
-        const content = res?.final_response || appText('No response.');
-        renderAssistantOutput(agDiv, { rawAnswer: content, finalize: true });
-        addMetrics(agDiv, res);
-        pushConsoleEntry('info', 'agent', appText`Run completed: tokens=${res.total_tokens ?? '-'} latency=${res.latency_ms ?? '-'}ms session=${res.session_id || '-'}`);
-      }
-    } catch (e) {
-      pushConsoleEntry('error', 'agent', e.message);
-      agDiv.querySelector('.msg-content').innerHTML = appText`<span style="color:var(--rose)">Error: ${esc(e.message)}</span>`;
-    } finally {
+      agentStreamController = null;
+      agentReasoningEffort.disabled = false;
       agentSendBtn.disabled = false;
+      agentSendBtn.hidden = false;
+      stop.hidden = true;
       appEl.removeAttribute('data-agent-busy');
       if (!shortcut) void refreshRuntimeStatus();
     }
-    box.scrollTop = box.scrollHeight;
   });
-  agentInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      agentSendBtn?.click();
-    }
+  document.getElementById('stop-agent').addEventListener('click', () => {
+    agentStreamController?.abort();
+    agentInput.focus();
   });
 
   // -- Audit Refresh ------------------------------------------
@@ -6098,6 +6722,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   document.getElementById('btn-new-chat')?.addEventListener('click', () => {
     state.messages = [];
     chatSessionId = null;
+    changeComposerSession('chat', null);
     chatHistoryRequest += 1;
     chatHistoryLoading = false;
     document.getElementById('chat-messages').replaceChildren(welcome);
@@ -6129,25 +6754,51 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   });
 
   // -- Toggle Chips -------------------------------------------
-  document.querySelectorAll('#web-search-toggle, #airllm-toggle').forEach(chip => {
-    const key = chip.id === 'web-search-toggle' ? 'webSearchEnabled' : 'airllmEnabled';
-    state[key] = chip.classList.contains('active');
-    chip.setAttribute('aria-pressed', String(state[key]));
-    chip.addEventListener('click', () => {
-      state[key] = chip.classList.toggle('active');
-      chip.setAttribute('aria-pressed', String(state[key]));
-      if (key === 'airllmEnabled') renderReasoningPicker();
-    });
-  });
+  for (const panel of ['chat', 'agent']) {
+    for (const action of ['web', 'airllm']) {
+      const chip = composerToggle(panel, action);
+      chip.setAttribute('aria-pressed', String(chip.classList.contains('active')));
+      chip.addEventListener('click', () => {
+        const active = chip.classList.toggle('active');
+        chip.setAttribute('aria-pressed', String(active));
+        if (panel === 'chat') state[action === 'web' ? 'webSearchEnabled' : 'airllmEnabled'] = active;
+        if (action === 'airllm') renderReasoningPicker();
+      });
+    }
 
-  // -- Chat Input ---------------------------------------------
-  const chatInput = document.getElementById('chat-input');
-  chatInput?.closest('.chat-input-wrapper')?.addEventListener('click', (e) => {
-    if (!e.target.closest('textarea, button, #reasoning-picker, .preset-menu')) chatInput.focus({ preventScroll: true });
-  });
-  chatInput?.addEventListener('input', () => resizeTextArea(chatInput, 160));
-  chatInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendChatMessage(chatInput.value); } });
-  document.getElementById('send-btn')?.addEventListener('click', () => sendChatMessage(chatInput?.value || ''));
+    const input = composers[panel].input;
+    const send = document.getElementById(panel === 'chat' ? 'send-btn' : 'agent-send-btn');
+    input.closest('.chat-input-wrapper').addEventListener('click', e => {
+      if (!e.target.closest('textarea, button, select, label, .preset-menu, .composer-attachments')) input.focus({ preventScroll: true });
+    });
+    input.addEventListener('input', () => resizeTextArea(input));
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        send.click();
+      }
+    });
+
+    const transcript = document.getElementById(panel === 'chat' ? 'chat-messages' : 'agent-chat-messages');
+    const jumpLatest = document.getElementById(panel === 'chat' ? 'jump-latest' : 'agent-jump-latest');
+    transcript.addEventListener('scroll', () => {
+      jumpLatest.hidden = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 72;
+    }, { passive: true });
+    jumpLatest.addEventListener('click', () => {
+      transcript.scrollTop = transcript.scrollHeight;
+      input.focus({ preventScroll: true });
+    });
+  }
+
+  // Prevent a file dropped outside either editor from navigating the webview.
+  for (const kind of ['dragover', 'drop']) {
+    window.addEventListener(kind, event => {
+      if (Array.from(event.dataTransfer?.types || []).includes('Files')) event.preventDefault();
+    });
+  }
+
+  const chatInput = composers.chat.input;
+  document.getElementById('send-btn')?.addEventListener('click', () => sendChatMessage(chatInput.value));
   document.getElementById('stop-chat')?.addEventListener('click', () => {
     state.streamController?.abort();
     chatInput.focus();
@@ -6155,15 +6806,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   document.getElementById('welcome-runtime')?.addEventListener('click', () => {
     modelTrigger.focus();
     showModelMenu(true);
-  });
-  const transcript = document.getElementById('chat-messages');
-  const jumpLatest = document.getElementById('jump-latest');
-  transcript.addEventListener('scroll', () => {
-    jumpLatest.hidden = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 72;
-  }, { passive: true });
-  jumpLatest.addEventListener('click', () => {
-    transcript.scrollTop = transcript.scrollHeight;
-    chatInput.focus({ preventScroll: true });
   });
 
   // -- Radio Card generic -------------------------------------
@@ -6222,9 +6864,13 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         && !document.activeElement?.matches('input, textarea, select') && !document.activeElement?.isContentEditable) {
       document.querySelector(`.tab-bar [aria-keyshortcuts="${e.key}"]`)?.click();
     }
-    if ((e.ctrlKey || e.metaKey) && e.key === '.' && state.streamController) {
-      e.preventDefault();
-      state.streamController.abort();
+    if ((e.ctrlKey || e.metaKey) && e.key === '.') {
+      const panel = currentPanelId();
+      const controller = panel === 'agent' ? agentStreamController : panel === 'chat' ? state.streamController : null;
+      if (controller) {
+        e.preventDefault();
+        controller.abort();
+      }
     }
   });
 

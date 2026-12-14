@@ -54,6 +54,34 @@ impl SessionMessage {
         }
     }
 
+    pub fn user_with_attachments(
+        content: String,
+        attachments: &[String],
+        attachment_scope: Option<&str>,
+    ) -> Self {
+        let mut message = Self::user(content);
+        if !attachments.is_empty() {
+            message.metadata_json = Some(serde_json::json!({
+                "attachments": attachments, "attachment_scope": attachment_scope,
+            }));
+        }
+        message
+    }
+
+    pub fn assistant_with_metrics(
+        content: String,
+        metrics: Value,
+        reasoning: Option<&str>,
+    ) -> Self {
+        let mut message = Self::assistant(content);
+        let mut metadata = serde_json::json!({"chat_metrics": metrics});
+        if let Some(reasoning) = reasoning.filter(|text| !text.trim().is_empty()) {
+            metadata["reasoning"] = reasoning.into();
+        }
+        message.metadata_json = Some(metadata);
+        message
+    }
+
     pub fn system_snapshot(content: String) -> Self {
         Self {
             role: "system".to_string(),
@@ -453,7 +481,22 @@ impl SessionStore {
     }
 
     pub async fn export(&self, session_id: &str) -> std::io::Result<String> {
-        let messages = self.load(session_id).await?;
+        let mut messages = self.load(session_id).await?;
+        for message in &mut messages {
+            let Some(metadata) = message
+                .metadata_json
+                .as_mut()
+                .and_then(Value::as_object_mut)
+            else {
+                continue;
+            };
+            if let Some(attachments) = metadata.remove("attachments") {
+                metadata.remove("attachment_scope");
+                if let Some(count) = attachments.as_array().map(Vec::len) {
+                    metadata.insert("attachment_count".into(), count.into());
+                }
+            }
+        }
         serde_json::to_string_pretty(&messages)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
     }

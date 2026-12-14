@@ -314,6 +314,10 @@ pub trait OodaExecutor: Send {
 
     /// Consulta o modelo sem executar ferramentas (fases Orient e síntese final).
     async fn deliberate(&mut self, prompt: &str) -> Result<String, AgentError>;
+
+    async fn final_answer(&mut self, prompt: &str) -> Result<String, AgentError> {
+        self.deliberate(prompt).await
+    }
 }
 
 /// Executor concreto: delega cada fase ao `AgentLoop`.
@@ -336,7 +340,7 @@ impl<'a> AgentLoopExecutor<'a> {
 impl OodaExecutor for AgentLoopExecutor<'_> {
     async fn act(&mut self, instruction: &str) -> Result<ActOutcome, AgentError> {
         let before = self.loop_runner.tool_calls_total();
-        match self.loop_runner.run(instruction).await {
+        match self.loop_runner.run_background(instruction, true).await {
             Ok(response) => {
                 let tool_calls = self
                     .loop_runner
@@ -372,6 +376,11 @@ impl OodaExecutor for AgentLoopExecutor<'_> {
     }
 
     async fn deliberate(&mut self, prompt: &str) -> Result<String, AgentError> {
+        let response = self.loop_runner.run_background(prompt, false).await?;
+        Ok(response.content)
+    }
+
+    async fn final_answer(&mut self, prompt: &str) -> Result<String, AgentError> {
         let response = self.loop_runner.run_without_tools(prompt).await?;
         Ok(response.content)
     }
@@ -554,7 +563,7 @@ impl OodaController {
              Nao descreva o plano; responda o que foi pedido.",
             state.observation()
         );
-        let answer = executor.deliberate(&prompt).await?;
+        let answer = executor.final_answer(&prompt).await?;
         if answer.trim().is_empty() {
             return Ok(fallback_summary(state));
         }

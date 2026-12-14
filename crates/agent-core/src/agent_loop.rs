@@ -13,8 +13,9 @@ use crate::registry::ToolRegistry;
 use crate::tool_catalog::ToolProfileName;
 use mlx_agent_tools::ExecutionMode;
 use mlx_ollama_core::{
-    ChatMessage, ChatRequest, ChatResponse, ChatToolsRequest, FunctionDef, GenerationOptions,
-    MessageRole, ModelProvider, ProviderError, RuntimeProviderConfig, TokenUsage, ToolCallRequest,
+    ChatDelta, ChatMessage, ChatRequest, ChatResponse, ChatToolsRequest, FunctionDef,
+    GenerationOptions, MessageRole, ModelProvider, ProviderError, RuntimeProviderConfig,
+    TokenUsage, ToolCallRequest,
 };
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
@@ -49,6 +50,9 @@ pub struct AgentLoopConfig {
     pub provider_runtime: Option<RuntimeProviderConfig>,
     pub max_tokens_per_turn: u32,
     pub temperature: Option<f32>,
+    pub reasoning_effort: Option<mlx_ollama_core::ReasoningEffort>,
+    pub airllm_enabled: Option<bool>,
+    pub streaming: bool,
     pub aggressive_tool_filtering: bool,
     pub enable_tool_call_fallback: bool,
     pub mode: ExecutionMode,
@@ -76,6 +80,9 @@ impl Default for AgentLoopConfig {
             provider_runtime: None,
             max_tokens_per_turn: 4096,
             temperature: None,
+            reasoning_effort: None,
+            airllm_enabled: None,
+            streaming: false,
             aggressive_tool_filtering: false,
             enable_tool_call_fallback: true,
             mode: ExecutionMode::Full,
@@ -118,6 +125,7 @@ where
 pub struct AgentResponse {
     pub session_id: String,
     pub content: String,
+    pub reasoning: Option<String>,
     pub iterations: usize,
     pub tool_calls_made: usize,
     pub usage: TokenUsage,
@@ -179,6 +187,25 @@ pub struct AgentLoop {
     /// `AgentResponse::tool_calls_made` counts a single run; the OODA controller needs a
     /// running total to enforce a budget across the whole plan.
     tool_calls_total: usize,
+    expose_answer: bool,
+}
+
+impl AgentResponse {
+    pub fn metrics(&self) -> serde_json::Value {
+        let mut metrics = serde_json::to_value(&self.timings).unwrap_or_default();
+        if let Some(fields) = metrics.as_object_mut() {
+            fields.insert("latency_ms".into(), self.latency_ms.into());
+            if self.usage.total_tokens > 0 {
+                fields.insert("prompt_tokens".into(), self.usage.prompt_tokens.into());
+                fields.insert(
+                    "completion_tokens".into(),
+                    self.usage.completion_tokens.into(),
+                );
+                fields.insert("total_tokens".into(), self.usage.total_tokens.into());
+            }
+        }
+        metrics
+    }
 }
 
 impl AgentLoop {
@@ -207,6 +234,7 @@ impl AgentLoop {
             history,
             context_budget: ContextBudgetManager,
             tool_calls_total: 0,
+            expose_answer: true,
         }
     }
 
@@ -232,6 +260,21 @@ impl AgentLoop {
         result
     }
 
+    pub(crate) async fn run_background(
+        &mut self,
+        prompt: &str,
+        use_tools: bool,
+    ) -> Result<AgentResponse, AgentError> {
+        self.expose_answer = false;
+        let result = if use_tools {
+            self.run(prompt).await
+        } else {
+            self.run_without_tools(prompt).await
+        };
+        self.expose_answer = true;
+        result
+    }
+
     /// Run the agent loop with a user message.
     ///
     /// The loop:
@@ -241,6 +284,12 @@ impl AgentLoop {
     /// 4. If response is text-only → return final response
     /// 5. Guard: stop after `max_iterations`
     pub async fn run(&mut self, user_message: &str) -> Result<AgentResponse, AgentError> {
+        self.run_message(ChatMessage::text(MessageRole::User, user_message))
+            .await
+    }
+
+    pub async fn run_message(&mut self, user: ChatMessage) -> Result<AgentResponse, AgentError> {
+        let user_message = user.content.as_str();
         let started = Instant::now();
         let session_id = if self.config.session_id.trim().is_empty() {
             uuid::Uuid::new_v4().to_string()
@@ -293,7 +342,7 @@ impl AgentLoop {
         let all_tool_defs = self.build_tool_definitions();
 
         let mut conversation: Vec<ChatMessage> = self.history.clone();
-        conversation.push(ChatMessage::text(MessageRole::User, user_message));
+        conversation.push(user.clone());
         let mut fallback_attempted = false;
         // Só uma tentativa: se o modelo insistir em não responder, devolve o que veio.
         let mut empty_answer_reprompted = false;
@@ -347,12 +396,16 @@ impl AgentLoop {
                 prompt_estimate = prompt.estimated_prompt_tokens,
                 "calling provider"
             );
-            self.event_bus.emit(AgentEvent::ThinkingDelta {
+            self.event_bus.emit(AgentEvent::ActivityDelta {
                 session_id: session_id.clone(),
                 delta: format!("Iteracao {iterations}: consultando provider...\n"),
             });
 
             // Call provider with tools.
+            let prompt_has_images = prompt
+                .messages
+                .iter()
+                .any(|message| !message.images.is_empty());
             let should_force_reprompt = self.config.enable_tool_call_fallback
                 && !fallback_attempted
                 && total_tool_calls == 0
@@ -373,7 +426,8 @@ impl AgentLoop {
                 ),
                 max_tokens: Some(self.config.max_tokens_per_turn),
                 top_p: None,
-                airllm_enabled: None,
+                airllm_enabled: self.config.airllm_enabled,
+                reasoning_effort: self.config.reasoning_effort,
                 ..Default::default()
             };
             let tool_request = ChatToolsRequest {
@@ -388,35 +442,88 @@ impl AgentLoop {
                 options,
             };
 
-            let tool_call_result = with_provider_timeout(
-                self.config.provider_timeout,
-                self.provider.chat_with_tools_with_runtime(
-                    tool_request,
-                    self.config.provider_runtime.clone(),
-                ),
-            )
+            let streamed_text = std::sync::atomic::AtomicBool::new(false);
+            let streamed_reasoning = std::sync::atomic::AtomicBool::new(false);
+            let ordering = std::sync::atomic::Ordering::Relaxed;
+            let events = &self.event_bus;
+            let expose_answer = self.expose_answer;
+            let delta = |delta| match delta {
+                ChatDelta::Text(delta) => {
+                    streamed_text.store(true, ordering);
+                    if expose_answer {
+                        events.emit(AgentEvent::TextDelta {
+                            session_id: session_id.clone(),
+                            delta,
+                        });
+                    }
+                }
+                ChatDelta::Reasoning(delta) => {
+                    streamed_reasoning.store(true, ordering);
+                    events.emit(AgentEvent::ThinkingDelta {
+                        session_id: session_id.clone(),
+                        delta,
+                    });
+                }
+            };
+            let tool_call_result = with_provider_timeout(self.config.provider_timeout, async {
+                if self.config.streaming {
+                    self.provider
+                        .chat_with_deltas(
+                            tool_request,
+                            self.config.provider_runtime.clone(),
+                            &delta,
+                        )
+                        .await
+                } else {
+                    self.provider
+                        .chat_with_tools_with_runtime(
+                            tool_request,
+                            self.config.provider_runtime.clone(),
+                        )
+                        .await
+                }
+            })
             .await;
 
             let (response, used_direct_fallback) = match tool_call_result {
                 Ok(response) => (response, false),
                 Err(error)
                     if self.config.enable_tool_call_fallback
+                        && !prompt_has_images
+                        && !streamed_text.load(ordering)
+                        && !streamed_reasoning.load(ordering)
                         && should_fallback_to_direct_chat(&error) =>
                 {
-                    self.event_bus.emit(AgentEvent::ThinkingDelta {
+                    self.event_bus.emit(AgentEvent::ActivityDelta {
                         session_id: session_id.clone(),
                         delta:
                             "Modelo atual nao suporta tools; seguindo em modo de resposta direta.\n"
                                 .to_string(),
                     });
 
-                    match with_provider_timeout(
-                        self.config.provider_timeout,
-                        self.provider.chat_with_runtime(
-                            direct_request,
-                            self.config.provider_runtime.clone(),
-                        ),
-                    )
+                    match with_provider_timeout(self.config.provider_timeout, async {
+                        if self.config.streaming {
+                            self.provider
+                                .chat_with_deltas(
+                                    ChatToolsRequest {
+                                        model_id: direct_request.model_id,
+                                        messages: direct_request.messages,
+                                        tools: Vec::new(),
+                                        options: direct_request.options,
+                                    },
+                                    self.config.provider_runtime.clone(),
+                                    &delta,
+                                )
+                                .await
+                        } else {
+                            self.provider
+                                .chat_with_runtime(
+                                    direct_request,
+                                    self.config.provider_runtime.clone(),
+                                )
+                                .await
+                        }
+                    })
                     .await
                     {
                         Ok(response) => (response, true),
@@ -452,7 +559,7 @@ impl AgentLoop {
                 .reasoning
                 .as_deref()
                 .map(str::trim)
-                .filter(|value| !value.is_empty())
+                .filter(|value| !value.is_empty() && !streamed_reasoning.load(ordering))
             {
                 self.event_bus.emit(AgentEvent::ThinkingDelta {
                     session_id: session_id.clone(),
@@ -460,10 +567,19 @@ impl AgentLoop {
                 });
             }
 
+            let reset_provisional_answer = || {
+                if expose_answer && streamed_text.load(ordering) {
+                    events.emit(AgentEvent::AnswerReset {
+                        session_id: session_id.clone(),
+                    });
+                }
+            };
+
             // Check if there are tool calls.
             if assistant_msg.tool_calls.is_empty() {
                 if !used_direct_fallback {
                     if let Some(tool_names) = tool_names_for_reprompt {
+                        reset_provisional_answer();
                         fallback_attempted = true;
                         conversation.push(assistant_msg.clone());
                         conversation.push(ChatMessage::text(
@@ -483,6 +599,7 @@ impl AgentLoop {
                 // raciocinou, basta pedir para escrever a conclusão daquele raciocínio;
                 // se veio totalmente em branco, é preciso reapresentar a tarefa.
                 if assistant_msg.content.trim().is_empty() && !empty_answer_reprompted {
+                    reset_provisional_answer();
                     empty_answer_reprompted = true;
                     let reprompt = if assistant_msg.is_reasoning_only() {
                         REASONING_ONLY_REPROMPT
@@ -504,13 +621,14 @@ impl AgentLoop {
                 );
 
                 // Save to history.
-                self.history
-                    .push(ChatMessage::text(MessageRole::User, user_message));
+                self.history.push(user);
                 self.history.push(assistant_msg.clone());
-                self.event_bus.emit(AgentEvent::TextDelta {
-                    session_id: session_id.clone(),
-                    delta: assistant_msg.content.clone(),
-                });
+                if expose_answer && !streamed_text.load(ordering) {
+                    self.event_bus.emit(AgentEvent::TextDelta {
+                        session_id: session_id.clone(),
+                        delta: assistant_msg.content.clone(),
+                    });
+                }
                 self.event_bus.emit(AgentEvent::RunCompleted {
                     session_id: session_id.clone(),
                     latency_ms: elapsed_ms_u64(started),
@@ -545,6 +663,7 @@ impl AgentLoop {
                 return Ok(AgentResponse {
                     session_id,
                     content: assistant_msg.content,
+                    reasoning: assistant_msg.reasoning,
                     iterations,
                     tool_calls_made: total_tool_calls,
                     usage: total_usage,
@@ -558,6 +677,7 @@ impl AgentLoop {
             // Process tool calls.
             conversation.push(assistant_msg.clone());
 
+            reset_provisional_answer();
             for tool_call in &assistant_msg.tool_calls {
                 total_tool_calls += 1;
                 self.tool_calls_total += 1;
@@ -574,7 +694,7 @@ impl AgentLoop {
                     call_id: tool_call.id.clone(),
                     params: serde_json::from_str(&tool_call.arguments).unwrap_or_default(),
                 });
-                self.event_bus.emit(AgentEvent::ThinkingDelta {
+                self.event_bus.emit(AgentEvent::ActivityDelta {
                     session_id: session_id.clone(),
                     delta: format!("Executando tool '{}'\n", tool_call.name),
                 });
@@ -593,7 +713,7 @@ impl AgentLoop {
                         output
                     }
                     Err(e) => {
-                        self.event_bus.emit(AgentEvent::ThinkingDelta {
+                        self.event_bus.emit(AgentEvent::ActivityDelta {
                             session_id: session_id.clone(),
                             delta: format!("Tool '{}' retornou erro: {e}\n", tool_call.name),
                         });
@@ -659,11 +779,6 @@ impl AgentLoop {
             expires_at: chrono::Utc::now() + std::time::Duration::from_secs(300),
             risk: tool_risk.clone(),
         };
-
-        self.event_bus
-            .emit(crate::events::AgentEvent::ApprovalRequired {
-                request: req.clone(),
-            });
 
         self.log_audit(AuditLogEntry {
             id: uuid::Uuid::new_v4().to_string(),
@@ -1195,6 +1310,9 @@ mod tests {
                     provider: "mock".into(),
                     message: ChatMessage {
                         role: MessageRole::Assistant,
+                        attachments: Vec::new(),
+                        images: Vec::new(),
+                        attachment_scope: None,
                         content: String::new(),
                         tool_calls: vec![ToolCallRequest {
                             id: "call_001".into(),
@@ -1231,6 +1349,86 @@ mod tests {
                 raw_output: None,
             })
         }
+    }
+
+    struct StreamingProvider {
+        delegate: MockProvider,
+    }
+
+    #[async_trait::async_trait]
+    impl ModelProvider for StreamingProvider {
+        fn provider_id(&self) -> &'static str {
+            "test-stream"
+        }
+
+        async fn list_models(&self) -> Result<Vec<ModelDescriptor>, ProviderError> {
+            self.delegate.list_models().await
+        }
+
+        async fn chat(&self, request: ChatRequest) -> Result<ChatResponse, ProviderError> {
+            self.delegate.chat(request).await
+        }
+
+        async fn chat_with_deltas(
+            &self,
+            request: ChatToolsRequest,
+            _runtime: Option<RuntimeProviderConfig>,
+            delta: mlx_ollama_core::ChatDeltaCallback<'_>,
+        ) -> Result<ChatResponse, ProviderError> {
+            assert_eq!(
+                request.options.reasoning_effort,
+                Some(mlx_ollama_core::ReasoningEffort::High)
+            );
+            assert_eq!(
+                request
+                    .messages
+                    .iter()
+                    .filter(|message| !message.images.is_empty())
+                    .count(),
+                1
+            );
+            let mut result = self.delegate.chat_with_tools(request).await?;
+            if result.message.tool_calls.is_empty() {
+                delta(ChatDelta::Reasoning("checking".into()));
+                delta(ChatDelta::Text("final ".into()));
+                delta(ChatDelta::Text("answer".into()));
+                result.message.content = "final answer".into();
+                result.message.reasoning = Some("checking".into());
+            } else {
+                delta(ChatDelta::Text("before tool".into()));
+            }
+            Ok(result)
+        }
+    }
+
+    #[tokio::test]
+    async fn stream_keeps_vision_and_reasoning_through_tool_execution() {
+        let provider = Arc::new(StreamingProvider {
+            delegate: MockProvider::new(),
+        });
+        let mut agent = create_test_loop(provider);
+        agent.config.streaming = true;
+        agent.config.reasoning_effort = Some(mlx_ollama_core::ReasoningEffort::High);
+        let mut events = agent.event_bus.subscribe();
+        let mut user = ChatMessage::text(MessageRole::User, "List files in the image's workspace");
+        user.images.push(mlx_ollama_core::ChatImage {
+            mime: "image/png".into(),
+            data: "fixture".into(),
+        });
+        let result = agent.run_message(user).await.unwrap();
+        let mut text = String::new();
+        let mut reasoning = String::new();
+        while let Ok(event) = events.try_recv() {
+            match event {
+                AgentEvent::AnswerReset { .. } => text.clear(),
+                AgentEvent::TextDelta { delta, .. } => text.push_str(&delta),
+                AgentEvent::ThinkingDelta { delta, .. } => reasoning.push_str(&delta),
+                _ => {}
+            }
+        }
+        assert_eq!(text, "final answer");
+        assert_eq!(reasoning, "checking");
+        assert_eq!(result.tool_calls_made, 1);
     }
 
     // ── Mock policy ──────────────────────────────────────────────────
@@ -1302,6 +1500,9 @@ mod tests {
 
         AgentLoop::new(
             AgentLoopConfig {
+                reasoning_effort: None,
+                airllm_enabled: None,
+                streaming: false,
                 session_id: "test-session".into(),
                 model_id: "mock-model".into(),
                 workspace_root: tmp,
@@ -1391,6 +1592,9 @@ mod tests {
                     provider: "infinite".into(),
                     message: ChatMessage {
                         role: MessageRole::Assistant,
+                        attachments: Vec::new(),
+                        images: Vec::new(),
+                        attachment_scope: None,
                         content: String::new(),
                         tool_calls: vec![ToolCallRequest {
                             id: format!("call_{}", uuid::Uuid::new_v4()),
@@ -1677,6 +1881,9 @@ mod tests {
                         provider: "fallback".into(),
                         message: ChatMessage {
                             role: MessageRole::Assistant,
+                            attachments: Vec::new(),
+                            images: Vec::new(),
+                            attachment_scope: None,
                             content: String::new(),
                             tool_calls: vec![ToolCallRequest {
                                 id: "fallback_call_1".into(),

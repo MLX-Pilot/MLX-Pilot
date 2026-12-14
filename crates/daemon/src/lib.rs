@@ -22,6 +22,7 @@ mod secrets_vault;
 mod startup;
 mod strata;
 mod strata_runtime;
+mod uploads;
 mod wave1;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -600,6 +601,7 @@ pub async fn run() -> anyhow::Result<()> {
     };
 
     // Initialize scheduler tables and start the background scheduler.
+    uploads::schedule_cleanup(state.state_db_path.clone());
     jobs::ensure_scheduler_tables(&state.state_db_path)
         .await
         .expect("Failed to create scheduler tables");
@@ -632,6 +634,14 @@ pub async fn run() -> anyhow::Result<()> {
             get(runtime_doctor_get).post(runtime_doctor_run),
         )
         .route("/models", get(list_models))
+        .route(
+            "/runtime/strata/vision",
+            get(strata::vision_status).post(strata::enable_vision),
+        )
+        .route("/api/uploads", post(uploads::put))
+        .route("/api/uploads/{id}", get(uploads::get))
+        .route("/api/uploads/{id}/raw", get(uploads::raw))
+        .route("/api/uploads/{id}/extract", get(uploads::extract))
         .route("/models/all", get(list_models_all))
         .route(
             "/models/backend",
@@ -1535,15 +1545,67 @@ struct ChatReply {
     timings: mlx_ollama_core::InferenceTiming,
 }
 
+#[derive(Deserialize)]
+struct HttpChatRequest {
+    #[serde(flatten)]
+    chat: ChatRequest,
+    attachment_scope: Option<String>,
+}
+
+async fn resolve_chat_attachments(
+    state: &AppState,
+    request: &mut HttpChatRequest,
+) -> Result<(), AppError> {
+    if !request
+        .chat
+        .messages
+        .iter()
+        .any(|m| !m.attachments.is_empty())
+    {
+        return Ok(());
+    }
+    chat_input::validate_chat(&request.chat).map_err(|details| ProviderError::InvalidRequest {
+        details: details.into(),
+    })?;
+    let routed = route_chat(state, &request.chat).await?;
+    let provider = match routed.provider {
+        RoutedProvider::Mlx => "mlx",
+        RoutedProvider::Ollama => "ollama",
+        RoutedProvider::Llamacpp => "llamacpp",
+        RoutedProvider::Strata => "strata",
+    };
+    uploads::resolve_messages(
+        state,
+        &mut request.chat.messages,
+        request.attachment_scope.as_deref(),
+        provider,
+    )
+    .await?;
+    if request.chat.messages.iter().any(|m| !m.images.is_empty()) {
+        state
+            .ensure_image_route(provider, &routed.normalized_model_id, false)
+            .await?;
+    }
+    request.chat.model_id = match routed.provider {
+        RoutedProvider::Strata => routed.normalized_model_id,
+        RoutedProvider::Llamacpp => qualify_local_model_id("llama", &routed.normalized_model_id),
+        _ => qualify_local_model_id(provider, &routed.normalized_model_id),
+    };
+    Ok(())
+}
+
 async fn chat(
     State(state): State<AppState>,
-    Json(request): Json<ChatRequest>,
+    Json(mut incoming): Json<HttpChatRequest>,
 ) -> Result<Json<ChatReply>, AppError> {
     let started = Instant::now();
-    let mut response = chat_with_routing(&state, request).await.map_err(|error| {
-        error!("chat request failed: {error}");
-        AppError::Provider(error)
-    })?;
+    resolve_chat_attachments(&state, &mut incoming).await?;
+    let mut response = chat_with_routing(&state, incoming.chat)
+        .await
+        .map_err(|error| {
+            error!("chat request failed: {error}");
+            AppError::Provider(error)
+        })?;
 
     response.latency_ms = started.elapsed().as_millis() as u64;
     Ok(Json(ChatReply {
@@ -1554,8 +1616,10 @@ async fn chat(
 
 async fn chat_stream(
     State(state): State<AppState>,
-    Json(request): Json<ChatRequest>,
+    Json(mut incoming): Json<HttpChatRequest>,
 ) -> Result<Response, AppError> {
+    resolve_chat_attachments(&state, &mut incoming).await?;
+    let request = incoming.chat;
     chat_input::validate_chat(&request).map_err(|details| ProviderError::InvalidRequest {
         details: details.into(),
     })?;
@@ -2372,10 +2436,10 @@ fn annotate_agent_model_compatibility(mut model: ModelDescriptor) -> ModelDescri
     let combined = format!("{} {}", model.id, model.name).to_ascii_lowercase();
 
     let (mode, reason, recommended) = if model.provider.trim().eq_ignore_ascii_case("ollama") {
-        if is_embedding_or_vision_model(&combined) {
+        if is_embedding_model(&combined) {
             (
                 Some("chat_only".to_string()),
-                Some("familia focada em embedding, visao ou uso nao agentico".to_string()),
+                Some("familia de embedding".to_string()),
                 false,
             )
         } else if is_known_chat_only_ollama_family(&combined) {
@@ -2420,18 +2484,10 @@ fn annotate_agent_model_compatibility(mut model: ModelDescriptor) -> ModelDescri
     model
 }
 
-fn is_embedding_or_vision_model(model: &str) -> bool {
-    [
-        "embed",
-        "embedding",
-        "nomic-embed",
-        "mxbai-embed",
-        "qwen3-vl",
-        "vision",
-        "-vl",
-    ]
-    .iter()
-    .any(|needle| model.contains(needle))
+fn is_embedding_model(model: &str) -> bool {
+    ["embed", "embedding", "nomic-embed", "mxbai-embed"]
+        .iter()
+        .any(|needle| model.contains(needle))
 }
 
 fn is_known_chat_only_ollama_family(model: &str) -> bool {

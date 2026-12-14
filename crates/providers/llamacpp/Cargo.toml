@@ -15,3 +15,5 @@ tokio.workspace = true
 tracing.workspace = true
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 mlx-ollama-core = { path = "../../core" }
+
+http-llm-provider = { path = "../http_llm_provider" }
