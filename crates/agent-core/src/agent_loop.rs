@@ -686,7 +686,12 @@ impl AgentLoop {
                                 .into(),
                     }));
                 };
-                reads = remaining;
+                reads = if !remaining.required() && request.is_some_and(file_reads::stop_after_read)
+                {
+                    ReadPlan::NoTools
+                } else {
+                    remaining
+                };
                 // Never replay an unverified preamble alongside the actual result.
                 assistant_msg.content.clear();
                 assistant_msg.reasoning = None;

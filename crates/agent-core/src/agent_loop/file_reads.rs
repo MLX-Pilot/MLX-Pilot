@@ -137,6 +137,28 @@ fn has_any(input: &str, terms: &[&str]) -> bool {
     terms.iter().any(|term| input.contains(term))
 }
 
+// A limit on subsequent calls does not negate the initial instruction.
+fn no_more_tools(sentence: &str) -> bool {
+    let clause = sentence
+        .rsplit(", ")
+        .next()
+        .unwrap_or(sentence)
+        .trim_end_matches('.');
+    matches!(
+        clause,
+        "do not call any tool again"
+            | "don't call any tool again"
+            | "do not call any more tools"
+            | "do not use any more tools"
+            | "não chame mais ferramentas"
+            | "não chame nenhuma ferramenta novamente"
+    )
+}
+
+pub(super) fn stop_after_read(input: &str) -> bool {
+    input.to_lowercase().split(". ").skip(1).any(no_more_tools)
+}
+
 pub(super) const PT: &str = "Quais arquivos do workspace devo ler? Digite o caminho relativo exato de cada um. Ainda não abri nenhum arquivo.";
 pub(super) const EN: &str = "Which workspace files should I read? Please type each exact relative path. I haven't opened any files.";
 
@@ -261,9 +283,11 @@ impl ReadPlan {
         if !tool && !direct {
             return Self::Normal;
         }
-        if has_word(action, "não nao nunca sem not never without unless if se")
-            || has_any(action, &["don't", "don’t"])
-        {
+        if action.split(". ").enumerate().any(|(i, sentence)| {
+            (i == 0 || !no_more_tools(sentence))
+                && (has_word(sentence, "não nao nunca sem not never without unless if se")
+                    || has_any(sentence, &["don't", "don’t"]))
+        }) {
             return Self::Normal;
         }
         let Some(paths) = filenames(input) else {
@@ -524,6 +548,19 @@ mod tests {
             ReadPlan::parse("Leia norte.txt e informe a cor da imagem."),
             ReadPlan::Files(vec!["norte.txt".into()])
         );
+    }
+
+    #[test]
+    fn a_stop_after_the_result_does_not_cancel_the_read() {
+        for task in [
+            "Call read_file exactly once on ui-reference.txt to obtain the receipt. After that tool result, do not call any tool again. Read the digits from the image.",
+            "Leia ui-reference.txt com read_file. Depois, não chame mais ferramentas.",
+        ] {
+            assert_eq!(ReadPlan::parse(task),ReadPlan::Files(vec!["ui-reference.txt".into()]));
+            assert!(stop_after_read(task));
+        }
+        assert!(!ReadPlan::parse("Do not call any tool again. Read a.txt.").required());
+        assert!(!ReadPlan::parse("Read a.txt. Do not use tools.").required());
     }
 
     #[test]
