@@ -81,17 +81,40 @@ pub struct ContextBudgetManager;
 
 impl ContextBudgetManager {
     pub fn build(&self, input: ContextBudgetInput<'_>) -> ContextBudgetOutput {
-        let mut working_history = input.conversation.to_vec();
+        let active_start = input
+            .conversation
+            .iter()
+            .rposition(|message| message.role == MessageRole::User)
+            .unwrap_or(0);
+        self.build_for_turn(input, active_start)
+    }
+
+    pub(crate) fn build_for_turn(
+        &self,
+        input: ContextBudgetInput<'_>,
+        active_start: usize,
+    ) -> ContextBudgetOutput {
+        let active = &input.conversation[active_start..];
+        let visual = active.iter().any(|message| !message.images.is_empty());
+        // Slice at a turn boundary before cloning the older images and tool payloads.
+        let start = input
+            .profile
+            .history_start(input.conversation, active_start);
+        let mut working_history = input.conversation[start..].to_vec();
         let max_tokens = input.profile.max_tokens_prompt.max(256);
-        let keep_recent = keep_recent_messages(input.profile.kind);
+        let keep_recent = keep_recent_messages(input.profile.kind).max(active.len());
         let chunk_size = compression_chunk_size(input.profile.kind);
         let mut max_tools = input.profile.max_tools_in_prompt.max(1);
         let mut summary_artifacts = Vec::new();
         let now = Utc::now();
 
-        let initial =
-            build_prompt_candidate(&working_history, &input, max_tools, ResponseStyle::Normal);
-        let prompt_tokens_before_compression = initial.estimated_prompt_tokens;
+        let build = |history: &[ChatMessage], count, style| {
+            build_prompt_candidate(history, &input, count, style, visual)
+        };
+        let initial = build(&working_history, max_tools, ResponseStyle::Normal);
+        let prompt_tokens_before_compression = initial
+            .estimated_prompt_tokens
+            .saturating_add(estimate_prompt_tokens(&input.conversation[..start], &[]));
 
         let mut final_candidate = initial;
         let mut response_style = ResponseStyle::Normal;
@@ -103,14 +126,12 @@ impl ContextBudgetManager {
                 if critical && max_tools > 2 {
                     max_tools = 2;
                     response_style = ResponseStyle::Short;
-                    final_candidate =
-                        build_prompt_candidate(&working_history, &input, max_tools, response_style);
+                    final_candidate = build(&working_history, max_tools, response_style);
                     continue;
                 }
                 if critical {
                     response_style = ResponseStyle::Short;
-                    final_candidate =
-                        build_prompt_candidate(&working_history, &input, max_tools, response_style);
+                    final_candidate = build(&working_history, max_tools, response_style);
                 }
                 break;
             }
@@ -124,30 +145,21 @@ impl ContextBudgetManager {
             ) {
                 summary_artifacts.push(artifact);
                 response_style = ResponseStyle::Short;
-                final_candidate =
-                    build_prompt_candidate(&working_history, &input, max_tools, response_style);
+                final_candidate = build(&working_history, max_tools, response_style);
                 continue;
             }
 
             if max_tools > 1 {
                 max_tools -= 1;
                 response_style = ResponseStyle::Short;
-                final_candidate =
-                    build_prompt_candidate(&working_history, &input, max_tools, response_style);
-                continue;
-            }
-
-            if drop_oldest_message(&mut working_history, keep_recent) {
-                response_style = ResponseStyle::Short;
-                final_candidate =
-                    build_prompt_candidate(&working_history, &input, max_tools, response_style);
+                final_candidate = build(&working_history, max_tools, response_style);
                 continue;
             }
 
             break;
         }
 
-        force_fit_candidate(&mut final_candidate, max_tokens);
+        force_fit_candidate(&mut final_candidate, max_tokens, active.len(), visual);
 
         let critical = final_candidate.estimated_prompt_tokens
             >= max_tokens.saturating_sub(critical_headroom(input.profile.kind));
@@ -162,11 +174,11 @@ impl ContextBudgetManager {
             prompt_tokens_estimate: final_candidate.estimated_prompt_tokens,
             prompt_tokens_before_compression,
             history_messages_total: input.conversation.len(),
-            history_messages_used: working_history.len(),
+            history_messages_used: final_candidate.messages.len().saturating_sub(1),
             summarized_messages: input
                 .conversation
                 .len()
-                .saturating_sub(working_history.len())
+                .saturating_sub(start + working_history.len())
                 + summary_artifacts.len(),
             summary_entries: summary_artifacts.len(),
             tools_considered: input.tools.len(),
@@ -198,11 +210,27 @@ fn build_prompt_candidate(
     input: &ContextBudgetInput<'_>,
     max_tools: usize,
     response_style: ResponseStyle,
+    visual: bool,
 ) -> PromptCandidate {
+    let tools = filter_tools(
+        input.tools,
+        input.execution_mode,
+        latest_user_text(conversation),
+        max_tools,
+        input.profile.max_tool_description_chars,
+        input.aggressive_tool_filtering || input.profile.kind != ModelPromptProfileKind::RemoteFull,
+    );
+
+    let mut system_override = input.system_prompt_override;
+    if visual && tools.iter().any(|tool| tool.name == "read_file") {
+        system_override = system_override.filter(|s| !s.trim().is_empty()).or(Some(
+            "The image is already visible. Use the available tools for external data. When a file is requested, call the file tool before replying. Report its result with the visual observation.",
+        ));
+    }
     let system_prompt = build_budgeted_system_prompt(
         input.execution_mode,
         input.profile.verbosity_level,
-        input.system_prompt_override,
+        system_override,
         input.skill_summaries,
         input.profile.max_skill_summaries,
         input.profile.max_skill_summary_chars,
@@ -213,15 +241,12 @@ fn build_prompt_candidate(
     messages.push(ChatMessage::text(MessageRole::System, system_prompt));
     messages.extend_from_slice(conversation);
 
-    let tools = filter_tools(
-        input.tools,
-        input.execution_mode,
-        latest_user_text(conversation),
-        max_tools,
-        input.profile.max_tool_description_chars,
-        input.aggressive_tool_filtering || input.profile.kind != ModelPromptProfileKind::RemoteFull,
-    );
-
+    if visual && !tools.is_empty() {
+        messages[0].content.push('\n');
+        messages[0]
+            .content
+            .push_str(crate::prompt_builder::VISION_TOOL_RULES);
+    }
     let estimated_prompt_tokens = estimate_prompt_tokens(&messages, &tools);
 
     PromptCandidate {
@@ -231,20 +256,31 @@ fn build_prompt_candidate(
     }
 }
 
-fn force_fit_candidate(candidate: &mut PromptCandidate, max_tokens: usize) {
+fn force_fit_candidate(
+    candidate: &mut PromptCandidate,
+    max_tokens: usize,
+    active_len: usize,
+    visual: bool,
+) {
     while candidate.estimated_prompt_tokens > max_tokens && candidate.tools.len() > 1 {
         candidate.tools.pop();
         candidate.estimated_prompt_tokens =
             estimate_prompt_tokens(&candidate.messages, &candidate.tools);
     }
 
-    while candidate.estimated_prompt_tokens > max_tokens && candidate.messages.len() > 2 {
-        candidate.messages.remove(1);
+    while candidate.estimated_prompt_tokens > max_tokens
+        && candidate.messages.len() > 1 + active_len
+    {
+        let active_start = candidate.messages.len() - active_len;
+        let end = (2..active_start)
+            .find(|&idx| candidate.messages[idx].role == MessageRole::User)
+            .unwrap_or(active_start);
+        candidate.messages.drain(1..end);
         candidate.estimated_prompt_tokens =
             estimate_prompt_tokens(&candidate.messages, &candidate.tools);
     }
 
-    while candidate.estimated_prompt_tokens > max_tokens && !candidate.tools.is_empty() {
+    while candidate.estimated_prompt_tokens > max_tokens && !visual && !candidate.tools.is_empty() {
         candidate.tools.pop();
         candidate.estimated_prompt_tokens =
             estimate_prompt_tokens(&candidate.messages, &candidate.tools);
@@ -264,51 +300,44 @@ fn force_fit_candidate(candidate: &mut PromptCandidate, max_tokens: usize) {
         return;
     }
 
-    let tools_tokens = estimate_prompt_tokens(&[], &candidate.tools);
-    let system_tokens = candidate
-        .messages
-        .first()
-        .map(|message| estimate_prompt_tokens(std::slice::from_ref(message), &[]))
-        .unwrap_or(0);
-
-    let available = max_tokens
-        .saturating_sub(tools_tokens)
-        .saturating_sub(system_tokens);
-
-    let last_idx = candidate.messages.len() - 1;
-    let last_budget_chars = ((available * LAST_MESSAGE_SHARE_NUMERATOR
-        / LAST_MESSAGE_SHARE_DENOMINATOR)
-        * CHARS_PER_TOKEN_APPROX)
-        .max(MIN_MESSAGE_PREVIEW_CHARS);
-    let other_budget_chars = if tail_count > 1 {
-        ((available.saturating_sub(
-            available * LAST_MESSAGE_SHARE_NUMERATOR / LAST_MESSAGE_SHARE_DENOMINATOR,
-        ) / (tail_count - 1))
-            * CHARS_PER_TOKEN_APPROX)
-            .max(MIN_MESSAGE_PREVIEW_CHARS)
-    } else {
-        MIN_MESSAGE_PREVIEW_CHARS
-    };
-
+    // Reserve the schema, image, call arguments and envelope before trimming text.
+    let content_tokens = candidate.messages[1..]
+        .iter()
+        .map(|m| {
+            m.content
+                .chars()
+                .count()
+                .div_ceil(CHARS_PER_TOKEN_APPROX)
+                .saturating_sub(1)
+        })
+        .sum::<usize>();
+    let overhead = candidate
+        .estimated_prompt_tokens
+        .saturating_sub(content_tokens);
+    let mut remaining = max_tokens.saturating_sub(overhead);
     for (idx, message) in candidate.messages.iter_mut().enumerate().skip(1) {
-        let budget = if idx == last_idx {
-            last_budget_chars
+        let share = if idx == tail_count {
+            remaining
         } else {
-            other_budget_chars
+            remaining / (tail_count - idx + 2)
         };
-        message.content = compact_preview_keeping_ends(&message.content, budget);
-        message.tool_calls.clear();
+        // Let the caller reject impossible budgets instead of silently erasing the task.
+        let max_chars = (share * CHARS_PER_TOKEN_APPROX).max(96);
+        if message.content.chars().count() > max_chars {
+            message.content = compact_preview_keeping_ends(&message.content, max_chars);
+        }
+        remaining = remaining.saturating_sub(
+            message
+                .content
+                .chars()
+                .count()
+                .div_ceil(CHARS_PER_TOKEN_APPROX),
+        );
     }
     candidate.estimated_prompt_tokens =
         estimate_prompt_tokens(&candidate.messages, &candidate.tools);
 }
 
-/// Fatia do espaço restante reservada para a mensagem mais recente.
-const LAST_MESSAGE_SHARE_NUMERATOR: usize = 3;
-const LAST_MESSAGE_SHARE_DENOMINATOR: usize = 5;
-/// Piso de caracteres por mensagem, para nunca zerar o conteúdo.
-const MIN_MESSAGE_PREVIEW_CHARS: usize = 96;
-/// Mesma aproximação usada pelo `prompt_builder`.
 const CHARS_PER_TOKEN_APPROX: usize = 4;
 
 fn compress_oldest_history_chunk(
@@ -323,10 +352,10 @@ fn compress_oldest_history_chunk(
     }
 
     let available = history.len().saturating_sub(keep_recent);
-    let end = available.min(chunk_size.max(2));
-    if end == 0 {
-        return None;
-    }
+    // A tool result and its assistant call must always stay on the same side.
+    let end = (2..=available.min(chunk_size.max(2)))
+        .rev()
+        .find(|&idx| history[idx].role == MessageRole::User)?;
 
     let chunk = history.drain(0..end).collect::<Vec<_>>();
     let summary = summarize_messages(&chunk);
@@ -388,14 +417,6 @@ fn summarize_messages(messages: &[ChatMessage]) -> String {
     }
 
     parts.join(" ")
-}
-
-fn drop_oldest_message(history: &mut Vec<ChatMessage>, keep_recent: usize) -> bool {
-    if history.len() <= keep_recent.saturating_add(1) {
-        return false;
-    }
-    history.remove(0);
-    true
 }
 
 fn build_budgeted_system_prompt(
@@ -532,6 +553,67 @@ mod tests {
                 }
             }),
         }
+    }
+
+    #[test]
+    fn keeps_the_active_image_and_tool_exchange_when_history_is_tight() {
+        use mlx_ollama_core::{ChatImage, ToolCallRequest};
+        let profile = ModelPromptProfile::for_kind(ModelPromptProfileKind::LargeLocal)
+            .apply_overrides(Some(1800), Some(3), Some(1));
+        let mut user = mk_message(MessageRole::User, "read my image");
+        user.images.push(ChatImage {
+            mime: "image/png".into(),
+            data: "image".into(),
+        });
+        let mut call = mk_message(MessageRole::Assistant, "");
+        call.tool_calls.push(ToolCallRequest {
+            id: "ok".into(),
+            name: "read_file".into(),
+            arguments: r#"{"path":"sample.txt"}"#.into(),
+        });
+        let mut history = vec![
+            mk_message(MessageRole::User, "old request"),
+            call.clone(),
+            ChatMessage::tool_result("ok", "old output"),
+            user.clone(),
+            call.clone(),
+            ChatMessage::tool_result("ok", format!("begin {} end", "filler ".repeat(1000))),
+        ];
+        let build = |history: &[ChatMessage], mode| {
+            ContextBudgetManager.build(ContextBudgetInput {
+                session_id: "test",
+                provider_id: "strata",
+                model_id: "model",
+                tool_profile: ToolProfileName::Coding,
+                execution_mode: mode,
+                profile: &profile,
+                system_prompt_override: None,
+                conversation: history,
+                skill_summaries: &[],
+                tools: &[mk_tool("read_file")],
+                aggressive_tool_filtering: true,
+            })
+        };
+        let result = build(&history, ExecutionMode::ReadOnly);
+        assert!(result.estimated_prompt_tokens <= 1800);
+        assert_eq!(result.messages.len(), 4);
+        assert_eq!(result.messages[1], user);
+        assert_eq!(result.messages[2], call);
+        assert_eq!(result.messages[3].tool_call_id.as_deref(), Some("ok"));
+        assert!(result.messages[3].content.starts_with("begin"));
+        assert!(result.messages[3].content.ends_with("end"));
+        let rules = crate::prompt_builder::VISION_TOOL_RULES;
+        assert!(result.messages[0].content.contains(rules));
+        assert!(result.messages[0]
+            .content
+            .contains("The image is already visible"));
+        assert!(!build(&history, ExecutionMode::Locked).messages[0]
+            .content
+            .contains(rules));
+        history.push(mk_message(MessageRole::User, "new question"));
+        assert!(!build(&history, ExecutionMode::ReadOnly).messages[0]
+            .content
+            .contains(rules));
     }
 
     #[test]

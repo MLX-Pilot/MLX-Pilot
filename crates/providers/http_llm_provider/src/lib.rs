@@ -707,9 +707,16 @@ fn map_openai_request(request: &ChatToolsRequest, provider: &str) -> OpenAiReque
                 )
             };
 
+            let mut content = m.openai_content();
+            // Strata grounds tool arguments more reliably with the instruction after the images.
+            if provider == "strata" && !request.tools.is_empty() && !m.content.is_empty() {
+                if let Some(parts) = content.as_array_mut() {
+                    parts.rotate_left(1);
+                }
+            }
             OpenAiRequestMessage {
                 role,
-                content: Some(m.openai_content()),
+                content: Some(content),
                 reasoning_content: matches!(provider, "strata" | "deepseek")
                     .then(|| m.reasoning.clone())
                     .flatten(),
@@ -938,6 +945,38 @@ fn map_anthropic_request(request: &ChatToolsRequest) -> AnthropicRequestBody {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn strata_tool_turn_keeps_image_order_and_ends_with_task() {
+        let mut user = ChatMessage::text(MessageRole::User, "Inspect these");
+        for data in ["first", "second"] {
+            user.images.push(mlx_ollama_core::ChatImage {
+                mime: "image/png".into(),
+                data: data.into(),
+            });
+        }
+        let mut request = ChatToolsRequest {
+            model_id: "model".into(),
+            messages: vec![user],
+            options: Default::default(),
+            tools: vec![mlx_ollama_core::FunctionDef {
+                name: "read_file".into(),
+                description: "Read".into(),
+                parameters: json!({}),
+            }],
+        };
+        let parts = |r: &ChatToolsRequest, provider| {
+            serde_json::to_value(map_openai_request(r, provider)).unwrap()["messages"][0]["content"]
+                .clone()
+        };
+        let local = parts(&request, "strata");
+        assert_eq!(local[0]["image_url"]["url"], "data:image/png;base64,first");
+        assert_eq!(local[1]["image_url"]["url"], "data:image/png;base64,second");
+        assert_eq!(local[2]["text"], "Inspect these");
+        assert_eq!(parts(&request, "openai")[0]["type"], "text");
+        request.messages[0].content.clear();
+        assert_eq!(parts(&request, "strata")[0], local[0]);
+    }
 
     #[test]
     fn only_strata_receives_the_selected_local_reasoning_control() {

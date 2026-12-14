@@ -120,7 +120,7 @@ pub struct AgentRunRequest {
     /// Enables one short fallback reprompt for tool-call JSON.
     #[serde(default)]
     pub enable_tool_call_fallback: Option<bool>,
-    /// Runtime variant: classic | hermes_inspired.
+    /// Runtime variant: classic | hermes_inspired | ooda.
     #[serde(default)]
     pub runtime_variant: Option<String>,
     /// Persist structured tool events in the session store.
@@ -548,6 +548,11 @@ impl AgentApiError {
                 StatusCode::BAD_REQUEST,
                 "max_iterations_exceeded",
                 Some(format!("agent exceeded {max} iterations")),
+            ),
+            AgentError::ContextBudget { message } => Self::new(
+                StatusCode::BAD_REQUEST,
+                "context_budget_exceeded",
+                Some(message),
             ),
             AgentError::ProviderError { message } => {
                 Self::new(StatusCode::BAD_GATEWAY, "provider_error", Some(message))
@@ -3722,6 +3727,24 @@ async fn run_agent_once(
     user.attachments.clone_from(&request.attachments);
     user.attachment_scope.clone_from(&request.attachment_scope);
     initial_history.push(user);
+    let profile =
+        mlx_agent_core::select_model_prompt_profile(&resolved.provider_name, &resolved.model_id)
+            .apply_overrides(
+                request.max_prompt_tokens.or(agent_cfg.max_prompt_tokens),
+                request
+                    .max_history_messages
+                    .or(agent_cfg.max_history_messages),
+                None,
+            );
+    // Skip reading and encoding attachments outside the active history window.
+    let start = profile.history_start(&initial_history, initial_history.len() - 1);
+    initial_history.drain(..start);
+    let mut max_prompt_tokens = profile.max_tokens_prompt;
+    if resolved.provider_name == "strata" {
+        if let Some(limit) = state.strata_provider.agent_prompt_limit().await {
+            max_prompt_tokens = max_prompt_tokens.min(limit);
+        }
+    }
     crate::uploads::resolve_messages(state, &mut initial_history, None, &resolved.provider_name)
         .await
         .map_err(attachment_error)?;
@@ -3851,7 +3874,7 @@ async fn run_agent_once(
         airllm_enabled: request.airllm_enabled,
         streaming: request.streaming.unwrap_or(agent_cfg.streaming),
         max_iterations: request.max_iterations.unwrap_or(25),
-        max_prompt_tokens: request.max_prompt_tokens.or(agent_cfg.max_prompt_tokens),
+        max_prompt_tokens: Some(max_prompt_tokens),
         max_history_messages: request
             .max_history_messages
             .or(agent_cfg.max_history_messages),
@@ -6127,6 +6150,15 @@ mod tests {
     use super::*;
     use std::sync::{Mutex, OnceLock};
     use tempfile::tempdir;
+
+    #[test]
+    fn budget_exhaustion_is_not_a_provider_fallback() {
+        let err = AgentApiError::from_agent_error(AgentError::ContextBudget {
+            message: "full".into(),
+        });
+        assert_eq!(err.status, StatusCode::BAD_REQUEST);
+        assert_eq!(err.error, "context_budget_exceeded");
+    }
 
     #[test]
     fn execution_modes_round_trip_for_desktop_and_delegated_runs() {

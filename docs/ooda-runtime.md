@@ -49,7 +49,19 @@ Todo limite tem um `stop_reason` correspondente, então o motivo da parada sempr
 Dois detalhes que só aparecem na prática:
 
 - **Tentativas sobrevivem ao replanejamento.** Se o modelo devolve um passo com a mesma descrição, é o mesmo passo, e o contador de tentativas é preservado. Zerá-lo permitia que um passo insistentemente falho consumisse tentativas para sempre, porque `max_attempts_per_step` nunca era alcançado.
-- **A fase Act não enxerga os passos futuros.** Com o plano inteiro à vista, o modelo se adianta: no passo "ler cada arquivo" ele já pulava para "escrever o relatório", e o relatório saía com conteúdo inventado (`funcao1`, `funcao2`) porque os arquivos nunca foram lidos. `observation_for_act` mostra só o histórico e o passo atual.
+- **A fase Act não enxerga os passos futuros.** Com o plano inteiro à vista, o modelo se adianta: no passo "ler cada arquivo" ele já pulava para "escrever o relatório", e o relatório saía com conteúdo inventado (`funcao1`, `funcao2`) porque os arquivos nunca foram lidos. `observation_for_act` mostra o objetivo, o passo anterior com seu resultado abreviado e o passo atual.
+
+## Continuidade entre etapas
+
+Em **Agent → Config → Runtime**, escolha **Planejamento por etapas (OODA)** no perfil do provedor. Salve e use o perfil no Agent. Para pedidos diretos com imagem e uma ferramenta, o modo clássico continua disponível.
+
+Cada etapa começa com o histórico delimitado da conversa e o estado da tarefa. O Agent descarta as transcrições intermediárias de planejamento e execução antes da fase seguinte. A síntese final recebe os resultados abreviados de todos os passos. Confira os resultados originais antes de tomar decisões que dependem de valores exatos.
+
+Com `memory_snapshot_mode` em `session`, o Agent salva o passo anterior, o atual e o próximo como JSON em `session_context_snapshots` no SQLite da sessão. Esse registro guarda identificadores, descrições abreviadas e estados. O histórico de mensagens e os eventos de ferramentas seguem as configurações próprias. Não é preciso manter um segundo arquivo JSONL. Ao pedir para continuar na mesma sessão, o planejador pode consultar o último plano incompleto. A retomada depende do modelo e das permissões da sessão. Editar, apagar ou truncar mensagens invalida o plano. O modo `off` desativa a leitura e a gravação desses registros de progresso.
+
+O limite de histórico descarta turnos inteiros antes de carregar anexos antigos. O limite de tokens protege a imagem ativa e o vínculo entre chamada e resultado. A estimativa reserva 1.024 tokens por imagem. Se o turno não couber mesmo após compactação, `context_budget_exceeded` interrompe a execução. Reduza os anexos ou aumente `max_prompt_tokens` dentro do contexto do motor. No Strata gerenciado com 8.192 tokens, o teto estimado do prompt é 7.160 para reservar espaço de geração.
+
+O armazenamento das etapas reduz a quantidade de histórico reenviada. O motor ainda aloca o cache KV dos tokens ativos. O tamanho dessa reserva depende do formato do modelo e do motor.
 
 ## Uso
 

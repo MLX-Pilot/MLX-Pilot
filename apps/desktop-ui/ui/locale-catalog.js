@@ -536,6 +536,7 @@ globalThis.MLXPilotLocaleCatalog = {
       "Suitable for basic chat in this runtime.": "Indicado para chat simples neste runtime.",
       "Tool compatibility has yet to be verified.": "Compatibilidade ainda não validada para uso com tools.",
       "Optional": "Opcional",
+      "Step-by-step planning (OODA)": "Planejamento por etapas (OODA)",
       "Secret configured": "Secret pronto",
       "Secret missing": "Secret pendente",
       "<div class=\"agent-empty-copy\">No profiles saved yet</div>": "<div class=\"agent-empty-copy\">Nenhum profile salvo ainda</div>",

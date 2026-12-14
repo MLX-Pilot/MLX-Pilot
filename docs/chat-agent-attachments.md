@@ -12,6 +12,12 @@ Em modelos com visão, use **+**, Ctrl+V no Windows, Cmd+V no macOS ou arraste o
 - **llama.cpp e Ollama** — O llama.cpp precisa do GGUF e do projetor visual correspondente. O Ollama fornece a capacidade de visão pelo catálogo do próprio servidor.
 - **Destinos remotos** — O transporte de anexos desta versão é local. Ao mudar de destino, mantenha os arquivos em uma conversa com um motor compatível.
 
+## Imagens e ferramentas no Agent
+
+No Strata com ferramentas, o Agent envia as imagens na ordem dos anexos e depois a instrução de texto. Se faltar uma chamada e a nova tentativa estiver habilitada, o Agent reapresenta o pedido com os anexos e descarta a resposta provisória. A ferramenta continua sujeita à autorização. Para conferir uma transcrição, compare o valor com a imagem e o resultado da ferramenta.
+
+Para tarefas longas, veja [planejamento por etapas e limites de contexto](ooda-runtime.md#continuidade-entre-etapas).
+
 ## Qwen4 Compact com visão no Windows
 
 Se o motor CUDA encerrar durante a carga por falha ao fixar a RAM dos especialistas, o Strata gerenciado tenta iniciar uma única vez com até 3,5 GiB de VRAM e 2 GiB de RAM para os especialistas. Esses limites cobrem apenas essa parte do modelo. O motor pode buscar pesos no disco, o que aumenta a latência. O contexto solicitado e a visão precisam ser confirmados antes de liberar o chat.

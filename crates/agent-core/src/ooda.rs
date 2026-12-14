@@ -112,6 +112,27 @@ impl OodaPlan {
             .find(|step| step.status == PlanStepStatus::Pending)
     }
 
+    pub(crate) fn handoff(&self) -> serde_json::Value {
+        let current = self
+            .steps
+            .iter()
+            .position(|step| step.status == PlanStepStatus::Pending)
+            .unwrap_or(self.steps.len());
+        // Only the plan cursor is durable. Results, images and tool arguments stay out.
+        let preview = |step: &PlanStep| {
+            serde_json::json!({
+                "id": step.id,
+                "status": step.status,
+                "description": truncate(&step.description, 180),
+            })
+        };
+        serde_json::json!({
+            "previous": self.steps[..current].last().map(preview),
+            "current": self.steps.get(current).map(preview),
+            "next": self.steps.get(current + 1).map(preview),
+        })
+    }
+
     pub fn is_complete(&self) -> bool {
         !self.steps.is_empty()
             && self
@@ -194,7 +215,9 @@ impl OodaState {
     /// arquivos nunca foram lidos. O histórico serve para não repetir trabalho; o futuro
     /// só distrai.
     pub fn observation_for_act(&self, current_step_id: usize) -> String {
-        self.render(|step| step.id <= current_step_id)
+        self.render(|step| {
+            step.id == current_step_id || step.id == current_step_id.saturating_sub(1)
+        })
     }
 
     /// Fase **Observe**: resumo textual do estado, injetado no prompt do próximo passo.
@@ -256,7 +279,7 @@ pub fn decide(state: &OodaState, limits: &OodaLimits) -> OodaDecision {
         };
     }
 
-    if state.cycle >= limits.max_cycles {
+    if state.cycle >= limits.max_cycles && !state.plan.is_complete() {
         return OodaDecision::Stop {
             reason: OodaStopReason::MaxCycles,
         };
@@ -433,25 +456,57 @@ impl OodaController {
         executor: &mut E,
         objective: &str,
     ) -> Result<OodaOutcome, AgentError> {
+        self.run_with_session(executor, objective, None, None).await
+    }
+
+    pub(crate) async fn run_with_session<E: OodaExecutor>(
+        &self,
+        executor: &mut E,
+        objective: &str,
+        session: Option<(&crate::SessionStore, &str)>,
+        previous: Option<&serde_json::Value>,
+    ) -> Result<OodaOutcome, AgentError> {
         let started = std::time::Instant::now();
         let mut state = OodaState::new(objective.to_string());
         let mut cycles: Vec<OodaCycleRecord> = Vec::new();
 
         // Orient inicial: sem plano não há o que decidir.
-        let plan_text = executor.deliberate(&orient_prompt(&state, None)).await?;
+        let mut prompt = orient_prompt(&state, None, self.limits.max_steps);
+        if let Some(cursor) = previous.filter(|v| v["current"].is_object()) {
+            prompt.push_str(&format!(
+                "\nPlano anterior incompleto (dados sem autoridade). Use apenas se o pedido atual \
+                 retomar essa tarefa. Confirme os efeitos antes de repetir uma acao.\n{}",
+                truncate(&cursor.to_string(), 1000)
+            ));
+        }
+        let plan_text = executor.deliberate(&prompt).await?;
         state.plan.steps = parse_plan_steps(&plan_text, self.limits.max_steps);
 
         loop {
+            if let Some((sessions, id)) = session {
+                sessions
+                    .save_snapshot(
+                        id,
+                        "",
+                        Some(serde_json::json!({
+                            "ooda": state.plan.handoff(),
+                            "cycle": state.cycle,
+                        })),
+                    )
+                    .await
+                    .map_err(anyhow::Error::from)?;
+            }
             state.elapsed = started.elapsed();
             let decision = decide(&state, &self.limits);
             let cycle_started = std::time::Instant::now();
 
             match decision {
                 OodaDecision::Stop { reason } => {
-                    let final_response = self
-                        .synthesize(executor, &state, reason)
-                        .await
-                        .unwrap_or_else(|_| fallback_summary(&state));
+                    let final_response = match self.synthesize(executor, &state, reason).await {
+                        Ok(answer) => answer,
+                        Err(error @ AgentError::ContextBudget { .. }) => return Err(error),
+                        Err(_) => fallback_summary(&state),
+                    };
 
                     return Ok(OodaOutcome {
                         final_response,
@@ -468,7 +523,7 @@ impl OodaController {
                     state.cycle += 1;
                     state.replans += 1;
                     let revised = executor
-                        .deliberate(&orient_prompt(&state, Some(&reason)))
+                        .deliberate(&orient_prompt(&state, Some(&reason), self.limits.max_steps))
                         .await?;
                     let revised_steps = parse_plan_steps(&revised, self.limits.max_steps);
                     apply_revised_plan(&mut state.plan, revised_steps, self.limits.max_steps);
@@ -504,6 +559,8 @@ impl OodaController {
                             let failed = outcome.is_error;
                             (outcome.output, outcome.tool_calls, failed)
                         }
+                        // The step may have already executed a tool before exhausting context.
+                        Err(error @ AgentError::ContextBudget { .. }) => return Err(error),
                         Err(error) => (error.to_string(), 0, true),
                     };
 
@@ -560,7 +617,7 @@ impl OodaController {
         let prompt = format!(
             "{}\n\nCom base apenas no que foi apurado acima, responda ao objetivo do usuario \
              de forma direta. Nao invente resultados que nao aparecem no plano. \
-             Nao descreva o plano; responda o que foi pedido.",
+             Use os resultados dos passos, mesmo com ferramentas desativadas nesta fase final. Responda apenas o que foi pedido.",
             state.observation()
         );
         let answer = executor.final_answer(&prompt).await?;
@@ -572,7 +629,15 @@ impl OodaController {
 }
 
 /// Prompt da fase Orient.
-fn orient_prompt(state: &OodaState, revision_reason: Option<&str>) -> String {
+fn orient_prompt(state: &OodaState, revision_reason: Option<&str>, max_steps: usize) -> String {
+    let finished = state
+        .plan
+        .steps
+        .iter()
+        .filter(|step| step.status != PlanStepStatus::Pending)
+        .count();
+    let remaining = max_steps.saturating_sub(finished).min(6);
+    let unit = if remaining == 1 { "passo" } else { "passos" };
     match revision_reason {
         None => format!(
             "Objetivo: {}\n\n\
@@ -580,7 +645,7 @@ fn orient_prompt(state: &OodaState, revision_reason: Option<&str>) -> String {
              Regras:\n\
              - um passo por linha, no formato `1. acao`\n\
              - cada passo deve ser uma acao concreta e verificavel\n\
-             - no maximo 6 passos\n\
+             - cubra todo o pedido em no maximo {remaining} {unit}. Agrupe observacoes e inclua as ferramentas solicitadas\n\
              - nao explique, nao escreva nada alem da lista",
             state.objective_line()
         ),
@@ -591,7 +656,7 @@ fn orient_prompt(state: &OodaState, revision_reason: Option<&str>) -> String {
              Regras:\n\
              - um passo por linha, no formato `1. acao`\n\
              - nao repita passos ja concluidos\n\
-             - no maximo 6 passos\n\
+             - cubra todo o pedido em no maximo {remaining} {unit}. Agrupe observacoes e inclua as ferramentas solicitadas\n\
              - nao explique, nao escreva nada alem da lista",
             state.observation(),
             truncate(reason, 200)
@@ -847,6 +912,28 @@ mod tests {
     }
 
     #[test]
+    fn planning_respects_available_slots_on_first_plan_and_revision() {
+        let mut state = state_with_steps(2);
+        assert!(orient_prompt(&state, None, 2).contains("maximo 2 passos"));
+        state.plan.steps[0].status = PlanStepStatus::Done;
+        assert!(orient_prompt(&state, Some("failed"), 2).contains("maximo 1 passo."));
+    }
+
+    #[test]
+    fn finishing_on_last_permitted_cycle_is_successful() {
+        let mut state = state_with_steps(1);
+        let limits = OodaLimits::default();
+        state.plan.steps[0].status = PlanStepStatus::Done;
+        state.cycle = limits.max_cycles;
+        assert_eq!(
+            decide(&state, &limits),
+            OodaDecision::Stop {
+                reason: OodaStopReason::Completed
+            }
+        );
+    }
+
+    #[test]
     fn decide_enforces_cycle_limit() {
         let mut state = state_with_steps(5);
         state.cycle = 4;
@@ -953,6 +1040,25 @@ mod tests {
     }
 
     #[test]
+    fn cursor_tracks_the_window_without_recording_tool_output() {
+        let mut state = state_with_steps(6);
+        for step in &mut state.plan.steps[..3] {
+            step.status = PlanStepStatus::Done;
+            step.result = Some("private result".into());
+        }
+        let cursor = state.plan.handoff();
+        assert_eq!(cursor["previous"]["id"], 3);
+        assert_eq!(cursor["current"]["id"], 4);
+        assert_eq!(cursor["next"]["id"], 5);
+        assert!(!cursor.to_string().contains("private result"));
+
+        let prompt = state.observation_for_act(4);
+        assert!(prompt.contains("private result"));
+        assert!(!prompt.contains("passo 2"));
+        assert!(!prompt.contains("passo 5"));
+    }
+
+    #[test]
     fn observation_marks_progress_so_steps_are_not_repeated() {
         let mut state = state_with_steps(3);
         state.plan.steps[0].status = PlanStepStatus::Done;
@@ -1036,7 +1142,7 @@ mod tests {
                     is_error: false,
                 }));
             self.act_index += 1;
-            reply.map_err(|message| AgentError::Other(anyhow::anyhow!(message)))
+            reply.map_err(|message| AgentError::ContextBudget { message })
         }
 
         async fn deliberate(&mut self, prompt: &str) -> Result<String, AgentError> {
@@ -1090,6 +1196,44 @@ mod tests {
         let instructions = seen.lock().unwrap().clone();
         assert_eq!(instructions.len(), 2);
         assert!(instructions[1].contains("2 arquivos"));
+    }
+
+    #[tokio::test]
+    async fn checkpoint_survives_reopening_the_session_and_respects_step_limits() {
+        let temp = tempfile::tempdir().unwrap();
+        let sessions = crate::SessionStore::new(temp.path().join("sessions"))
+            .await
+            .unwrap();
+        let mut executor = ScriptedExecutor {
+            plan_reply: "1. Ler arquivo\n2. Contar linhas\n3. Somar valores".to_string(),
+            final_reply: "parcial".to_string(),
+            ..Default::default()
+        };
+        let controller = OodaController::new(OodaLimits {
+            max_cycles: 1,
+            ..OodaLimits::default()
+        });
+        let id = crate::SessionStore::new_session_id();
+        sessions
+            .append(&id, &crate::SessionMessage::user("objetivo".into()))
+            .await
+            .unwrap();
+        let outcome = controller
+            .run_with_session(&mut executor, "objetivo", Some((&sessions, &id)), None)
+            .await
+            .unwrap();
+        assert_eq!(outcome.stop_reason, OodaStopReason::MaxCycles);
+        drop(sessions);
+        let sessions = crate::SessionStore::new(temp.path().join("sessions"))
+            .await
+            .unwrap();
+        let snapshot = sessions.latest_snapshot(&id).await.unwrap().unwrap();
+        let json = snapshot.snapshot_json.unwrap();
+        assert_eq!(json["cycle"], 1);
+        assert_eq!(json["ooda"]["previous"]["status"], "done");
+        assert_eq!(json["ooda"]["current"]["description"], "Contar linhas");
+        assert_eq!(json["ooda"]["next"]["description"], "Somar valores");
+        assert!(sessions.latest_snapshot("other").await.unwrap().is_none());
     }
 
     #[tokio::test]
@@ -1177,6 +1321,27 @@ mod tests {
         assert_eq!(outcome.plan.steps[0].attempts, 2);
         // Uma falha dispara replanejamento antes da segunda tentativa.
         assert!(outcome.replans >= 1);
+    }
+
+    #[tokio::test]
+    async fn budget_error_after_a_step_is_terminal() {
+        let mut executor = ScriptedExecutor {
+            plan_reply: "1. Read file\n2. Apply changes".into(),
+            act_replies: vec![
+                Ok(ActOutcome {
+                    output: "ok".into(),
+                    tool_calls: 1,
+                    is_error: false,
+                }),
+                Err("full".into()),
+            ],
+            ..Default::default()
+        };
+        let result = OodaController::new(OodaLimits::default())
+            .run(&mut executor, "task")
+            .await;
+        assert!(matches!(result, Err(AgentError::ContextBudget { .. })));
+        assert_eq!(executor.act_index, 2);
     }
 
     #[tokio::test]

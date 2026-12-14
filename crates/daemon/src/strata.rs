@@ -210,6 +210,10 @@ impl StrataProvider {
             .collect()
     }
 
+    pub(crate) async fn agent_prompt_limit(&self) -> Option<usize> {
+        self.runtime.status().await.context.map(agent_prompt_limit)
+    }
+
     pub(crate) async fn vision_status(&self, model_id: &str) -> StrataVisionStatus {
         let unsupported = StrataVisionStatus {
             vision_status: "unsupported",
@@ -411,6 +415,12 @@ impl ModelProvider for StrataProvider {
         answer.model_id = model_id;
         Ok(answer)
     }
+}
+
+fn agent_prompt_limit(context: u32) -> usize {
+    // Strata Control fit_floor and CTX_SLACK reserve room for generation.
+    let usable = context.saturating_sub(8) as usize;
+    usable.saturating_sub((usable / 4).min(1024))
 }
 
 fn visual_capabilities(props: &Value) -> (bool, bool) {
@@ -765,6 +775,12 @@ pub(crate) async fn capabilities(State(state): State<AppState>) -> Result<Json<V
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn agent_leaves_generation_room_at_actual_context_size() {
+        assert_eq!(agent_prompt_limit(8192), 7160);
+        assert_eq!(agent_prompt_limit(4096), 3066);
+    }
 
     #[test]
     fn visual_input_and_tools_are_independent_capabilities() {

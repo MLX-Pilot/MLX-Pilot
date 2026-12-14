@@ -1997,6 +1997,43 @@ test("agent provider profiles podem ser editados e salvos pela aba do agent", as
   }
 });
 
+test("Agent saves and activates staged planning on a local Strata profile", async t => {
+  const id = "strata::qwen4-35b-a3b-compact";
+  const profile = { id: "strata-local", provider: "strata", model_id: "qwen4-35b-a3b-compact", runtime_variant: "classic" };
+  const fixture = createFixture({
+    language: "pt-BR", cachedCurrentModel: id,
+    modelsResponse: [{ id, provider: "strata", name: "Qwen4", is_available: true, agent_tool_mode: "tool_ready" }],
+    agentConfigResponse: { ...profile, provider_profiles: [profile], execution_mode: "read_only", approval_mode: "ask" },
+  });
+  t.after(fixture.cleanup);
+  await flush(12);
+  const { document, window, fetchCalls } = fixture;
+  document.querySelector('.tab[data-panel="agent"]').click();
+  document.querySelector('.agent-view-tab[data-agent-view="config"]').click();
+  await flush();
+  const picker = () => document.querySelector('[data-profile-id="strata-local"] [data-field="runtime_variant"]');
+  assert.equal(picker().value, "classic");
+  picker().value = "ooda";
+  picker().dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(picker().selectedOptions[0].textContent, "Planejamento por etapas (OODA)");
+  document.getElementById("agent-save-provider-profiles").click();
+  await flush();
+  assert.equal(picker().value, "ooda");
+  document.querySelector('[data-profile-id="strata-local"] [data-action="use"]').click();
+  await flush();
+  const config = fetchCalls.findLast(r => r.path === "/agent/config" && r.method === "POST").body;
+  assert.equal(config.provider_profile_id, profile.id);
+  assert.equal(config.runtime_variant, "ooda");
+  assert.equal(config.provider_profiles[0].runtime_variant, "ooda");
+  document.getElementById("agent-command-input").value = "Inspect the two files.";
+  document.getElementById("agent-send-btn").click();
+  await flush(8);
+  const request = fetchCalls.find(r => r.path === "/agent/stream").body;
+  assert.equal(request.model_id, id);
+  assert.equal(request.provider, "strata");
+  assert.equal(request.runtime_variant ?? config.runtime_variant, "ooda");
+});
+
 test("agent provider profile pode ser ativado direto na configuracao", async () => {
   const fixture = createFixture({
     agentConfigResponse: {

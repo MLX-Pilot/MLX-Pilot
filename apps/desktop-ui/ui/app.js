@@ -538,6 +538,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
               </div>
             </div>
           </div>`;
+        const runtime = row.querySelector('[data-field="runtime_variant"]');
+        runtime.add(new Option(appText('Step-by-step planning (OODA)'), 'ooda', false, draft.runtime_variant === 'ooda'));
         list.appendChild(row);
         row.querySelectorAll('[data-field]').forEach((input) => {
           input.addEventListener('input', () => syncProviderProfileRow(row));

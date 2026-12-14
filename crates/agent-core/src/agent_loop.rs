@@ -141,6 +141,9 @@ pub enum AgentError {
     #[error("exceeded maximum iterations ({max})")]
     MaxIterations { max: usize },
 
+    #[error("{message}")]
+    ContextBudget { message: String },
+
     #[error("LLM provider error: {message}")]
     ProviderError { message: String },
 
@@ -212,7 +215,7 @@ impl AgentLoop {
     /// Create a new agent loop.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        config: AgentLoopConfig,
+        mut config: AgentLoopConfig,
         provider: Arc<dyn ModelProvider>,
         tool_registry: ToolRegistry,
         skill_runtime: crate::runtime::SkillRuntime,
@@ -221,7 +224,7 @@ impl AgentLoop {
         event_bus: Arc<EventBus>,
         audit: Arc<AuditLog>,
     ) -> Self {
-        let history = config.initial_history.clone();
+        let history = std::mem::take(&mut config.initial_history);
         Self {
             config,
             provider,
@@ -265,12 +268,15 @@ impl AgentLoop {
         prompt: &str,
         use_tools: bool,
     ) -> Result<AgentResponse, AgentError> {
+        let history_len = self.history.len();
         self.expose_answer = false;
         let result = if use_tools {
             self.run(prompt).await
         } else {
             self.run_without_tools(prompt).await
         };
+        // OODA carries the handoff explicitly. Replaying Orient here leaks future steps.
+        self.history.truncate(history_len);
         self.expose_answer = true;
         result
     }
@@ -383,6 +389,17 @@ impl AgentLoop {
                 &all_tool_defs,
                 &skill_summaries,
             );
+            if prompt.estimated_prompt_tokens > prompt.telemetry.max_prompt_tokens {
+                let message = format!(
+                    "Current turn needs about {} tokens after compaction, exceeding the {} token prompt budget. Reduce attachments or increase the Agent prompt budget within the model context.",
+                    prompt.estimated_prompt_tokens, prompt.telemetry.max_prompt_tokens
+                );
+                self.event_bus.emit(AgentEvent::RunFailed {
+                    session_id: session_id.clone(),
+                    error: message.clone(),
+                });
+                return Err(AgentError::ContextBudget { message });
+            }
             last_budget = prompt.telemetry.clone();
             last_summary_artifacts = prompt.summary_artifacts.clone();
 
@@ -581,11 +598,13 @@ impl AgentLoop {
                     if let Some(tool_names) = tool_names_for_reprompt {
                         reset_provisional_answer();
                         fallback_attempted = true;
-                        conversation.push(assistant_msg.clone());
-                        conversation.push(ChatMessage::text(
-                            MessageRole::User,
-                            PromptBuilder::tool_call_reprompt(&tool_names),
-                        ));
+                        // Keep the original request and attachments together. A discarded
+                        // answer can anchor the model to a false claim after the tool runs.
+                        let current = &mut conversation[self.history.len()];
+                        current.content.push_str("\n\n");
+                        current
+                            .content
+                            .push_str(&PromptBuilder::tool_call_reprompt(&tool_names));
                         continue;
                     }
                 }
@@ -674,7 +693,12 @@ impl AgentLoop {
                 });
             }
 
-            // Process tool calls.
+            // Remove the one-shot hint before sending the real tool result.
+            if fallback_attempted && total_tool_calls == 0 {
+                conversation[self.history.len()]
+                    .content
+                    .clone_from(&user.content);
+            }
             conversation.push(assistant_msg.clone());
 
             reset_provisional_answer();
@@ -736,19 +760,29 @@ impl AgentLoop {
         all_tool_defs: &[FunctionDef],
         skill_summaries: &[String],
     ) -> crate::context_budget::ContextBudgetOutput {
-        self.context_budget.build(ContextBudgetInput {
-            session_id,
-            provider_id,
-            model_id: &self.config.model_id,
-            tool_profile: self.config.tool_profile,
-            execution_mode: self.config.mode,
-            profile,
-            system_prompt_override: self.config.system_prompt.as_deref(),
-            conversation,
-            skill_summaries,
-            tools: all_tool_defs,
-            aggressive_tool_filtering: self.config.aggressive_tool_filtering,
-        })
+        // OODA keeps the user's attachment immediately before each phase instruction.
+        let active_start = self.history.len()
+            - usize::from(
+                self.history
+                    .last()
+                    .is_some_and(|m| m.role == MessageRole::User && !m.attachments.is_empty()),
+            );
+        self.context_budget.build_for_turn(
+            ContextBudgetInput {
+                session_id,
+                provider_id,
+                model_id: &self.config.model_id,
+                tool_profile: self.config.tool_profile,
+                execution_mode: self.config.mode,
+                profile,
+                system_prompt_override: self.config.system_prompt.as_deref(),
+                conversation,
+                skill_summaries,
+                tools: all_tool_defs,
+                aggressive_tool_filtering: self.config.aggressive_tool_filtering,
+            },
+            active_start,
+        )
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1547,6 +1581,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn ooda_background_discards_phase_transcripts_but_keeps_session_history() {
+        let mut agent = create_test_loop(Arc::new(MockProvider::new()));
+        agent
+            .history
+            .push(ChatMessage::text(MessageRole::User, "original task"));
+        let original = agent.history.clone();
+        agent
+            .run_background("inspect workspace", true)
+            .await
+            .unwrap();
+        agent
+            .run_background("revise future steps", false)
+            .await
+            .unwrap();
+        assert_eq!(agent.history, original);
+        assert_eq!(agent.tool_calls_total(), 1);
+    }
+
+    #[tokio::test]
     async fn agent_loop_with_tool_call() {
         let provider = Arc::new(MockProvider::new());
         let mut agent = create_test_loop(provider);
@@ -1863,6 +1916,21 @@ mod tests {
                 req: ChatToolsRequest,
             ) -> Result<ChatResponse, ProviderError> {
                 let n = self.calls.fetch_add(1, Ordering::SeqCst);
+                let users: Vec<_> = req
+                    .messages
+                    .iter()
+                    .filter(|m| m.role == MessageRole::User)
+                    .collect();
+                assert_eq!(users.len(), 1);
+                assert_eq!(users[0].images.len(), 1);
+                assert!(users[0]
+                    .content
+                    .starts_with("List files in this workspace please"));
+                assert_eq!(users[0].content.contains("Available tools:"), n == 1);
+                assert!(!req
+                    .messages
+                    .iter()
+                    .any(|m| m.content.contains("I can help with that.")));
                 match n {
                     0 => Ok(ChatResponse {
                         model_id: req.model_id,
@@ -1926,12 +1994,18 @@ mod tests {
         let mut agent = create_test_loop(provider);
         agent.config.enable_tool_call_fallback = true;
 
-        let response = agent
-            .run("List files in this workspace please")
-            .await
-            .unwrap();
+        let mut user = ChatMessage::text(MessageRole::User, "List files in this workspace please");
+        user.images.push(mlx_ollama_core::ChatImage {
+            mime: "image/png".into(),
+            data: "fixture".into(),
+        });
+        let response = agent.run_message(user.clone()).await.unwrap();
         assert_eq!(response.tool_calls_made, 1);
         assert_eq!(response.iterations, 3);
+        agent.config.max_prompt_tokens = Some(256);
+        assert!(
+            matches!(agent.run_message(user).await, Err(AgentError::ContextBudget { message }) if message.contains("after compaction"))
+        );
         assert!(response.content.contains("listed"));
     }
 

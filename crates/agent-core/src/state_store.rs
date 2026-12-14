@@ -960,26 +960,25 @@ impl StateStore {
         let db_path = self.db_path.clone();
         let content = content.to_string();
         tokio::task::spawn_blocking(move || -> io::Result<()> {
-            let conn = open_connection(&db_path)?;
-            let updated = conn
-                .execute(
-                    "UPDATE session_events SET content = ?2 WHERE id = ?1",
+            let mut conn = open_connection(&db_path)?;
+            let tx = conn.transaction().map_err(sql_error)?;
+            let session_id: String = tx
+                .query_row(
+                    "UPDATE session_events SET content = ?2 WHERE id = ?1 RETURNING session_id",
                     params![event_id, content],
+                    |row| row.get(0),
                 )
-                .map_err(sql_error)?;
-            if updated == 0 {
-                return Err(io::Error::new(
-                    io::ErrorKind::NotFound,
-                    "Evento nao encontrado",
-                ));
-            }
-            if table_exists(&conn, "session_events_fts") {
-                let _ = conn.execute(
+                .optional()
+                .map_err(sql_error)?
+                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Evento nao encontrado"))?;
+            invalidate_ooda_cursor(&tx, &session_id)?;
+            if table_exists(&tx, "session_events_fts") {
+                let _ = tx.execute(
                     "UPDATE session_events_fts SET content = ?2 WHERE event_id = ?1",
                     params![event_id, content],
                 );
             }
-            Ok(())
+            tx.commit().map_err(sql_error)
         })
         .await
         .map_err(join_error)?
@@ -989,17 +988,26 @@ impl StateStore {
         let db_path = self.db_path.clone();
         let session_id = session_id.to_string();
         tokio::task::spawn_blocking(move || -> io::Result<()> {
-            let conn = open_connection(&db_path)?;
-            conn.execute("DELETE FROM session_events WHERE id = ?1", [event_id])
+            let mut conn = open_connection(&db_path)?;
+            let tx = conn.transaction().map_err(sql_error)?;
+            let removed = tx
+                .execute(
+                    "DELETE FROM session_events WHERE session_id = ?1 AND id = ?2",
+                    params![session_id, event_id],
+                )
                 .map_err(sql_error)?;
-            if table_exists(&conn, "session_events_fts") {
-                let _ = conn.execute(
+            if removed == 0 {
+                return Ok(());
+            }
+            invalidate_ooda_cursor(&tx, &session_id)?;
+            if table_exists(&tx, "session_events_fts") {
+                let _ = tx.execute(
                     "DELETE FROM session_events_fts WHERE event_id = ?1",
                     [event_id],
                 );
             }
-            recompute_message_count(&conn, &session_id)?;
-            Ok(())
+            recompute_message_count(&tx, &session_id)?;
+            tx.commit().map_err(sql_error)
         })
         .await
         .map_err(join_error)?
@@ -1013,20 +1021,26 @@ impl StateStore {
         let db_path = self.db_path.clone();
         let session_id = session_id.to_string();
         tokio::task::spawn_blocking(move || -> io::Result<usize> {
-            let conn = open_connection(&db_path)?;
-            let removed = conn
+            let mut conn = open_connection(&db_path)?;
+            let tx = conn.transaction().map_err(sql_error)?;
+            let removed = tx
                 .execute(
                     "DELETE FROM session_events WHERE session_id = ?1 AND id > ?2",
                     params![session_id, event_id],
                 )
                 .map_err(sql_error)?;
-            if table_exists(&conn, "session_events_fts") {
-                let _ = conn.execute(
+            if removed == 0 {
+                return Ok(0);
+            }
+            invalidate_ooda_cursor(&tx, &session_id)?;
+            if table_exists(&tx, "session_events_fts") {
+                let _ = tx.execute(
                     "DELETE FROM session_events_fts WHERE session_id = ?1 AND CAST(event_id AS INTEGER) > ?2",
                     params![session_id, event_id],
                 );
             }
-            recompute_message_count(&conn, &session_id)?;
+            recompute_message_count(&tx, &session_id)?;
+            tx.commit().map_err(sql_error)?;
             Ok(removed)
         })
         .await
@@ -1267,6 +1281,18 @@ impl StateStore {
         .await
         .map_err(join_error)?
     }
+}
+
+fn invalidate_ooda_cursor(conn: &Connection, session_id: &str) -> io::Result<()> {
+    // A plan derived from a changed transcript must not resume on the next turn.
+    conn.execute(
+        "UPDATE session_context_snapshots SET snapshot_json = json_remove(snapshot_json, '$.ooda')
+         WHERE session_id = ?1 AND CASE WHEN json_valid(snapshot_json)
+             THEN json_type(snapshot_json, '$.ooda') END IS NOT NULL",
+        [session_id],
+    )
+    .map_err(sql_error)?;
+    Ok(())
 }
 
 fn recompute_message_count(conn: &Connection, session_id: &str) -> io::Result<()> {
@@ -1554,6 +1580,67 @@ fn run_migrations(conn: &Connection) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{fts_query_string, FTS_MAX_TERMS};
+
+    #[tokio::test]
+    async fn transcript_changes_invalidate_only_the_affected_ooda_cursor() -> std::io::Result<()> {
+        use crate::session::{SessionMessage, SessionStore};
+        use serde_json::json;
+
+        let temp = tempfile::tempdir()?;
+        let sessions = SessionStore::new(temp.path().join("sessions")).await?;
+        let snapshot = json!({"summary":"keep", "ooda":{"current":{"id":2}}});
+        let other = SessionStore::new_session_id();
+        sessions
+            .append(&other, &SessionMessage::user("other".into()))
+            .await?;
+        sessions
+            .save_snapshot(&other, "other", Some(snapshot.clone()))
+            .await?;
+        let foreign_id = sessions.load_with_ids(&other).await?[0].0;
+
+        for change in ["edit", "delete", "truncate"] {
+            let id = SessionStore::new_session_id();
+            sessions
+                .append(&id, &SessionMessage::user("task".into()))
+                .await?;
+            sessions
+                .append(&id, &SessionMessage::assistant("answer".into()))
+                .await?;
+            sessions
+                .save_snapshot(&id, "keep", Some(snapshot.clone()))
+                .await?;
+            let events = sessions.load_with_ids(&id).await?;
+            sessions.delete_message(&id, foreign_id).await?;
+            assert_eq!(sessions.truncate_after(&id, events[1].0).await?, 0);
+            assert_eq!(
+                sessions
+                    .latest_snapshot(&id)
+                    .await?
+                    .unwrap()
+                    .snapshot_json
+                    .as_ref(),
+                Some(&snapshot)
+            );
+            match change {
+                "edit" => sessions.edit_message(events[0].0, "new task").await?,
+                "delete" => sessions.delete_message(&id, events[0].0).await?,
+                _ => assert_eq!(sessions.truncate_after(&id, events[0].0).await?, 1),
+            }
+            let saved = sessions.latest_snapshot(&id).await?.unwrap();
+            assert_eq!(saved.text, "keep");
+            assert_eq!(saved.snapshot_json, Some(json!({"summary":"keep"})));
+        }
+        assert_eq!(sessions.load(&other).await?.len(), 1);
+        assert_eq!(
+            sessions
+                .latest_snapshot(&other)
+                .await?
+                .unwrap()
+                .snapshot_json,
+            Some(snapshot)
+        );
+        Ok(())
+    }
 
     #[test]
     fn fts_query_is_deduplicated_and_capped() {
