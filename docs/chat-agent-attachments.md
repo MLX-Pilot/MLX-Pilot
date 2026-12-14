@@ -11,3 +11,9 @@ Em modelos com visão, use **+**, Ctrl+V no Windows, Cmd+V no macOS ou arraste o
 - **Strata** — Use **Ativar visão** para preparar o componente do Qwen4. A primeira ativação pode baixar o arquivo ou recarregar o modelo. O uso de VRAM aumenta com o componente visual, a resolução das imagens e o contexto.
 - **llama.cpp e Ollama** — O llama.cpp precisa do GGUF e do projetor visual correspondente. O Ollama fornece a capacidade de visão pelo catálogo do próprio servidor.
 - **Destinos remotos** — O transporte de anexos desta versão é local. Ao mudar de destino, mantenha os arquivos em uma conversa com um motor compatível.
+
+## Qwen4 Compact com visão no Windows
+
+Se o motor CUDA encerrar durante a carga por falha ao fixar a RAM dos especialistas, o Strata gerenciado tenta iniciar uma única vez com até 3,5 GiB de VRAM e 2 GiB de RAM para os especialistas. Esses limites cobrem apenas essa parte do modelo. O motor pode buscar pesos no disco, o que aumenta a latência. O contexto solicitado e a visão precisam ser confirmados antes de liberar o chat.
+
+A recuperação usa um perfil temporário, respeita configurações manuais e não repete mensagens ou chamadas de ferramentas. O campo `launch_profile.expert_budget` de `GET /runtime/strata` identifica a recuperação. O perfil usa uma chave própria para benchmarks de drafting. Uma nova inicialização começa com a configuração normal.

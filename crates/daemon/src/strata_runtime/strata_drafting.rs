@@ -1,4 +1,4 @@
-use super::LaunchProfile;
+use super::{ExpertBudget, LaunchProfile};
 use mlx_hardware_fit::HardwareProfile;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -67,6 +67,31 @@ impl Default for Decision {
 }
 
 impl Decision {
+    pub(super) fn with_expert_budget(
+        mut self,
+        root: &Path,
+        budget: ExpertBudget,
+        cfg: &Value,
+    ) -> Result<Self, String> {
+        self.fingerprint = self.fingerprint.map(|key| {
+            format!(
+                "{:x}",
+                Sha256::digest(json!([key, budget]).to_string().as_bytes())
+            )
+        });
+        // Manual settings apply to the entire start, but a benchmark only fits one memory layout.
+        if matches!(self.source, "benchmark" | "upstream_auto") {
+            return choose(
+                root,
+                Drafting::Auto,
+                self.fingerprint,
+                self.dflash2_candidate,
+                cfg,
+            );
+        }
+        Ok(self)
+    }
+
     pub(super) fn verify(&self, requested: u32, actual: Option<u32>) -> Result<(), String> {
         if self.source == "benchmark" && actual != Some(requested) {
             return Err("Strata changed the benchmark context. Remove the stale cache entry or choose a mode manually.".into());
@@ -121,7 +146,7 @@ fn read_mode(path: &Path, key: &str) -> Result<Option<Drafting>, String> {
     Ok(cache.entries.get(key).copied())
 }
 
-fn custom_args(cfg: &Value) -> bool {
+pub(super) fn custom_args(cfg: &Value) -> bool {
     match &cfg["user_args"] {
         Value::Null => false,
         Value::Array(args) => !args.is_empty(),
@@ -395,6 +420,7 @@ mod tests {
             configured_drafting: None,
             configured_loop: false,
             configured_vision: false,
+            expert_budget: None,
         }
     }
 
@@ -467,6 +493,42 @@ mod tests {
         assert_ne!(Some(original), key(&visual));
         fs::remove_file(&sidecar).unwrap();
         assert_eq!(key(&visual), None);
+    }
+
+    #[test]
+    fn memory_recovery_preserves_manual_selection_and_separates_benchmarks() {
+        let dir = tempfile::tempdir().unwrap();
+        let limited = |source| {
+            Decision {
+                mode: Drafting::Mtp,
+                source,
+                fingerprint: Some("normal".into()),
+                ..Decision::default()
+            }
+            .with_expert_budget(
+                dir.path(),
+                ExpertBudget::for_host(32649).unwrap(),
+                &json!({}),
+            )
+            .unwrap()
+        };
+        let recovered = limited("benchmark");
+        assert_eq!(recovered.source, "upstream_auto");
+        assert_eq!(recovered.mode, Drafting::Auto);
+        let key = recovered.fingerprint.unwrap();
+        assert_ne!(key, "normal");
+        fs::write(
+            dir.path().join("drafting-benchmarks.json"),
+            json!({"schema":1,"entries":{(key.as_str()):"off"}}).to_string(),
+        )
+        .unwrap();
+        assert_eq!(limited("benchmark").mode, Drafting::Off);
+        for source in ["manual", "manual_override", "profile"] {
+            let d = limited(source);
+            assert_eq!(d.fingerprint.as_ref(), Some(&key));
+            assert_eq!(d.source, source);
+            assert_eq!(d.mode, Drafting::Mtp);
+        }
     }
 
     #[test]

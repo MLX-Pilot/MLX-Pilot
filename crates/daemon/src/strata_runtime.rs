@@ -97,9 +97,54 @@ struct LaunchProfile {
     configured_drafting: Option<&'static str>,
     configured_loop: bool,
     configured_vision: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    expert_budget: Option<ExpertBudget>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+struct ExpertBudget {
+    vram_budget_gib: f64,
+    ram_reserve_mib: u64,
+}
+
+impl ExpertBudget {
+    fn for_host(ram_mib: u64) -> Option<Self> {
+        // Control accepts a physical RAM reserve. Leave 2 GiB for the 1,616 MiB SSD ring and hot experts.
+        Some(Self {
+            // The first CUDA image temporarily needs two copies of the vision weights.
+            vram_budget_gib: 3.5,
+            ram_reserve_mib: ram_mib.checked_sub(2048).filter(|v| *v > 0)?,
+        })
+    }
+
+    fn configure(self, cfg: &mut Value) {
+        cfg["user_args"] = serde_json::json!([
+            "--vram-budget",
+            self.vram_budget_gib.to_string(),
+            "--ram-reserve-mib",
+            self.ram_reserve_mib.to_string()
+        ]);
+    }
 }
 
 impl LaunchProfile {
+    fn can_limit_experts(&self, cfg: &Value) -> bool {
+        self.expert_budget.is_none()
+            && self.configured_vision
+            && self.family == "qwen4-35b-a3b"
+            && self.variant == "Compact"
+            && cfg["exe"] == "component:strata-q4-lite/strata-q4-lite"
+            && cfg["backend"].as_str().unwrap_or("cuda") == "cuda"
+            && cfg["memory_guard"] != false
+            && !strata_drafting::custom_args(cfg)
+            && cfg["args"].as_array().is_some_and(|args| {
+                args.iter().all(|arg| {
+                    arg.as_str()
+                        .is_some_and(|a| !a.starts_with("--ram-") && !a.starts_with("--vram-"))
+                })
+            })
+    }
+
     fn from_generated(selection: &ImportModel, context: u32, profile: &Value) -> Self {
         let arg = |flag: &str| {
             profile["args"]
@@ -148,6 +193,7 @@ impl LaunchProfile {
             configured_ple,
             configured_drafting,
             configured_loop: profile["qwen4_loop"].is_string(),
+            expert_budget: None,
             configured_vision: profile["args"]
                 .as_array()
                 .is_some_and(|args| args.iter().any(|arg| arg == "--vision"))
@@ -711,7 +757,7 @@ impl StrataRuntime {
             }
         }
         let prepare_started = Instant::now();
-        let mut profile = self
+        let prepared = self
             .prepare_profile(
                 &selection,
                 &profile_dir,
@@ -722,146 +768,211 @@ impl StrataRuntime {
             )
             .await?;
         let profile_prepare_duration_ms = prepare_started.elapsed().as_millis() as u64;
-        let mut generated = tokio::fs::read(&profile)
+        let mut config = tokio::fs::read(&prepared)
             .await
             .ok()
-            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .unwrap_or_default();
         let mut decision = Decision::default();
         if qwen4 {
-            let config = generated
-                .as_mut()
-                .filter(|cfg| cfg.is_object())
-                .ok_or_else(|| unavailable("Invalid generated Strata profile"))?;
-            if let Some(previous) = &saved {
-                strata_drafting::restore_preferences(previous, config);
+            if !config.is_object() {
+                return Err(unavailable("Invalid generated Strata profile"));
             }
-            let launch = LaunchProfile::from_generated(&selection, context, config);
+            if let Some(previous) = &saved {
+                strata_drafting::restore_preferences(previous, &mut config);
+            }
+            let launch = LaunchProfile::from_generated(&selection, context, &config);
             decision = tokio::select! {
                 _ = token.cancelled() => return Err(cancelled()),
-                result = strata_drafting::decide(&self.root, &model, &launch, config, requested_drafting) =>
+                result = strata_drafting::decide(&self.root, &model, &launch, &config, requested_drafting) =>
                     result.map_err(|details| ProviderError::InvalidRequest { details })?,
             };
-            if saved.is_some() || decision.mode != Drafting::Auto {
+        }
+        let engine_log = prepared.with_extension("log");
+        let reasoning_template = self.profile_reasoning_template(&config).await;
+        let mut expert_budget: Option<ExpertBudget> = None;
+        let mut first_spawn = None;
+        loop {
+            if token.is_cancelled() {
+                return Err(cancelled());
+            }
+            let mut profile = prepared.clone();
+            let mut generated = config.clone();
+            if saved.is_some() || decision.mode != Drafting::Auto || expert_budget.is_some() {
                 // Only the disposable copy is passed to serve. Keep Control's profile intact.
-                decision.mode.configure(config);
+                decision.mode.configure(&mut generated);
+                if let Some(budget) = expert_budget {
+                    budget.configure(&mut generated);
+                }
                 profile = directory.path().join("drafting-profile.json");
-                let bytes = serde_json::to_vec(config).map_err(|e| unavailable(e.to_string()))?;
+                let bytes =
+                    serde_json::to_vec(&generated).map_err(|e| unavailable(e.to_string()))?;
                 tokio::fs::write(&profile, bytes)
                     .await
-                    .map_err(io_error("Write drafting profile"))?;
+                    .map_err(io_error("Write Strata launch profile"))?;
             }
-        }
-        let launch_profile = LaunchProfile::from_generated(
-            &selection,
-            context,
-            generated.as_ref().unwrap_or(&Value::Null),
-        );
-        if vision && !launch_profile.configured_vision {
-            return Err(unavailable(
-                "Strata Control did not enable the verified vision component",
-            ));
-        }
-        let reasoning_template = self
-            .profile_reasoning_template(generated.as_ref().unwrap_or(&Value::Null))
-            .await;
-        let ready = directory.path().join("ready.json");
-        let port = loopback_port()?;
-        let base_url = format!("http://127.0.0.1:{port}");
-        let key = uuid::Uuid::new_v4().simple().to_string();
-        let mut serve = self.command("strata.py", directory.path())?;
-        serve
-            .arg("serve")
-            .arg("--profile")
-            .arg(&profile)
-            .args([
-                "--host",
-                "127.0.0.1",
-                "--port",
-                &port.to_string(),
-                "--parallel",
-                &STRATA_PARALLEL.to_string(),
-                "--max-queue",
-                "4",
-                "--queue-timeout",
-                "60",
-                "--offline",
-                "--shutdown-timeout",
-                "10",
-                "--output",
-                "jsonl",
-            ])
-            .arg("--ready-file")
-            .arg(&ready)
-            .env("STRATA_API_KEY", &key)
-            .stdout(logfile(&directory.path().join("stdout.log"))?)
-            .stderr(logfile(&directory.path().join("stderr.log"))?);
-        let serve_started = Instant::now();
-        let mut child = serve.spawn().map_err(io_error("Start Strata server"))?;
-        // Windows can exit the desktop before Tokio drops the Control process and its engine.
-        #[cfg(windows)]
-        let job = mlx_ollama_core::windows_job::attach_kill_on_close_job(&child)?;
-        let ready_model = tokio::select! {
-            _ = token.cancelled() => Err(cancelled()),
-            result = wait_ready(&mut child, &ready, &base_url, &key) => result,
-        };
-        match ready_model {
-            Ok((model_id, actual_context)) => {
-                let model_load_duration_ms = serve_started.elapsed().as_millis() as u64;
-                if vision {
-                    let result = async {
-                        let client = local_client()?;
-                        let props =
-                            model_properties(&client, &base_url, Some(&key), "/props").await?;
-                        if !confirmed_visual_input(&client, &base_url, Some(&key), &props, true)
-                            .await?
-                        {
-                            return Err(unavailable("The loaded Strata engine cannot read images"));
+            let mut launch_profile = LaunchProfile::from_generated(&selection, context, &generated);
+            launch_profile.expert_budget = expert_budget;
+            if vision && !launch_profile.configured_vision {
+                return Err(unavailable(
+                    "Strata Control did not enable the verified vision component",
+                ));
+            }
+            let ready = directory.path().join("ready.json");
+            let port = loopback_port()?;
+            let base_url = format!("http://127.0.0.1:{port}");
+            let key = uuid::Uuid::new_v4().simple().to_string();
+            let mut serve = self.command("strata.py", directory.path())?;
+            serve
+                .arg("serve")
+                .arg("--profile")
+                .arg(&profile)
+                .args([
+                    "--host",
+                    "127.0.0.1",
+                    "--port",
+                    &port.to_string(),
+                    "--parallel",
+                    &STRATA_PARALLEL.to_string(),
+                    "--max-queue",
+                    "4",
+                    "--queue-timeout",
+                    "60",
+                    "--offline",
+                    "--shutdown-timeout",
+                    "10",
+                    "--output",
+                    "jsonl",
+                ])
+                .arg("--ready-file")
+                .arg(&ready)
+                .env("STRATA_API_KEY", &key)
+                .stdout(logfile(&directory.path().join("stdout.log"))?)
+                .stderr(logfile(&directory.path().join("stderr.log"))?);
+            let log_offset = if cfg!(windows) && launch_profile.can_limit_experts(&generated) {
+                match std::fs::metadata(&engine_log) {
+                    Ok(meta) if meta.is_file() => Some(meta.len()),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => Some(0),
+                    _ => None,
+                }
+            } else {
+                None
+            };
+            let serve_started = *first_spawn.get_or_insert_with(Instant::now);
+            if token.is_cancelled() {
+                return Err(cancelled());
+            }
+            let mut child = serve.spawn().map_err(io_error("Start Strata server"))?;
+            // Windows can exit the desktop before Tokio drops the Control process and its engine.
+            #[cfg(windows)]
+            let job = mlx_ollama_core::windows_job::attach_kill_on_close_job(&child)?;
+            let ready_model = tokio::select! {
+                _ = token.cancelled() => Err(cancelled()),
+                result = wait_ready(&mut child, &ready, &base_url, &key) => result,
+            };
+            match ready_model {
+                Ok((model_id, actual_context)) => {
+                    let model_load_duration_ms = serve_started.elapsed().as_millis() as u64;
+                    if vision {
+                        if actual_context != Some(context) {
+                            let _ = stop_child(&mut child).await;
+                            return Err(unavailable(
+                                "Strata did not confirm the requested vision context",
+                            ));
                         }
-                        Ok(())
+                        let result = async {
+                            let client = local_client()?;
+                            let props =
+                                model_properties(&client, &base_url, Some(&key), "/props").await?;
+                            if !confirmed_visual_input(&client, &base_url, Some(&key), &props, true)
+                                .await?
+                            {
+                                return Err(unavailable(
+                                    "The loaded Strata engine cannot read images",
+                                ));
+                            }
+                            Ok(())
+                        }
+                        .await;
+                        if let Err(error) = result {
+                            let _ = stop_child(&mut child).await;
+                            return Err(log_error(
+                                error,
+                                &directory.path().join("stderr.log"),
+                                &key,
+                            ));
+                        }
                     }
-                    .await;
-                    if let Err(error) = result {
-                        let _ = stop_child(&mut child).await;
-                        return Err(log_error(error, &directory.path().join("stderr.log"), &key));
+                    if qwen4 {
+                        if let Some((mode, generation)) =
+                            strata_drafting::effective(&base_url, &key).await
+                        {
+                            decision.effective = Some(mode);
+                            decision.engine_generation = generation;
+                        }
+                        if let Err(message) = decision.verify(context, actual_context) {
+                            let _ = stop_child(&mut child).await;
+                            return Err(unavailable(message));
+                        }
                     }
-                }
-                if qwen4 {
-                    if let Some((mode, generation)) =
-                        strata_drafting::effective(&base_url, &key).await
-                    {
-                        decision.effective = Some(mode);
-                        decision.engine_generation = generation;
-                    }
-                    if let Err(message) = decision.verify(context, actual_context) {
-                        let _ = stop_child(&mut child).await;
-                        return Err(unavailable(message));
-                    }
-                }
-                info!(%model_id, ?actual_context, ?launch_profile, profile_prepare_duration_ms,
+                    info!(%model_id, ?actual_context, ?launch_profile, profile_prepare_duration_ms,
                     serve_readiness_duration_ms = model_load_duration_ms, "Managed Strata is ready");
-                Ok(OwnedServer {
-                    child,
-                    #[cfg(windows)]
-                    _job: job,
-                    model,
-                    model_id,
-                    context: actual_context,
-                    requested_context: context,
-                    base_url,
-                    key,
-                    profile_prepare_duration_ms,
-                    model_load_duration_ms,
-                    launch_profile,
-                    reasoning_template,
-                    requested_drafting,
-                    decision,
-                    _directory: directory,
-                })
-            }
-            Err(error) => {
-                warn!(%error, "Managed Strata failed to start");
-                let _ = stop_child(&mut child).await;
-                Err(log_error(error, &directory.path().join("stderr.log"), &key))
+                    return Ok(OwnedServer {
+                        child,
+                        #[cfg(windows)]
+                        _job: job,
+                        model,
+                        model_id,
+                        context: actual_context,
+                        requested_context: context,
+                        base_url,
+                        key,
+                        profile_prepare_duration_ms,
+                        model_load_duration_ms,
+                        launch_profile,
+                        reasoning_template,
+                        requested_drafting,
+                        decision,
+                        _directory: directory,
+                    });
+                }
+                Err(error) => {
+                    let exited = child
+                        .try_wait()
+                        .ok()
+                        .flatten()
+                        .is_some_and(|status| !status.success());
+                    let _ = stop_child(&mut child).await;
+                    if token.is_cancelled() {
+                        return Err(cancelled());
+                    }
+                    if exited
+                        && !ready.exists()
+                        && log_offset.is_some_and(|offset| pin_failure(&engine_log, offset))
+                    {
+                        let hardware = tokio::select! {
+                            _ = token.cancelled() => return Err(cancelled()),
+                            result = mlx_hardware_fit::detect_system(false) => result.ok(),
+                        };
+                        if let Some(budget) =
+                            hardware.and_then(|h| ExpertBudget::for_host((h.ram_gb * 1024.) as u64))
+                        {
+                            warn!(%error, ?budget, context, "Strata failed to pin expert RAM. Retrying startup once with SSD-backed experts");
+                            decision = decision
+                                .with_expert_budget(&self.root, budget, &config)
+                                .map_err(|details| ProviderError::InvalidRequest { details })?;
+                            expert_budget = Some(budget);
+                            continue;
+                        }
+                    }
+                    warn!(%error, "Managed Strata failed to start");
+                    let error = log_error(error, &directory.path().join("stderr.log"), &key);
+                    return Err(if expert_budget.is_some() {
+                        unavailable(format!("Strata could not pin expert RAM and the SSD-backed start also failed: {error}"))
+                    } else {
+                        error
+                    });
+                }
             }
         }
     }
@@ -1260,17 +1371,26 @@ fn logfile(path: &Path) -> Result<Stdio, ProviderError> {
         .map_err(io_error("Open Strata log file"))
 }
 
-fn log_error(error: ProviderError, path: &Path, key: &str) -> ProviderError {
-    use std::io::{Read, Seek};
-    let snippet = (|| -> io::Result<String> {
+fn pin_failure(path: &Path, offset: u64) -> bool {
+    log_tail(path, offset, 8192)
+        .lines()
+        .any(|line| line.starts_with("elastic experts: the driver could not pin RAM for "))
+}
+
+fn log_tail(path: &Path, offset: u64, limit: u64) -> String {
+    (|| -> io::Result<String> {
         let mut file = std::fs::File::open(path)?;
         let len = file.metadata()?.len();
-        file.seek(io::SeekFrom::Start(len.saturating_sub(2048)))?;
+        file.seek(SeekFrom::Start(len.saturating_sub(limit).max(offset)))?;
         let mut buf = Vec::new();
-        file.take(2048).read_to_end(&mut buf)?;
+        file.take(limit).read_to_end(&mut buf)?;
         Ok(String::from_utf8_lossy(&buf).trim().to_owned())
     })()
-    .unwrap_or_default();
+    .unwrap_or_default()
+}
+
+fn log_error(error: ProviderError, path: &Path, key: &str) -> ProviderError {
+    let snippet = log_tail(path, 0, 2048);
     if snippet.is_empty() {
         error
     } else {
@@ -1394,6 +1514,72 @@ mod tests {
         }
         model.family = "inkling-2-mini".into();
         assert!(model.qwen4_setup_args(Drafting::Auto).is_empty());
+    }
+
+    #[test]
+    fn pin_failure_ignores_old_logs_and_nonfatal_shrinks() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = dir.path().join("strata-compact.log");
+        let fatal =
+            "elastic experts: the driver could not pin RAM for the ring of the SSD tier (1616 MiB)";
+        assert!(!pin_failure(&log, 0));
+        std::fs::write(&log, format!("{fatal}\n")).unwrap();
+        let offset = log.metadata().unwrap().len();
+        let other = "q4lite tier: pinning 1364 MiB of RAM failed for the RAM tier\nEngineDied";
+        use std::io::Write;
+        let mut file = std::fs::OpenOptions::new().append(true).open(&log).unwrap();
+        writeln!(file, "{other}").unwrap();
+        assert!(!pin_failure(&log, offset));
+        writeln!(file, "{fatal}\r\nmodel Qwen4").unwrap();
+        assert!(pin_failure(&log, offset));
+    }
+
+    #[test]
+    fn expert_budget_is_one_shot_and_preserves_manual_memory_settings() {
+        let model = ImportModel {
+            family: "qwen4-35b-a3b".into(),
+            variant: "Compact".into(),
+            source: PathBuf::new(),
+            custom: false,
+        };
+        let cfg = json!({
+            "exe":"component:strata-q4-lite/strata-q4-lite",
+            "args":["--max-ctx", "8192", "--vision", "visual.strata", "--kv", "int8"],
+            "drafting":"off"
+        });
+        let mut launch = LaunchProfile::from_generated(&model, 8192, &cfg);
+        assert!(launch.can_limit_experts(&cfg));
+        for (key, value) in [
+            ("user_args", json!(["--ram-reserve-mib", "20000"])),
+            (
+                "args",
+                json!(["--vision", "visual.strata", "--vram-budget=6"]),
+            ),
+            ("args", json!(["--vram-reserve", "2048"])),
+            ("backend", json!("metal")),
+            ("memory_guard", json!(false)),
+            ("exe", json!("other")),
+        ] {
+            let mut manual = cfg.clone();
+            manual[key] = value;
+            assert!(!launch.can_limit_experts(&manual));
+        }
+        launch.configured_vision = false;
+        assert!(!launch.can_limit_experts(&cfg));
+        launch.configured_vision = true;
+        assert!(ExpertBudget::for_host(2048).is_none());
+        let budget = ExpertBudget::for_host(32649).unwrap();
+        launch.expert_budget = Some(budget);
+        assert!(!launch.can_limit_experts(&cfg));
+        let mut copy = cfg.clone();
+        budget.configure(&mut copy);
+        assert_eq!(
+            copy["user_args"],
+            json!(["--vram-budget", "3.5", "--ram-reserve-mib", "30601"])
+        );
+        assert_eq!(copy["args"], cfg["args"]);
+        assert_eq!(copy["drafting"], cfg["drafting"]);
+        assert!(cfg.get("user_args").is_none());
     }
 
     #[test]
