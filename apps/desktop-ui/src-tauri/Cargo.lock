@@ -2977,6 +2977,7 @@ version = "0.1.5"
 dependencies = [
  "async-trait",
  "mlx-ollama-core",
+ "serde_json",
  "tokio",
  "tracing",
 ]

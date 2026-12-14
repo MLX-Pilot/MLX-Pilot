@@ -17,6 +17,7 @@ use tokio::task;
 use tokio::time::sleep;
 use tracing::{debug, info, warn};
 
+mod metadata;
 mod provision;
 use provision::EngineVariant;
 
@@ -69,6 +70,7 @@ pub struct LlamaCppProvider {
     client: reqwest::Client,
     state: Arc<Mutex<ServerState>>,
     binary: Arc<OnceCell<String>>,
+    reasoning_templates: Arc<metadata::TemplateCache>,
 }
 
 /// Keep exclusive ownership of the server until the HTTP body closes.
@@ -99,6 +101,7 @@ impl LlamaCppProvider {
             client,
             state: Arc::new(Mutex::new(ServerState::default())),
             binary: Arc::new(OnceCell::new()),
+            reasoning_templates: Arc::default(),
         }
     }
 
@@ -516,6 +519,70 @@ impl LlamaCppProvider {
             .unwrap_or(false)
     }
 
+    /// The GGUF name and embedded template, without loading weights or contacting the server.
+    pub async fn reasoning_template(
+        &self,
+        model_id: &str,
+    ) -> Option<(Option<String>, Option<String>)> {
+        if !self.cfg.auto_start {
+            return None;
+        }
+        if self.cfg.extra_args.iter().any(|arg| {
+            matches!(
+                arg.split('=').next(),
+                Some(
+                    "-m" | "--model"
+                        | "--hf-repo"
+                        | "-hf"
+                        | "-hfr"
+                        | "--hf-file"
+                        | "-hff"
+                        | "--model-url"
+                        | "-mu"
+                        | "--chat-template"
+                        | "--chat-template-file"
+                        | "--chat-template-kwargs"
+                        | "--override-kv"
+                        | "--no-jinja"
+                        | "--reasoning"
+                        | "-rea"
+                        | "--reasoning-format"
+                        | "--reasoning-budget"
+                        | "--skip-chat-parsing"
+                )
+            )
+        }) || [
+            "LLAMA_ARG_MODEL",
+            "LLAMA_ARG_HF_REPO",
+            "LLAMA_ARG_HF_FILE",
+            "LLAMA_ARG_MODEL_URL",
+            "LLAMA_ARG_CHAT_TEMPLATE",
+            "LLAMA_ARG_CHAT_TEMPLATE_FILE",
+            "LLAMA_ARG_CHAT_TEMPLATE_KWARGS",
+            "LLAMA_ARG_JINJA",
+            "LLAMA_ARG_REASONING",
+            "LLAMA_ARG_THINK",
+            "LLAMA_ARG_THINK_BUDGET",
+            "LLAMA_ARG_SKIP_CHAT_PARSING",
+        ]
+        .iter()
+        .any(|variable| std::env::var_os(variable).is_some())
+        {
+            return Some((None, None));
+        }
+        let path = self.resolve_model_path(model_id).await.ok()?;
+        if metadata::is_sidecar(&path) {
+            return Some((None, None));
+        }
+        let cache = self.reasoning_templates.clone();
+        Some(
+            task::spawn_blocking(move || cache.read(path))
+                .await
+                .ok()?
+                .unwrap_or_default(),
+        )
+    }
+
     async fn resolve_model_path(&self, model_id: &str) -> Result<PathBuf, ProviderError> {
         let trimmed = model_id.trim();
         if trimmed.is_empty() {
@@ -660,26 +727,18 @@ async fn read_response(response: reqwest::Response) -> Result<String, ProviderEr
     })
 }
 
-#[async_trait]
-impl ModelProvider for LlamaCppProvider {
-    fn provider_id(&self) -> &'static str {
-        "llamacpp"
-    }
-
-    async fn list_models(&self) -> Result<Vec<ModelDescriptor>, ProviderError> {
-        if !self.cfg.models_dir.exists() {
-            std::fs::create_dir_all(&self.cfg.models_dir).map_err(|source| ProviderError::Io {
-                context: format!(
-                    "creating models directory {}",
-                    self.cfg.models_dir.display()
-                ),
+impl LlamaCppProvider {
+    pub async fn list_models_in(&self, root: &Path) -> Result<Vec<ModelDescriptor>, ProviderError> {
+        if !root.exists() {
+            std::fs::create_dir_all(root).map_err(|source| ProviderError::Io {
+                context: format!("creating models directory {}", root.display()),
                 source,
             })?;
             return Ok(Vec::new());
         }
 
-        let models_dir = self.cfg.models_dir.clone();
-        let files = task::spawn_blocking(move || discover_model_files(&models_dir, "gguf"))
+        let root = root.to_owned();
+        let files = task::spawn_blocking(move || discover_model_files(&root, "gguf"))
             .await
             .map_err(|error| ProviderError::Io {
                 context: "joining llama.cpp model discovery task".to_string(),
@@ -696,7 +755,12 @@ impl ModelProvider for LlamaCppProvider {
                 let id = path
                     .strip_prefix(&self.cfg.models_dir)
                     .map(|value| value.display().to_string())
-                    .unwrap_or_else(|_| path.display().to_string());
+                    .unwrap_or_else(|_| {
+                        path.canonicalize()
+                            .unwrap_or_else(|_| path.clone())
+                            .display()
+                            .to_string()
+                    });
 
                 let name = path
                     .file_name()
@@ -719,6 +783,17 @@ impl ModelProvider for LlamaCppProvider {
 
         models.sort_by_key(|left| left.name.to_lowercase());
         Ok(models)
+    }
+}
+
+#[async_trait]
+impl ModelProvider for LlamaCppProvider {
+    fn provider_id(&self) -> &'static str {
+        "llamacpp"
+    }
+
+    async fn list_models(&self) -> Result<Vec<ModelDescriptor>, ProviderError> {
+        self.list_models_in(&self.cfg.models_dir).await
     }
 
     async fn chat(&self, request: ChatRequest) -> Result<ChatResponse, ProviderError> {
@@ -831,9 +906,7 @@ fn collect_model_files(
             .unwrap_or_default()
             .to_ascii_lowercase();
         let companion = match extension {
-            "gguf" => ["mmproj", "mtp-", "dspark", "imatrix", "qwen4-35b-a3b-ple-"]
-                .iter()
-                .any(|prefix| name.starts_with(prefix)),
+            "gguf" => metadata::is_sidecar(path),
             "strata" => name.contains("vision") || name.contains("engram"),
             _ => false,
         };

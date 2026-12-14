@@ -1131,13 +1131,15 @@ async fn update_config(Json(new_config): Json<AppConfig>) -> Result<Json<AppConf
 async fn list_models(
     State(state): State<AppState>,
 ) -> Result<Json<Vec<reasoning::ChatModel>>, AppError> {
+    use futures_util::{stream, StreamExt as _};
+
     let models = list_chat_models(&state)
         .await?
         .into_iter()
         .map(annotate_agent_model_compatibility)
-        .map(|model| state.chat_model(model))
-        .collect();
-    Ok(Json(models))
+        .map(|model| state.chat_model(model));
+    let listed = futures_util::StreamExt::collect(stream::iter(models).buffered(8)).await;
+    Ok(Json(listed))
 }
 
 async fn list_models_all(
@@ -2242,22 +2244,46 @@ fn spawn_llamacpp_stream(
     rx
 }
 
+impl AppState {
+    async fn list_mlx_models(&self) -> Result<Vec<ModelDescriptor>, ProviderError> {
+        let mut models = self.mlx_provider.list_models().await?;
+        let downloads = self.catalog.downloads_root();
+        if downloads != self.mlx_provider.config().models_dir {
+            match self.mlx_provider.list_models_in(downloads).await {
+                Ok(downloaded) => models.extend(downloaded),
+                Err(error) => warn!("could not list downloaded MLX models: {error}"),
+            }
+        }
+        Ok(models)
+    }
+
+    async fn list_llamacpp_models(&self) -> Result<Vec<ModelDescriptor>, ProviderError> {
+        let mut models = self.llamacpp_provider.list_models().await?;
+        let downloads = self.catalog.downloads_root();
+        if downloads != self.llamacpp_provider.config().models_dir {
+            match self.llamacpp_provider.list_models_in(downloads).await {
+                Ok(downloaded) => models.extend(downloaded),
+                Err(error) => warn!("could not list downloaded llama.cpp models: {error}"),
+            }
+        }
+        Ok(models)
+    }
+}
+
 async fn list_chat_models(state: &AppState) -> Result<Vec<ModelDescriptor>, ProviderError> {
     match state.provider_mode {
-        LocalProviderMode::Mlx => state.mlx_provider.list_models().await,
-        LocalProviderMode::Llamacpp => state.llamacpp_provider.list_models().await,
+        LocalProviderMode::Mlx => state.list_mlx_models().await,
+        LocalProviderMode::Llamacpp => state.list_llamacpp_models().await,
         LocalProviderMode::Ollama => Ok(state.ollama_provider.cached_models().await),
         LocalProviderMode::Auto => {
             let mlx_future = async {
                 if cfg!(target_os = "windows") {
                     return Ok(Ok(Vec::new()));
                 }
-                tokio::time::timeout(Duration::from_secs(3), state.mlx_provider.list_models()).await
+                tokio::time::timeout(Duration::from_secs(3), state.list_mlx_models()).await
             };
-            let llamacpp_future = tokio::time::timeout(
-                Duration::from_secs(3),
-                state.llamacpp_provider.list_models(),
-            );
+            let llamacpp_future =
+                tokio::time::timeout(Duration::from_secs(3), state.list_llamacpp_models());
             let (mlx_result, llamacpp_result, ollama_models, strata_models) = tokio::join!(
                 mlx_future,
                 llamacpp_future,
@@ -2505,7 +2531,9 @@ async fn chat_with_routing(
 
 async fn route_chat(state: &AppState, request: &ChatRequest) -> Result<RoutedModel, ProviderError> {
     let routed = route_model_request(state, &request.model_id).await?;
-    state.validate_effort(&routed, request.options.reasoning_effort)?;
+    state
+        .validate_effort(&routed, request.options.reasoning_effort)
+        .await?;
     Ok(routed)
 }
 

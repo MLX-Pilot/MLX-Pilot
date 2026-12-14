@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -7,6 +8,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use fs2::FileExt;
+use futures_util::{stream, StreamExt};
 #[cfg(windows)]
 use mlx_ollama_core::windows_job::attach_kill_on_close_job;
 use mlx_ollama_core::ProviderError;
@@ -19,7 +21,7 @@ use tokio::time::sleep;
 use tracing::{info, warn};
 use uuid::Uuid;
 
-use crate::silence_console;
+use crate::{silence_console, OllamaModel, OllamaReasoning, OllamaShowResponse};
 
 mod amx;
 mod archive;
@@ -29,6 +31,9 @@ pub const MANAGED_OLLAMA_VERSION: &str = "0.30.7";
 const MIN_OLLAMA_VERSION: &str = "0.30.0";
 const MAX_OLLAMA_VERSION_EXCLUSIVE: &str = "0.31.0";
 const DEFAULT_MANAGED_URL: &str = "http://127.0.0.1:11438";
+const SHOW_RESPONSE_LIMIT: usize = 2 * 1024 * 1024;
+const SHOW_RESPONSE_TIMEOUT: Duration = Duration::from_secs(2);
+const SHOW_CATALOGUE_BUDGET: Duration = Duration::from_secs(4);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -234,10 +239,16 @@ pub struct OllamaRuntime {
     cfg: OllamaRuntimeConfig,
     client: reqwest::Client,
     status: Arc<RwLock<OllamaRuntimeStatus>>,
-    models: Arc<RwLock<Vec<mlx_ollama_core::ModelDescriptor>>>,
+    catalogue: Arc<RwLock<OllamaCatalogue>>,
     operation_lock: Arc<Mutex<()>>,
     cancel: Arc<AtomicBool>,
     process: Arc<Mutex<Option<ManagedProcess>>>,
+}
+
+#[derive(Debug, Default)]
+struct OllamaCatalogue {
+    version: String,
+    models: Vec<OllamaModel>,
 }
 
 impl OllamaRuntime {
@@ -250,7 +261,7 @@ impl OllamaRuntime {
             cfg,
             client,
             status: Arc::new(RwLock::new(OllamaRuntimeStatus::default())),
-            models: Arc::default(),
+            catalogue: Arc::default(),
             operation_lock: Arc::new(Mutex::new(())),
             cancel: Arc::new(AtomicBool::new(false)),
             process: Arc::new(Mutex::new(None)),
@@ -313,11 +324,32 @@ impl OllamaRuntime {
     }
 
     pub async fn cached_models(&self) -> Vec<mlx_ollama_core::ModelDescriptor> {
-        self.models.read().await.clone()
+        self.catalogue
+            .read()
+            .await
+            .models
+            .iter()
+            .map(|entry| entry.descriptor.clone())
+            .collect()
+    }
+
+    pub(crate) async fn reasoning_capability(&self, model: &str) -> Option<OllamaReasoning> {
+        self.catalogue
+            .read()
+            .await
+            .models
+            .iter()
+            .find(|entry| entry.descriptor.id == model || entry.descriptor.name == model)?
+            .reasoning
+            .clone()
     }
 
     pub async fn forget_model(&self, model: &str) {
-        self.models.write().await.retain(|entry| entry.id != model);
+        self.catalogue
+            .write()
+            .await
+            .models
+            .retain(|entry| entry.descriptor.id != model && entry.descriptor.name != model);
         if self.status().await.selected_model.as_deref() == Some(model) {
             self.update_status(|s| {
                 s.model_available = Some(false);
@@ -394,7 +426,7 @@ impl OllamaRuntime {
         result: Result<(), ProviderError>,
     ) -> Result<(), ProviderError> {
         if let Err(error) = &result {
-            self.models.write().await.clear();
+            self.catalogue.write().await.models.clear();
             let cancelled = self.cancel.load(Ordering::SeqCst);
             self.update_status(|status| {
                 if !cancelled && status.phase == RuntimePhase::InstallRequired {
@@ -425,7 +457,7 @@ impl OllamaRuntime {
     }
 
     async fn record_server_failure(&self, version: Option<String>, error: &ProviderError) {
-        self.models.write().await.clear();
+        self.catalogue.write().await.models.clear();
         self.update_status(|s| {
             s.phase = RuntimePhase::Failed;
             s.step = "server_validation_failed".into();
@@ -479,6 +511,9 @@ impl OllamaRuntime {
             }
             let server_changed = status.installed_version.as_deref() != Some(version.as_str());
             if server_changed {
+                for model in &mut self.catalogue.write().await.models {
+                    model.reasoning = None;
+                }
                 self.update_status(|s| {
                     s.installed_version = Some(version);
                     s.model_warmup_succeeded = false;
@@ -1088,12 +1123,12 @@ impl OllamaRuntime {
             self.record_server_failure(Some(version), &error).await;
             return Err(error);
         }
-        if let Some(model) = selected_model.filter(|value| !value.trim().is_empty()) {
-            let available = self.model_is_available(model).await?;
+        let selected_model = selected_model.filter(|value| !value.trim().is_empty());
+        self.refresh_catalogue(&version, selected_model).await?;
+        if let Some(model) = selected_model {
+            let available = self.model_is_cached(model).await;
             self.update_status(|status| status.model_available = Some(available))
                 .await;
-        } else {
-            self.refresh_catalogue().await?;
         }
         self.ensure_not_cancelled()?;
         self.update_status(|status| {
@@ -1126,19 +1161,28 @@ impl OllamaRuntime {
     }
 
     async fn model_is_available(&self, model: &str) -> Result<bool, ProviderError> {
-        if let Err(error) = self.refresh_catalogue().await {
-            self.models.write().await.clear();
+        let version = self.status().await.installed_version.unwrap_or_default();
+        if let Err(error) = self.refresh_catalogue(&version, Some(model)).await {
+            self.catalogue.write().await.models.clear();
             return Err(error);
         }
-        Ok(self
-            .models
-            .read()
-            .await
-            .iter()
-            .any(|entry| entry.id == model || entry.name == model))
+        Ok(self.model_is_cached(model).await)
     }
 
-    async fn refresh_catalogue(&self) -> Result<(), ProviderError> {
+    async fn model_is_cached(&self, model: &str) -> bool {
+        self.catalogue
+            .read()
+            .await
+            .models
+            .iter()
+            .any(|entry| entry.descriptor.id == model || entry.descriptor.name == model)
+    }
+
+    async fn refresh_catalogue(
+        &self,
+        version: &str,
+        selected_model: Option<&str>,
+    ) -> Result<(), ProviderError> {
         let tags_url = format!("{}/api/tags", self.cfg.base_url.trim_end_matches('/'));
         let tags: crate::OllamaTagsResponse = self
             .client
@@ -1150,8 +1194,87 @@ impl OllamaRuntime {
             .json()
             .await
             .map_err(network_error)?;
-        *self.models.write().await = tags.descriptors();
+        let mut models = tags.entries();
+        {
+            let previous = self.catalogue.read().await;
+            if previous.version == version {
+                let known: HashMap<_, _> = previous
+                    .models
+                    .iter()
+                    .filter_map(|entry| {
+                        Some((
+                            (entry.descriptor.id.as_str(), entry.digest.as_deref()?),
+                            entry.reasoning.as_ref()?,
+                        ))
+                    })
+                    .collect();
+                for entry in &mut models {
+                    entry.reasoning = entry.digest.as_deref().and_then(|digest| {
+                        known
+                            .get(&(entry.descriptor.id.as_str(), digest))
+                            .map(|value| (*value).clone())
+                    });
+                }
+            }
+        }
+        let pending: Vec<_> = models
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| {
+                entry.digest.is_some()
+                    && entry.reasoning.is_none()
+                    && selected_model.is_none_or(|model| {
+                        entry.descriptor.id == model || entry.descriptor.name == model
+                    })
+            })
+            .map(|(index, entry)| (index, entry.descriptor.id.clone()))
+            .collect();
+        if !pending.is_empty() {
+            let mut shows = stream::iter(pending)
+                .map(|(index, model): (usize, String)| async move {
+                    (index, self.show_reasoning(&model).await)
+                })
+                .buffer_unordered(4);
+            let deadline = tokio::time::Instant::now() + SHOW_CATALOGUE_BUDGET;
+            while !self.cancel.load(Ordering::SeqCst) {
+                let Ok(Some((index, reasoning))) =
+                    tokio::time::timeout_at(deadline, shows.next()).await
+                else {
+                    break;
+                };
+                models[index].reasoning = reasoning;
+            }
+        }
+        self.ensure_not_cancelled()?;
+        *self.catalogue.write().await = OllamaCatalogue {
+            version: version.to_owned(),
+            models,
+        };
         Ok(())
+    }
+
+    async fn show_reasoning(&self, model: &str) -> Option<OllamaReasoning> {
+        let url = format!("{}/api/show", self.cfg.base_url.trim_end_matches('/'));
+        let mut response = self
+            .client
+            .post(url)
+            .timeout(SHOW_RESPONSE_TIMEOUT)
+            .json(&serde_json::json!({"model": model}))
+            .send()
+            .await
+            .ok()?
+            .error_for_status()
+            .ok()?;
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.ok()? {
+            if chunk.len() > SHOW_RESPONSE_LIMIT - body.len() {
+                return None;
+            }
+            body.extend_from_slice(&chunk);
+        }
+        serde_json::from_slice::<OllamaShowResponse>(&body)
+            .ok()?
+            .reasoning()
     }
 
     async fn validate_model(&self, model: &str) -> Result<(), ProviderError> {
@@ -2601,7 +2724,7 @@ mod tests {
         for route in ["/api/version", "/api/tags"] {
             let tags: crate::OllamaTagsResponse =
                 serde_json::from_str(r#"{"models":[{"name":"tiny"}]}"#).unwrap();
-            *runtime.models.write().await = tags.descriptors();
+            runtime.catalogue.write().await.models = tags.entries();
             assert_eq!(runtime.cached_models().await.len(), 1);
             let error = ProviderError::Unavailable {
                 details: format!("{route} unavailable"),
@@ -2610,6 +2733,77 @@ mod tests {
             assert!(runtime.cached_models().await.is_empty());
             assert_eq!(runtime.status().await.phase, RuntimePhase::Failed);
         }
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[tokio::test]
+    async fn model_reasoning_is_cached_for_the_connected_version_and_digest() {
+        use mlx_ollama_core::ReasoningEffort::{High, Low, Off, On};
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let tags = r#"{"models":[{"name":"test:latest","digest":"a"}]}"#;
+            let replacement = r#"{"models":[{"name":"test:latest","digest":"b"}]}"#;
+            let replies = [
+                ("GET /api/tags ", tags),
+                ("POST /api/show ", r#"{"thinking":{"values":[false,true]}}"#),
+                ("GET /api/tags ", tags),
+                ("GET /api/tags ", replacement),
+                (
+                    "POST /api/show ",
+                    r#"{"thinking":{"values":["low","high"]}}"#,
+                ),
+                ("GET /api/tags ", replacement),
+                ("POST /api/show ", r#"{"capabilities":["completion"]}"#),
+            ];
+            for (route, body) in replies {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut inbound = [0; 2048];
+                let read = socket.read(&mut inbound).await.unwrap();
+                assert!(String::from_utf8_lossy(&inbound[..read]).starts_with(route));
+                socket
+                    .write_all(
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                            body.len()
+                        )
+                        .as_bytes(),
+                    )
+                    .await
+                    .unwrap();
+            }
+        });
+        let root = std::env::temp_dir().join(format!("mlx-reasoning-{}", Uuid::new_v4()));
+        let runtime = OllamaRuntime::new(OllamaRuntimeConfig {
+            root: root.clone(),
+            base_url: format!("http://{address}"),
+            models_dir: root.join("models"),
+            startup_timeout: Duration::from_secs(2),
+            auto_install: false,
+            auto_start: false,
+        });
+        assert!(runtime.cached_models().await.is_empty());
+        assert_eq!(runtime.reasoning_capability("test:latest").await, None);
+        for (version, selected, levels) in [
+            ("0.30.7", Some("test:latest"), vec![Off, On]),
+            ("0.30.7", None, vec![Off, On]),
+            ("0.30.7", Some("test:latest"), vec![Low, High]),
+            ("0.30.6", None, vec![]),
+        ] {
+            runtime
+                .validate_serving_runtime(version.into(), selected)
+                .await
+                .unwrap();
+            assert_eq!(
+                runtime.reasoning_capability("test:latest").await,
+                Some((levels, None))
+            );
+            assert!(!runtime.status().await.model_warmup_succeeded);
+        }
+        runtime.forget_model("test:latest").await;
+        assert!(runtime.cached_models().await.is_empty());
+        assert_eq!(runtime.reasoning_capability("test:latest").await, None);
+        server.await.unwrap();
         let _ = fs::remove_dir_all(root);
     }
 

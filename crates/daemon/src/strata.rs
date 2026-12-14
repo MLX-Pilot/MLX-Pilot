@@ -107,9 +107,13 @@ impl StrataProvider {
         }
         if relative.as_os_str().is_empty()
             || id.contains(':')
-            || relative
-                .components()
-                .any(|part| !matches!(part, Component::Normal(_)))
+            || relative.components().any(|part| match part {
+                Component::Normal(name) => name
+                    .to_string_lossy()
+                    .to_ascii_lowercase()
+                    .starts_with(".download-"),
+                _ => true,
+            })
             || !relative.extension().is_some_and(|ext| {
                 ext.eq_ignore_ascii_case("gguf") || ext.eq_ignore_ascii_case("strata")
             })
@@ -132,6 +136,23 @@ impl StrataProvider {
         Err(ProviderError::ModelNotFound {
             model_id: model_id.into(),
         })
+    }
+
+    pub(crate) fn reasoning_template_path(
+        &self,
+        model_id: &str,
+    ) -> Option<(PathBuf, PathBuf, &'static str)> {
+        let artifact = self.artifact(model_id).ok()?;
+        let template = self.runtime.qwen4_template_path(&artifact)?;
+        Some((artifact, template, "qwen4-35b-a3b"))
+    }
+
+    pub(crate) async fn active_reasoning_template(
+        &self,
+        model_id: &str,
+    ) -> Option<(String, String)> {
+        let artifact = self.artifact(model_id).ok()?;
+        self.runtime.active_reasoning_template(&artifact).await
     }
 
     pub async fn local_entries(&self) -> Vec<ModelDescriptor> {

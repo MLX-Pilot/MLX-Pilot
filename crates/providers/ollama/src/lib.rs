@@ -84,6 +84,11 @@ impl OllamaProvider {
         self.runtime.cached_models().await
     }
 
+    /// Reads capabilities discovered from the connected server's model catalogue.
+    pub async fn reasoning_capability(&self, model_id: &str) -> Option<OllamaReasoning> {
+        self.runtime.reasoning_capability(model_id).await
+    }
+
     pub async fn runtime_status(&self) -> OllamaRuntimeStatus {
         self.runtime.status().await
     }
@@ -272,6 +277,13 @@ struct OllamaTagsResponse {
 
 impl OllamaTagsResponse {
     fn descriptors(self) -> Vec<ModelDescriptor> {
+        self.entries()
+            .into_iter()
+            .map(|entry| entry.descriptor)
+            .collect()
+    }
+
+    fn entries(self) -> Vec<OllamaModel> {
         let mut models = self
             .models
             .into_iter()
@@ -292,20 +304,24 @@ impl OllamaTagsResponse {
                     id.clone()
                 };
 
-                Some(ModelDescriptor {
-                    id: id.clone(),
-                    name,
-                    provider: "ollama".to_string(),
-                    path: id,
-                    is_available: true,
-                    agent_tool_mode: None,
-                    agent_tool_reason: None,
-                    agent_recommended: false,
+                Some(OllamaModel {
+                    digest: entry.digest.filter(|digest| !digest.is_empty()),
+                    reasoning: None,
+                    descriptor: ModelDescriptor {
+                        id: id.clone(),
+                        name,
+                        provider: "ollama".to_string(),
+                        path: id,
+                        is_available: true,
+                        agent_tool_mode: None,
+                        agent_tool_reason: None,
+                        agent_recommended: false,
+                    },
                 })
             })
             .collect::<Vec<_>>();
 
-        models.sort_by_key(|a| a.name.to_lowercase());
+        models.sort_by_key(|a| a.descriptor.name.to_lowercase());
         models
     }
 }
@@ -321,6 +337,100 @@ struct OllamaTagEntry {
     name: String,
     #[serde(default)]
     model: String,
+    #[serde(default)]
+    digest: Option<String>,
+}
+
+pub type OllamaReasoning = (Vec<ReasoningEffort>, Option<ReasoningEffort>);
+
+#[derive(Debug, Clone)]
+struct OllamaModel {
+    descriptor: ModelDescriptor,
+    digest: Option<String>,
+    reasoning: Option<OllamaReasoning>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OllamaShowResponse {
+    capabilities: Option<Vec<String>>,
+    template: Option<String>,
+    details: Option<OllamaShowDetails>,
+    thinking: Option<OllamaShowThinking>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OllamaShowDetails {
+    family: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct OllamaShowThinking {
+    values: Vec<serde_json::Value>,
+    default: Option<serde_json::Value>,
+}
+
+impl OllamaShowResponse {
+    fn reasoning(self) -> Option<OllamaReasoning> {
+        use ReasoningEffort::*;
+        if let Some(thinking) = self.thinking {
+            let mut levels = Vec::new();
+            for value in &thinking.values {
+                if let Some(level) = ollama_effort(value) {
+                    if !levels.contains(&level) {
+                        levels.push(level);
+                    }
+                }
+            }
+            if levels.len() < 2 {
+                return Some((Vec::new(), None));
+            }
+            let default = thinking
+                .default
+                .as_ref()
+                .and_then(ollama_effort)
+                .filter(|level| levels.contains(level));
+            return Some((levels, default));
+        }
+
+        let capabilities = self.capabilities?;
+        if !capabilities.iter().any(|value| value == "thinking") {
+            return Some((Vec::new(), None));
+        }
+        let family = self
+            .details
+            .as_ref()
+            .and_then(|details| details.family.as_deref());
+        if matches!(family, Some("gptoss" | "gpt-oss")) {
+            return Some((vec![Low, Medium, High], Some(Medium)));
+        }
+        // A parser can expose thinking without allowing the user to disable it.
+        if matches!(
+            family,
+            Some("qwen3" | "qwen3moe" | "qwen35" | "qwen35moe" | "qwen3.5" | "qwen3.6")
+        ) && self.template.as_deref().is_some_and(|template| {
+            template.contains("$.IsThinkSet")
+                && template.contains("$.Think")
+                && template.contains("/no_think")
+        }) {
+            return Some((vec![Off, On], Some(On)));
+        }
+        None
+    }
+}
+
+fn ollama_effort(value: &serde_json::Value) -> Option<ReasoningEffort> {
+    use ReasoningEffort::*;
+    match value {
+        serde_json::Value::Bool(false) => Some(Off),
+        serde_json::Value::Bool(true) => Some(On),
+        serde_json::Value::String(value) => match value.as_str() {
+            "low" => Some(Low),
+            "medium" => Some(Medium),
+            "high" => Some(High),
+            _ => None,
+        },
+        _ => None,
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -524,6 +634,29 @@ impl ModelProvider for OllamaProvider {
 }
 
 impl OllamaProvider {
+    async fn validate_model_effort(
+        &self,
+        model: &str,
+        effort: Option<ReasoningEffort>,
+    ) -> Result<(), ProviderError> {
+        let Some(level) = effort else {
+            return Ok(());
+        };
+        if self
+            .reasoning_capability(model)
+            .await
+            .is_some_and(|(levels, _)| !levels.contains(&level))
+        {
+            return Err(ProviderError::InvalidRequest {
+                details: format!(
+                    "reasoning_effort '{}' não é suportado pelo modelo '{model}' no Ollama",
+                    level.as_str(),
+                ),
+            });
+        }
+        Ok(())
+    }
+
     pub async fn begin_chat_stream(
         &self,
         model_id: &str,
@@ -533,6 +666,8 @@ impl OllamaProvider {
         let mut body = self.build_chat_request(model_id, messages, options, None)?;
         body.stream = true;
         self.ensure_ready_for_model(model_id).await?;
+        self.validate_model_effort(model_id, options.reasoning_effort)
+            .await?;
 
         let endpoint = self.endpoint("/api/chat")?;
         let response = self
@@ -579,6 +714,8 @@ impl OllamaProvider {
             self.check_server_version(runtime).await?;
         } else {
             self.ensure_ready_for_model(model_id).await?;
+            self.validate_model_effort(model_id, options.reasoning_effort)
+                .await?;
         }
 
         let endpoint = self.endpoint_with_runtime("/api/chat", runtime)?;
@@ -784,6 +921,54 @@ mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::TcpListener;
+
+    #[test]
+    fn show_reasoning_distinguishes_adjustable_fixed_and_unknown_models() {
+        use ReasoningEffort::*;
+        let detect = |json| {
+            serde_json::from_str::<OllamaShowResponse>(json)
+                .unwrap()
+                .reasoning()
+        };
+        assert_eq!(
+            detect(r#"{"thinking":{"values":["low","medium","high","xhigh"],"default":"medium"}}"#),
+            Some((vec![Low, Medium, High], Some(Medium)))
+        );
+        assert_eq!(
+            detect(r#"{"thinking":{"values":[true,false,true],"default":true}}"#),
+            Some((vec![On, Off], Some(On)))
+        );
+        assert_eq!(
+            detect(r#"{"thinking":{"values":[false]},"capabilities":["thinking"]}"#),
+            Some((vec![], None))
+        );
+        assert_eq!(
+            detect(r#"{"thinking":{"values":["high","max"]}}"#),
+            Some((vec![], None))
+        );
+        assert_eq!(
+            detect(r#"{"thinking":{"values":["low","high","off"],"default":"off"}}"#),
+            Some((vec![Low, High], None))
+        );
+        assert_eq!(
+            detect(r#"{"capabilities":["completion"],"details":{"family":"qwen3"}}"#),
+            Some((vec![], None))
+        );
+        assert_eq!(
+            detect(r#"{"capabilities":["thinking"],"template":"<think>"}"#),
+            None
+        );
+        assert_eq!(
+            detect(r#"{"capabilities":["thinking"],"details":{"family":"gptoss"}}"#),
+            Some((vec![Low, Medium, High], Some(Medium)))
+        );
+        assert_eq!(
+            detect(
+                r#"{"capabilities":["thinking"],"details":{"family":"qwen3"},"template":"{{if $.IsThinkSet}}{{if $.Think}}/think{{else}}/no_think{{end}}{{end}}"}"#
+            ),
+            Some((vec![Off, On], Some(On)))
+        );
+    }
 
     #[test]
     fn chat_maps_reasoning_to_ollama_booleans_or_named_levels() {

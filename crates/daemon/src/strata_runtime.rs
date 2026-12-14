@@ -3,12 +3,13 @@ use reqwest::Client;
 use serde::Serialize;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::io;
+use std::io::{self, Read, Seek, SeekFrom};
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::{Output, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
 use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
@@ -24,6 +25,9 @@ const READY_TIMEOUT: Duration = Duration::from_secs(300);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(7200);
 const DEFAULT_CONTEXT: u32 = 4096;
 const STRATA_PARALLEL: u32 = 1;
+const MAX_REASONING_TEMPLATE: u64 = 256 * 1024;
+const COMPACT_SECTION_ZERO: &str =
+    "aec303b56a9ea64d004f1477b5e7cc375a9da188e30e49c31752ccbb1f09195f";
 
 #[derive(Clone)]
 pub(crate) struct StrataRuntime {
@@ -52,6 +56,7 @@ struct OwnedServer {
     profile_prepare_duration_ms: u64,
     model_load_duration_ms: u64,
     launch_profile: LaunchProfile,
+    reasoning_template: Option<String>,
     requested_drafting: Drafting,
     decision: Decision,
     _directory: tempfile::TempDir,
@@ -235,6 +240,67 @@ impl StrataRuntime {
             server.base_url.clone(),
             Some(server.key.clone()),
         ))
+    }
+
+    pub(crate) async fn active_reasoning_template(
+        &self,
+        artifact: &Path,
+    ) -> Option<(String, String)> {
+        let mut state = self.state.lock().await;
+        Self::refresh(&mut state);
+        let server = state
+            .owned
+            .as_ref()
+            .filter(|server| server.model == artifact)?;
+        Some((
+            server.reasoning_template.clone()?,
+            server.launch_profile.family.clone(),
+        ))
+    }
+
+    async fn profile_reasoning_template(&self, profile: &Value) -> Option<String> {
+        let tokenizer = Path::new(profile["tokenizer"].as_str()?);
+        let candidate = tokenizer.join("chat_template.jinja");
+        let path = confined_file(&self.root.join("data"), &candidate)?;
+        let mut template = String::new();
+        tokio::fs::File::open(path)
+            .await
+            .ok()?
+            .take(MAX_REASONING_TEMPLATE + 1)
+            .read_to_string(&mut template)
+            .await
+            .ok()?;
+        (template.len() as u64 <= MAX_REASONING_TEMPLATE).then_some(template)
+    }
+
+    pub(crate) fn qwen4_template_path(&self, artifact: &Path) -> Option<PathBuf> {
+        let pack = qwen4_native_pack(artifact)?;
+        if artifact.file_stem()?.eq_ignore_ascii_case(pack) {
+            let packs = self.root.join("data/packs");
+            let installed = packs.join(pack).join("tokenizer");
+            if installed.join("vocab.json").is_file() {
+                if let Some(path) = confined_file(&packs, &installed.join("chat_template.jinja")) {
+                    return Some(path);
+                }
+            }
+        }
+
+        // Control accepts the companion Qwen4 template only from its pinned tokenizer release.
+        let model_dir = artifact.parent()?;
+        [
+            model_dir.join("tokenizer/chat_template.jinja"),
+            model_dir.join("chat_template.jinja"),
+        ]
+        .iter()
+        .filter_map(|candidate| confined_file(model_dir, candidate))
+        .find(|path| {
+            let mut bytes = Vec::new();
+            std::fs::File::open(path)
+                .and_then(|file| file.take(11_898).read_to_end(&mut bytes))
+                .is_ok_and(|size| size == 11_897)
+                && format!("{:x}", Sha256::digest(bytes))
+                    == "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0"
+        })
     }
 
     pub(crate) async fn install(&self) -> Result<StrataStatus, ProviderError> {
@@ -615,6 +681,9 @@ impl StrataRuntime {
             context,
             generated.as_ref().unwrap_or(&Value::Null),
         );
+        let reasoning_template = self
+            .profile_reasoning_template(generated.as_ref().unwrap_or(&Value::Null))
+            .await;
         let ready = directory.path().join("ready.json");
         let port = loopback_port()?;
         let base_url = format!("http://127.0.0.1:{port}");
@@ -685,6 +754,7 @@ impl StrataRuntime {
                     profile_prepare_duration_ms,
                     model_load_duration_ms,
                     launch_profile,
+                    reasoning_template,
                     requested_drafting,
                     decision,
                     _directory: directory,
@@ -769,6 +839,48 @@ impl StrataRuntime {
             }
         }
         profile_from_dir(dir)
+    }
+}
+
+fn confined_file(root: &Path, file: &Path) -> Option<PathBuf> {
+    let root = root.canonicalize().ok()?;
+    let file = file.canonicalize().ok()?;
+    (file.starts_with(root) && file.is_file()).then_some(file)
+}
+
+fn qwen4_native_pack(path: &Path) -> Option<&'static str> {
+    if !path.extension()?.eq_ignore_ascii_case("strata") {
+        return None;
+    }
+    let mut file = std::fs::File::open(path).ok()?;
+    let size = file.metadata().ok()?.len();
+    let mut header = [0; 0x30];
+    file.read_exact(&mut header).ok()?;
+    if !header.starts_with(b"STRATA\0\x01") {
+        return None;
+    }
+    let name = path.file_stem()?;
+    match size {
+        11_489_329_152 => {
+            // The Compact manifest identifies the installed pack even after a file rename.
+            let offset = u64::from_le_bytes(header[0x20..0x28].try_into().ok()?);
+            let length = u64::from_le_bytes(header[0x28..0x30].try_into().ok()?);
+            if length != 16_384 || offset != size - length {
+                return None;
+            }
+            file.seek(SeekFrom::Start(offset)).ok()?;
+            let mut section = [0; 16_384];
+            file.read_exact(&mut section).ok()?;
+            (format!("{:x}", Sha256::digest(section)) == COMPACT_SECTION_ZERO)
+                .then_some("qwen4-35b-a3b-compact")
+        }
+        22_636_199_936 if name.eq_ignore_ascii_case("qwen4-35b-a3b-balanced") => {
+            Some("qwen4-35b-a3b-balanced")
+        }
+        28_078_309_376 if name.eq_ignore_ascii_case("qwen4-35b-a3b-ultra") => {
+            Some("qwen4-35b-a3b-ultra")
+        }
+        _ => None,
     }
 }
 
@@ -1071,6 +1183,30 @@ fn worker_error(error: tokio::task::JoinError) -> ProviderError {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn reasoning_template_matches_the_loaded_profile_path() {
+        let state = tempfile::tempdir().unwrap();
+        let pack = state.path().join("data/packs/variant/tokenizer");
+        let outside = state.path().join("outside");
+        std::fs::create_dir_all(&pack).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(pack.join("chat_template.jinja"), "variant template").unwrap();
+        std::fs::write(outside.join("chat_template.jinja"), "unrelated template").unwrap();
+        let runtime = StrataRuntime::new(state.path().into());
+        let template = runtime
+            .profile_reasoning_template(&json!({ "tokenizer": pack }))
+            .await;
+        assert_eq!(template.as_deref(), Some("variant template"));
+        assert!(runtime
+            .profile_reasoning_template(&json!({ "tokenizer": outside }))
+            .await
+            .is_none());
+        assert!(runtime
+            .profile_reasoning_template(&Value::Null)
+            .await
+            .is_none());
+    }
 
     #[test]
     fn upstream_candidate_selects_the_existing_native_pack() {

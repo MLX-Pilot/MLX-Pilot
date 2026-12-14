@@ -20,6 +20,99 @@ pub(super) struct Capability {
 }
 
 impl Capability {
+    fn new(levels: Vec<ReasoningEffort>, default: Option<ReasoningEffort>) -> Self {
+        let mut unique = Vec::with_capacity(levels.len());
+        for level in levels {
+            if !unique.contains(&level) {
+                unique.push(level);
+            }
+        }
+        if unique.len() < 2 {
+            return Self::default();
+        }
+        Self {
+            reasoning_default: default.filter(|level| unique.contains(level)),
+            reasoning_levels: unique,
+        }
+    }
+
+    fn from_template(text: &str, profile: Self) -> Self {
+        use ReasoningEffort::*;
+        let statements = template_statements(text);
+        let toggle = statements.iter().any(|line| {
+            matches!(
+                line.as_str(),
+                "if enable_thinking is false"
+                    | "if enable_thinking == false"
+                    | "if not enable_thinking"
+                    | "if enable_thinking is defined and enable_thinking is false"
+                    | "if enable_thinking is defined and not enable_thinking"
+            )
+        });
+        let named_toggle = statements.iter().any(|line| line == "elif enable_thinking")
+            && statements.iter().any(|line| line == "set effort = 'off'");
+        let defaults = statements
+            .iter()
+            .filter_map(|line| {
+                line.strip_prefix(
+                    "set effort = reasoning_effort if reasoning_effort is not none else ",
+                )
+                .and_then(template_level)
+            })
+            .collect::<Vec<_>>();
+        let default = defaults
+            .first()
+            .copied()
+            .filter(|first| defaults.iter().all(|value| value == first));
+        let lists = statements
+            .iter()
+            .filter_map(|line| {
+                line.strip_prefix("if reasoning_effort is not none and reasoning_effort not in (")
+                    .or_else(|| line.strip_prefix("if reasoning_effort not in ("))
+                    .and_then(|list| list.strip_suffix(')'))
+            })
+            .map(|list| {
+                list.trim_end_matches(',')
+                    .split(',')
+                    .map(|value| template_level(value.trim()))
+                    .collect::<Option<Vec<_>>>()
+            })
+            .collect::<Vec<_>>();
+        if let Some(Some(levels)) = lists.first() {
+            if lists.iter().any(|other| other.as_ref() != Some(levels)) {
+                return Self::default();
+            }
+            let mut supported = [Off, Minimal, Low, Medium, High, Xhigh, Max]
+                .into_iter()
+                .filter(|level| levels.contains(level) && (*level != Off || toggle || named_toggle))
+                .collect::<Vec<_>>();
+            if (toggle || named_toggle) && !supported.contains(&Off) {
+                supported.insert(0, Off);
+            }
+            return Self::new(supported, default);
+        }
+        if !lists.is_empty() {
+            return Self::default();
+        }
+        // The GPT-OSS template renders the effort directly and leaves the value set to the family.
+        if profile.reasoning_levels == [Low, Medium, High]
+            && statements.windows(3).any(|lines| {
+                lines
+                    == [
+                        "if reasoning_effort is not defined",
+                        "set reasoning_effort = 'medium'",
+                        "endif",
+                    ]
+            })
+        {
+            return Self::new(profile.reasoning_levels, Some(Medium));
+        }
+        if toggle {
+            return Self::new(vec![Off, On], None);
+        }
+        Self::default()
+    }
+
     fn for_model(provider: &str, id: &str, mlx_supported: bool) -> Self {
         use ReasoningEffort::*;
         let name = id
@@ -29,7 +122,7 @@ impl Capability {
             .next()
             .unwrap_or_default()
             .to_ascii_lowercase()
-            .replace('_', "-");
+            .replace(['_', ' '], "-");
         let family = |prefix: &str| {
             name.strip_prefix(prefix).is_some_and(|rest| {
                 rest.is_empty()
@@ -102,17 +195,183 @@ impl Capability {
     }
 }
 
-impl AppState {
-    pub(super) fn chat_model(&self, model: ModelDescriptor) -> ChatModel {
-        let reasoning = Capability::for_model(
-            &model.provider,
-            &model.id,
-            self.mlx_provider.supports_reasoning(),
+fn template_level(literal: &str) -> Option<ReasoningEffort> {
+    let value = literal.strip_prefix('\'')?.strip_suffix('\'')?;
+    serde_json::from_value(serde_json::Value::String(value.into())).ok()
+}
+
+fn template_statements(text: &str) -> Vec<String> {
+    let mut statements = Vec::new();
+    let mut rest = text;
+    let mut raw = false;
+    while let Some(start) = rest.find('{') {
+        rest = &rest[start + 1..];
+        let end = match rest.as_bytes().first() {
+            Some(b'%') => "%}",
+            Some(b'#') if !raw => "#}",
+            Some(b'{') if !raw => "}}",
+            _ => continue,
+        };
+        let Some(stop) = rest.find(end) else {
+            break;
+        };
+        if end == "%}" {
+            let code = rest[1..stop]
+                .trim_matches(|c: char| c.is_ascii_whitespace() || c == '-')
+                .split_ascii_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .replace('"', "'");
+            match code.as_str() {
+                "raw" => raw = true,
+                "endraw" => raw = false,
+                _ if !raw => statements.push(code),
+                _ => {}
+            }
+        }
+        rest = &rest[stop + end.len()..];
+    }
+    statements
+}
+
+async fn read_bounded(path: &std::path::Path, limit: u64) -> Option<String> {
+    use tokio::io::AsyncReadExt;
+
+    let mut file = tokio::fs::File::open(path).await.ok()?.take(limit + 1);
+    let mut text = String::new();
+    file.read_to_string(&mut text).await.ok()?;
+    ((text.len() as u64) <= limit).then_some(text)
+}
+
+#[derive(Serialize, Deserialize)]
+struct CachedCapability {
+    digest: String,
+    capability: Capability,
+}
+
+async fn classify_template(
+    directory: std::path::PathBuf,
+    provider: &str,
+    id: &str,
+    template: &str,
+    profile: Capability,
+) -> Capability {
+    use sha2::{Digest, Sha256};
+
+    let Ok(profile_key) = serde_json::to_vec(&profile) else {
+        return Capability::from_template(template, profile);
+    };
+    let mut hash = Sha256::new();
+    for bytes in [
+        provider.as_bytes(),
+        id.as_bytes(),
+        &profile_key,
+        template.as_bytes(),
+    ] {
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    }
+    let digest = hash.finalize();
+    // One entry per bucket keeps the local cache bounded even as models are replaced.
+    let path = directory.join(format!("{:02x}.json", digest[0]));
+    let digest = format!("{digest:x}");
+    if let Some(cached) = read_bounded(&path, 4096)
+        .await
+        .and_then(|text| serde_json::from_str::<CachedCapability>(&text).ok())
+        .filter(|cached| cached.digest == digest)
+    {
+        return Capability::new(
+            cached.capability.reasoning_levels,
+            cached.capability.reasoning_default,
         );
+    }
+    let capability = Capability::from_template(template, profile);
+    let entry = CachedCapability {
+        digest,
+        capability: capability.clone(),
+    };
+    let written = tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+        std::fs::create_dir_all(&directory)?;
+        let mut file = tempfile::NamedTempFile::new_in(directory)?;
+        serde_json::to_writer(file.as_file_mut(), &entry)?;
+        file.persist(path)?;
+        Ok(())
+    })
+    .await;
+    if let Err(error) = written.unwrap_or_else(|error| Err(error.into())) {
+        tracing::debug!(%error, "could not cache chat reasoning capability");
+    }
+    capability
+}
+
+impl AppState {
+    async fn reasoning_capability(&self, provider: &str, model_id: &str) -> Capability {
+        let id = model_id.rsplit_once("::").map_or(model_id, |(_, id)| id);
+        let mlx_supported = self.mlx_provider.supports_reasoning();
+        let fallback = || Capability::for_model(provider, id, mlx_supported);
+        let cache_dir = self
+            .state_db_path
+            .with_file_name("reasoning-capabilities-v1");
+        let found = match provider {
+            "llamacpp" => self.llamacpp_provider.reasoning_template(id).await,
+            "mlx" if mlx_supported => self.mlx_provider.reasoning_template(id).await,
+            "ollama" => {
+                return self
+                    .ollama_provider
+                    .reasoning_capability(id)
+                    .await
+                    .map_or_else(fallback, |(levels, default)| {
+                        Capability::new(levels, default)
+                    });
+            }
+            "strata" => {
+                let (text, family) = if let Some((text, family)) =
+                    self.strata_provider.active_reasoning_template(id).await
+                {
+                    (Some(text), family)
+                } else if let Some((_, path, family)) =
+                    self.strata_provider.reasoning_template_path(id)
+                {
+                    (read_bounded(&path, 256 * 1024).await, family.to_owned())
+                } else {
+                    return fallback();
+                };
+                let profile = Capability::for_model(provider, &family, mlx_supported);
+                let Some(text) = text else {
+                    return Capability::default();
+                };
+                let limits = profile.reasoning_levels.clone();
+                let mut discovered =
+                    classify_template(cache_dir, provider, id, &text, profile).await;
+                if !limits.is_empty() {
+                    discovered
+                        .reasoning_levels
+                        .retain(|level| limits.contains(level));
+                }
+                return Capability::new(discovered.reasoning_levels, discovered.reasoning_default);
+            }
+            _ => return Capability::default(),
+        };
+        match found {
+            Some((internal, Some(text))) => {
+                let profile = internal
+                    .as_deref()
+                    .map(|name| Capability::for_model(provider, name, mlx_supported))
+                    .filter(|cap| !cap.reasoning_levels.is_empty())
+                    .unwrap_or_else(fallback);
+                classify_template(cache_dir, provider, id, &text, profile).await
+            }
+            Some((_, None)) => Capability::default(),
+            None => fallback(),
+        }
+    }
+
+    pub(super) async fn chat_model(&self, model: ModelDescriptor) -> ChatModel {
+        let reasoning = self.reasoning_capability(&model.provider, &model.id).await;
         ChatModel { model, reasoning }
     }
 
-    pub(super) fn validate_effort(
+    pub(super) async fn validate_effort(
         &self,
         model: &RoutedModel,
         effort: Option<ReasoningEffort>,
@@ -124,11 +383,9 @@ impl AppState {
             RoutedProvider::Ollama => "ollama",
             RoutedProvider::Strata => "strata",
         };
-        let capability = Capability::for_model(
-            provider,
-            &model.normalized_model_id,
-            self.mlx_provider.supports_reasoning(),
-        );
+        let capability = self
+            .reasoning_capability(provider, &model.normalized_model_id)
+            .await;
         if !capability.reasoning_levels.contains(&level) {
             return Err(ProviderError::InvalidRequest {
                 details: format!(
@@ -145,6 +402,91 @@ impl AppState {
 mod tests {
     use super::*;
     use ReasoningEffort::*;
+
+    #[test]
+    fn reads_declared_levels_without_relying_on_the_filename() {
+        let qwen = r#"
+            {%- if reasoning_effort is not none and reasoning_effort not in ('xhigh',
+                'high', 'low', 'off') -%}
+                {{- raise_exception('invalid effort') -}}
+            {%- endif -%}
+            {%- if enable_thinking is none -%}
+                {%- set effort = reasoning_effort if reasoning_effort is not none else "high" -%}
+            {%- elif enable_thinking -%}
+                {%- set effort = reasoning_effort if reasoning_effort is not none else 'high' -%}
+            {%- else -%}
+                {%- set effort = 'off' -%}
+            {%- endif -%}
+        "#;
+        let capability = Capability::from_template(qwen, Capability::default());
+        assert_eq!(capability.reasoning_levels, [Off, Low, High, Xhigh]);
+        assert_eq!(capability.reasoning_default, Some(High));
+        let contradictory =
+            format!("{qwen}{{% if reasoning_effort not in ('low', 'medium') %}}{{% endif %}}");
+        assert!(
+            Capability::from_template(&contradictory, Capability::default())
+                .reasoning_levels
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn only_exposes_controls_the_template_uses() {
+        let qwen = Capability::for_model("llamacpp", "qwen3-0.6b.gguf", true);
+        for text in [
+            "{# {% if enable_thinking is false %} #}",
+            "{% raw %}{% if enable_thinking is false %}{% endraw %}",
+            "{{ 'enable_thinking and <think>' }}",
+            "{% if enable_thinking is defined %}<think>{% endif %}",
+        ] {
+            assert!(Capability::from_template(text, qwen.clone())
+                .reasoning_levels
+                .is_empty());
+        }
+        let toggle =
+            "{% if enable_thinking is defined and enable_thinking is false %}</think>{% endif %}";
+        assert_eq!(
+            Capability::from_template(toggle, qwen).reasoning_levels,
+            [Off, On]
+        );
+        let fixed = "{% if reasoning_effort not in ('low', 'high', 'off') %}{% endif %}";
+        assert_eq!(
+            Capability::from_template(fixed, Capability::default()).reasoning_levels,
+            [Low, High]
+        );
+        let gptoss = Capability::for_model("llamacpp", "gpt-oss-20b.gguf", true);
+        let signature = "{% if reasoning_effort is not defined %}{% set reasoning_effort = 'medium' %}{% endif %}";
+        assert_eq!(
+            Capability::from_template(signature, gptoss).reasoning_default,
+            Some(Medium)
+        );
+    }
+
+    #[tokio::test]
+    async fn cache_recovers_from_corruption_and_replacement() {
+        let root = tempfile::tempdir().unwrap();
+        let directory = root.path().to_path_buf();
+        let toggle = "{% if enable_thinking is false %}</think>{% endif %}";
+        let read = |text| {
+            classify_template(
+                directory.clone(),
+                "llamacpp",
+                "same.gguf",
+                text,
+                Capability::default(),
+            )
+        };
+        assert_eq!(read(toggle).await.reasoning_levels, [Off, On]);
+        let slot = std::fs::read_dir(&directory)
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        std::fs::write(slot, "{broken").unwrap();
+        assert_eq!(read(toggle).await.reasoning_levels, [Off, On]);
+        assert!(read("fixed").await.reasoning_levels.is_empty());
+    }
 
     #[test]
     fn levels_follow_provider_template_and_qualified_id() {

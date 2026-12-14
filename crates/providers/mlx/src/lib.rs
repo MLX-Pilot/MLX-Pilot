@@ -14,6 +14,8 @@ use tokio::process::Command;
 use tokio::time::timeout;
 use tracing::debug;
 
+mod metadata;
+
 fn silence_console(command: &mut Command) {
     #[cfg(windows)]
     {
@@ -107,11 +109,32 @@ impl MlxProvider {
                         arg.split('=').next(),
                         Some(
                             "--ignore-chat-template"
+                                | "--trust-remote-code"
                                 | "--use-default-chat-template"
                                 | "--chat-template-config"
                         )
                     )
                 })
+    }
+
+    /// The local model identity and default template used by Transformers.
+    pub async fn reasoning_template(
+        &self,
+        model_id: &str,
+    ) -> Option<(Option<String>, Option<String>)> {
+        if !self.supports_reasoning() {
+            return Some((None, None));
+        }
+        let path = self.resolve_model_path(model_id);
+        if !tokio::fs::metadata(&path).await.ok()?.is_dir() {
+            return None;
+        }
+        Some(
+            tokio::task::spawn_blocking(move || metadata::read_template(&path))
+                .await
+                .ok()?
+                .unwrap_or_default(),
+        )
     }
 
     pub fn append_reasoning_args(
@@ -758,36 +781,28 @@ fn default_models_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(".").join("models"))
 }
 
-#[async_trait]
-impl ModelProvider for MlxProvider {
-    fn provider_id(&self) -> &'static str {
-        "mlx"
-    }
-
-    async fn list_models(&self) -> Result<Vec<ModelDescriptor>, ProviderError> {
+impl MlxProvider {
+    pub async fn list_models_in(&self, root: &Path) -> Result<Vec<ModelDescriptor>, ProviderError> {
         if cfg!(target_os = "windows") {
             return Err(ProviderError::Unavailable {
                 details: "mlx provider nao e suportado nativamente no Windows neste runtime; use ollama ou llama.cpp".to_string(),
             });
         }
 
-        if !self.cfg.models_dir.exists() {
-            tokio::fs::create_dir_all(&self.cfg.models_dir)
+        if !root.exists() {
+            tokio::fs::create_dir_all(root)
                 .await
                 .map_err(|source| ProviderError::Io {
-                    context: format!(
-                        "creating models directory {}",
-                        self.cfg.models_dir.display()
-                    ),
+                    context: format!("creating models directory {}", root.display()),
                     source,
                 })?;
             return Ok(Vec::new());
         }
 
-        let mut entries = tokio::fs::read_dir(&self.cfg.models_dir)
+        let mut entries = tokio::fs::read_dir(root)
             .await
             .map_err(|source| ProviderError::Io {
-                context: format!("reading models directory {}", self.cfg.models_dir.display()),
+                context: format!("reading models directory {}", root.display()),
                 source,
             })?;
 
@@ -798,10 +813,7 @@ impl ModelProvider for MlxProvider {
                 .next_entry()
                 .await
                 .map_err(|source| ProviderError::Io {
-                    context: format!(
-                        "iterating models directory {}",
-                        self.cfg.models_dir.display()
-                    ),
+                    context: format!("iterating models directory {}", root.display()),
                     source,
                 })?;
 
@@ -827,8 +839,17 @@ impl ModelProvider for MlxProvider {
                 continue;
             }
 
+            let id = if root == self.cfg.models_dir {
+                name.clone()
+            } else {
+                tokio::fs::canonicalize(&path)
+                    .await
+                    .unwrap_or_else(|_| path.clone())
+                    .display()
+                    .to_string()
+            };
             models.push(ModelDescriptor {
-                id: name.clone(),
+                id,
                 name,
                 provider: self.provider_id().to_string(),
                 path: path.display().to_string(),
@@ -841,6 +862,17 @@ impl ModelProvider for MlxProvider {
 
         models.sort_by_key(|a| a.name.to_lowercase());
         Ok(models)
+    }
+}
+
+#[async_trait]
+impl ModelProvider for MlxProvider {
+    fn provider_id(&self) -> &'static str {
+        "mlx"
+    }
+
+    async fn list_models(&self) -> Result<Vec<ModelDescriptor>, ProviderError> {
+        self.list_models_in(&self.cfg.models_dir).await
     }
 
     async fn chat(&self, request: ChatRequest) -> Result<ChatResponse, ProviderError> {
