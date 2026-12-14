@@ -2947,6 +2947,7 @@ version = "0.1.5"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64 0.22.1",
  "chrono",
  "glob-match",
  "jsonschema",
@@ -2962,6 +2963,7 @@ dependencies = [
  "toml 0.8.23",
  "tracing",
  "uuid",
+ "windows 0.57.0",
 ]
 
 [[package]]

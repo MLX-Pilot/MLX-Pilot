@@ -25,6 +25,12 @@ The desktop agent runs reasoning and tool calls through a local-first, multi-pro
 6. Each tool call passes policy enforcement and any required approval, runs through `ToolRegistry`, and is logged in JSONL.
 7. Results feed back into the loop until the model produces a final response or reaches the iteration limit.
 
+### Workspace reads with Strata and reasoning Off
+
+For recognized direct requests in Portuguese or English, the Agent checks the requested paths against each batch of `read_file` calls. It withholds the answer until every distinct file has been read successfully. Approval rules, the workspace sandbox and the iteration limit still apply. Quote paths with spaces. If the target is ambiguous, reply with the exact path or repeat the instruction with the paths listed.
+
+For explicit requests to read files named in a picture, Windows OCR runs locally on the current images. Each line must contain a simple filename at the workspace root ending in `.txt`, `.md`, `.csv` or `.log`. The Agent requests typed paths if OCR is unavailable or the names cannot be matched exactly. A separate visual request without tools can supply digits and a color for a user-specified name such as `digits_color.txt`. OCR and visual recognition can misread characters. Type paths directly for sensitive data.
+
 ## Prompt construction
 
 The prompt uses a short fixed identity, concise runtime rules, one-line skill summaries, minimal tool schemas, and a sliding history window with truncation. Model profiles set the prompt token limit, history message limit, tool count limit, and default temperature.

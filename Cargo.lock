@@ -1971,6 +1971,7 @@ version = "0.1.5"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64",
  "chrono",
  "glob-match",
  "jsonschema",
@@ -1987,6 +1988,7 @@ dependencies = [
  "toml 0.8.23",
  "tracing",
  "uuid",
+ "windows",
 ]
 
 [[package]]

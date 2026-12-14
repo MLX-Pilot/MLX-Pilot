@@ -37,6 +37,12 @@ O Agent do MLX-Pilot foi desenhado para executar raciocinio com tool-calling de 
 - auditoria JSONL
 7. Resultado da tool retorna para o loop ate resposta final ou limite de iteracoes.
 
+### Leitura de arquivos com Strata e reasoning Off
+
+Nos pedidos diretos reconhecidos em português ou inglês, o Agent compara cada lote de chamadas a `read_file` com os caminhos solicitados. Ele só libera a resposta depois de ler com sucesso todos os arquivos distintos. Continuam valendo a política de aprovação, os limites do workspace e o máximo de iterações. Use aspas em caminhos com espaços. Se houver dúvida, responda com o caminho exato ou repita a instrução listando os caminhos.
+
+Quando o usuário pede a leitura dos arquivos nomeados numa imagem, o Windows reconhece o texto localmente nas imagens do turno. Cada linha deve conter um nome simples na raiz do workspace com extensão `.txt`, `.md`, `.csv` ou `.log`. Sem OCR disponível ou sem correspondência exata, o Agent pede os caminhos digitados. Uma consulta visual separada, sem ferramentas, pode fornecer os dígitos e a cor para montar um nome no formato especificado, como `dígitos_cor.txt`. O reconhecimento visual pode confundir caracteres. Para dados sensíveis, digite os caminhos diretamente.
+
 ## 4. Camada de Prompt Engineering
 
 O prompt e dividido em blocos pequenos para modelos locais e remotos:
