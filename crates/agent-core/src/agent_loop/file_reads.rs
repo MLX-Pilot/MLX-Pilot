@@ -159,6 +159,59 @@ pub(super) fn stop_after_read(input: &str) -> bool {
     input.to_lowercase().split(". ").skip(1).any(no_more_tools)
 }
 
+#[cfg(any(windows, test))]
+pub(super) fn filename_transcription(request: &str) -> bool {
+    let lower = request.to_lowercase();
+    has_word(&lower, "transcreva transcribe")
+        && has_word(&lower, "nome nomes name names filename filenames")
+        && has_word(&lower, "arquivo arquivos file files filename filenames")
+}
+
+#[derive(Debug, PartialEq)]
+pub(super) enum DigitHint {
+    Together,
+    Separate,
+}
+
+pub(super) fn digit_hint(request: &str) -> Option<DigitHint> {
+    let lower = request.to_lowercase();
+    if !has_word(&lower, "digits dígitos digitos")
+        || !has_word(
+            &lower,
+            "image images screenshot imagem imagens foto figura picture",
+        )
+        || has_word(&lower, "sum soma calculate calcule")
+    {
+        None
+    } else if has_word(
+        &lower,
+        "separate separated individually spaces comma commas hyphens split \
+        separados separadamente individualmente espaços vírgula vírgulas hífens",
+    ) {
+        Some(DigitHint::Separate)
+    } else if has_word(&lower, "number número numero") {
+        None
+    } else {
+        Some(DigitHint::Together)
+    }
+}
+
+#[cfg(any(windows, test))]
+pub(super) fn digit_sequence(lines: &[(String, String)]) -> Option<String> {
+    let [(_, line)] = lines else { return None };
+    let digits = line.trim();
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(
+        digits
+            .chars()
+            .map(|c| c.to_string())
+            .collect::<Vec<_>>()
+            .join(", "),
+    )
+}
+
 pub(super) const PT: &str = "Quais arquivos do workspace devo ler? Digite o caminho relativo exato de cada um. Ainda não abri nenhum arquivo.";
 pub(super) const EN: &str = "Which workspace files should I read? Please type each exact relative path. I haven't opened any files.";
 
@@ -478,6 +531,15 @@ pub(super) fn exists(root: &Path, name: &str) -> bool {
 }
 
 #[cfg(windows)]
+pub(super) async fn transcribe(image: &ChatImage) -> Option<Vec<String>> {
+    super::windows_ocr::lines(&image.data)
+        .await?
+        .iter()
+        .map(|(_, text)| image_name(text))
+        .collect()
+}
+
+#[cfg(windows)]
 pub(super) async fn image_paths(
     images: &[ChatImage],
     plural: bool,
@@ -489,9 +551,10 @@ pub(super) async fn image_paths(
         if lines.is_empty() {
             return None;
         }
-        for line in lines {
+        for (raw, line) in lines {
             let name = image_name(&line)?;
-            if !exists(root, &name) {
+            // A disagreement must never silently select between two existing files.
+            if (raw != line && exists(root, &image_name(&raw)?)) || !exists(root, &name) {
                 return None;
             }
             push_path(&mut paths, &name);
@@ -608,6 +671,44 @@ mod tests {
         ] {
             assert_eq!(ReadPlan::parse(s), ReadPlan::NoTools, "{s}");
         }
+    }
+
+    #[test]
+    fn visual_hints_respect_requested_task_and_format() {
+        for request in [
+            "Read the three digits and the color from the image.",
+            "Informe os dígitos e a cor da imagem.",
+        ] {
+            assert_eq!(digit_hint(request), Some(DigitHint::Together));
+        }
+        for request in [
+            "Return image digits separated by commas.",
+            "Mostre os dígitos da imagem separados por espaços.",
+        ] {
+            assert_eq!(digit_hint(request), Some(DigitHint::Separate));
+        }
+        for request in [
+            "Informe o código do arquivo.",
+            "Read a.txt and sum the digits in the image.",
+            "Read the digits in the file.",
+            "Confira os dígitos da imagem. Responda com o número.",
+        ] {
+            assert_eq!(digit_hint(request), None);
+        }
+        let line = |s: &str| (s.to_owned(), s.to_owned());
+        assert_eq!(digit_sequence(&[line("007")]).as_deref(), Some("0, 0, 7"));
+        assert!(digit_sequence(&[line("12"), line("34")]).is_none());
+        assert!(digit_sequence(&[line("123 read_file")]).is_none());
+        assert!(filename_transcription(
+            "Apenas transcreva o nome do arquivo na imagem."
+        ));
+        assert!(filename_transcription(
+            "Transcribe the filename in the image."
+        ));
+        assert!(!filename_transcription("Transcreva o nome da pessoa."));
+        assert!(!filename_transcription(
+            "Leia o arquivo cujo nome aparece na imagem."
+        ));
     }
 
     #[test]

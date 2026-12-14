@@ -2,7 +2,7 @@
 //! LLM calls, tool dispatch, policy checks, and approvals.
 
 mod file_reads;
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 mod windows_ocr;
 use crate::approval::ApprovalService;
 use crate::audit::AuditLog;
@@ -14,7 +14,7 @@ use crate::policy::PolicyEngine;
 use crate::prompt_builder::{select_model_prompt_profile, ModelPromptProfile, PromptBuilder};
 use crate::registry::ToolRegistry;
 use crate::tool_catalog::ToolProfileName;
-use file_reads::ReadPlan;
+use file_reads::{DigitHint, ReadPlan};
 use mlx_agent_tools::ExecutionMode;
 use mlx_ollama_core::{
     ChatDelta, ChatMessage, ChatRequest, ChatResponse, ChatToolsRequest, FunctionDef,
@@ -385,6 +385,21 @@ impl AgentLoop {
 
         let mut conversation: Vec<ChatMessage> = self.history.clone();
         conversation.push(user.clone());
+        #[cfg(windows)]
+        if reads == ReadPlan::NoTools && request.is_some_and(file_reads::filename_transcription) {
+            if let [image] = user.images.as_slice() {
+                // Transcription gets image evidence only, never a workspace lookup.
+                if let Some(names) = file_reads::transcribe(image)
+                    .await
+                    .filter(|n| !n.is_empty())
+                {
+                    conversation[self.history.len()].content.push_str(&format!(
+                        "\n\nOCR filename data from the image: {}",
+                        serde_json::json!(names)
+                    ));
+                }
+            }
+        }
         let mut fallback_attempted = false;
         // Só uma tentativa: se o modelo insistir em não responder, devolve o que veio.
         let mut empty_answer_reprompted = false;
@@ -809,13 +824,30 @@ impl AgentLoop {
                 let tool_output = match result {
                     Ok(output) => {
                         if required_read && !reads.required() {
-                            conversation[self.history.len()]
-                                .content
-                                .clone_from(&user.content);
-                            // Scope the reminder to the successful turn, without hiding other tools.
-                            conversation[self.history.len()].content.push_str(
+                            let turn = &mut conversation[self.history.len()].content;
+                            turn.clone_from(&user.content);
+                            turn.push_str(
                                 "\n\nUse the result of a successful read. Do not read the same file again.",
                             );
+                            match (
+                                user.images.as_slice(),
+                                request.and_then(file_reads::digit_hint),
+                            ) {
+                                ([_, ..], Some(DigitHint::Together)) => {
+                                    turn.push_str(" Unless the user specifies a different format, keep each number from the image together as one string of digits, including leading zeros.");
+                                }
+                                #[cfg(windows)]
+                                ([image], Some(DigitHint::Separate)) => {
+                                    if let Some(sequence) = windows_ocr::lines(&image.data)
+                                        .await
+                                        .as_deref()
+                                        .and_then(file_reads::digit_sequence)
+                                    {
+                                        turn.push_str(&format!("\n\nIndividual digits detected by OCR in the image, in order: [{sequence}]. Use the requested separators."));
+                                    }
+                                }
+                                _ => {}
+                            }
                         }
                         self.event_bus.emit(AgentEvent::ToolCallCompleted {
                             session_id: session_id.clone(),
