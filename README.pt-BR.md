@@ -496,16 +496,20 @@ O repositorio e um workspace Rust com multiplas crates (core, providers e daemon
 
 ## Agent
 
+O [agente do MLX-Pilot](docs/agent_architecture.pt-BR.md) roda no daemon em Rust e usa o modelo e as ferramentas que você escolher.
+
 ### Recursos
 
 - Agent loop completo em Rust com iteracao multi-turn e tool-calling.
 - Loader de skills compativel com `SKILL.md` (sem injetar corpo integral no prompt).
 - Prompt engineering adaptativo para modelos locais/remotos.
-- Compatibility Matrix automatizada para o agente Hermes.
-- API dedicada do agente:
+- Relatório de compatibilidade de skills, ferramentas e endpoints.
+
+O agente tem uma API própria.
+
 - `POST /agent/run`
 - `POST /agent/gateway/events`
-- `POST /agent/stream` (stub para streaming de eventos)
+- `POST /agent/stream` (respostas, chamadas de ferramentas e aprovações em NDJSON)
 - `GET /agent/providers`
 - `GET/POST /agent/config`
 - `GET /agent/skills`
@@ -517,7 +521,7 @@ O repositorio e um workspace Rust com multiplas crates (core, providers e daemon
 
 ### Multi-provider
 
-- Providers locais: `mlx`, `llamacpp`, `ollama`.
+- Modelos locais via `mlx`, `llamacpp`, `strata` ou `ollama`.
 - Providers remotos: `openai`, `anthropic`, `groq`, `openrouter`, `deepseek`.
 - Endpoint customizavel (`custom`) com `base_url` e headers.
 - Fallback opcional entre provider primario e secundario por configuracao.

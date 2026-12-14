@@ -120,19 +120,19 @@ pub struct AgentRunRequest {
     /// Enables one short fallback reprompt for tool-call JSON.
     #[serde(default)]
     pub enable_tool_call_fallback: Option<bool>,
-    /// Runtime variant: classic | hermes_inspired | ooda.
+    /// Runtime variant: classic | internal | ooda.
     #[serde(default)]
     pub runtime_variant: Option<String>,
     /// Persist structured tool events in the session store.
     #[serde(default)]
     pub persist_tool_events: Option<bool>,
-    /// Enable cross-session recall in Hermes-inspired runtime.
+    /// Enable cross-session recall in the internal runtime.
     #[serde(default)]
     pub session_search_enabled: Option<bool>,
     /// Memory hydration profile: minimal | balanced | full.
     #[serde(default)]
     pub memory_profile: Option<String>,
-    /// Snapshot persistence mode for Hermes-inspired memory lifecycle.
+    /// Snapshot persistence mode for the internal memory lifecycle.
     #[serde(default)]
     pub memory_snapshot_mode: Option<String>,
     /// Optional parent/delegation/session context envelope.
@@ -1434,16 +1434,7 @@ fn merge_rules(
 }
 
 fn parse_runtime_variant(value: Option<&str>) -> RuntimeVariant {
-    match value
-        .map(str::trim)
-        .unwrap_or("classic")
-        .to_ascii_lowercase()
-        .as_str()
-    {
-        "hermes" | "hermes_inspired" | "hermes-inspired" => RuntimeVariant::HermesInspired,
-        "ooda" => RuntimeVariant::Ooda,
-        _ => RuntimeVariant::Classic,
-    }
+    value.and_then(RuntimeVariant::parse).unwrap_or_default()
 }
 
 /// Limites do ciclo OODA para esta requisição.
@@ -2423,7 +2414,7 @@ fn synthetic_context_messages() -> Vec<ChatMessage> {
         messages.push(ChatMessage::text(
             MessageRole::User,
             format!(
-                "Iteracao {index}: revisar onboarding do agente Hermes, mapear gaps de channel/plugin/skill/tool e manter um resumo objetivo do estado do sistema."
+                "Iteracao {index}: revisar onboarding do agente do MLX-Pilot, mapear gaps de channel/plugin/skill/tool e manter um resumo objetivo do estado do sistema."
             ),
         ));
         messages.push(ChatMessage::text(
@@ -3092,11 +3083,7 @@ impl crate::agent_runtime_tools::DelegateSessionExecutor for DelegateExecutor {
             temperature: self.agent_cfg.temperature,
             aggressive_tool_filtering: Some(self.agent_cfg.aggressive_tool_filtering),
             enable_tool_call_fallback: Some(self.agent_cfg.enable_tool_call_fallback),
-            runtime_variant: Some(match self.runtime_variant {
-                RuntimeVariant::HermesInspired => "hermes_inspired".to_string(),
-                RuntimeVariant::Ooda => "ooda".to_string(),
-                RuntimeVariant::Classic => "classic".to_string(),
-            }),
+            runtime_variant: Some(self.runtime_variant.as_str().to_string()),
             persist_tool_events: Some(self.persist_tool_events),
             session_search_enabled: Some(self.session_search_enabled),
             memory_profile: Some(self.memory_profile.clone()),
@@ -3430,7 +3417,7 @@ fn build_tool_registry(
             .as_deref()
             .or(Some(agent_cfg.runtime_variant.as_str())),
     );
-    let delegate_executor = if runtime_variant == RuntimeVariant::HermesInspired {
+    let delegate_executor = if runtime_variant == RuntimeVariant::Internal {
         Some(Arc::new(DelegateExecutor {
             approval_mode: request
                 .approval_mode
@@ -3956,7 +3943,7 @@ async fn run_agent_once(
     });
     let mut ooda_outcome: Option<mlx_agent_core::ooda::OodaOutcome> = None;
     let runtime_variant = if request.vision_only && runtime_variant == RuntimeVariant::Ooda {
-        RuntimeVariant::HermesInspired
+        RuntimeVariant::Internal
     } else {
         runtime_variant
     };
@@ -4004,9 +3991,9 @@ async fn run_agent_once(
 
             response
         }
-        // O OODA compartilha todo o preparo do Hermes (memória, sessão, persistência) e
+        // O OODA compartilha todo o preparo do agente interno (memória, sessão, persistência) e
         // só difere em quem dirige o loop; ver `AgentRuntime::run`.
-        RuntimeVariant::HermesInspired | RuntimeVariant::Ooda => {
+        RuntimeVariant::Internal | RuntimeVariant::Ooda => {
             let runtime = AgentRuntime::new(
                 AgentRuntimeConfig {
                     variant: runtime_variant,
@@ -5753,8 +5740,8 @@ pub async fn agent_compat_report(
     let warning_gaps = gaps.iter().filter(|gap| gap.severity == "warning").count();
 
     Ok(Json(AgentCompatReport {
-        mode: "hermes-agent".to_string(),
-        target: "Hermes-based local agent".to_string(),
+        mode: "internal-agent".to_string(),
+        target: "MLX-Pilot Agent".to_string(),
         generated_at: chrono::Utc::now().to_rfc3339(),
         coverage_methodology:
             "Coverage counts implemented compatibility surfaces: registered channels, managed plugins, skill subsystem availability, tool-profile coverage, preserved endpoints, and synthetic small-local context benchmark."
@@ -6498,7 +6485,7 @@ mod tests {
                 base_url: String::new(),
                 api_key_ref: None,
                 custom_headers: BTreeMap::new(),
-                runtime_variant: "hermes_inspired".to_string(),
+                runtime_variant: "internal".to_string(),
             });
         cfg.provider_profile_id = "ollama-local".to_string();
 

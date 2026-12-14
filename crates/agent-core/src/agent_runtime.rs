@@ -1,4 +1,4 @@
-//! Hermes-inspired runtime orchestration layered on top of `AgentLoop`.
+//! MLX-Pilot Agent orchestration layered on top of `AgentLoop`.
 
 use crate::agent_loop::{AgentError, AgentLoop, AgentLoopConfig, AgentResponse};
 use crate::approval::ApprovalService;
@@ -21,9 +21,26 @@ use std::sync::Arc;
 pub enum RuntimeVariant {
     #[default]
     Classic,
-    HermesInspired,
+    #[serde(alias = "hermes", alias = "hermes_inspired", alias = "hermes-inspired")]
+    Internal,
     /// Ciclo Observe-Orient-Decide-Act para tarefas multi-etapa (ver `crate::ooda`).
     Ooda,
+}
+
+pub(crate) const LEGACY_SUMMARY_TAGS: [&str; 2] = ["summary", "hermes_inspired"];
+
+impl RuntimeVariant {
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::deserialize(serde_json::Value::String(value.trim().to_ascii_lowercase())).ok()
+    }
+
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Classic => "classic",
+            Self::Internal => "internal",
+            Self::Ooda => "ooda",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -220,7 +237,7 @@ impl AgentRuntime {
 
         let memory_context = if matches!(
             self.config.variant,
-            RuntimeVariant::HermesInspired | RuntimeVariant::Ooda
+            RuntimeVariant::Internal | RuntimeVariant::Ooda
         ) {
             memory_manager
                 .hydrate_context(
@@ -831,7 +848,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn hermes_inspired_runtime_persists_tool_events() {
+    async fn internal_runtime_persists_tool_events() {
         let temp = tempfile::tempdir().unwrap();
         let sessions = Arc::new(
             SessionStore::new(temp.path().join("sessions"))
@@ -842,7 +859,7 @@ mod tests {
         let event_bus = Arc::new(EventBus::default());
         let runtime = AgentRuntime::new(
             AgentRuntimeConfig {
-                variant: RuntimeVariant::HermesInspired,
+                variant: RuntimeVariant::Internal,
                 persist_tool_events: true,
                 memory_profile: "balanced".to_string(),
                 session_search_enabled: false,

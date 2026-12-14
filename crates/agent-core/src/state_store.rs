@@ -1429,7 +1429,7 @@ fn row_to_memory_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryRecor
     let embedding: Option<Vec<f32>> = embedding_blob
         .filter(|b| !b.is_empty())
         .map(|b| crate::embeddings::deserialize_embedding(&b));
-    Ok(MemoryRecord {
+    let mut record = MemoryRecord {
         id: row.get(0)?,
         session_id: row.get(1)?,
         source_session_id: row.get(2)?,
@@ -1448,7 +1448,14 @@ fn row_to_memory_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryRecor
         summary_ref: row.get(15).unwrap_or_default(),
         embedding,
         embedding_dim: embedding_dim as usize,
-    })
+    };
+    if record.kind == "session_summary"
+        && record.promotion_source == "turn_summary"
+        && record.tags == crate::agent_runtime::LEGACY_SUMMARY_TAGS
+    {
+        record.tags[1] = "internal".to_owned();
+    }
+    Ok(record)
 }
 
 fn row_to_preset(row: &rusqlite::Row<'_>) -> rusqlite::Result<Preset> {
@@ -1580,6 +1587,28 @@ fn run_migrations(conn: &Connection) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{fts_query_string, FTS_MAX_TERMS};
+
+    #[tokio::test]
+    async fn only_generated_summary_tags_are_migrated_on_read() -> std::io::Result<()> {
+        use crate::agent_runtime::LEGACY_SUMMARY_TAGS;
+        let temp = tempfile::tempdir()?;
+        let store = super::StateStore::new(temp.path().join("agent.db")).await?;
+        for source in ["turn_summary", "memory_write_tool"] {
+            let record = serde_json::from_value(serde_json::json!({
+                "id": source, "session_id": "test", "kind": "session_summary",
+                "title": "title", "content": "content", "created_at": chrono::Utc::now(),
+                "promotion_source": source, "tags": LEGACY_SUMMARY_TAGS
+            }))?;
+            store.upsert_memory_records(&[record]).await?;
+            let saved = store.get_memory_record(source).await?.unwrap();
+            if source == "turn_summary" {
+                assert_eq!(saved.tags, ["summary", "internal"]);
+            } else {
+                assert_eq!(saved.tags, LEGACY_SUMMARY_TAGS);
+            }
+        }
+        Ok(())
+    }
 
     #[tokio::test]
     async fn transcript_changes_invalidate_only_the_affected_ooda_cursor() -> std::io::Result<()> {

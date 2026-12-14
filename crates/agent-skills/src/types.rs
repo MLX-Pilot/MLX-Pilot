@@ -177,7 +177,8 @@ pub enum SkillFormat {
     Native,
     Claude,
     Codex,
-    HermesCompatible,
+    #[serde(alias = "hermes_compatible")]
+    Legacy,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]

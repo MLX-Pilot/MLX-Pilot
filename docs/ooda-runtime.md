@@ -8,7 +8,7 @@ O `AgentLoop` é reativo: o modelo emite `tool_calls`, o loop executa, devolve o
 
 Medido com `qwen2.5:7b-instruct-q4_K_M` na tarefa *"descubra quantos arquivos .rs existem em src/, leia cada um, e escreva docs/analise.md listando as funções públicas"*:
 
-| | `hermes_inspired` | `ooda` |
+| | Agente reativo (hoje `internal`) | `ooda` |
 |---|---|---|
 | Desfecho | parou na 4ª iteração dizendo "agora vou ler `main.rs`" — e não leu | 6/6 passos concluídos |
 | Artefato gerado | template vazio (`// Aqui vêm as funções públicas encontradas`) | `parse_config` — a função real do projeto |
@@ -109,7 +109,7 @@ A resposta ganha um bloco `ooda` com o plano, os ciclos e o motivo da parada:
 
 - **Qualidade do plano é do modelo.** Um 7B produz passos redundantes ("salvar e fechar o arquivo") e às vezes não cobre tudo. O ciclo garante que os passos sejam executados e registrados; não garante que o plano seja bom.
 - **O parser de plano é textual, não JSON.** Modelos pequenos não produzem JSON confiável, então pede-se lista numerada e o parser aceita `1.`, `1)`, `-` e `*`, ignorando preâmbulo e despedida. Um plano vazio vira `stop_reason: "empty_plan"` em vez de um run inútil.
-- **Custo.** Um run OODA gasta mais chamadas que o reativo (plano + síntese, além dos passos). Vale para tarefas multi-etapa; para um pedido direto, use `classic` ou `hermes_inspired`.
+- **Custo.** Um run OODA gasta mais chamadas que o reativo (plano + síntese, além dos passos). Use OODA em tarefas com várias etapas. Para um pedido direto, use `classic` ou `internal`.
 
 ## Onde olhar no código
 

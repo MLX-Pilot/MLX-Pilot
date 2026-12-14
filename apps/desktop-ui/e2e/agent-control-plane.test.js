@@ -44,7 +44,7 @@ function createFixtureDom() {
         </select>
         <select id="agent-runtime-variant-select">
           <option value="classic">classic</option>
-          <option value="hermes_inspired">hermes_inspired</option>
+          <option value="internal">MLX-Pilot Agent</option>
         </select>
         <select id="agent-memory-profile-select">
           <option value="minimal">minimal</option>
@@ -135,7 +135,7 @@ class FakeControlPlaneBackend {
   constructor() {
     this.profile = "coding";
     this.agentConfig = {
-      runtime_variant: "hermes_inspired",
+      runtime_variant: "internal",
       memory_profile: "balanced",
       memory_snapshot_mode: "session",
       session_search_enabled: true,
@@ -150,7 +150,7 @@ class FakeControlPlaneBackend {
           model_id: "qwen3.5:9b",
           base_url: "http://127.0.0.1:11434",
           custom_headers: {},
-          runtime_variant: "hermes_inspired",
+          runtime_variant: "internal",
         },
       ],
       tool_policy: {
@@ -459,7 +459,9 @@ test("control plane smoke saves memory plugin config, switches profile, and rend
 
     assert.match(dom.window.document.getElementById("agent-plugins-list").textContent, /Memory/);
     assert.match(dom.window.document.getElementById("agent-tool-catalog-summary").textContent, /toolsets/);
-    assert.equal(dom.window.document.getElementById("agent-runtime-variant-select").value, "hermes_inspired");
+    assert.equal(dom.window.document.getElementById("agent-runtime-variant-select").value, "internal");
+    assert.equal(dom.window.document.getElementById("agent-runtime-framework-meta").textContent, "MLX-Pilot Agent");
+    assert.match(dom.window.document.getElementById("agent-runtime-summary").textContent, /MLX-Pilot Agent/);
     assert.match(dom.window.document.getElementById("agent-runtime-summary").textContent, /active plugins 1/);
     assert.match(dom.window.document.getElementById("agent-runtime-log-list").textContent, /telegram:bot-a/);
 

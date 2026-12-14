@@ -109,8 +109,7 @@ pub fn parse_frontmatter(content: &str) -> Result<ParsedSkill, ResolverError> {
             message: format!("invalid YAML frontmatter: {e}"),
         })?;
 
-    // Extract compatibility metadata from supported agent ecosystems.
-    let (compat, format) = extract_compat_metadata(&frontmatter.metadata);
+    let (compat, format) = extract_compat_metadata(&frontmatter.metadata)?;
 
     Ok(ParsedSkill {
         frontmatter,
@@ -120,26 +119,33 @@ pub fn parse_frontmatter(content: &str) -> Result<ParsedSkill, ResolverError> {
     })
 }
 
-/// Extract `CompatMetadata` from the `metadata` JSON value,
-/// checking compatibility keys used by the supported agent ecosystems.
-fn extract_compat_metadata(metadata: &Option<serde_json::Value>) -> (CompatMetadata, SkillFormat) {
+/// Native metadata takes precedence over imported formats.
+fn extract_compat_metadata(
+    metadata: &Option<serde_json::Value>,
+) -> Result<(CompatMetadata, SkillFormat), ResolverError> {
     let Some(meta) = metadata else {
-        return (CompatMetadata::default(), SkillFormat::Native);
+        return Ok((CompatMetadata::default(), SkillFormat::Native));
     };
 
     for (key, format) in [
-        ("hermes", SkillFormat::HermesCompatible),
+        ("mlx_pilot", SkillFormat::Native),
+        ("hermes", SkillFormat::Legacy),
         ("claude", SkillFormat::Claude),
         ("codex", SkillFormat::Codex),
     ] {
         if let Some(inner) = meta.get(key) {
-            if let Ok(parsed) = serde_json::from_value::<CompatMetadata>(inner.clone()) {
-                return (parsed, format);
-            }
+            // Malformed requirements must not turn a skill into an unrestricted one.
+            let parsed =
+                serde_json::from_value::<CompatMetadata>(inner.clone()).map_err(|err| {
+                    ResolverError::Parse {
+                        message: format!("invalid skill metadata: {err}"),
+                    }
+                })?;
+            return Ok((parsed, format));
         }
     }
 
-    (CompatMetadata::default(), SkillFormat::Native)
+    Ok((CompatMetadata::default(), SkillFormat::Native))
 }
 
 /// Convert a [`ParsedSkill`] into a full [`SkillPackage`].
@@ -427,7 +433,7 @@ mod tests {
 name: weather
 description: Get current weather and forecasts (no API key required).
 homepage: https://wttr.in/:help
-metadata: {"hermes":{"emoji":"🌤️","requires":{"bins":["curl"]}}}
+metadata: {"mlx_pilot":{"emoji":"🌤️","requires":{"bins":["curl"]}}}
 ---
 
 # Weather
@@ -456,7 +462,7 @@ name: apple-notes
 description: macOS only skill.
 os:
   - macos
-metadata: {"hermes":{"emoji":"📝","requires":{"bins":["osascript"]}}}
+metadata: {"mlx_pilot":{"emoji":"📝","requires":{"bins":["osascript"]}}}
 ---
 
 # Apple Notes
@@ -467,7 +473,7 @@ macOS only.
 name: github
 description: "GitHub operations via gh CLI."
 metadata:
-  hermes:
+  mlx_pilot:
     emoji: "🐙"
     requires:
       bins:
@@ -489,7 +495,7 @@ Use the `gh` CLI.
 name: coding-agent
 description: "Delegate coding tasks."
 metadata:
-  hermes:
+  mlx_pilot:
     emoji: "🧩"
     requires:
       anyBins:
@@ -505,7 +511,7 @@ metadata:
 name: admin-tool
 description: "Needs capabilities"
 metadata:
-  hermes:
+  mlx_pilot:
     capabilities:
       fs_read: true
       fs_write: true
@@ -523,7 +529,7 @@ metadata:
 name: summarize
 description: "Needs env and config"
 metadata:
-  hermes:
+  mlx_pilot:
     primaryEnv: OPENAI_API_KEY
     requires:
       env:
@@ -554,6 +560,7 @@ metadata:
     #[test]
     fn parse_valid_frontmatter() {
         let parsed = parse_frontmatter(VALID_SKILL).unwrap();
+        assert_eq!(parsed.format, SkillFormat::Native);
         assert_eq!(parsed.frontmatter.name, "weather");
         assert_eq!(
             parsed.frontmatter.description.as_deref(),
@@ -568,6 +575,24 @@ metadata:
         assert_eq!(parsed.compat.emoji.as_deref(), Some("🌤️"));
         assert!(parsed.body.contains("# Weather"));
         assert!(parsed.body.contains("wttr.in/London"));
+    }
+
+    #[test]
+    fn native_metadata_takes_precedence_and_rejects_invalid_requirements() {
+        let skill = r#"---
+name: reviewer
+metadata:
+  claude:
+    capabilities: {exec: true}
+  mlx_pilot:
+    requires: {env: ["REVIEW_TOKEN"]}
+---
+"#;
+        let parsed = parse_frontmatter(skill).unwrap();
+        assert_eq!(parsed.format, SkillFormat::Native);
+        assert_eq!(parsed.compat.requires.unwrap().env, ["REVIEW_TOKEN"]);
+        assert!(parsed.compat.capabilities.is_none());
+        assert!(parse_frontmatter(&skill.replace("[\"REVIEW_TOKEN\"]", "42")).is_err());
     }
 
     #[test]

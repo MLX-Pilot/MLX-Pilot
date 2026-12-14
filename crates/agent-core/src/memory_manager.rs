@@ -318,7 +318,7 @@ fn promote_memory(
         kind: "session_summary".to_string(),
         title: format!("Session summary {}", preview(session_id, 12)),
         content: summary.to_string(),
-        tags: vec!["summary".to_string(), "hermes_inspired".to_string()],
+        tags: vec!["summary".to_string(), "internal".to_string()],
         created_at: Utc::now(),
         metadata,
         importance,

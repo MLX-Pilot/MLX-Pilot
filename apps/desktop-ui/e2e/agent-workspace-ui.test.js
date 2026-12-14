@@ -1972,7 +1972,8 @@ test("agent provider profiles podem ser editados e salvos pela aba do agent", as
     modelInput.dispatchEvent(new fixture.window.Event("input", { bubbles: true }));
     secretRefInput.value = "OPENAI_API_KEY";
     secretRefInput.dispatchEvent(new fixture.window.Event("input", { bubbles: true }));
-    runtimeSelect.value = "hermes_inspired";
+    runtimeSelect.value = "internal";
+    assert.equal(runtimeSelect.selectedOptions[0].textContent, "MLX-Pilot Agent");
     runtimeSelect.dispatchEvent(new fixture.window.Event("change", { bubbles: true }));
 
     fixture.document.getElementById("agent-save-provider-profiles")?.click();
@@ -1988,7 +1989,8 @@ test("agent provider profiles podem ser editados e salvos pela aba do agent", as
 
     const savedProfile = saveCall.body.provider_profiles.find((profile) => profile.id === "openai-prod");
     assert.equal(savedProfile.api_key_ref, "OPENAI_API_KEY");
-    assert.equal(savedProfile.runtime_variant, "hermes_inspired");
+    assert.equal(savedProfile.runtime_variant, "internal");
+    assert.equal(fixture.document.querySelector('[data-profile-id="openai-prod"] [data-field="runtime_variant"]').value, "internal");
 
     const providerOptions = Array.from(fixture.document.getElementById("agent-provider-select")?.options || []).map((option) => option.textContent);
     assert.ok(providerOptions.includes("OpenAI (gpt-4.1-mini)"));
@@ -2013,6 +2015,9 @@ test("Agent saves and activates staged planning on a local Strata profile", asyn
   await flush();
   const picker = () => document.querySelector('[data-profile-id="strata-local"] [data-field="runtime_variant"]');
   assert.equal(picker().value, "classic");
+  assert.equal(document.querySelector('[data-profile-id="strata-local"] [data-action="use"]').textContent, "Usar no Agent");
+  assert.equal(picker().querySelector('option[value="internal"]').textContent, "Agente do MLX-Pilot");
+  assert.match(document.querySelector(".settings-note").textContent, /O agente faz parte do MLX-Pilot/);
   picker().value = "ooda";
   picker().dispatchEvent(new window.Event("change", { bubbles: true }));
   assert.equal(picker().selectedOptions[0].textContent, "Planejamento por etapas (OODA)");

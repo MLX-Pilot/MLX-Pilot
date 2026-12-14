@@ -75,7 +75,7 @@ impl Tool for ToolsetsListTool {
     }
 
     fn description(&self) -> &str {
-        "List named toolsets available for Hermes-inspired runs and delegation."
+        "List named toolsets available for agent runs and delegation."
     }
 
     fn parameters(&self) -> &ParamSchema {

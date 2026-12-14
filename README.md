@@ -357,18 +357,20 @@ The optional Ollama provider connects on demand. The Tauri desktop app serves a 
 
 ## Agent
 
+The [MLX-Pilot Agent](docs/agent_architecture.md) runs inside the Rust daemon and uses your selected model and tools.
+
 ### Features
 
 - Rust agent loop with multiple turns and tool calls.
 - `SKILL.md`-compatible loader that avoids injecting the full body into the prompt.
 - Adaptive prompts for local and remote models.
-- Automated compatibility matrix for the Hermes agent.
+- Compatibility report for skills, tools, and API endpoints.
 
 The agent has a dedicated API.
 
 - `POST /agent/run`
 - `POST /agent/gateway/events`
-- `POST /agent/stream` (event streaming stub)
+- `POST /agent/stream` (NDJSON stream of answer, tool, and approval events)
 - `GET /agent/providers`
 - `GET/POST /agent/config`
 - `GET /agent/skills`
@@ -380,7 +382,7 @@ The agent has a dedicated API.
 
 ### Inference providers
 
-- Run local models with `mlx`, `llamacpp`, or `ollama`.
+- Run local models with `mlx`, `llamacpp`, `strata`, or `ollama`.
 - Use remote models through `openai`, `anthropic`, `groq`, `openrouter`, or `deepseek`.
 - Custom endpoint (`custom`) with `base_url` and headers.
 - Configurable fallback between primary and secondary providers.

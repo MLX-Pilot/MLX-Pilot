@@ -269,6 +269,7 @@ globalThis.MLXPilotLocaleCatalog = {
   },
   "agent-control-plane": {
     "text": {
+      "MLX-Pilot Agent": "Agente do MLX-Pilot",
       "en-US": "pt-BR",
       "No plugins detected.": "Nenhum plugin detectado.",
       "No summary.": "Sem resumo.",
@@ -374,10 +375,6 @@ globalThis.MLXPilotLocaleCatalog = {
         "Daemon reportou ",
         null
       ],
-      "[\"Hermes runtime status: \",\"\"]": [
-        "Runtime Hermes em estado ",
-        null
-      ],
       "[\"Plugin \",\" error: \",\"\"]": [
         null,
         " com erro: ",
@@ -393,14 +390,14 @@ globalThis.MLXPilotLocaleCatalog = {
         "Budget critico na sessao ",
         null
       ],
-      "[\"daemon \",\" • framework \",\" • active plugins \",\" • degraded channels \",\"\"]": [
+      "[\"daemon \",\" • \",\" • active plugins \",\" • degraded channels \",\"\"]": [
         null,
         null,
         " • plugins ativos ",
         " • canais degradados ",
         null
       ],
-      "[\"daemon \",\" • framework \",\" • runtime \",\" • toolset \",\" • provider profile \",\" • active plugins \",\" • degraded channels \",\"\"]": [
+      "[\"daemon \",\" • \",\" • runtime \",\" • toolset \",\" • provider profile \",\" • active plugins \",\" • degraded channels \",\"\"]": [
         null,
         null,
         null,
@@ -536,6 +533,8 @@ globalThis.MLXPilotLocaleCatalog = {
       "Suitable for basic chat in this runtime.": "Indicado para chat simples neste runtime.",
       "Tool compatibility has yet to be verified.": "Compatibilidade ainda não validada para uso com tools.",
       "Optional": "Opcional",
+      "Classic": "Clássico",
+      "MLX-Pilot Agent": "Agente do MLX-Pilot",
       "Step-by-step planning (OODA)": "Planejamento por etapas (OODA)",
       "Secret configured": "Secret pronto",
       "Secret missing": "Secret pendente",
@@ -797,7 +796,7 @@ globalThis.MLXPilotLocaleCatalog = {
       "No session selected": "Nenhuma sessão selecionada"
     },
     "templates": {
-      "[\"\\n          <div class=\\\"plugin-info\\\" style=\\\"width:100%\\\">\\n            <div style=\\\"display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px\\\">\\n              <span class=\\\"plugin-name\\\">\",\"</span>\\n              <div style=\\\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\\\">\\n                <span class=\\\"agent-meta-pill\\\">\",\"</span>\\n                <span class=\\\"agent-meta-pill agent-provider-profile-status\\\">\",\"</span>\\n                <button class=\\\"action-btn\\\" type=\\\"button\\\" data-action=\\\"use\\\"\",\">Use in Agent</button>\\n                <button class=\\\"action-btn danger\\\" type=\\\"button\\\" data-action=\\\"remove\\\">Remove</button>\\n              </div>\\n            </div>\\n            <div class=\\\"config-fields\\\">\\n              <div class=\\\"config-field\\\">\\n                <label>Profile ID</label>\\n                <input type=\\\"text\\\" class=\\\"input\\\" data-field=\\\"id\\\" value=\\\"\",\"\\\" placeholder=\\\"openai-prod\\\" />\\n              </div>\\n              <div class=\\\"config-field\\\">\\n                <label>Provider</label>\\n                <select class=\\\"input\\\" data-field=\\\"provider\\\">\",\"</select>\\n              </div>\\n              <div class=\\\"config-field\\\">\\n                <label>Model ID</label>\\n                <input type=\\\"text\\\" class=\\\"input\\\" data-field=\\\"model_id\\\" value=\\\"\",\"\\\" placeholder=\\\"gpt-4o-mini\\\" />\\n              </div>\\n              <div class=\\\"config-field\\\">\\n                <label>Base URL</label>\\n                <input type=\\\"text\\\" class=\\\"input\\\" data-field=\\\"base_url\\\" value=\\\"\",\"\\\" placeholder=\\\"Optional\\\" />\\n              </div>\\n              <div class=\\\"config-field\\\">\\n                <label>Secret Ref</label>\\n                <input type=\\\"text\\\" class=\\\"input\\\" data-field=\\\"api_key_ref\\\" value=\\\"\",\"\\\" placeholder=\\\"OPENAI_API_KEY\\\" />\\n              </div>\\n              <div class=\\\"config-field\\\">\\n                <label>Runtime</label>\\n                <select class=\\\"input\\\" data-field=\\\"runtime_variant\\\">\\n                  <option value=\\\"classic\\\"\",\">classic</option>\\n                  <option value=\\\"hermes_inspired\\\"\",\">hermes_inspired</option>\\n                </select>\\n              </div>\\n              <div class=\\\"config-field\\\" style=\\\"grid-column:1 / -1\\\">\\n                <label>Description</label>\\n                <input type=\\\"text\\\" class=\\\"input\\\" data-field=\\\"description\\\" value=\\\"\",\"\\\" placeholder=\\\"Production cloud profile\\\" />\\n              </div>\\n            </div>\\n          </div>\"]": [
+      "[\"\\n          <div class=\\\"plugin-info\\\" style=\\\"width:100%\\\">\\n            <div style=\\\"display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px\\\">\\n              <span class=\\\"plugin-name\\\">\",\"</span>\\n              <div style=\\\"display:flex;align-items:center;gap:8px;flex-wrap:wrap\\\">\\n                <span class=\\\"agent-meta-pill\\\">\",\"</span>\\n                <span class=\\\"agent-meta-pill agent-provider-profile-status\\\">\",\"</span>\\n                <button class=\\\"action-btn\\\" type=\\\"button\\\" data-action=\\\"use\\\"\",\">Use in Agent</button>\\n                <button class=\\\"action-btn danger\\\" type=\\\"button\\\" data-action=\\\"remove\\\">Remove</button>\\n              </div>\\n            </div>\\n            <div class=\\\"config-fields\\\">\\n              <div class=\\\"config-field\\\">\\n                <label>Profile ID</label>\\n                <input type=\\\"text\\\" class=\\\"input\\\" data-field=\\\"id\\\" value=\\\"\",\"\\\" placeholder=\\\"openai-prod\\\" />\\n              </div>\\n              <div class=\\\"config-field\\\">\\n                <label>Provider</label>\\n                <select class=\\\"input\\\" data-field=\\\"provider\\\">\",\"</select>\\n              </div>\\n              <div class=\\\"config-field\\\">\\n                <label>Model ID</label>\\n                <input type=\\\"text\\\" class=\\\"input\\\" data-field=\\\"model_id\\\" value=\\\"\",\"\\\" placeholder=\\\"gpt-4o-mini\\\" />\\n              </div>\\n              <div class=\\\"config-field\\\">\\n                <label>Base URL</label>\\n                <input type=\\\"text\\\" class=\\\"input\\\" data-field=\\\"base_url\\\" value=\\\"\",\"\\\" placeholder=\\\"Optional\\\" />\\n              </div>\\n              <div class=\\\"config-field\\\">\\n                <label>Secret Ref</label>\\n                <input type=\\\"text\\\" class=\\\"input\\\" data-field=\\\"api_key_ref\\\" value=\\\"\",\"\\\" placeholder=\\\"OPENAI_API_KEY\\\" />\\n              </div>\\n              <div class=\\\"config-field\\\">\\n                <label>Runtime</label>\\n                <select class=\\\"input\\\" data-field=\\\"runtime_variant\\\"></select>\\n              </div>\\n              <div class=\\\"config-field\\\" style=\\\"grid-column:1 / -1\\\">\\n                <label>Description</label>\\n                <input type=\\\"text\\\" class=\\\"input\\\" data-field=\\\"description\\\" value=\\\"\",\"\\\" placeholder=\\\"Production cloud profile\\\" />\\n              </div>\\n            </div>\\n          </div>\"]": [
         null,
         null,
         null,
@@ -807,8 +806,6 @@ globalThis.MLXPilotLocaleCatalog = {
         null,
         null,
         "\" placeholder=\"Opcional\" />\n              </div>\n              <div class=\"config-field\">\n                <label>Secret Ref</label>\n                <input type=\"text\" class=\"input\" data-field=\"api_key_ref\" value=\"",
-        null,
-        null,
         null,
         null
       ],
@@ -1557,8 +1554,8 @@ globalThis.MLXPilotLocaleCatalog = {
     "Scan your hardware first": "Escaneie o hardware primeiro",
     "Serving profiles": "Perfis de Serve",
     "System preferences and integrations": "Preferências do sistema e integrações",
-    "Agent framework": "Estrutura do agente",
-    "The workspace uses the built-in Hermes-based agent.": "O espaço de trabalho usa o agente integrado baseado no Hermes.",
+    "MLX-Pilot Agent": "Agente do MLX-Pilot",
+    "The agent is built into MLX-Pilot. Choose a model and manage tools in Agent settings.": "O agente faz parte do MLX-Pilot. Escolha um modelo e gerencie as ferramentas nas configurações do agente.",
     "Local provider": "Provedor local",
     "MLX Command": "Comando do MLX",
     "MLX Prefix Args": "Argumentos iniciais do MLX",

@@ -37,9 +37,7 @@ impl Default for SkillLimits {
 pub struct SkillLoader {
     /// Ordered directories to search for skills.
     ///
-    /// The loader preserves the existing legacy priority by checking
-    /// `skills/` before `.claude/skills/`. Duplicate names found in later
-    /// directories are ignored.
+    /// Duplicate names found in later directories are ignored.
     skills_dirs: Vec<PathBuf>,
     /// Limits for skill loading.
     limits: SkillLimits,
@@ -67,8 +65,7 @@ impl SkillLoader {
 
     /// Create a loader from a workspace root.
     ///
-    /// Supports the legacy `skills/` layout plus Claude/Hermes/Codex-style
-    /// project-local roots.
+    /// Search `skills/`, then `.mlx-pilot/skills/`, then compatibility directories.
     pub fn from_workspace(workspace_root: &Path, limits: SkillLimits) -> Self {
         Self::with_dirs(workspace_skill_dirs(workspace_root), limits)
     }
@@ -196,11 +193,11 @@ impl SkillLoader {
             TrustLevel::Local,
         );
         if package.import_source.is_none()
-            && matches!(package.format, crate::types::SkillFormat::HermesCompatible)
+            && matches!(package.format, crate::types::SkillFormat::Legacy)
         {
-            package.import_source = Some("hermes_compatible".to_string());
+            package.import_source = Some("legacy".to_string());
             package.compatibility_notes.push(
-                "Imported via Hermes-compatible metadata; review tools/capabilities before enabling."
+                "Imported from legacy metadata. Review tools and capabilities before enabling."
                     .to_string(),
             );
         }
@@ -298,6 +295,7 @@ async fn collect_skill_files(root: &Path) -> std::io::Result<Vec<PathBuf>> {
 fn workspace_skill_dirs(workspace_root: &Path) -> Vec<PathBuf> {
     vec![
         workspace_root.join("skills"),
+        workspace_root.join(".mlx-pilot").join("skills"),
         workspace_root.join(".claude").join("skills"),
         workspace_root.join(".hermes").join("skills"),
         workspace_root.join(".codex").join("skills"),
@@ -468,30 +466,43 @@ description: Understand the repository quickly.
     }
 
     #[tokio::test]
-    async fn load_all_from_hermes_compat_directory() {
-        let tmp = std::env::temp_dir().join("skill_loader_hermes_test");
-        let skills = tmp.join(".hermes").join("skills");
-        let _ = fs::remove_dir_all(&tmp);
-        fs::create_dir_all(&skills).unwrap();
-
+    async fn legacy_skill_retains_requirements_and_serializes_as_legacy() {
+        let tmp = tempfile::tempdir().unwrap();
         create_test_skill(
-            &skills,
+            &tmp.path().join(".hermes/skills"),
             "runtime-ops",
             r#"---
 name: runtime-ops
-description: Manage Hermes runtime tasks.
+metadata:
+  hermes:
+    requires: {config: ["runtime_key"]}
+    capabilities: {fs_read: true}
 ---
-
-# Runtime Ops
 "#,
         );
-
-        let loader = SkillLoader::from_workspace(&tmp, SkillLimits::default());
-        let loaded = loader.load_all().await.unwrap();
+        let loader = SkillLoader::from_workspace(tmp.path(), SkillLimits::default());
+        let context = RequirementContext::default();
+        assert!(loader
+            .load_all_with_context(&context)
+            .await
+            .unwrap()
+            .is_empty());
+        let loaded = loader
+            .load_all_with_context(&context.with_config_keys(["runtime_key"]))
+            .await
+            .unwrap();
         assert_eq!(loaded.len(), 1);
-        assert_eq!(loaded[0].name, "runtime-ops");
-
-        fs::remove_dir_all(&tmp).unwrap();
+        let skill = &loaded[0];
+        assert_eq!(skill.import_source.as_deref(), Some("legacy"));
+        assert!(skill
+            .compatibility_notes
+            .iter()
+            .any(|note| note.contains("Review")));
+        assert!(skill.capabilities.fs_read);
+        let old_format =
+            serde_json::from_str::<crate::types::SkillFormat>(r#""hermes_compatible""#).unwrap();
+        assert_eq!(skill.format, old_format);
+        assert_eq!(serde_json::to_value(&skill.format).unwrap(), "legacy");
     }
 
     #[tokio::test]
@@ -567,12 +578,12 @@ description: Claude layout.
         let tmp = std::env::temp_dir().join("skill_loader_all_roots_test");
         let legacy = tmp.join("skills");
         let claude = tmp.join(".claude").join("skills");
-        let hermes = tmp.join(".hermes").join("skills");
+        let native = tmp.join(".mlx-pilot").join("skills");
         let codex = tmp.join(".codex").join("skills");
         let _ = fs::remove_dir_all(&tmp);
         fs::create_dir_all(&legacy).unwrap();
         fs::create_dir_all(&claude).unwrap();
-        fs::create_dir_all(&hermes).unwrap();
+        fs::create_dir_all(&native).unwrap();
         fs::create_dir_all(&codex).unwrap();
 
         create_test_skill(
@@ -594,11 +605,11 @@ description: Claude layout.
 "#,
         );
         create_test_skill(
-            &hermes,
-            "hermes-skill",
+            &native,
+            "native-skill",
             r#"---
-name: hermes-skill
-description: Hermes layout.
+name: native-skill
+description: MLX-Pilot layout.
 ---
 "#,
         );
@@ -621,50 +632,29 @@ description: Codex layout.
         assert_eq!(loaded.len(), 4);
         assert!(names.contains(&"legacy-skill"));
         assert!(names.contains(&"claude-skill"));
-        assert!(names.contains(&"hermes-skill"));
+        assert!(names.contains(&"native-skill"));
         assert!(names.contains(&"codex-skill"));
 
         fs::remove_dir_all(&tmp).unwrap();
     }
 
     #[tokio::test]
-    async fn load_prefers_legacy_skill_when_duplicate_name_exists() {
-        let tmp = std::env::temp_dir().join("skill_loader_duplicate_test");
-        let legacy = tmp.join("skills");
-        let compat = tmp.join(".claude").join("skills");
-        let _ = fs::remove_dir_all(&tmp);
-        fs::create_dir_all(&legacy).unwrap();
-        fs::create_dir_all(&compat).unwrap();
-
-        create_test_skill(
-            &legacy,
-            "reviewer",
-            r#"---
-name: reviewer
-description: Legacy reviewer.
----
-
-legacy
-"#,
-        );
-        create_test_skill(
-            &compat,
-            "reviewer",
-            r#"---
-name: reviewer
-description: Compat reviewer.
----
-
-compat
-"#,
-        );
-
-        let loader = SkillLoader::from_workspace(&tmp, SkillLimits::default());
+    async fn native_directories_take_priority_over_imports() {
+        let tmp = tempfile::tempdir().unwrap();
+        let workspace = tmp.path().join("skills");
+        let native = tmp.path().join(".mlx-pilot/skills");
+        let imported = tmp.path().join(".claude/skills");
+        for dir in [&workspace, &native, &imported] {
+            create_test_skill(dir, "reviewer", "---\nname: reviewer\n---");
+        }
+        for dir in [&native, &imported] {
+            create_test_skill(dir, "planner", "---\nname: planner\n---");
+        }
+        let loader = SkillLoader::from_workspace(tmp.path(), SkillLimits::default());
         let loaded = loader.load_all().await.unwrap();
-        assert_eq!(loaded.len(), 1);
-        assert_eq!(loaded[0].description, "Legacy reviewer.");
-
-        fs::remove_dir_all(&tmp).unwrap();
+        assert_eq!(loaded.len(), 2);
+        assert_eq!(loaded[0].base_dir, workspace.join("reviewer"));
+        assert_eq!(loaded[1].base_dir, native.join("planner"));
     }
 
     #[tokio::test]
@@ -726,7 +716,7 @@ compat
             r#"---
 name: obsidian
 description: Obsidian integration.
-metadata: {"hermes":{"requires":{"bins":["obsidian"]}}}
+metadata: {"mlx_pilot":{"requires":{"bins":["obsidian"]}}}
 ---
 "#,
         );
@@ -736,7 +726,7 @@ metadata: {"hermes":{"requires":{"bins":["obsidian"]}}}
             r#"---
 name: wacli
 description: WhatsApp CLI integration.
-metadata: {"hermes":{"requires":{"bins":["wa-cli"]}}}
+metadata: {"mlx_pilot":{"requires":{"bins":["wa-cli"]}}}
 ---
 "#,
         );
@@ -746,7 +736,7 @@ metadata: {"hermes":{"requires":{"bins":["wa-cli"]}}}
             r#"---
 name: gog
 description: GOG downloads.
-metadata: {"hermes":{"requires":{"anyBins":["gogdl","lgogdownloader"]}}}
+metadata: {"mlx_pilot":{"requires":{"anyBins":["gogdl","lgogdownloader"]}}}
 ---
 "#,
         );
@@ -757,7 +747,7 @@ metadata: {"hermes":{"requires":{"anyBins":["gogdl","lgogdownloader"]}}}
 name: github
 description: GitHub operations.
 metadata:
-  hermes:
+  mlx_pilot:
     primaryEnv: GITHUB_TOKEN
     requires:
       bins: ["gh"]
@@ -771,7 +761,7 @@ metadata:
             r#"---
 name: weather
 description: Weather lookup.
-metadata: {"hermes":{"requires":{"bins":["curl"]}}}
+metadata: {"mlx_pilot":{"requires":{"bins":["curl"]}}}
 ---
 "#,
         );
@@ -782,7 +772,7 @@ metadata: {"hermes":{"requires":{"bins":["curl"]}}}
 name: summarize
 description: Summaries.
 metadata:
-  hermes:
+  mlx_pilot:
     requires:
       config: ["provider"]
 ---
@@ -984,7 +974,7 @@ metadata:
     }
 
     #[tokio::test]
-    async fn hermes_compatible_skill_sets_import_metadata_and_indexes_support_files() {
+    async fn native_skill_sets_import_metadata_and_indexes_support_files() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("skills");
         let skill_dir = root.join("planner");
@@ -998,10 +988,10 @@ metadata:
             skill_dir.join("SKILL.md"),
             r#"---
 name: planner
-description: Hermes-style planner
+description: MLX-Pilot planner
 metadata:
-  hermes:
-    import_source: hermes://skills/planner
+  mlx_pilot:
+    import_source: mlx-pilot://skills/planner
     compatibility_notes:
       - Requires review before enabling exec
 ---
@@ -1022,7 +1012,7 @@ metadata:
         let skill = skills.iter().find(|skill| skill.name == "planner").unwrap();
         assert_eq!(
             skill.import_source.as_deref(),
-            Some("hermes://skills/planner")
+            Some("mlx-pilot://skills/planner")
         );
         assert!(skill
             .compatibility_notes

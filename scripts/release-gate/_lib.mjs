@@ -520,7 +520,7 @@ export async function seedReleaseGateSkills(skillsDir) {
 name: mock-install
 description: Mock install helper for release gate scripts.
 metadata:
-  hermes:
+  mlx_pilot:
     requires:
       bins:
         - rg
@@ -537,7 +537,7 @@ metadata:
 name: summarize
 description: Summary helper.
 metadata:
-  hermes:
+  mlx_pilot:
     primaryEnv: OPENAI_API_KEY
     requires:
       env:

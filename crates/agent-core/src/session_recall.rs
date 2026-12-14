@@ -1,4 +1,4 @@
-//! Session recall/search support for Hermes-inspired runtime flows.
+//! Session recall/search support for the MLX-Pilot Agent.
 
 use crate::session::SessionStore;
 use chrono::{DateTime, Utc};

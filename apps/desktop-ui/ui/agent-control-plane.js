@@ -720,14 +720,10 @@ export function createAgentControlPlaneController({
     }
   }
 
-  function buildRuntimeDiagnostics({ health, framework, runtime, plugins, channels, budget }) {
+  function buildRuntimeDiagnostics({ health, plugins, channels, budget }) {
     const issues = [];
     if (health?.status !== "ok") {
       issues.push(agentControlPlaneText`Daemon reported ${text(health?.status)}`);
-    }
-
-    if (runtime && runtime.status && runtime.status !== "ok") {
-      issues.push(agentControlPlaneText`Hermes runtime status: ${text(runtime.status)}`);
     }
 
     (plugins || [])
@@ -765,21 +761,21 @@ export function createAgentControlPlaneController({
     });
   }
 
-  function renderRuntimeSummary({ health, framework, runtime, plugins, channels, budget }) {
+  function renderRuntimeSummary({ health, framework, plugins, channels, budget }) {
     if (elements.agentRuntimeSummary) {
       const enabledPlugins = (plugins || []).filter((plugin) => plugin.enabled).length;
       const unhealthyChannels = (channels || []).reduce((count, channel) => count + (channel.accounts || []).filter((account) => {
         const state = account.health_state?.status || "unknown";
         return !["healthy", "idle", "not_logged_in"].includes(state);
       }).length, 0);
-      elements.agentRuntimeSummary.textContent = agentControlPlaneText`daemon ${text(health?.status)} • framework ${framework} • active plugins ${enabledPlugins} • degraded channels ${unhealthyChannels}`;
+      elements.agentRuntimeSummary.textContent = agentControlPlaneText`daemon ${text(health?.status)} • ${framework} • active plugins ${enabledPlugins} • degraded channels ${unhealthyChannels}`;
     }
 
     if (elements.agentRuntimeFrameworkMeta) {
-      elements.agentRuntimeFrameworkMeta.textContent = `Hermes • status ${text(runtime?.status || "ok")} • pid ${text(runtime?.pid)}`;
+      elements.agentRuntimeFrameworkMeta.textContent = framework;
     }
 
-    renderRuntimeDiagnostics(buildRuntimeDiagnostics({ health, framework, runtime, plugins, channels, budget }));
+    renderRuntimeDiagnostics(buildRuntimeDiagnostics({ health, plugins, channels, budget }));
   }
 
   function syncRuntimeSources() {
@@ -895,8 +891,7 @@ export function createAgentControlPlaneController({
       loadBudgetTelemetry(),
       loadAgentConfig ? loadAgentConfig().catch(() => null) : Promise.resolve(null),
     ]);
-    const framework = "hermes";
-    const runtime = { status: "ok" };
+    const framework = agentControlPlaneText("MLX-Pilot Agent");
     runtimeChannelsCache = Array.isArray(channels) ? channels : [];
     pluginsCache = Array.isArray(plugins) ? plugins : pluginsCache;
     renderPlugins();
@@ -906,7 +901,6 @@ export function createAgentControlPlaneController({
     renderRuntimeSummary({
       health,
       framework,
-      runtime,
       plugins: pluginsCache,
       channels: runtimeChannelsCache,
       budget,
@@ -925,11 +919,11 @@ export function createAgentControlPlaneController({
           0,
         );
         elements.agentRuntimeSummary.textContent =
-          agentControlPlaneText`daemon ${text(health?.status)} • framework ${framework} • runtime ${text(agentConfig.runtime_variant, "classic")} • toolset ${text(agentConfig.default_toolset_id, "general")} • provider profile ${text(agentConfig.provider_profile_id, "ollama-local")} • active plugins ${enabledPlugins} • degraded channels ${unhealthyChannels}`;
+          agentControlPlaneText`daemon ${text(health?.status)} • ${framework} • runtime ${text(agentConfig.runtime_variant, "classic")} • toolset ${text(agentConfig.default_toolset_id, "general")} • provider profile ${text(agentConfig.provider_profile_id, "ollama-local")} • active plugins ${enabledPlugins} • degraded channels ${unhealthyChannels}`;
       }
     }
     await loadRuntimeLogs();
-    return { health, framework, runtime, plugins: pluginsCache, channels: runtimeChannelsCache, budget };
+    return { health, framework, runtime: { status: health?.status }, plugins: pluginsCache, channels: runtimeChannelsCache, budget };
   }
 
   function updateRangeLabel(input, output, suffix = "") {

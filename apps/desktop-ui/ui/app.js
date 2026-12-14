@@ -527,10 +527,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
               </div>
               <div class="config-field">
                 <label>Runtime</label>
-                <select class="input" data-field="runtime_variant">
-                  <option value="classic"${draft.runtime_variant === 'classic' ? ' selected' : ''}>classic</option>
-                  <option value="hermes_inspired"${draft.runtime_variant === 'hermes_inspired' ? ' selected' : ''}>hermes_inspired</option>
-                </select>
+                <select class="input" data-field="runtime_variant"></select>
               </div>
               <div class="config-field" style="grid-column:1 / -1">
                 <label>Description</label>
@@ -539,6 +536,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
             </div>
           </div>`;
         const runtime = row.querySelector('[data-field="runtime_variant"]');
+        runtime.add(new Option(appText('Classic'), 'classic', false, draft.runtime_variant === 'classic'));
+        runtime.add(new Option(appText('MLX-Pilot Agent'), 'internal', false, draft.runtime_variant === 'internal'));
         runtime.add(new Option(appText('Step-by-step planning (OODA)'), 'ooda', false, draft.runtime_variant === 'ooda'));
         list.appendChild(row);
         row.querySelectorAll('[data-field]').forEach((input) => {
@@ -2065,7 +2064,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       const get = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
       const getNum = (id) => { const v = get(id); return v != null && v !== '' ? Number(v) : undefined; };
       const getCheck = (id) => { const el = document.getElementById(id); return el ? el.checked : undefined; };
-      const fw = document.querySelector('input[name="settings-framework"]:checked');
       if (get('set-mlx-cmd')) c.mlx_command = get('set-mlx-cmd');
       if (get('set-mlx-prefix')) c.mlx_prefix_args = get('set-mlx-prefix');
       if (getNum('set-mlx-timeout')) c.mlx_timeout_secs = getNum('set-mlx-timeout');

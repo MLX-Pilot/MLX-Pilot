@@ -160,7 +160,10 @@ pub struct AgentProviderProfileConfig {
     pub api_key_ref: Option<String>,
     #[serde(default)]
     pub custom_headers: BTreeMap<String, String>,
-    #[serde(default = "default_agent_runtime_variant")]
+    #[serde(
+        default = "default_agent_runtime_variant",
+        deserialize_with = "deserialize_agent_runtime_variant"
+    )]
     pub runtime_variant: String,
 }
 
@@ -217,7 +220,10 @@ pub struct AgentUiConfig {
     pub aggressive_tool_filtering: bool,
     #[serde(default = "default_true")]
     pub enable_tool_call_fallback: bool,
-    #[serde(default = "default_agent_runtime_variant")]
+    #[serde(
+        default = "default_agent_runtime_variant",
+        deserialize_with = "deserialize_agent_runtime_variant"
+    )]
     pub runtime_variant: String,
     #[serde(default)]
     pub persist_tool_events: bool,
@@ -1394,6 +1400,32 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn agent_runtime_migrates_legacy_settings_and_profiles_on_read() {
+        let agent: AgentUiConfig = serde_json::from_value(json!({
+            "runtime_variant": "hermes_inspired",
+            "provider_profiles": [
+                {"id": "local", "runtime_variant": "hermes-inspired"},
+                {"id": "short", "runtime_variant": " Hermes "},
+                {"id": "planning", "runtime_variant": "ooda"},
+                {"id": "default"},
+                {"id": "future", "runtime_variant": "custom"}
+            ]
+        }))
+        .unwrap();
+        let saved = serde_json::to_value(agent).unwrap();
+        assert_eq!(saved["runtime_variant"], "internal");
+        for (index, expected) in ["internal", "internal", "ooda", "classic", "custom"]
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(
+                saved["provider_profiles"][index]["runtime_variant"],
+                *expected
+            );
+        }
+    }
+
+    #[test]
     fn readers_observe_complete_settings_during_concurrent_replacements() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
@@ -1772,7 +1804,17 @@ fn default_agent_node_manager() -> String {
 }
 
 fn default_agent_runtime_variant() -> String {
-    "classic".to_string()
+    mlx_agent_core::RuntimeVariant::default()
+        .as_str()
+        .to_owned()
+}
+
+fn deserialize_agent_runtime_variant<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    Ok(mlx_agent_core::RuntimeVariant::parse(&name)
+        .map_or(name, |variant| variant.as_str().to_owned()))
 }
 
 fn default_memory_profile() -> String {
