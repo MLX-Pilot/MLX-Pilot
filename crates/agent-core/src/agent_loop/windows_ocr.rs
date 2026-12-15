@@ -1,63 +1,108 @@
 #[cfg(windows)]
-use base64::{engine::general_purpose::STANDARD, Engine};
+use super::vision::NativeLine;
 #[cfg(windows)]
 use windows::{
-    Graphics::Imaging::{BitmapAlphaMode, BitmapDecoder, BitmapPixelFormat, SoftwareBitmap},
+    Graphics::Imaging::{BitmapAlphaMode, BitmapPixelFormat, SoftwareBitmap},
     Media::Ocr::OcrEngine,
-    Storage::Streams::{Buffer, DataReader, DataWriter, InMemoryRandomAccessStream},
+    Storage::Streams::{Buffer, DataReader, DataWriter},
 };
 
 #[cfg(windows)]
-pub(super) async fn lines(data: &str) -> Option<Vec<(String, String)>> {
-    let bytes = STANDARD.decode(data).ok()?;
-    let stream = InMemoryRandomAccessStream::new().ok()?;
-    let writer = DataWriter::CreateDataWriter(&stream).ok()?;
-    writer.WriteBytes(&bytes).ok()?;
-    if writer.StoreAsync().ok()?.await.ok()? as usize != bytes.len() {
-        return None;
-    }
-    writer.DetachStream().ok()?;
-    stream.Seek(0).ok()?;
-
-    let decoder = BitmapDecoder::CreateAsync(&stream).ok()?.await.ok()?;
+pub(super) async fn scan(image: &image::DynamicImage) -> Option<anyhow::Result<Vec<NativeLine>>> {
     let limit = OcrEngine::MaxImageDimension().ok()?;
-    if decoder.PixelWidth().ok()? > limit || decoder.PixelHeight().ok()? > limit {
+    if image.width() > limit || image.height() > limit {
         return None;
     }
-    let bitmap = decoder
-        .GetSoftwareBitmapConvertedAsync(BitmapPixelFormat::Bgra8, BitmapAlphaMode::Ignore)
+    let bitmap = {
+        let mut rgba = image.to_rgba8();
+        for p in rgba.pixels_mut() {
+            p.0.swap(0, 2);
+        }
+        let writer = DataWriter::new().ok()?;
+        writer.WriteBytes(rgba.as_raw()).ok()?;
+        SoftwareBitmap::CreateCopyWithAlphaFromBuffer(
+            &writer.DetachBuffer().ok()?,
+            BitmapPixelFormat::Bgra8,
+            image.width() as i32,
+            image.height() as i32,
+            BitmapAlphaMode::Ignore,
+        )
         .ok()?
-        .await
-        .ok()?;
+    };
     let engine = OcrEngine::TryCreateFromUserProfileLanguages().ok()?;
     let result = engine.RecognizeAsync(&bitmap).ok()?.await.ok()?;
     let lines = result.Lines().ok()?;
-    let raw = (0..lines.Size().ok()?)
-        .map(|i| {
-            let line = lines.GetAt(i).ok()?;
-            // Very small print also confuses unrelated glyphs such as S/5 and rn/m.
-            if line
-                .Words()
-                .ok()?
-                .GetAt(0)
-                .ok()?
-                .BoundingRect()
-                .ok()?
-                .Height
-                < 20.0
-            {
-                return None;
+    let count = lines.Size().ok()?;
+    if let Err(error) = check_line_count(count) {
+        return Some(Err(error));
+    }
+    let mut found = Vec::new();
+    for i in 0..count {
+        let line = lines.GetAt(i).ok()?;
+        let words = line.Words().ok()?;
+        let first = words.GetAt(0).ok()?.BoundingRect().ok()?;
+        let (mut x, mut y, mut right, mut bottom) = (
+            first.X,
+            first.Y,
+            first.X + first.Width,
+            first.Y + first.Height,
+        );
+        for j in 1..words.Size().ok()? {
+            let r = words.GetAt(j).ok()?.BoundingRect().ok()?;
+            x = x.min(r.X);
+            y = y.min(r.Y);
+            right = right.max(r.X + r.Width);
+            bottom = bottom.max(r.Y + r.Height);
+        }
+        let margin = ((bottom - y) * 0.35).ceil().max(3.0);
+        let bounds = [
+            (x - margin) as u32,
+            (y - margin) as u32,
+            ((right + margin).ceil() as u32).min(image.width()),
+            ((bottom + margin).ceil() as u32).min(image.height()),
+        ];
+        let raw = String::try_from(line.Text().ok()?).ok()?;
+        let verified = (first.Height >= 20.0).then(|| raw.clone());
+        found.push(NativeLine {
+            raw,
+            verified,
+            bounds,
+            small: first.Height < 20.0,
+        });
+    }
+    let raw: Vec<_> = found.iter().map(|l| l.raw.clone()).collect();
+    if raw.iter().any(|line| line.contains(['1', 'l'])) {
+        let names = grayscale(&bitmap).and_then(|(pixels, width)| refine(&raw, &pixels, width));
+        for (i, line) in found.iter_mut().enumerate() {
+            if line.raw.contains(['1', 'l']) && !line.small {
+                line.verified = names.as_ref().map(|n| n[i].clone());
             }
-            String::try_from(line.Text().ok()?).ok()
-        })
-        .collect::<Option<Vec<_>>>()?;
-    let names = if raw.iter().any(|line| line.contains(['1', 'l'])) {
-        let (pixels, width) = grayscale(&bitmap)?;
-        refine(&raw, &pixels, width)?
-    } else {
-        raw.clone()
-    };
-    Some(raw.into_iter().zip(names).collect())
+        }
+    }
+    Some(Ok(found))
+}
+
+fn check_line_count(count: u32) -> anyhow::Result<()> {
+    anyhow::ensure!(
+        count <= super::vision::MAX_LINES as u32,
+        "Select a smaller area"
+    );
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(super) async fn lines(data: &str) -> Option<Vec<(String, String)>> {
+    let (image, transparent) =
+        super::vision::opaque_input(super::vision::decode_attachment(data).ok()?);
+    if transparent {
+        return None;
+    }
+    scan(&image)
+        .await?
+        .ok()?
+        .into_iter()
+        .map(|line| Some((line.raw, line.verified?)))
+        .collect()
 }
 
 #[cfg(windows)]
@@ -162,6 +207,11 @@ fn letter_or_one(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn too_many_lines_is_an_error_not_an_empty_scan() {
+        assert!(super::check_line_count(24).is_ok());
+        assert!(super::check_line_count(25).is_err());
+    }
     use super::*;
 
     #[test]

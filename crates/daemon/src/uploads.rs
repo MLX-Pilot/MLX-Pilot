@@ -5,7 +5,8 @@ use axum::{
     Json,
 };
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use image::{ImageFormat, ImageReader, Limits};
+use image::{ImageFormat, ImageReader};
+use mlx_agent_core::agent_loop::vision;
 use mlx_ollama_core::{ChatImage, ChatMessage, MessageRole, ProviderError};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -101,6 +102,51 @@ impl Write for ExtractedText {
     }
 }
 
+/// Transient, explicitly requested OCR. Unlike uploads this never persists the image.
+pub(super) async fn inspect_image(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    bytes: axum::body::Bytes,
+) -> Result<Json<mlx_agent_core::agent_loop::vision::Inspection>, AppError> {
+    let _permit = PREPARE
+        .acquire()
+        .await
+        .map_err(|_| invalid("Image preparation unavailable"))?;
+    let mime = image::guess_format(&bytes)
+        .map_err(|_| invalid("Invalid image"))?
+        .to_mime_type();
+    if headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|h| h.to_str().ok())
+        != Some(mime)
+    {
+        return Err(invalid("Image type does not match its contents"));
+    }
+    let image = tokio::task::spawn_blocking(move || vision::decode(&bytes))
+        .await
+        .map_err(|_| invalid("Image preparation failed"))?
+        .map_err(|_| invalid("Invalid or oversized image"))?;
+    let security = crate::config::AppConfig::load_settings()
+        .apply_env()
+        .agent
+        .security;
+    let online = !security.airgapped
+        && !security
+            .security_mode
+            .trim()
+            .eq_ignore_ascii_case("paranoid");
+    let cache = state.state_db_path.with_file_name("ocr");
+    let result = vision::inspect(image, &cache, online)
+        .await
+        .map_err(|_| invalid("OCR unavailable"))?;
+    if result.text.trim().is_empty() {
+        return Err(invalid(
+            "No readable text. Select a smaller area or check local OCR availability.",
+        ));
+    }
+    Ok(Json(result))
+}
+
 fn normalize(
     name: String,
     declared: Option<&str>,
@@ -132,13 +178,7 @@ fn normalize(
         if w == 0 || h == 0 || u64::from(w) * u64::from(h) > MAX_PIXELS {
             return Err(too_big());
         }
-        let mut reader = ImageReader::with_format(Cursor::new(&data), format);
-        let mut limits = Limits::default();
-        limits.max_alloc = Some(96 * 1024 * 1024);
-        reader.limits(limits);
-        let decoded = reader
-            .decode()
-            .map_err(|_| invalid("Cannot decode image"))?;
+        let decoded = vision::decode(&data).map_err(|_| invalid("Cannot decode image"))?;
         let mut cleaned = Cursor::new(Vec::new());
         decoded
             .write_to(&mut cleaned, format)
@@ -147,7 +187,13 @@ fn normalize(
         if bytes.len() > MAX_FILE {
             return Err(too_big());
         }
-        (mime, bytes, Some(w), Some(h), None)
+        (
+            mime,
+            bytes,
+            Some(decoded.width()),
+            Some(decoded.height()),
+            None,
+        )
     } else {
         let extension = FsPath::new(&safe_name)
             .extension()
@@ -590,6 +636,32 @@ mod tests {
         assert_eq!((meta.width, meta.height), (Some(3), Some(2)));
         assert_eq!(image::guess_format(&clean).unwrap(), ImageFormat::Png);
         assert!(document.is_none());
+    }
+
+    #[test]
+    fn jpeg_orientation_matches_the_preview_for_ocr_and_stored_uploads() {
+        use image::{codecs::jpeg::JpegEncoder, ImageEncoder, Rgb, RgbImage};
+        let mut bytes = Vec::new();
+        let mut encoder = JpegEncoder::new(&mut bytes);
+        // Little-endian TIFF with a single EXIF Orientation tag, 6 = 90° clockwise.
+        encoder
+            .set_exif_metadata(vec![
+                73, 73, 42, 0, 8, 0, 0, 0, 1, 0, 18, 1, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0,
+            ])
+            .unwrap();
+        let image = RgbImage::from_fn(32, 16, |x, _| Rgb([if x < 16 { 0 } else { 255 }; 3]));
+        encoder.encode_image(&image).unwrap();
+        let direct = vision::decode(&bytes).unwrap();
+        let (meta, clean, _) = normalize("photo.jpg".into(), Some("image/jpeg"), bytes)
+            .ok()
+            .unwrap();
+        assert_eq!((meta.width, meta.height), (Some(16), Some(32)));
+        for image in [direct, vision::decode(&clean).unwrap()] {
+            let pixels = image.to_rgb8();
+            assert_eq!(pixels.dimensions(), (16, 32));
+            assert!(pixels[(8, 4)][0] < 32);
+            assert!(pixels[(8, 24)][0] > 224);
+        }
     }
 
     #[test]

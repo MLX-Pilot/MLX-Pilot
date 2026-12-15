@@ -12,6 +12,12 @@ use tokio::sync::broadcast;
 #[allow(clippy::large_enum_variant)]
 pub enum AgentEvent {
     // ── Lifecycle ──
+    FilenameReview {
+        key: String,
+        session_id: String,
+        suggestions: Vec<crate::agent_loop::FilenameSuggestion>,
+        plural: bool,
+    },
     RunStarted {
         session_id: String,
         model: String,

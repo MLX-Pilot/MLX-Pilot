@@ -260,6 +260,7 @@ pub struct AgentUiConfig {
 impl Default for AgentUiConfig {
     fn default() -> Self {
         let default_tools = vec![
+            "inspect_region".to_string(),
             "read_file".to_string(),
             "write_file".to_string(),
             "edit_file".to_string(),

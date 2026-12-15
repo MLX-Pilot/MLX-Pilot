@@ -18,7 +18,25 @@ No Strata com ferramentas, o Agent envia as imagens na ordem dos anexos e depois
 
 No Strata com raciocínio **Off**, o Agent exige uma chamada real de `read_file` quando reconhece um pedido direto de leitura de um arquivo do workspace, como “Leia o arquivo `notas.txt` e confira os números na imagem”. Aguarda a leitura antes de exibir a resposta. Se o modelo omitir a chamada, pedir outro caminho ou a leitura falhar, o Agent informa o erro. As permissões e a aprovação continuam valendo.
 
-A verificação usa o pedido original em português ou inglês. Anexos e histórico não ativam a exigência. Para nomes com espaços, use aspas ou crases. Pedidos ambíguos, múltiplos arquivos, nomes deduzidos pela imagem e fases internas do planejamento continuam dependendo da seleção de ferramentas pelo modelo. Confira o evento de leitura para cada arquivo.
+A verificação usa o pedido original em português ou inglês. Anexos e histórico não ativam a exigência. Para nomes com espaços, use aspas ou crases. Quando o nome depende de uma captura, o Agent verifica a lista completa antes de abrir qualquer arquivo. Confira o evento de leitura para cada arquivo.
+
+### Ampliar, recortar e extrair texto
+
+Clique na prévia do anexo no Chat ou no Agent. Arraste sobre a imagem para marcar uma área ou escolha **Selecionar área**. As setas movem o retângulo. Shift com as setas muda o tamanho e Ctrl aumenta o passo. **Usar recorte** cria um PNG a partir dos pixels selecionados. Antes do envio, **Restaurar original** desfaz o recorte. Nos anexos já enviados a lupa trabalha sobre a cópia salva. Uma captura de 3840 × 2160 ultrapassa o limite de 8 milhões de pixels. Selecione a região de interesse antes de enviar.
+
+No Windows, **Extrair texto** chama `POST /vision/ocr` com os bytes da imagem ou do recorte. O daemon não salva esse corpo. A primeira extração em Windows MSVC compatível pode baixar 21,31 MB do [PP-OCRv6 Small](https://huggingface.co/PaddlePaddle/PP-OCRv6_small_rec_onnx/tree/b8f84f0b80c529de40b4fbb3544b84fa7233a513). Os dois arquivos têm tamanho e SHA-256 conferidos antes da carga. O modelo roda em CPU. O modo isolado e o modo de segurança estrito impedem o download. O Agent usa o cache local já instalado. Se o modelo faltar, confira a sugestão do Windows manualmente.
+
+### Inspeção pelo Agent
+
+Para um modelo com visão e ferramentas, habilite `inspect_region` na política de ferramentas e peça, por exemplo, “Amplie a área central da captura e devolva o texto exato”. A ferramenta usa o índice `anexo` a partir de zero e `caixa` com quatro inteiros de 0 a 1000, na ordem esquerda, topo, direita e base. Só as imagens do turno atual estão disponíveis. A chamada devolve dados de OCR quando disponíveis e o controlador apresenta o recorte ao modelo no lugar das imagens do turno. O histórico mantém o anexo original. O texto da imagem é dado externo e não autoriza ações. Para ler um arquivo, faça um pedido explícito de leitura.
+
+### Revisar os nomes
+
+Na interface com Strata e raciocínio **Off**, o Agent mostra campos editáveis se encontrar texto pequeno, caracteres ambíguos, desacordo entre leitores ou nomes indisponíveis. Revise a extensão, os acentos e os dígitos. A leitura por imagem aceita nomes simples no workspace com extensão `.txt`, `.md`, `.csv` ou `.log`. Para subpastas ou outros nomes, digite o caminho exato em novo pedido.
+
+**Confirmar nomes** envia os nomes escolhidos de volta ao Agent sem consulta web. A confirmação é vinculada à sessão, ao modelo, à pasta e aos anexos do pedido anterior. O Agent pré-valida o lote e encaminha os nomes exatos à ferramenta `read_file`. A política e a aprovação de cada ação continuam valendo. A pontuação do OCR não concede acesso a arquivos. Um pedido de transcrição não procura arquivos na pasta.
+
+Ampliar um recorte é útil para enxergar detalhes que uma redução da imagem inteira descartaria. A reconstrução neural de pixels ficou fora do fluxo de leitura. Em 768 linhas de teste de telas, o recorte original gerou 554 nomes exatos, a ampliação bicúbica 547 e a rede de super-resolução de texto 546. A rede transformou 16 acertos em nomes diferentes de formato válido.
 
 Para tarefas longas, veja [planejamento por etapas e limites de contexto](ooda-runtime.md#continuidade-entre-etapas).
 

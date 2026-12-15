@@ -169,6 +169,17 @@ pub struct ToolsetProfile {
 pub fn tool_catalog() -> Vec<ToolCatalogEntry> {
     vec![
         entry(
+            "inspect_region",
+            ToolSection::Automation,
+            ToolRisk::Low,
+            "Ampliar e reconhecer texto de uma região da imagem anexada ao turno.",
+            &[
+                ToolProfileName::Minimal,
+                ToolProfileName::Coding,
+                ToolProfileName::Full,
+            ],
+        ),
+        entry(
             "read_file",
             ToolSection::Filesystem,
             ToolRisk::Low,

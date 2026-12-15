@@ -116,6 +116,7 @@ impl FlowHost for DaemonFlowHost {
         let run_request = crate::agent_api::AgentRunRequest {
             attachments: Vec::new(),
             attachment_scope: None,
+            filename_review: None,
             reasoning_effort: None,
             airllm_enabled: None,
             web_context: None,

@@ -1178,11 +1178,48 @@
     <div id="command-results" role="listbox" aria-label="Search results"></div>
     <p role="status" hidden>No matches</p>
   </dialog>
+  <template id="image-inspector">
+    <dialog class="attachment-dialog image-inspector">
+      <header class="image-tools">
+        <strong></strong>
+        <small hidden>Saved copy</small>
+        <form method="dialog"><button class="toggle-chip">Close</button></form>
+      </header>
+      <section class="image-tools">
+        <button class="toggle-chip" data-image-action="zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+        <span class="image-scale"></span>
+        <button class="toggle-chip" data-image-action="zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+        <button class="toggle-chip" data-image-action="fit">Fit</button>
+        <button class="toggle-chip" data-image-action="pixels" aria-pressed="false">Sharp pixels</button>
+        <button class="toggle-chip" data-image-action="select" aria-pressed="false">Select area</button>
+        <span class="image-size" role="status"></span>
+      </section>
+      <div class="image-stage" tabindex="0" role="group" aria-label="Image area">
+        <div class="image-frame">
+          <img alt="" draggable="false" />
+          <div class="image-selection" hidden><span></span></div>
+        </div>
+      </div>
+      <p class="image-help">Drag to select an area. Use the arrow keys to move it and Shift + arrows to resize it.</p>
+      <p class="image-limit" hidden>Select a smaller area to stay under 8 million pixels and 8 MiB.</p>
+      <div class="image-tools">
+        <button class="toggle-chip" data-image-action="ocr">Extract text</button>
+        <button class="toggle-chip" data-image-action="copy" hidden>Copy text</button>
+        <span class="image-feedback" role="status"></span>
+        <button class="toggle-chip" data-image-action="restore">Restore original</button>
+        <button class="primary-btn" data-image-action="apply">Use crop</button>
+      </div>
+      <textarea class="image-ocr-text" rows="3" aria-label="Extracted text" spellcheck="false" hidden></textarea>
+      <p class="image-download">On Windows, the first extraction may download a 21.31 MB model. Images are processed locally.</p>
+    </dialog>
+  </template>
   <script src="vendor/qrcode.bundle.js"></script>
   <script src="locale-catalog.js"></script>
   <script src="locale.js"></script>
   <script src="workflow-labels.js"></script>
   <script src="desktop.js"></script>
+  <script src="image-inspector.js"></script>
+  <script src="filename-review.js"></script>
   <script src="app.js"></script>
   <script src="wave1.js"></script>
   <script src="wave5.js"></script>

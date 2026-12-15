@@ -11,6 +11,8 @@ mlx-agent-skills = { path = "../agent-skills" }
 
 async-trait.workspace = true
 anyhow.workspace = true
+base64 = "0.22"
+image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
 jsonschema = "0.29"
 serde.workspace = true
 serde_json.workspace = true
@@ -26,8 +28,11 @@ sha2.workspace = true
 uuid = { version = "1", features = ["serde", "v4"] }
 
 [target.'cfg(windows)'.dependencies]
-base64 = "0.22"
 windows = { version = "0.57", features = ["Foundation_Collections", "Graphics_Imaging", "Media_Ocr", "Storage_Streams"] }
+
+[target.'cfg(all(windows, target_env = "msvc", any(target_arch = "x86_64", target_arch = "aarch64")))'.dependencies]
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-31", "download-binaries", "tls-native"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 
 [features]
 default = []

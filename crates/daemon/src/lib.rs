@@ -638,6 +638,11 @@ pub async fn run() -> anyhow::Result<()> {
             "/runtime/strata/vision",
             get(strata::vision_status).post(strata::enable_vision),
         )
+        .route(
+            "/vision/ocr",
+            post(uploads::inspect_image)
+                .layer(axum::extract::DefaultBodyLimit::max(8 * 1024 * 1024)),
+        )
         .route("/api/uploads", post(uploads::put))
         .route("/api/uploads/{id}", get(uploads::get))
         .route("/api/uploads/{id}/raw", get(uploads::raw))

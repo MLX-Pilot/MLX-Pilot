@@ -884,6 +884,8 @@ mod tests {
                     session_id: SessionStore::new_session_id(),
                     model_id: "mock-model".to_string(),
                     workspace_root: temp.path().to_path_buf(),
+                    ocr_cache: None,
+                    filename_review: None,
                     initial_history: Vec::new(),
                     system_prompt: None,
                     max_iterations: 4,

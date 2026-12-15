@@ -843,6 +843,17 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const { timeoutMs = inferredTimeoutMs, headers: requestHeaders = {}, ...fetchOpts } = opts;
     const headers = { ...requestHeaders };
 
+    // OCR can inspect a private draft before the user has chosen to upload it.
+    if (path === '/vision/ocr') {
+      const endpoint = URL.canParse(url) ? new URL(url) : null;
+      if (!endpoint || !['http:', 'https:'].includes(endpoint.protocol) ||
+          !/^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/.test(endpoint.hostname) ||
+          endpoint.username || endpoint.password || endpoint.search || endpoint.hash || endpoint.pathname !== path) {
+        throw new Error(appText('Text extraction requires a local daemon. Your image was not sent.'));
+      }
+      fetchOpts.redirect = 'error';
+    }
+
     if (fetchOpts.body != null && !(fetchOpts.body instanceof FormData) && !Object.keys(headers).some(key => key.toLowerCase() === 'content-type')) {
       headers['Content-Type'] = 'application/json';
     }
@@ -1417,7 +1428,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (composers[panel].draft === draft) renderAttachmentComposer(panel);
   }
 
-  function queueAttachments(panel, files) {
+  function queueAttachments(panel, files, normalized = false) {
     const composer = composers[panel];
     const vision = attachmentVision(panel);
     if (!['ready', 'setup', 'unknown', 'checking'].includes(vision)) {
@@ -1426,13 +1437,18 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     }
     const draft = composer.draft;
     let unsupported = false;
-    for (const file of files || []) {
+    for (let file of files || []) {
       if (!/\.(png|jpe?g|webp|pdf|txt|md|csv)$/i.test(file.name) && !/^image\/(png|jpeg|webp)$/.test(file.type)) {
         unsupported = true;
         continue;
       }
       if (draft.files.some(item => item.file === file)) continue;
-      draft.files.push({ file, name: file.name || appText('Image'), mime: file.type, size: file.size });
+      // Local drag-and-drop may omit the MIME type even for supported images.
+      if (!file.type || file.type === 'application/octet-stream') {
+        const ext = /\.(png|jpe?g|webp)$/i.exec(file.name)?.[1].toLowerCase();
+        if (ext) file = new File([file], file.name, { type: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) });
+      }
+      draft.files.push({ file, name: file.name || appText('Image'), mime: file.type, size: file.size, normalized });
     }
     if (panel === 'agent' && draft.files.length) state.pendingAgentShortcut = null;
     setAttachmentNotice(panel, unsupported ? appText('Supported formats are PNG, JPEG, WebP, PDF, TXT, Markdown and CSV.') : '');
@@ -1476,6 +1492,19 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       if (index >= 0) draft.files.splice(index, 1);
       setAttachmentNotice(panel, '');
       composers[panel].input.focus();
+    }, file => {
+      const index = draft.files.indexOf(item);
+      if (index < 0 || composers[panel].draft !== draft || (panel === 'chat' ? state.isStreaming : agentStreamController)) {
+        throw new Error(appText('Reopen this image in the current draft after sending finishes.'));
+      }
+      // A crop is a new attachment. Never carry over a previous upload ID or scope.
+      const original = item.original || item.file;
+      draft.files[index] = {
+        file, name: file.name, mime: file.type, size: file.size, normalized: item.normalized,
+        original: file === original ? undefined : original,
+      };
+      setAttachmentNotice(panel, '');
+      return media.children[index].querySelector('.attachment-preview');
     })));
   }
 
@@ -1508,15 +1537,15 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     } finally { bitmap.close(); }
   }
 
-  async function openAttachmentImage(item, trigger) {
+  async function openAttachmentImage(item, trigger, replace) {
     const blob = await attachmentBlob(item);
-    if (!blob.type.startsWith('image/')) return;
-    const url = URL.createObjectURL(blob);
-    const image = Object.assign(document.createElement('img'), { alt: item.name, src: url });
-    openAttachmentDialog(item.name, image, trigger, () => URL.revokeObjectURL(url));
+    return MLXPilotImageInspector.open({
+      blob, name: item.name, normalized: !item.file || item.normalized, original: item.original,
+      trigger, replace, api, t: appText,
+    });
   }
 
-  function openAttachmentDialog(label, content, trigger, cleanup) {
+  function openAttachmentDialog(label, content, trigger) {
     const dialog = document.createElement('dialog');
     dialog.className = 'attachment-dialog';
     dialog.setAttribute('aria-label', label);
@@ -1525,7 +1554,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     });
     close.onclick = () => dialog.close();
     dialog.addEventListener('close', () => {
-      cleanup?.();
       dialog.remove();
       trigger.focus();
     }, { once: true });
@@ -1534,7 +1562,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     dialog.showModal();
   }
 
-  function attachmentChip(item, remove) {
+  function attachmentChip(item, remove, replace) {
     const chip = document.createElement('div');
     chip.className = 'attachment-chip';
     const name = Object.assign(document.createElement('span'), { textContent: item.name || appText('Attachment') });
@@ -1547,15 +1575,26 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       const preview = Object.assign(document.createElement('button'), {
         type: 'button', className: 'attachment-preview', ariaLabel: appText`View ${item.name}`,
       });
-      preview.onclick = () => void openAttachmentImage(item, preview).catch(e => { status.textContent = e.message; });
-      attachmentBlob(item).then(blob => {
-        if (!preview.isConnected || !URL.createObjectURL) return;
+      preview.onclick = () => void openAttachmentImage(item, preview, replace).catch(e => { status.textContent = e.message; });
+      function thumbnail(blob) {
+        if (!URL.createObjectURL) return;
         const url = URL.createObjectURL(blob);
         const image = Object.assign(document.createElement('img'), { alt: '', src: url });
-        if (!item.file) {
+        if (item.file) {
+          item.imageCheck = image.decode().then(() => {
+            if (MLXPilotImageInspector.tooLarge(blob.size, image.naturalWidth, image.naturalHeight)) {
+              status.textContent = appText('Crop before sending');
+              return status.textContent;
+            }
+          }).catch(() => appText('Could not open this image.'));
+        } else {
           image.onload = image.onerror = () => URL.revokeObjectURL(url);
         }
         preview.append(image);
+      }
+      if (item.file) thumbnail(item.file);
+      else attachmentBlob(item).then(blob => {
+        if (preview.isConnected) thumbnail(blob);
       }).catch(e => { status.textContent = e.message; });
       const copy = () => void copyAttachmentImage(item).then(() => {
         status.textContent = appText('Copied');
@@ -1605,6 +1644,11 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (!draft.files.length) return [];
     draft.scope ||= crypto.randomUUID();
     const items = [...draft.files];
+    for (const item of items) {
+      const error = await item.imageCheck;
+      signal.throwIfAborted();
+      if (error) throw new Error(item.name + ' · ' + error);
+    }
     for (const item of items) {
       if (item.id && item.scope === draft.scope) continue;
       const body = new FormData();
@@ -3437,7 +3481,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
             const blob = await attachmentBlob({ id, scope: attachmentInfo.scope });
             return new File([blob], meta.name, { type: meta.mime || blob.type });
           }));
-          if (composers[panel].draft === draft) queueAttachments(panel, files);
+          if (composers[panel].draft === draft) queueAttachments(panel, files, true);
         } catch (error) {
           setAttachmentNotice(panel, error.message, draft);
         }
@@ -3699,6 +3743,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     let streamedThinking = '';
     let rawAnswer = '';
     let metrics = {};
+    let review;
     let reader;
     try {
       const res = await fetch(state.daemonUrl + '/agent/stream', {
@@ -3756,6 +3801,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
               card.querySelectorAll('button').forEach(item => { item.disabled = true; });
               card.querySelector('[role=status]').textContent = appText('Approval resolved');
             }
+          } else if (evt.event === 'filename_review') {
+            review = JSON.parse(evt.message);
           } else if (evt.event === 'tool_call_started') {
             pushConsoleEntry('info', 'agent-tool', appText`Started: ${evt.tool || '?'}`);
             updateAgentActivity(assistantEl, appText`Running tool '${evt.tool || '?'}'...`);
@@ -3772,7 +3819,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
             metrics = { ...metrics, ...evt };
             const { answer } = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
             addMetrics(assistantEl, metrics);
-            return { answer, metrics, session_id: metrics.session_id || payload.session_id || null };
+            return { answer, metrics, review, session_id: metrics.session_id || payload.session_id || null };
           } else if (evt.event === 'error') {
             throw new Error(evt.message || appText('Agent streaming failed'));
           }
@@ -6479,7 +6526,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     state.pendingAgentShortcut = null;
     resizeTextArea(agentInput);
   });
-  agentSendBtn?.addEventListener('click', async () => {
+  agentSendBtn?.addEventListener('click', () => sendAgentMessage());
+  async function sendAgentMessage(reviewKey = null) {
     const draft = composers.agent.draft;
     const msg = agentInput.value.trim();
     if ((!msg && !draft.files.length) || agentStreamController) return;
@@ -6499,7 +6547,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const model = composerModel('agent');
     const reasoning = agentReasoningEffort.value;
     const airllm = Boolean(composerAirllm('agent'));
-    const web = composerToggle('agent', 'web').classList.contains('active');
+    const web = !reviewKey && composerToggle('agent', 'web').classList.contains('active');
     const shortcut = draft.files.length ? null : state.pendingAgentShortcut;
     const needsVision = draft.files.length || agentHistoryHasAttachments;
     let visionOnly = false;
@@ -6562,6 +6610,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         model_id: modelId,
         max_iterations: 25,
         ...attachmentFields,
+        ...(reviewKey ? { filename_review: reviewKey } : {}),
         ...(reasoning ? { reasoning_effort: reasoning } : {}),
         ...(airllm ? { airllm_enabled: true } : {}),
         ...(visionOnly ? { vision_only: true } : {}),
@@ -6575,10 +6624,25 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
           if (agDiv) updateAgentActivity(agDiv, appText`Web search could not run: ${error.message}`);
         }
       }
+      const workspace = state.agentConfig?.workspace_root;
       const streamed = await sendAgentMessageStreaming(payload, agDiv, signal);
       if (streamed) {
         resultSession = streamed.session_id;
         if (streamed.error) throw streamed.error;
+        if (streamed.review && agDiv?.isConnected) {
+          const turn = agentHistoryRequest;
+          const images = files.filter(f => f.mime?.startsWith('image/'));
+          window.mountFilenameReview(agDiv, streamed.review, images, openAttachmentImage, names => {
+            if (!agDiv.isConnected || turn !== agentHistoryRequest || state.currentSessionId !== resultSession ||
+                state.agentConfig?.workspace_root !== workspace || agentStreamController || agentInput.value.trim() ||
+                activeAgentModelId() !== modelId || agentReasoningEffort.value !== reasoning ||
+                composers.agent.draft.files.length || agentSendBtn.disabled) return false;
+            agentInput.value = appText('Read') + ' ' + names.map(n => '"' + n + '"').join(', ') + ' ' + appText('with read_file.');
+            agentInput.dispatchEvent(new Event('input'));
+            void sendAgentMessage(streamed.review.key);
+            return true;
+          }, appText);
+        }
       } else {
         const res = await api('/agent/run', { method: 'POST', body: JSON.stringify(payload), signal });
         resultSession = res?.session_id;
@@ -6619,7 +6683,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       appEl.removeAttribute('data-agent-busy');
       if (!shortcut) void refreshRuntimeStatus();
     }
-  });
+  }
   document.getElementById('stop-agent').addEventListener('click', () => {
     agentStreamController?.abort();
     agentInput.focus();

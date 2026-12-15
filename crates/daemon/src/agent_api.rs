@@ -56,6 +56,8 @@ pub struct AgentRunRequest {
     #[serde(default)]
     pub attachment_scope: Option<String>,
     #[serde(default)]
+    pub filename_review: Option<String>,
+    #[serde(default)]
     pub reasoning_effort: Option<mlx_ollama_core::ReasoningEffort>,
     #[serde(default)]
     pub airllm_enabled: Option<bool>,
@@ -3043,6 +3045,7 @@ impl crate::agent_runtime_tools::DelegateSessionExecutor for DelegateExecutor {
         let child_request = AgentRunRequest {
             attachments: Vec::new(),
             attachment_scope: None,
+            filename_review: None,
             reasoning_effort: None,
             airllm_enabled: None,
             web_context: None,
@@ -3831,7 +3834,7 @@ async fn run_agent_once(
     }
     let policy: Arc<dyn PolicyEngine> = Arc::new(DefaultPolicyEngine::new(policy_config));
 
-    let tool_registry = build_tool_registry(
+    let mut tool_registry = build_tool_registry(
         state,
         agent_cfg,
         &workspace,
@@ -3840,6 +3843,14 @@ async fn run_agent_once(
         &allowed_tools,
         &toolset,
     )?;
+
+    use mlx_agent_core::agent_loop::vision;
+    if !user.images.is_empty() && allowed_tools.contains(vision::TOOL) {
+        tool_registry.register(Arc::new(vision::InspectRegion::new(
+            user.images.clone(),
+            state.state_db_path.with_file_name("ocr"),
+        )));
+    }
 
     let mut skill_runtime = mlx_agent_core::runtime::SkillRuntime::new();
     let skill_context = build_skill_requirement_context(agent_cfg)?;
@@ -3855,6 +3866,8 @@ async fn run_agent_once(
         session_id: session_id.clone(),
         model_id: resolved.model_id.clone(),
         workspace_root: workspace.clone(),
+        ocr_cache: Some(state.state_db_path.with_file_name("ocr")),
+        filename_review: request.filename_review.clone(),
         initial_history,
         system_prompt,
         reasoning_effort: request.reasoning_effort,
@@ -4495,6 +4508,7 @@ pub async fn agent_gateway_event(
     let run_request = AgentRunRequest {
         attachments: Vec::new(),
         attachment_scope: None,
+        filename_review: None,
         reasoning_effort: None,
         airllm_enabled: None,
         web_context: None,
@@ -4652,6 +4666,12 @@ pub async fn agent_stream(
                             AgentEvent::ThinkingDelta { delta, .. } => {
                                 reasoning.push_str(&delta);
                                 Some(AgentStreamFrame::thinking(delta, session_id.clone()))
+                            }
+                            AgentEvent::FilenameReview {suggestions,plural,key,..}=>{
+                                let mut frame=AgentStreamFrame::status("review",Some(session_id.clone()));
+                                frame.event="filename_review".into();
+                                frame.message=Some(serde_json::json!({"suggestions":suggestions,"plural":plural,"key":key}).to_string());
+                                Some(frame)
                             }
                             AgentEvent::ActivityDelta { delta, .. } => {
                                 Some(AgentStreamFrame::activity(delta, session_id.clone()))
@@ -6405,6 +6425,7 @@ mod tests {
         AgentRunRequest {
             attachments: Vec::new(),
             attachment_scope: None,
+            filename_review: None,
             reasoning_effort: None,
             airllm_enabled: None,
             web_context: None,
@@ -6492,6 +6513,7 @@ mod tests {
         let default_request = AgentRunRequest {
             attachments: Vec::new(),
             attachment_scope: None,
+            filename_review: None,
             reasoning_effort: None,
             airllm_enabled: None,
             web_context: None,
@@ -6542,6 +6564,7 @@ mod tests {
         let explicit_request = AgentRunRequest {
             attachments: Vec::new(),
             attachment_scope: None,
+            filename_review: None,
             reasoning_effort: None,
             airllm_enabled: None,
             web_context: None,

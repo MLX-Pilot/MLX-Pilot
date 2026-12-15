@@ -6,6 +6,8 @@ import { JSDOM, VirtualConsole } from "jsdom";
 
 const indexHtml = await readFile(new URL("../ui/index.html", import.meta.url), "utf8");
 const appJs = await readFile(new URL("../ui/app.js", import.meta.url), "utf8");
+const imageInspectorJs = await readFile(new URL("../ui/image-inspector.js", import.meta.url), "utf8");
+const filenameReviewJs = await readFile(new URL("../ui/filename-review.js", import.meta.url), "utf8");
 const stylesCss = await readFile(new URL("../ui/styles.css", import.meta.url), "utf8");
 const localeCatalogJs = await readFile(new URL("../ui/locale-catalog.js", import.meta.url), "utf8");
 const localeJs = await readFile(new URL("../ui/locale.js", import.meta.url), "utf8");
@@ -57,6 +59,7 @@ async function flush(count = 4) {
 }
 
 function createFixture({
+  daemonUrl = "http://127.0.0.1:11436",
   modelsResponse,
   cachedModels,
   cachedCurrentModel,
@@ -110,7 +113,7 @@ function createFixture({
   window.TextEncoder = TextEncoder;
   window.TextDecoder = TextDecoder;
 
-  window.__MLX_PILOT_DAEMON_URL__ = "http://127.0.0.1:11436";
+  window.__MLX_PILOT_DAEMON_URL__ = daemonUrl;
   window.localStorage.setItem("mlxPilotDaemonUrl", "http://127.0.0.1:11435");
   if (cachedModels) {
     window.localStorage.setItem("mlxPilotModelCache", JSON.stringify(cachedModels));
@@ -742,6 +745,8 @@ function createFixture({
     window.eval(localeCatalogJs);
     window.eval(localeJs);
   }
+  window.eval(imageInspectorJs);
+  window.eval(filenameReviewJs);
   window.eval(appJs);
 
   return {
@@ -2998,6 +3003,102 @@ test("a failed background runtime exposes retry after the splash is dismissed", 
 });
 
 for (const panel of ['chat', 'agent']) {
+  for (const [daemonUrl, local] of [
+    ['http://127.0.0.1:11436', true],
+    [panel === 'chat' ? 'http://localhost:11436' : 'https://[::1]:11436', true],
+    [panel === 'chat' ? 'https://example.invalid' : 'https://127.0.0.1.example.invalid', false],
+  ]) test(`${panel} keeps a 4K source private with ${daemonUrl}`, async t => {
+    const id = 'ollama::vision';
+    const fixture = createFixture({
+      daemonUrl,
+      modelsResponse: [{ id, name: 'Vision', provider: 'ollama', is_available: true, vision_status: 'ready', vision_tools: true }],
+      cachedCurrentModel: id,
+      agentConfigResponse: { provider: 'ollama', model_id: 'vision', execution_mode: 'full', approval_mode: 'ask' },
+      language: 'pt-BR',
+    });
+    t.after(fixture.cleanup);
+    await flush(12);
+    const { window, document, fetchCalls } = fixture;
+    const source = new window.File(['4K'], 'screen.png', { type: panel === 'chat' ? '' : 'image/png' });
+    const urls = new Map();
+    window.URL.createObjectURL = blob => {
+      const url = 'blob:' + window.crypto.randomUUID();
+      urls.set(url, blob);
+      return url;
+    };
+    window.URL.revokeObjectURL = url => urls.delete(url);
+    window.HTMLImageElement.prototype.decode = async function () {
+      const full = urls.get(this.src).size === source.size;
+      Object.defineProperties(this, {
+        naturalWidth: { value: full ? 3840 : 1921 }, naturalHeight: { value: full ? 2160 : 1080 },
+      });
+    };
+    window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    window.HTMLDialogElement.prototype.close = function () { this.dispatchEvent(new window.Event('close')); };
+    window.HTMLElement.prototype.scrollIntoView = () => {};
+    const crops = [];
+    window.HTMLCanvasElement.prototype.getContext = () => ({ drawImage: (_, ...coords) => crops.push(coords) });
+    window.HTMLCanvasElement.prototype.toBlob = callback => callback(new window.Blob(['region'], { type: 'image/png' }));
+    const fetch = window.fetch;
+    const ocr = [];
+    window.fetch = async (url, options) => {
+      if (!url.endsWith('/vision/ocr')) return fetch(url, options);
+      ocr.push(options);
+      return jsonResponse({ text: 'file01.txt', neural_available: true });
+    };
+    document.querySelector(`.tab[data-panel="${panel}"]`).click();
+    await flush();
+    const section = document.getElementById('panel-' + panel);
+    const paste = new window.Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [source], getData: () => '' } });
+    section.querySelector('.composer-editor textarea').dispatchEvent(paste);
+    const send = document.getElementById(panel === 'agent' ? 'agent-send-btn' : 'send-btn');
+    send.click();
+    await flush(8);
+    const uploads = () => fetchCalls.filter(call => call.path === '/api/uploads');
+    assert.equal(uploads().length, 0);
+    const preview = () => section.querySelector('.composer-attachments .attachment-preview');
+    const action = name => document.querySelector(`[data-image-action="${name}"]`);
+    for (let i = 0; i < 2; i++) {
+      preview().click();
+      await flush();
+      assert.equal(action('ocr').disabled, true);
+      assert.equal(action('apply').textContent, 'Usar recorte');
+      action('select').click();
+      const stage = document.querySelector('.image-stage');
+      for (const [key, shiftKey] of [['ArrowDown', false], ['ArrowRight', true]]) {
+        stage.dispatchEvent(new window.KeyboardEvent('keydown', { key, shiftKey }));
+      }
+      action('ocr').click();
+      await flush();
+      if (!local) {
+        assert.equal(ocr.length, 0);
+        assert.equal(uploads().length, 0);
+        assert.match(document.querySelector('.image-feedback').textContent, /daemon local.*não foi enviada/);
+        return;
+      }
+      assert.equal(ocr[i].redirect, 'error');
+      assert.equal(ocr[i].headers['Content-Type'], 'image/png');
+      assert.notEqual(ocr[i].body, source);
+      assert.equal(document.querySelector('.image-ocr-text').value, 'file01.txt');
+      action('apply').click();
+      await flush();
+      assert.deepEqual(crops.at(-1), [960, 541, 1921, 1080, 0, 0, 1921, 1080]);
+      assert.equal(document.activeElement, preview());
+      if (!i) {
+        preview().click();
+        await flush();
+        action('restore').click();
+        await flush();
+      }
+    }
+    send.click();
+    await flush(8);
+    assert.equal(uploads().length, 1);
+    assert.equal(uploads()[0].body.get('file').name, 'screen-crop.png');
+    assert.equal(uploads()[0].body.get('file').type, 'image/png');
+  });
+
   test(`${panel} pastes an image-only message and sends the chosen reasoning level`, async t => {
     const id = 'ollama::vision';
     const fixture = createFixture({
@@ -3095,6 +3196,96 @@ test('Agent never repeats a request when an accepted stream has no reader', asyn
   assert.equal(fetchCalls.filter(call => call.path === '/agent/stream').length, 1);
   assert.equal(fetchCalls.filter(call => call.path === '/agent/run').length, 0);
   assert.match(document.getElementById('agent-chat-messages').textContent, /stream ended early/);
+});
+
+test('Agent edits and validates the whole OCR batch without approving tools or replacing a draft', async t => {
+  const id = 'strata::vision';
+  const review = { key: 'session-image-review', plural: true, suggestions: [
+    { name: 'lima10.txt', alternate: '<img src=x>', reason: 'ambiguous', image: 0 },
+    { name: 'segundo.md', reason: 'small', image: 0 },
+  ] };
+  const fixture = createFixture({
+    language: 'pt-BR',
+    modelsResponse: [{ id, name: 'Vision', provider: 'strata', is_available: true, vision_status: 'ready', vision_tools: true }],
+    cachedCurrentModel: id,
+    agentConfigResponse: { provider: 'strata', model_id: 'vision', execution_mode: 'full', approval_mode: 'ask' },
+    agentStreamHandler: body => streamingResponse([
+      ...(body.attachments ? [JSON.stringify({ event: 'filename_review', message: JSON.stringify(review) })] : []),
+      JSON.stringify({ event: 'answer_delta', delta: 'Confira os nomes.' }),
+      JSON.stringify({ event: 'done', status: 'completed', session_id: 'sess-1' }),
+    ]),
+  });
+  t.after(fixture.cleanup);
+  const { document, window, fetchCalls } = fixture;
+  await flush(12);
+  document.querySelector('.tab[data-panel="agent"]').click();
+  await flush();
+  const input = document.getElementById('agent-command-input');
+  input.value = 'Leia os arquivos da foto.';
+  const paste = new window.Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, 'clipboardData', { value: {
+    files: [new window.File(['image'], 'foto.png', { type: 'image/png' })], getData: () => '',
+  } });
+  input.dispatchEvent(paste);
+  document.getElementById('agent-send-btn').click();
+  await flush(8);
+  const card = document.querySelector('.filename-review');
+  assert.ok(card);
+  assert.match(card.textContent, /Confira os nomes antes da leitura/);
+  assert.match(card.textContent, /<img src=x>/);
+  assert.equal(card.querySelector('img'), null);
+  const zoom = [...card.querySelectorAll('button')].find(b => b.textContent === 'Ampliar');
+  let inspected;
+  window.MLXPilotImageInspector.open = options => { inspected = options; };
+  zoom.click();
+  await flush();
+  assert.equal(inspected.name, 'foto.png');
+  assert.equal(inspected.replace, undefined);
+  const runs = () => fetchCalls.filter(call => call.path === '/agent/stream');
+  const first = card.querySelector('input');
+  const confirm = card.querySelector('button[type=submit]');
+  for (const invalid of ['../file.txt', 'SEGUNDO.md', 'secret.exe', 'a.txt"; run']) {
+    first.value = invalid;
+    confirm.click();
+    assert.match(card.querySelector('[role=status]').textContent, /sem repetição/);
+  }
+  first.value = 'lima1O.txt';
+  input.value = 'Continue este rascunho';
+  confirm.click();
+  assert.match(card.querySelector('[role=status]').textContent, /rascunho alterado/);
+  assert.equal(input.value, 'Continue este rascunho');
+  assert.equal(runs().length, 1);
+  input.value = '';
+  confirm.click();
+  await flush(8);
+  assert.equal(runs().length, 2);
+  assert.equal(runs()[1].body.filename_review, 'session-image-review');
+  assert.equal(runs()[1].body.message, 'Leia "lima1O.txt", "segundo.md" com read_file.');
+  assert.equal(runs()[1].body.attachments, undefined);
+  assert.equal(runs()[1].body.session_id, 'sess-1');
+  assert.equal(card.isConnected, false);
+  assert.equal(fetchCalls.some(call => call.path === '/agent/approve'), false);
+});
+
+test('Filename review limits additions, allows removal and never submits on cancel', async t => {
+  const fixture = createFixture();
+  t.after(fixture.cleanup);
+  await flush(12);
+  const { window, document } = fixture;
+  const suggestions = Array.from({ length: 24 }, (_, i) => ({ name: 'file' + i + '.md', image: 0 }));
+  let submissions = 0;
+  window.mountFilenameReview(document.body, { suggestions, plural: true }, [], null, () => { submissions++; }, s => s);
+  const card = document.querySelector('.filename-review');
+  const button = text => [...card.querySelectorAll('button')].find(b => b.textContent === text);
+  assert.equal(button('Add filename').disabled, true);
+  button('Remove').click();
+  assert.equal(button('Add filename').disabled, false);
+  button('Add filename').click();
+  assert.equal(button('Add filename').disabled, true);
+  assert.equal(card.querySelectorAll('input').length, 24);
+  button('Cancel').click();
+  assert.equal(card.isConnected, false);
+  assert.equal(submissions, 0);
 });
 
 test('Agent tool approval waits for an explicit action and sends the scoped decision once', async t => {

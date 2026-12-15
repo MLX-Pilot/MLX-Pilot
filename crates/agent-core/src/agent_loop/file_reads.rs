@@ -473,6 +473,31 @@ impl ReadPlan {
     }
 }
 
+// A filename copied from the image is not the code requested from the file.
+pub(super) fn echoed_filename(
+    request: &str,
+    turn: &[mlx_ollama_core::ChatMessage],
+    answer: &str,
+) -> bool {
+    let [.., assistant, result] = turn else {
+        return false;
+    };
+    let [call] = assistant.tool_calls.as_slice() else {
+        return false;
+    };
+    let answer = answer.trim().trim_matches(['`', '"', '*']);
+    if result.role != mlx_ollama_core::MessageRole::Tool
+        || result.content.trim() == answer
+        || read_path(call).as_deref() != Some(answer)
+    {
+        return false;
+    }
+    let lower = request.to_lowercase();
+    ["código exato", "codigo exato", "exact code"]
+        .iter()
+        .any(|s| lower.contains(s))
+}
+
 fn read_path(call: &ToolCallRequest) -> Option<String> {
     if call.name != "read_file" {
         return None;
@@ -508,8 +533,7 @@ fn text_extension(ext: &str) -> bool {
     matches!(ext, "txt" | "csv" | "md" | "log")
 }
 
-#[cfg(any(windows, test))]
-fn image_name(line: &str) -> Option<String> {
+pub(super) fn image_name(line: &str) -> Option<String> {
     // WinRT sometimes inserts whitespace around the extension separator.
     let (stem, ext) = line.trim().split_once('.')?;
     let stem = stem.trim_end();
@@ -539,38 +563,211 @@ pub(super) async fn transcribe(image: &ChatImage) -> Option<Vec<String>> {
         .collect()
 }
 
-#[cfg(windows)]
+pub(super) fn review_key(config: &super::AgentLoopConfig, user: &super::ChatMessage) -> String {
+    // A correlation key, never a grant of file permissions.
+    super::hash_sha256_hex(
+        &serde_json::json!([
+            config.session_id,
+            config.workspace_root,
+            config.model_id,
+            user.attachment_scope,
+            user.attachments,
+            user.content
+        ])
+        .to_string(),
+    )
+}
+
+pub(super) fn confirmed_calls(
+    config: &super::AgentLoopConfig,
+    history: &[super::ChatMessage],
+    user: &super::ChatMessage,
+    plan: &ReadPlan,
+    key: &str,
+) -> Option<Vec<ToolCallRequest>> {
+    use super::MessageRole;
+    let [.., source, question] = history else {
+        return None;
+    };
+    let ReadPlan::Files(names) = plan else {
+        return None;
+    };
+    let ReadPlan::Image { plural } = ReadPlan::parse(&source.content) else {
+        return None;
+    };
+    if source.role != MessageRole::User
+        || source.attachments.is_empty()
+        || question.role != MessageRole::Assistant
+        || !matches!(question.content.as_str(), PT | EN)
+        || !user.attachments.is_empty()
+        || review_key(config, source) != key
+        || names.is_empty()
+        || names.len() > super::vision::MAX_LINES
+        || plural != (names.len() > 1)
+    {
+        return None;
+    }
+    let list = names
+        .iter()
+        .map(|n| format!("\"{n}\""))
+        .collect::<Vec<_>>()
+        .join(", ");
+    if user.content != format!("Leia {list} com read_file.")
+        && user.content != format!("Read {list} with read_file.")
+    {
+        return None;
+    }
+    let mut seen = std::collections::HashSet::new();
+    names
+        .iter()
+        .map(|name| {
+            if image_name(name).as_ref() != Some(name)
+                || !seen.insert(name.to_lowercase())
+                || !exists(&config.workspace_root, name)
+            {
+                return None;
+            }
+            Some(ToolCallRequest {
+                id: format!("confirmed-{}", uuid::Uuid::new_v4()),
+                name: "read_file".into(),
+                arguments: serde_json::json!({"path":name}).to_string(),
+            })
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct FilenameSuggestion {
+    pub image: usize,
+    pub name: String,
+    pub alternate: Option<String>,
+    pub reason: &'static str,
+    pub strong: bool,
+}
+
 pub(super) async fn image_paths(
     images: &[ChatImage],
     plural: bool,
     root: &Path,
-) -> Option<Vec<String>> {
+    cache: Option<&Path>,
+) -> Result<Vec<String>, Vec<FilenameSuggestion>> {
     let mut paths = Vec::new();
-    for image in images {
-        let lines = super::windows_ocr::lines(&image.data).await?;
-        if lines.is_empty() {
-            return None;
-        }
-        for (raw, line) in lines {
-            let name = image_name(&line)?;
-            // A disagreement must never silently select between two existing files.
-            if (raw != line && exists(root, &image_name(&raw)?)) || !exists(root, &name) {
-                return None;
+    let mut suggestions = Vec::new();
+    let mut safe = true;
+    for (index, image) in images.iter().enumerate() {
+        let result = match (super::vision::decode_attachment(&image.data), cache) {
+            (Ok(img), Some(cache)) => super::vision::inspect(img, cache, false).await.ok(),
+            _ => None,
+        };
+        let Some(result) = result else {
+            safe = false;
+            suggestions.push(FilenameSuggestion {
+                image: index,
+                name: String::new(),
+                alternate: None,
+                reason: "unavailable",
+                strong: false,
+            });
+            continue;
+        };
+        for line in result.lines {
+            let raw = image_name(&line.native);
+            let name = image_name(&line.text)
+                .or_else(|| raw.clone())
+                .unwrap_or_default();
+            let alternate = raw
+                .filter(|r| r != &name)
+                .or_else(|| image_name(&line.neural).filter(|n| n != &name));
+            let mut reason = line.reason;
+            if name.is_empty() {
+                reason = "invalid";
+            } else if reason == "agreement" {
+                if alternate.as_deref().is_some_and(|r| exists(root, r))
+                    || image_name(&line.native).is_none()
+                {
+                    reason = "ambiguous";
+                } else if !exists(root, &name) {
+                    reason = "unresolved";
+                }
             }
-            push_path(&mut paths, &name);
+            safe &= reason == "agreement";
+            if !name.is_empty() {
+                push_path(&mut paths, &name);
+            }
+            suggestions.push(FilenameSuggestion {
+                image: index,
+                name,
+                alternate,
+                reason,
+                strong: line.min_score.is_some_and(|score| score >= 0.999)
+                    && line.reason != "disagreement",
+            });
         }
     }
-    (!paths.is_empty() && plural == (paths.len() > 1)).then_some(paths)
-}
-
-#[cfg(not(windows))]
-pub(super) async fn image_paths(_: &[ChatImage], _: bool, _: &Path) -> Option<Vec<String>> {
-    None
+    if safe && !paths.is_empty() && paths.len() == suggestions.len() && plural == (paths.len() > 1)
+    {
+        Ok(paths)
+    } else {
+        Err(suggestions)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn exact_code_is_distinct_from_the_visual_filename() {
+        use mlx_ollama_core::{ChatMessage, MessageRole};
+        let mut assistant = ChatMessage::text(MessageRole::Assistant, "");
+        assistant.tool_calls.push(ToolCallRequest {
+            id: "r".into(),
+            name: "read_file".into(),
+            arguments: r#"{"path":"nave93.txt"}"#.into(),
+        });
+        let mut turn = [assistant, ChatMessage::tool_result("r", "4c13128bec78")];
+        let q = "Mostre o código exato.";
+        assert!(echoed_filename(q, &turn, "`nave93.txt`"));
+        assert!(!echoed_filename(q, &turn, "4c13128bec78"));
+        assert!(!echoed_filename("Mostre o nome.", &turn, "nave93.txt"));
+        turn[1].content = "nave93.txt".into();
+        assert!(!echoed_filename(q, &turn, "nave93.txt"));
+    }
+
+    #[test]
+    fn confirmed_names_bind_workspace_and_turn_and_preflight_all_files() {
+        use crate::agent_loop::{AgentLoopConfig, ChatMessage, MessageRole};
+        let tmp = tempfile::tempdir().unwrap();
+        let mut config = AgentLoopConfig {
+            session_id: "s1".into(),
+            workspace_root: tmp.path().into(),
+            ..Default::default()
+        };
+        let mut source = ChatMessage::text(
+            MessageRole::User,
+            "Leia os arquivos cujos nomes aparecem na imagem com read_file.",
+        );
+        source.attachments.push("id".into());
+        let key = review_key(&config, &source);
+        let mut history = vec![source, ChatMessage::text(MessageRole::Assistant, PT)];
+        let user = ChatMessage::text(
+            MessageRole::User,
+            r#"Leia "codigo1O.txt", "b.txt" com read_file."#,
+        );
+        let plan = ReadPlan::parse(&user.content);
+        std::fs::write(tmp.path().join("codigo1O.txt"), "A").unwrap();
+        assert!(confirmed_calls(&config, &history, &user, &plan, &key).is_none());
+        std::fs::write(tmp.path().join("b.txt"), "B").unwrap();
+        let calls = confirmed_calls(&config, &history, &user, &plan, &key).unwrap();
+        assert_eq!(calls.len(), 2);
+        assert_eq!(read_path(&calls[0]).as_deref(), Some("codigo1O.txt"));
+        config.session_id = "s2".into();
+        assert!(confirmed_calls(&config, &history, &user, &plan, &key).is_none());
+        config.session_id = "s1".into();
+        history[0].attachments[0] = "other".into();
+        assert!(confirmed_calls(&config, &history, &user, &plan, &key).is_none());
+        config.workspace_root = tmp.path().join("elsewhere");
+        assert_ne!(review_key(&config, &history[0]), key);
+    }
     fn call(path: &str) -> ToolCallRequest {
         ToolCallRequest {
             id: path.into(),
