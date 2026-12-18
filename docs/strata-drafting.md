@@ -1,5 +1,7 @@
 # Seleção local de drafting para Qwen4
 
+Para medir blocos de leitura e reserva de VRAM com MTP já habilitado, veja a [calibração de perfis do Qwen4](strata-calibracao-qwen4.md).
+
 Na [medição de 8K com a RTX 5070](strata-performance-rtx5070.md#mtp-em-8k), o Qwen4 35B A3B Compact caiu de 102,9 para 60,3 tokens/s com MTP na saída de 512 tokens. Com 2.048 tokens, caiu de 102,4 para 66,5. Esses números alimentam um teste de regressão. Cada instalação começa sem vencedor pré-definido.
 
 ## Como o daemon escolhe

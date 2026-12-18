@@ -13,7 +13,7 @@ import { Readable } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
-const defaultPrompt = "In one short paragraph, explain why local inference tools measure prompt processing and answer generation separately.";
+export const defaultPrompt = "In one short paragraph, explain why local inference tools measure prompt processing and answer generation separately.";
 const metricsKeys = ["prompt_tokens", "cached_prompt_tokens", "completion_tokens", "total_tokens", "prompt_tps", "generation_tps", "peak_memory_gb", "latency_ms", "decode_duration_ms", "prefill_duration_ms", "draft_tokens", "accepted_draft_tokens"];
 
 function positiveInteger(value, name) {
@@ -28,7 +28,16 @@ function latencySummary(values) {
   return { p50: percentile(0.50), p95: percentile(0.95), p99: percentile(0.99) };
 }
 
-async function request(daemon, route, payload) {
+export function parseDaemon(value) {
+  const daemon = new URL(value);
+  if (daemon.protocol !== "http:" || !["127.0.0.1", "[::1]", "localhost"].includes(daemon.hostname)
+    || daemon.username || daemon.password || daemon.pathname !== "/" || daemon.search || daemon.hash) {
+    throw new Error("--daemon must be a loopback HTTP origin");
+  }
+  return daemon;
+}
+
+export async function request(daemon, route, payload) {
   const response = await fetch(`${daemon}${route}`, {
     method: payload === undefined ? "GET" : "POST",
     headers: payload === undefined ? {} : { "Content-Type": "application/json" },
@@ -40,7 +49,7 @@ async function request(daemon, route, payload) {
   return response;
 }
 
-async function measureChat(daemon, modelId, prompt, maxTokens) {
+export async function measureChat(daemon, modelId, prompt, maxTokens, onAnswerDelta) {
   const started = performance.now();
   const response = await request(daemon, "/chat/stream", {
     model_id: modelId,
@@ -66,8 +75,11 @@ async function measureChat(daemon, modelId, prompt, maxTokens) {
       if (event.event === "error") throw new Error(event.message || "Chat stream reported an error");
       if (typeof event.delta === "string" && event.delta.length) {
         if (event.event === "answer_delta" || event.event === "thinking_delta") firstOutputMs ??= elapsed;
-        if (event.event === "answer_delta") hash.update(event.delta);
-        if (event.event === "answer_delta" && event.delta.trim()) firstAnswerMs ??= elapsed;
+        if (event.event === "answer_delta") {
+          hash.update(event.delta);
+          onAnswerDelta?.(event.delta);
+          if (event.delta.trim()) firstAnswerMs ??= elapsed;
+        }
       }
       for (const key of metricsKeys) {
         if (Number.isFinite(event[key])) usage[key] = event[key];
@@ -102,11 +114,7 @@ export async function smoke(args) {
     return;
   }
   if (!values.model?.length) throw new Error("Pass at least one installed Strata model with --model");
-  const daemon = new URL(values.daemon);
-  if (daemon.protocol !== "http:" || !["127.0.0.1", "[::1]", "localhost"].includes(daemon.hostname)
-    || daemon.username || daemon.password || daemon.pathname !== "/" || daemon.search || daemon.hash) {
-    throw new Error("--daemon must be a loopback HTTP origin");
-  }
+  const daemon = parseDaemon(values.daemon);
   if (values.drafting !== undefined && !["auto", "off", "mtp", "dflash2"].includes(values.drafting)) throw new Error("Invalid --drafting");
   if (values.drafting && (values.model.length !== 1 || values.compare.length)) throw new Error("Drafting benchmark requires one model and no --compare");
   if (values["keep-running"] && !values.drafting) throw new Error("--keep-running requires --drafting");

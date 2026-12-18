@@ -96,6 +96,7 @@ jobs:
           cp "$installer" "$install_dir/$prefix.deb"
           python3 scripts/release-gate/package-portable.py linux "$installer" "$install_dir/$prefix-portable.tar.gz"
           tar -xzf "$install_dir/$prefix-portable.tar.gz" -C "$RUNNER_TEMP/portable-linux"
+          node "$RUNNER_TEMP/portable-linux/MLX-Pilot/usr/lib/"*/scripts/strata-profile-bench.mjs --help
       - name: Download managed runtime, answer and reopen from cache
         run: |
           lscpu > "${{ runner.temp }}/cpu-info.txt"
@@ -227,6 +228,8 @@ jobs:
           $portable = Join-Path $env:RUNNER_TEMP 'portable windows'
           Expand-Archive -LiteralPath $archive -DestinationPath $portable
           if (!(Test-Path (Join-Path $portable 'portable.marker'))) { throw 'Portable marker missing' }
+          node (Join-Path $portable 'scripts/strata-profile-bench.mjs') --help
+          if ($LASTEXITCODE -ne 0) { throw 'Portable Strata calibrator failed' }
           $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
           $listener.Start()
           $port = $listener.LocalEndpoint.Port
@@ -330,6 +333,7 @@ jobs:
           test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$RELEASE_VERSION"
           test "$(lipo -archs "$app/Contents/MacOS/$name")" = arm64
           cmp LICENSE "$app/Contents/Resources/LICENSE"
+          node "$app/Contents/Resources/scripts/strata-profile-bench.mjs" --help
           codesign --verify --deep --strict "$app"
           python3 scripts/release-gate/runtime-reopen.py "$app/Contents/MacOS/$name" "$RUNNER_TEMP/runtime-reopen"
           prefix="MLX-Pilot-$RELEASE_VERSION-macos-arm64"
