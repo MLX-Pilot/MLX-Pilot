@@ -43,35 +43,6 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
   }
   function $(id) { return document.getElementById(id); }
 
-  // ── styles ─────────────────────────────────────────────────────────────
-  function injectStyles() {
-    if ($('wave5-styles')) return;
-    const css = document.createElement('style');
-    css.id = 'wave5-styles';
-    css.textContent = `
-      .wave5-label{font-size:11px;color:var(--text-tertiary,#8a8aa0);text-transform:uppercase;letter-spacing:.04em;margin-bottom:2px;display:block}
-      .wave5-progress{height:4px;background:var(--bg-deep,#0c0c18);border-radius:2px;overflow:hidden;margin:4px 0}
-      .wave5-progress-fill{height:100%;background:var(--cyan,#39d0d8);transition:width .3s}
-      .wave5-progress-fill.error{background:#ff7a8a}
-      .wave5-progress-fill.done{background:var(--green,#3fb950)}
-      .wave5-job-card{background:var(--bg-elevated,#16162a);border:1px solid var(--border,#2a2a44);border-radius:8px;padding:12px 14px;margin-bottom:8px}
-      .wave5-job-card .head{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
-      .wave5-job-card .id{font-family:var(--font-mono,monospace);font-size:11px;color:var(--text-tertiary,#8a8aa0)}
-      .wave5-job-card .phase{font-size:11px;font-weight:600}
-      .wave5-lib-item{background:var(--bg-elevated,#16162a);border:1px solid var(--border,#2a2a44);border-radius:8px;padding:12px 14px;margin-bottom:6px;cursor:pointer}
-      .wave5-lib-item:hover{border-color:var(--cyan,#39d0d8)}
-      .wave5-lib-item .meta{font-size:11px;color:var(--text-tertiary,#8a8aa0);margin-top:2px}
-      .wave5-hw-card{background:var(--bg-elevated,#16162a);border:1px solid var(--border,#2a2a44);border-radius:8px;padding:14px}
-      .wave5-hw-card .eyebrow{font-size:10px;color:var(--text-tertiary,#8a8aa0);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px}
-      .wave5-hw-card .value{font-weight:600;font-size:14px}
-      .wave5-hw-card .detail{font-size:11px;color:var(--text-secondary,#b9b9cc);margin-top:2px}
-      .wave5-badge{display:inline-block;font-size:10px;padding:1px 6px;border-radius:4px;margin-left:3px;background:var(--bg-deep,#0c0c18);border:1px solid var(--border,#2a2a44);color:var(--text-tertiary,#8a8aa0)}
-      .wave5-profile-card{background:var(--bg-elevated,#16162a);border:1px solid var(--border,#2a2a44);border-radius:8px;padding:14px;flex:1;min-width:180px}
-    `;
-    document.head.appendChild(css);
-  }
-  injectStyles();
-
   // ═════════════════════════════════════════════════════════════════════════
   // DEEP RESEARCH
   // ═════════════════════════════════════════════════════════════════════════
@@ -82,10 +53,11 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
   async function populateResearchModels() {
     const sel = $('research-model');
     if (!sel) return;
-    sel.innerHTML = wave5Text('<option value="auto">Auto (detect)</option>');
     try {
       const groups = await api('/models/all');
       if (!Array.isArray(groups)) return;
+      const selected = sel.value;
+      sel.innerHTML = wave5Text('<option value="auto">Auto (detect)</option>');
       for (const g of groups) {
         if (!g.models || !g.models.length) continue;
         const optgroup = document.createElement('optgroup');
@@ -99,6 +71,7 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
         }
         sel.appendChild(optgroup);
       }
+      if ([...sel.options].some(option => option.value === selected && !option.disabled)) sel.value = selected;
     } catch (e) {
       console.warn('wave5: failed to load models for research selector', e);
     }
@@ -107,7 +80,7 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
   // ── Start research ─────────────────────────────────────────────────────
   async function startResearch() {
     const query = $('research-query').value.trim();
-    if (!query) return;
+    if (!query) { $('research-query').focus(); return; }
 
     const btn = $('btn-research-start');
     const msg = $('research-start-msg');
@@ -124,7 +97,7 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
     };
 
     try {
-      const res = await api('/research/start', { method: 'POST', body: JSON.stringify(payload) });
+      const res = await api('/api/research/start', { method: 'POST', body: JSON.stringify(payload) });
 
       // Check for fail-fast error response
       if (res.error) {
@@ -135,10 +108,8 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
         return;
       }
 
-      if (res && res.job_id) {
-        attachResearchJob(res.job_id);
-        $('research-jobs-section').style.display = 'block';
-      }
+      if (!res?.job_id) throw new Error(wave5Text('Could not start research'));
+      attachResearchJob(res.job_id);
     } catch (e) {
       msg.textContent = e.message;
       msg.style.color = '#ff7a8a';
@@ -150,64 +121,82 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
   // ── SSE streaming ──────────────────────────────────────────────────────
   function attachResearchJob(jobId) {
     const es = new EventSource(daemonUrl() + '/api/research/stream/' + jobId);
-    researchJobs[jobId] = { es: es, phase: 'queued', pct: 0 };
+    researchJobs[jobId] = { es, phase: 'queued' };
 
     es.onmessage = function (e) {
       try {
         const d = JSON.parse(e.data);
         researchJobs[jobId].phase = d.phase || 'running';
-        researchJobs[jobId].pct = d.percent || 0;
+        researchJobs[jobId].pct = d.percent;
         researchJobs[jobId].msg = d.message || '';
         renderResearchJobs();
+        if (['done', 'error', 'cancelled'].includes(d.phase)) finish();
       } catch (_) {}
     };
-    es.onerror = function () {
+    es.onerror = () => {
+      $('research-start-msg').textContent = wave5Text('Progress stream interrupted. Refresh the library to check for results.');
+      finish();
+    };
+    function finish() {
       es.close();
+      if (researchJobs[jobId]?.phase === 'error') $('research-start-msg').textContent = researchJobs[jobId].msg || wave5Text('Error');
       setTimeout(function () {
         delete researchJobs[jobId];
         renderResearchJobs();
         loadResearchLibrary();
       }, 2000);
-    };
+    }
     renderResearchJobs();
   }
 
   // ── Cancel ─────────────────────────────────────────────────────────────
   async function cancelResearch(jobId) {
     try {
-      await api('/research/cancel/' + jobId, { method: 'POST' });
+      await api('/api/research/cancel/' + jobId, { method: 'POST' });
       if (researchJobs[jobId]) {
         researchJobs[jobId].es.close();
         delete researchJobs[jobId];
         renderResearchJobs();
         loadResearchLibrary();
       }
-    } catch (e) { console.error(e); }
+    } catch (e) { $('research-start-msg').textContent = e.message; }
   }
 
   // ── Render job cards ───────────────────────────────────────────────────
   function renderResearchJobs() {
     const container = $('research-jobs-list');
     const ids = Object.keys(researchJobs);
-    if (!ids.length) { $('research-jobs-section').style.display = 'none'; return; }
-    $('research-jobs-section').style.display = 'block';
+    if (!ids.length) { container.replaceChildren(); $('research-jobs-section').style.display = 'none'; return; }
+    $('research-jobs-section').style.display = $('research-report-viewer').style.display === 'none' ? 'block' : 'none';
 
-    container.innerHTML = ids.map(function (id) {
-      var j = researchJobs[id] || {};
-      var pct = j.pct || 0;
-      var phase = j.phase || 'queued';
-      var msg = esc(j.msg || wave5Text('Waiting...'));
-      var labels = {planning:wave5Text('Planning'),searching:wave5Text('Searching'),extracting:wave5Text('Extracting'),synthesizing:wave5Text('Synthesizing'),deciding:wave5Text('Deciding'),finalizing:wave5Text('Finalizing'),done:wave5Text('Completed'),cancelled:wave5Text('Canceled'),error:wave5Text('Error')};
-      var label = labels[phase] || phase;
-      var isDone = phase === 'done' || phase === 'error' || phase === 'cancelled';
-      var cls = phase === 'error' ? 'error' : (isDone ? 'done' : '');
-      return '<div class="wave5-job-card">' +
-        '<div class="head"><span class="id">#' + esc(id.slice(0,8)) + '</span><span class="phase" style="color:' + (phase==='error'?'#ff7a8a':phase==='done'?'var(--green,#3fb950)':'var(--cyan,#39d0d8)') + '">' + esc(label) + '</span></div>' +
-        '<div class="wave5-progress"><div class="wave5-progress-fill ' + cls + '" style="width:' + pct + '%"></div></div>' +
-        '<div style="font-size:11px;color:var(--text-tertiary);margin-top:4px">' + msg + '</div>' +
-        (!isDone ? '<button class="wave1-btn danger sm" style="margin-top:6px" onclick="window._wave5Cancel(\'' + id + wave5Text('\')">Cancel</button>') : '') +
-        '</div>';
-    }).join('');
+    const labels = {
+      queued: wave5Text('Waiting...'), starting: wave5Text('Starting...'), planning: wave5Text('Planning'),
+      searching: wave5Text('Searching'), extracting: wave5Text('Extracting'), synthesizing: wave5Text('Synthesizing'),
+      deciding: wave5Text('Deciding'), finalizing: wave5Text('Finalizing'), done: wave5Text('Completed'),
+      cancelled: wave5Text('Canceled'), error: wave5Text('Error')
+    };
+    for (const row of [...container.children]) if (!researchJobs[row.dataset.job]) row.remove();
+    for (const id of ids) {
+      const job = researchJobs[id];
+      if (!job.row) {
+        const row = document.createElement('div');
+        row.className = 'wave5-job-card';
+        row.dataset.job = id;
+        row.innerHTML = `<div class="head"><span class="id">#${esc(id.slice(0,8))}</span><strong role="status"></strong></div>
+          <progress max="100"></progress><p></p><button class="wave1-btn danger sm">${wave5Text('Cancel')}</button>`;
+        row.querySelector('button').addEventListener('click', () => cancelResearch(id));
+        container.append(row);
+        job.row = row;
+      }
+      const label = labels[job.phase] || job.phase;
+      const progress = job.row.querySelector('progress');
+      progress.setAttribute('aria-label', label);
+      if (Number.isFinite(job.pct)) progress.value = job.pct;
+      else progress.removeAttribute('value');
+      job.row.querySelector('strong').textContent = label + (Number.isFinite(job.pct) ? ' · ' + job.pct + '%' : '');
+      job.row.querySelector('p').textContent = job.msg || '';
+      job.row.querySelector('button').hidden = ['done', 'cancelled', 'error'].includes(job.phase);
+    }
   }
 
   // ── Library ────────────────────────────────────────────────────────────
@@ -215,7 +204,7 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
     var container = $('research-library-list');
     if (!container) return;
     try {
-      var sessions = await api('/research/library');
+      var sessions = await api('/api/research/library');
       if (!Array.isArray(sessions) || !sessions.length) {
         container.innerHTML = wave5Text('<div class="wave1-empty">No completed research yet</div>');
         return;
@@ -225,11 +214,10 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
         var badge = s.status === 'done' ? wave5Text('<span style="color:var(--green,#3fb950);font-size:11px">Completed</span>') :
                     s.status === 'error' ? wave5Text('<span style="color:#ff7a8a;font-size:11px">Error</span>') :
                     '<span style="color:var(--text-tertiary);font-size:11px">' + esc(s.status) + '</span>';
-        return '<div class="wave5-lib-item" onclick="window._wave5ViewReport(\'' + esc(s.id) + '\')">' +
-          '<div style="display:flex;justify-content:space-between;align-items:flex-start">' +
-          '<div><div style="font-weight:500;font-size:13px">' + esc((s.query || '').slice(0,90)) + (s.query && s.query.length > 90 ? '...' : '') + '</div>' +
-          '<div class="meta">' + date + ' · ' + (s.rounds||0) + ' rounds · ' + (s.sources||0) + wave5Text(' sources') + (s.category ? ' · ' + esc(s.category) : '') + '</div></div>' +
-          badge + '</div></div>';
+        return '<button type="button" class="wave5-lib-item" data-report="' + esc(s.id) + '">' +
+          '<span>' + esc((s.query || '').slice(0,90)) + (s.query && s.query.length > 90 ? '…' : '') +
+          '<span class="meta">' + date + ' · ' + (s.rounds||0) + wave5Text(' rounds') + ' · ' + (s.sources||0) + wave5Text(' sources') + (s.category ? ' · ' + esc(s.category) : '') + '</span></span>' +
+          badge + '</button>';
       }).join('');
     } catch (e) {
       console.error('wave5: library load failed', e);
@@ -241,20 +229,24 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
   function viewResearchReport(sessionId) {
     $('research-form-card').style.display = 'none';
     $('research-jobs-section').style.display = 'none';
-    $('research-library-list').parentElement.style.display = 'none'; // hide library header too
+    $('research-library-list').style.display = 'none';
+    $('btn-refresh-library').parentElement.style.display = 'none';
     var viewer = $('research-report-viewer');
     viewer.style.display = 'block';
     viewer.dataset.sessionId = sessionId;
+    $('research-report-iframe').title = wave5Text('Research report');
     $('research-report-iframe').src = daemonUrl() + '/api/research/report/' + sessionId;
-    // Scroll to viewer
-    viewer.scrollIntoView({ behavior: 'smooth' });
+    $('btn-report-back').focus();
+    viewer.scrollIntoView?.({ block: 'start' });
   }
 
   function backToLibrary() {
     $('research-report-viewer').style.display = 'none';
     $('research-form-card').style.display = '';
     $('research-jobs-section').style.display = Object.keys(researchJobs).length ? 'block' : 'none';
-    $('research-library-list').parentElement.style.display = '';
+    $('research-library-list').style.display = '';
+    $('btn-refresh-library').parentElement.style.display = '';
+    $('btn-refresh-library').focus();
     loadResearchLibrary();
   }
 
@@ -262,11 +254,9 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
     var sessionId = $('research-report-viewer').dataset.sessionId;
     if (!sessionId) return;
     try {
-      var res = await api('/research/spinoff/' + sessionId, { method: 'POST' });
+      var res = await api('/api/research/spinoff/' + sessionId, { method: 'POST' });
       if (res && res.session_id) {
-        // Try switching to chat tab
-        var chatTab = document.querySelector('.tab[data-panel="chat"]');
-        if (chatTab) chatTab.click();
+        document.dispatchEvent(new CustomEvent('mlx:open-chat-session', { detail: res.session_id }));
       }
     } catch (e) { console.error(e); }
   }
@@ -275,7 +265,7 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
     var sessionId = $('research-report-viewer').dataset.sessionId;
     if (!sessionId || !confirm(wave5Text('Delete this research session?'))) return;
     try {
-      await api('/research/' + sessionId, { method: 'DELETE' });
+      await api('/api/research/' + sessionId, { method: 'DELETE' });
       backToLibrary();
     } catch (e) { console.error(e); }
   }
@@ -558,7 +548,7 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
         if (vramGb == null && preset.vramGb != null) vramGb = preset.vramGb;
       }
     } else if (presetId === 'custom') {
-      gpuName = customName || 'GPU Personalizada';
+      gpuName = customName || wave5Text('Custom GPU');
     }
 
     if (gpuCount == null) {
@@ -609,111 +599,169 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
       hwSimulation = null;
       updateModeBadge();
     }
+    const request = ++rankingRequest;
+    profilesRequest++;
+    $('hw-models-section').style.display = 'none';
     $('hw-cards').innerHTML = wave5Text('<div class="wave1-empty">Scanning hardware...</div>');
     try {
-      var r = await fetch(daemonUrl() + '/api/hwfit/system?fresh=' + (fresh ? 'true' : 'false'));
-      hwProfile = await r.json();
+      const hardware = await api('/api/hwfit/system?fresh=' + fresh);
+      if (request !== rankingRequest) return;
+      hwProfile = hardware;
       updateModeBadge();
       renderHardwareCards();
       loadModelRanking();
       $('hw-models-section').style.display = 'block';
     } catch (e) {
+      if (request !== rankingRequest) return;
+      hwProfile = null;
       $('hw-cards').innerHTML = wave5Text('<div class="wave1-empty" style="color:#ff7a8a">Could not scan hardware: ') + esc(e.message) + '</div>';
     }
   }
 
-  // ── Hardware cards ─────────────────────────────────────────────────────
+  // The daemon reports memory capacity, not live GPU utilization.
   function renderHardwareCards() {
-    if (!hwProfile) return;
-    var gpuDetail = (hwProfile.gpus && hwProfile.gpus.length)
-      ? hwProfile.gpus.map(function (g) { return esc(g.name) + ' (' + g.vram_gb.toFixed(1) + ' GB ' + esc(g.backend) + ')'; }).join('<br>')
-      : wave5Text('No GPU detected (CPU only)');
-
-    // Apple Silicon: RAM and "VRAM" are the same pool, not two separate amounts.
-    var unifiedMemory = hwProfile.platform === 'macos' && hwProfile.primary_backend === 'metal' && !hwProfile.is_cpu_only;
-    var gpuValue = hwProfile.gpu_count + ' GPU' + (hwProfile.gpu_count !== 1 ? 's' : '') + ' · ' + hwProfile.total_vram_gb.toFixed(1) + ' GB VRAM';
-    if (unifiedMemory) {
-      var gpuShare = hwProfile.ram_gb > 0 ? Math.round(hwProfile.total_vram_gb / hwProfile.ram_gb * 100) : 0;
-      gpuValue = wave5Text('Integrated GPU · ') + hwProfile.total_vram_gb.toFixed(1) + wave5Text(' GB available to the GPU');
-      gpuDetail = esc(hwProfile.gpus[0].name) + '<br>≈' + gpuShare + wave5Text('% of unified memory');
-    }
-
-    $('hw-cards').innerHTML =
-      '<div class="wave5-hw-card"><div class="eyebrow">CPU</div><div class="value">' + esc(hwProfile.cpu_name) + '</div><div class="detail">' + hwProfile.cpu_cores + wave5Text(' cores</div></div>') +
-      '<div class="wave5-hw-card"><div class="eyebrow">' + (unifiedMemory ? wave5Text('Unified memory') : 'RAM') + '</div><div class="value">' + hwProfile.ram_gb.toFixed(1) + ' GB</div><div class="detail">' + hwProfile.available_ram_gb.toFixed(1) + wave5Text(' GB available') + (unifiedMemory ? wave5Text(' · shared by CPU and GPU') : '') + '</div></div>' +
-      '<div class="wave5-hw-card"><div class="eyebrow">GPU</div><div class="value">' + gpuValue + '</div><div class="detail">' + gpuDetail + '</div></div>' +
-      '<div class="wave5-hw-card"><div class="eyebrow">Backend</div><div class="value" style="text-transform:uppercase">' + esc(hwProfile.primary_backend) + '</div><div class="detail">' + (hwProfile.is_cpu_only ? wave5Text('CPU-only mode') : wave5Text('GPU acceleration available')) + '</div></div>';
+    const h = hwProfile;
+    const unified = h.platform === 'macos' && h.primary_backend === 'metal' && !h.is_cpu_only;
+    const fmt = value => Number.isFinite(value) ? value.toLocaleString(document.documentElement.lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : '—';
+    const free = h.ram_gb > 0 && h.available_ram_gb >= 0 && h.available_ram_gb <= h.ram_gb && Number.isFinite(h.available_ram_gb)
+      ? Math.round(h.available_ram_gb * 100 / h.ram_gb) : null;
+    const devices = (h.gpus || []).map(gpu =>
+      `<strong>${esc(gpu.name)}</strong>${h.gpus.length > 1 ? `<span>${fmt(gpu.vram_gb)} GB · ${esc(gpu.backend.toUpperCase())}</span>` : ''}`).join('');
+    const time = new Date(h.detected_at);
+    const gpu = unified
+      ? wave5Text('Integrated GPU · ') + fmt(h.total_vram_gb) + wave5Text(' GB available to the GPU')
+      : fmt(h.total_vram_gb) + ' GB VRAM';
+    const memory = unified ? wave5Text('Unified memory') : 'RAM';
+    const label = hwSimulation ? wave5Text('Simulated availability') : wave5Text('Available');
+    $('hw-cards').innerHTML = `
+      <div class="hardware-map">
+        <div class="ram-view">
+          <div class="ram-gauge" aria-hidden="true">
+            <svg viewBox="0 0 120 120" fill="none">
+              <circle cx="60" cy="60" r="56" stroke="var(--border-hover)" stroke-dasharray="1 4" stroke-width="5" />
+              <circle cx="60" cy="60" r="47" stroke="var(--border)" stroke-width="8" />
+              ${free !== null ? `<circle cx="60" cy="60" r="47" stroke="var(--cyan)" stroke-width="8" pathLength="100" stroke-dasharray="${free} 100" transform="rotate(-90 60 60)" />` : ''}
+            </svg>
+            <b>${free !== null ? free + '%' : '—'}</b>
+          </div>
+          <div><small>${memory} · ${label}</small>
+            <strong>${fmt(h.available_ram_gb)} <span>/ ${fmt(h.ram_gb)} GB</span></strong>
+            <span>${unified ? wave5Text('Unified memory') + wave5Text(' · shared by CPU and GPU') : esc(h.platform)}</span>
+            ${!hwSimulation && !Number.isNaN(time.getTime()) ? `<time>${wave5Text('Snapshot')} · ${time.toLocaleTimeString(document.documentElement.lang)}</time>` : ''}
+          </div>
+        </div>
+        <div><small>CPU</small><strong>${esc(h.cpu_name)}</strong><span>${esc(h.cpu_cores)} ${wave5Text('cores')}</span></div>
+        <div><small>GPU · ${esc(h.primary_backend.toUpperCase())}</small>
+          ${devices || `<strong>${wave5Text('No GPU detected (CPU only)')}</strong>`}
+          ${devices ? `<span>${gpu}${unified && h.ram_gb > 0 ? ' · ≈' + Math.round(h.total_vram_gb / h.ram_gb * 100) + wave5Text('% of unified memory') : ''}</span>` : ''}
+        </div>
+      </div>`;
   }
 
-  // ── Model ranking table ────────────────────────────────────────────────
+  const profileRow = document.createElement('tr');
+  profileRow.className = 'hw-profile-row';
+  const profileCell = profileRow.insertCell();
+  profileCell.colSpan = 8;
+  // Keep the same profiles element and ID across ranking refreshes.
+  const profilesSection = $('hw-profiles-section');
+  const profilesList = $('hw-profiles-list');
+  profileCell.appendChild(profilesSection);
+  let rankingRequest = 0;
+  let profilesRequest = 0;
   async function loadModelRanking() {
-    var sort = $('hw-sort').value;
-    var useCase = $('hw-use-case').value;
-    var tbody = $('hw-model-table-body');
+    const request = ++rankingRequest;
+    profilesRequest++;
+    profileRow.hidden = true;
+    const tbody = $('hw-model-table-body');
     tbody.innerHTML = wave5Text('<tr><td colspan="8" class="wave1-empty">Ranking models...</td></tr>');
-
     try {
-      var params = '?sort=' + encodeURIComponent(sort) + '&use_case=' + encodeURIComponent(useCase) + '&fit_only=false' + buildHardwareOverrideParams();
-      var r = await fetch(daemonUrl() + '/api/hwfit/models' + params);
-      var data = await r.json();
-      if (!data || !data.models) return;
-
+      const params = new URLSearchParams({ sort: $('hw-sort').value, use_case: $('hw-use-case').value, fit_only: $('hw-fit-only').checked });
+      const data = await api('/api/hwfit/models?' + params + buildHardwareOverrideParams());
+      if (request !== rankingRequest) return;
+      if (!Array.isArray(data.models)) throw new Error(wave5Text('Invalid ranking data'));
       if (data.hardware) {
         hwProfile = data.hardware;
         renderHardwareCards();
       }
       updateModeBadge();
-
-      tbody.innerHTML = data.models.map(function (m) {
-        var fitColor = m.fit_level === 'excellent' ? 'var(--green,#3fb950)' :
-                       m.fit_level === 'good' ? 'var(--cyan,#39d0d8)' :
-                       m.fit_level === 'tight' ? '#d2991d' : '#ff7a8a';
-        var badges = (m.badges || []).map(function (b) { return '<span class="wave5-badge">' + esc(b) + '</span>'; }).join('');
-        return '<tr style="border-bottom:1px solid var(--border,#2a2a44);cursor:pointer" onclick="window._wave5ShowProfiles(\'' + esc(m.model.id) + '\',' + m.model.params_b + ',\'' + esc(m.model.architecture) + '\',' + (m.model.is_moe || false) + ',' + (m.model.context_length || 4096) + ')">' +
-          '<td style="padding:8px"><div style="font-weight:500">' + esc(m.model.name) + '</div><div style="font-size:10px;color:var(--text-tertiary)">' + esc((m.model.id || '').slice(0,40)) + badges + '</div></td>' +
-          '<td style="padding:8px;font-size:12px">' + m.model.params_b.toFixed(1) + 'B' + (m.model.is_moe ? ' MoE' : '') + '</td>' +
-          '<td style="padding:8px;font-size:11px;font-family:var(--font-mono,monospace)">' + esc(m.recommended_quant) + '</td>' +
-          '<td style="padding:8px;font-size:12px">' + m.estimated_vram_gb.toFixed(1) + ' GB</td>' +
-          '<td style="padding:8px;font-size:12px">' + m.estimated_tps.toFixed(0) + ' tok/s</td>' +
-          '<td style="padding:8px"><span style="color:' + fitColor + ';font-weight:600;font-size:11px;text-transform:uppercase">' + esc(m.fit_level) + '</span></td>' +
-          '<td style="padding:8px"><span style="font-weight:700;font-size:14px">' + m.composite_score.toFixed(0) + '</span></td>' +
-          '<td style="padding:8px"><button class="wave1-btn ghost sm" style="font-size:10px" onclick="event.stopPropagation();window._wave5Download(\'' + esc(m.model.id) + wave5Text('\')">Download</button></td>') +
-          '</tr>';
-      }).join('');
+      tbody.innerHTML = data.models.map(m => {
+        const score = Number.isFinite(m.composite_score) ? Math.round(m.composite_score) : null;
+        const name = m.model.name || m.model.id;
+        const info = [m.model.id !== name && m.model.id, m.model.has_vision && wave5Text('Vision'), m.model.is_moe && 'MoE'].filter(Boolean);
+        const fit = { excellent: wave5Text('Excellent'), good: wave5Text('Good'), tight: wave5Text('Tight'), poor: wave5Text('Poor'), impossible: wave5Text('Insufficient') };
+        return `<tr data-fit="${esc(m.fit_level)}">
+          <td><button type="button" aria-controls="hw-profiles-section" aria-expanded="false">${esc(name)}</button>
+          <small>${esc(info.join(' · '))}</small></td>
+          <td>${m.model.params_b.toFixed(1)}B</td>
+          <td>${esc(m.recommended_quant)}<small>${m.estimated_ctx ? m.estimated_ctx.toLocaleString(document.documentElement.lang) + ' ctx' : ''}</small></td>
+          <td>${m.estimated_vram_gb.toFixed(1)} GB</td>
+          <td>${m.estimated_tps.toFixed(0)} tok/s</td>
+          <td>${esc(fit[m.fit_level] || m.fit_level)}</td>
+          <td><div class="fit-score">${score ?? '—'}${score !== null ? `<span aria-hidden="true"><i style="width:${Math.max(0, Math.min(score, 100))}%"></i></span>` : ''}</div></td>
+          <td><button type="button" class="wave1-btn ghost sm" data-download>${wave5Text('Download ').trim()}</button></td></tr>`;
+      }).join('') || `<tr><td colspan="8" class="wave1-empty">${wave5Text('No models match these settings.')}</td></tr>`;
+      tbody.querySelectorAll('tr[data-fit]').forEach((row, i) => {
+        const rating = data.models[i];
+        for (let col = 1; col <= 6; col++) row.cells[col].dataset.metric = headings[col].textContent;
+        row.addEventListener('click', event => {
+          if (event.target.closest('[data-download]')) return downloadModel(rating.model.id);
+          const current = tbody.querySelector('[aria-expanded="true"]');
+          const trigger = row.querySelector('[aria-controls]');
+          current?.setAttribute('aria-expanded', 'false');
+          if (current === trigger) {
+            profilesRequest++;
+            profileRow.hidden = true;
+            return;
+          }
+          trigger.setAttribute('aria-expanded', 'true');
+          row.after(profileRow);
+          profileRow.hidden = false;
+          showServeProfiles(rating);
+        });
+      });
     } catch (e) {
+      if (request !== rankingRequest) return;
+      if (!hwProfile) $('hw-cards').textContent = wave5Text('Could not apply the simulation');
       console.error('wave5: model ranking failed', e);
       tbody.innerHTML = wave5Text('<tr><td colspan="8" class="wave1-empty" style="color:#ff7a8a">Could not load model rankings</td></tr>');
     }
   }
 
   // ── Serve profiles ─────────────────────────────────────────────────────
-  async function showServeProfiles(modelId, paramsB, arch, isMoe, ctxLen) {
-    $('hw-profiles-section').style.display = 'block';
-    var list = $('hw-profiles-list');
+  async function showServeProfiles({ model, warning }) {
+    const request = ++profilesRequest;
+    profilesSection.style.display = 'block';
+    const list = profilesList;
+    profilesSection.querySelector('h3').textContent = wave5Text('Serving profiles') + ' · ' + model.name;
     list.innerHTML = wave5Text('<div class="wave1-empty">Loading serving profiles...</div>');
 
     try {
-      var q = '?model_id=' + encodeURIComponent(modelId) + '&params_b=' + paramsB + '&architecture=' + encodeURIComponent(arch) + '&is_moe=' + isMoe + '&context_length=' + ctxLen + buildHardwareOverrideParams();
-      var r = await fetch(daemonUrl() + '/api/hwfit/profiles' + q);
-      var profiles = await r.json();
+      const query = new URLSearchParams({ model_id: model.id, params_b: model.params_b, architecture: model.architecture,
+        is_moe: Boolean(model.is_moe), context_length: model.context_length || 4096 });
+      if (model.default_quant) query.set('default_quant', model.default_quant);
+      if (model.active_params_b) query.set('active_params_b', model.active_params_b);
+      const profiles = await api('/api/hwfit/profiles?' + query + buildHardwareOverrideParams());
+      if (request !== profilesRequest) return;
 
-      list.innerHTML = (profiles || []).map(function (p) {
+      if (!profiles.length) { list.textContent = wave5Text('No profiles available for this model.'); return; }
+      list.innerHTML = (warning ? `<p class="hw-warning">${esc(warning)}</p>` : '') + profiles.map(function (p) {
         var bg = p.fits ? 'var(--bg-elevated,#16162a)' : 'rgba(255,122,138,0.08)';
         return '<div class="wave5-profile-card" style="background:' + bg + '">' +
           '<div style="font-weight:700;font-size:13px;margin-bottom:8px">' + esc(p.name) + '</div>' +
           '<div style="font-size:12px;color:var(--text-secondary);line-height:1.7">' +
           '<div>Quant: <strong>' + esc(p.quant) + '</strong></div>' +
-          '<div>GPU Layers: <strong>' + (p.n_gpu_layers === -1 ? wave5Text('All') : p.n_gpu_layers) + '</strong></div>' +
+          '<div>' + wave5Text('GPU layers') + ' <strong>' + (p.n_gpu_layers === -1 ? wave5Text('All') : p.n_gpu_layers) + '</strong></div>' +
           '<div>Cache: <strong>' + esc(p.cache_type) + '</strong></div>' +
           wave5Text('<div>Context: <strong>') + p.context_size.toLocaleString(document.documentElement.lang || 'en-US') + '</strong></div>' +
-          '<div>VRAM Est.: <strong>' + p.estimated_vram_gb.toFixed(1) + ' GB</strong></div>' +
+          '<div>' + wave5Text('Est. memory') + ' <strong>' + p.estimated_vram_gb.toFixed(1) + ' GB</strong></div>' +
           (p.note ? '<div style="margin-top:6px;font-style:italic;color:var(--text-tertiary);font-size:11px">' + esc(p.note) + '</div>' : '') +
           '</div></div>';
       }).join('');
     } catch (e) {
+      if (request !== profilesRequest) return;
       list.innerHTML = wave5Text('<div class="wave1-empty" style="color:#ff7a8a">Could not load serving profiles</div>');
     }
-    $('hw-profiles-section').scrollIntoView({ behavior: 'smooth' });
+    profilesSection.scrollIntoView?.({ block: 'nearest' });
   }
 
   // ── Simulate hardware ──────────────────────────────────────────────────
@@ -725,6 +773,8 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
         return;
       }
       hwSimulation = sim;
+      hwProfile = null;
+      $('hw-cards').innerHTML = wave5Text('<div class="wave1-empty">Scanning hardware...</div>');
       updateModeBadge();
       $('hw-models-section').style.display = 'block';
       await loadModelRanking();
@@ -754,27 +804,56 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
   async function downloadModel(modelId) {
     if (!confirm(wave5Text('Download ') + modelId + '?')) return;
     try {
-      var r = await fetch(daemonUrl() + '/catalog/downloads', {
+      const res = await api('/catalog/downloads', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model_id: modelId, source: 'huggingface' })
       });
-      var res = await r.json();
-      alert(wave5Text('Download started: ') + (res.job_id || 'ok'));
-    } catch (e) { console.error(e); }
+      if (!res?.id && !res?.job_id) throw new Error(wave5Text('Could not start download.'));
+      alert(wave5Text('Download started: ') + (res.id || res.job_id));
+    } catch (e) { alert(e.message); }
   }
 
   // ═════════════════════════════════════════════════════════════════════════
   // EVENT BINDINGS + INIT
   // ═════════════════════════════════════════════════════════════════════════
 
-  // Expose functions called from inline onclick handlers
-  window._wave5Cancel = cancelResearch;
-  window._wave5ViewReport = viewResearchReport;
-  window._wave5ShowProfiles = showServeProfiles;
-  window._wave5Download = downloadModel;
+
+
+  const ranking = $('hw-models-section');
+  const tools = ranking.querySelector('.wave1-toolbar');
+  tools.insertAdjacentHTML('beforeend', `<label class="wave1-chk"><input type="checkbox" id="hw-fit-only">${wave5Text('Filter by fit')}</label>`);
+  tools.insertAdjacentHTML('afterend', `<p class="fit-note">${wave5Text('Estimates for the selected hardware and task. Open a model to inspect serving profiles.')}</p>`);
+  ranking.querySelector('h3').removeAttribute('style');
+  ranking.querySelector('h3').textContent = wave5Text('Model estimates');
+  const headings = ranking.querySelectorAll('th');
+  headings[1].textContent = wave5Text('Parameters');
+  headings[2].textContent = wave5Text('Quantization');
+  headings[3].textContent = wave5Text('Est. memory');
+  headings[4].textContent = wave5Text('Est. speed');
+  headings[5].textContent = wave5Text('Fit');
+  headings[6].textContent = wave5Text('Score');
+  $('hw-sort').querySelector('[value="score"]').textContent = wave5Text('Score');
+  $('panel-hardware').querySelector('h2').textContent = wave5Text('Hardware & model fit');
+  $('hw-fit-only').addEventListener('change', loadModelRanking);
+  $('hw-sort').setAttribute('aria-label', wave5Text('Sort models'));
+  $('hw-use-case').setAttribute('aria-label', wave5Text('Task'));
+  $('hw-cards').setAttribute('aria-live', 'polite');
+  $('research-model').setAttribute('aria-label', wave5Text('Research model'));
+  $('panel-research').querySelector('h2').textContent = wave5Text('Deep research');
+  $('research-query').placeholder = wave5Text('Example: How do local models handle long documents?');
+  for (const option of $('research-rounds').options) option.textContent = option.value + wave5Text(' rounds');
+  $('research-provider').setAttribute('aria-label', wave5Text('Search provider'));
+  $('research-category').setAttribute('aria-label', wave5Text('Category'));
+  $('research-rounds').setAttribute('aria-label', wave5Text('Research rounds'));
+  $('research-start-msg').setAttribute('role', 'status');
+  $('research-library-list').setAttribute('aria-live', 'polite');
 
   // Button bindings
   $('btn-research-start').addEventListener('click', startResearch);
+  $('research-library-list').addEventListener('click', event => {
+    const report = event.target.closest('[data-report]');
+    if (report) viewResearchReport(report.dataset.report);
+  });
   $('btn-refresh-library').addEventListener('click', loadResearchLibrary);
   $('btn-report-back').addEventListener('click', backToLibrary);
   $('btn-report-pdf').addEventListener('click', function () { window.print(); });
@@ -803,8 +882,6 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
       if (panel === 'research') {
         populateResearchModels();
         loadResearchLibrary();
-        // Also refresh the model selector since models may have changed
-        setTimeout(populateResearchModels, 500);
       }
       if (panel === 'hardware') {
         if (!hwProfile) scanHardware(false);
@@ -812,11 +889,6 @@ const wave5Text = globalThis.MLXPilotLocale?.createTranslator("wave5") ??
       }
     });
   });
-
-  // Also handle keyboard shortcut tab switches (app.js update)
-  // The keyboard listener is in app.js — we just need to add our new tabs.
-  // app.js uses: switchTab(['chat','discover','agent','ai-interaction','console','historico','memoria','comparar','research','hardware','settings'][n-1])
-  // This is handled by the app.js update below.
 
   console.log('Wave 5: Deep Research + Hardware Fit ready');
 })();

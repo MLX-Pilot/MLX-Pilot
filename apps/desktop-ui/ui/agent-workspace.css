@@ -36,7 +36,7 @@
   height: 32px; gap: 6px; border-radius: 6px; padding: 0 9px;
 }
 .agent-toolbar [hidden] { display: none; }
-.agent-icon-control { justify-content: center; width: 32px; padding: 0; }
+.agent-icon-control { flex: none; justify-content: center; width: 32px; padding: 0; }
 .agent-toolbar-control:hover, .agent-icon-control:hover, .agent-option-control:hover { background: var(--bg-hover); color: var(--text-primary); }
 .agent-toolbar :disabled { opacity: .35; cursor: default; }
 .agent-desk-tabs { margin-left: 6px; padding-left: 12px; gap: 2px; border-left: 1px solid var(--border-hover); }
@@ -48,6 +48,11 @@
 .agent-desk .agent-view:not(.active) { display: none; }
 .agent-desk #agent-view-config { padding: 12px clamp(16px, 4vw, 64px) 0; }
 .agent-desk #agent-view-config .agent-config-shell { max-width: 1200px; margin: auto; }
+.agent-config-body { overflow-wrap: anywhere; }
+.agent-config-body :is(.agent-section-head, .filter-row) { flex-wrap: wrap; }
+.agent-config-body :is(.meta-note, .agent-config-pane-hint) { color: var(--text-secondary); font-size: 13px; }
+.agent-config-nav .agent-config-tab:not(.active) { color: var(--text-secondary); }
+.agent-config-nav .agent-config-tab:focus-visible { outline-offset: -3px; }
 .agent-desk-columns { display: flex; min-height: 0; height: 100%; }
 .agent-history-rail {
   flex: 0 0 clamp(192px, 18vw, 254px); min-width: 0; min-height: 0;
@@ -75,6 +80,7 @@
 .agent-rail-status:has(.status-online) .agent-status-light { background: var(--green); }
 .agent-thread {
   flex: 1; min-width: 0; min-height: 0; display: grid;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr) auto;
   --thread-width: 812px;
   --thread-gutter: clamp(18px, 3.3vw, 52px);
@@ -110,10 +116,11 @@
 .agent-transcript .assistant-message .msg-content { padding: 0; background: transparent; border: 0; max-width: 100%; }
 .agent-transcript .user-message .msg-content { padding: 8px 13px; background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 13px 13px 4px 13px; }
 .agent-transcript .msg-content { overflow-wrap: anywhere; }
-.agent-transcript .msg-time { display: none; }
+.agent-transcript .msg-time { display: inline-block; }
 .agent-transcript pre { max-width: 100%; overflow-x: auto; }
 .agent-thread-note { margin: auto; color: var(--text-secondary); font-size: 13px; }
 .agent-input-zone {
+  position: relative;
   padding: 6px max(var(--thread-gutter), calc((100% - var(--thread-width)) / 2)) clamp(12px, 2.7vh, 26px);
 }
 .agent-input-box {
@@ -127,13 +134,25 @@
   font: 14px/1.55 var(--font-body);
 }
 .agent-input-box textarea::placeholder { color: var(--text-secondary); }
-.agent-input-bar { justify-content: space-between; gap: 10px; }
+.agent-input-bar { justify-content: space-between; gap: 10px; padding-inline: 4px; }
+.agent-input-box .chat-input-actions { padding: 2px 0 6px; }
+.agent-input-box .composer-attach { margin: 3px 0 0; }
+.agent-input-zone .chat-hint { display: block; margin-block: 6px 0; }
+.agent-activity {
+  margin-bottom: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.agent-activity summary { cursor: pointer; }
+.agent-activity p { margin: 3px 0 3px 13px; }
+#agent-jump-latest { top: -32px; }
 .agent-input-options { min-width: 0; gap: 4px; }
 .agent-option-control {
   gap: 6px; min-width: 0; padding: 4px 6px; border-radius: 5px; text-align: left;
 }
 .agent-option-control span:not(.agent-chevron) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .agent-option-control svg { width: 15px; height: 15px; }
+#agent-policy-control { flex-shrink: 0; }
 .agent-chevron { font-size: 13px; }
 .agent-submit {
   display: grid; place-items: center; flex: none; width: 32px; height: 32px; border-radius: 8px;
@@ -150,6 +169,18 @@
   .agent-desk-columns { position: relative; }
   .agent-history-rail { position: absolute; inset: 0 auto 0 0; width: min(244px, 80%); z-index: 1; box-shadow: var(--shadow-lg); }
   .agent-thread { --thread-gutter: 12px; }
+  .agent-config-two-col { grid-template-columns: minmax(0, 1fr); }
+  .agent-config-nav { display: grid; grid-template-columns: 1fr 1fr; padding: 0; }
+  .agent-config-tab { white-space: normal; padding: 8px 4px; font-size: 12px; }
+}
+@media (max-width: 480px) {
+  .agent-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; }
+  .agent-toolbar-end { display: contents; }
+  .agent-desk-tabs { grid-column: 1 / -1; padding-left: 0; border: 0; }
+  .agent-desk-tabs .agent-view-tab { flex: 1; }
+  .agent-input-box textarea { font-size: 16px; }
+  .agent-config-body .policy-card, .agent-config-sub { padding: 12px; }
+  .agent-policy-options .radio-card-body { padding-inline: 5px; }
 }
 .agent-policy-options.radio-cards {
   display: grid;
@@ -160,3 +191,13 @@
   outline: 2px solid var(--cyan);
   outline-offset: 2px;
 }
+
+.agent-approval {
+  margin: 8px 0 0 12px;
+  padding: 10px;
+  border: 1px solid var(--border-hover);
+  border-radius: var(--r-sm);
+}
+.agent-approval p { margin: 6px 0; overflow-wrap: anywhere; white-space: pre-line; }
+.agent-approval-controls { display: flex; gap: 6px; }
+.agent-approval [role=status] { display: block; margin-top: 4px; }

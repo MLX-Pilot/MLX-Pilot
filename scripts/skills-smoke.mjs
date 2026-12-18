@@ -191,7 +191,7 @@ async function main() {
 name: obsidian
 description: Obsidian workspace integration.
 metadata:
-  hermes:
+  mlx_pilot:
     requires:
       bins:
         - obsidian
@@ -207,7 +207,7 @@ metadata:
 name: wacli
 description: WhatsApp CLI integration.
 metadata:
-  hermes:
+  mlx_pilot:
     requires:
       bins:
         - wa-cli
@@ -223,7 +223,7 @@ metadata:
 name: gog
 description: GOG sync helper.
 metadata:
-  hermes:
+  mlx_pilot:
     requires:
       anyBins:
         - stringer
@@ -239,7 +239,7 @@ metadata:
 name: github
 description: GitHub helper.
 metadata:
-  hermes:
+  mlx_pilot:
     primaryEnv: GITHUB_TOKEN
     requires:
       bins:
@@ -258,7 +258,7 @@ metadata:
 name: weather
 description: Weather helper.
 metadata:
-  hermes:
+  mlx_pilot:
     requires:
       bins:
         - curl
@@ -274,7 +274,7 @@ metadata:
 name: summarize
 description: Summaries.
 metadata:
-  hermes:
+  mlx_pilot:
     primaryEnv: OPENAI_API_KEY
     requires:
       env:
@@ -293,7 +293,7 @@ metadata:
 name: artifact-install
 description: Download installer validation.
 metadata:
-  hermes:
+  mlx_pilot:
     requires:
       bins:
         - artifact-install-fixture
@@ -316,7 +316,7 @@ metadata:
 name: download-fail
 description: Download failure validation.
 metadata:
-  hermes:
+  mlx_pilot:
     requires:
       bins:
         - never-download
@@ -337,7 +337,7 @@ metadata:
 name: manual-fail
 description: Manual install validation.
 metadata:
-  hermes:
+  mlx_pilot:
     requires:
       bins:
         - never-manual
@@ -360,7 +360,7 @@ metadata:
 name: timeout-skill
 description: Timeout validation.
 metadata:
-  hermes:
+  mlx_pilot:
     requires:
       bins:
         - never-timeout

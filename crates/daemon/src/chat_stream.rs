@@ -13,6 +13,7 @@ use mlx_ollama_core::{ChatMessage, ChatRequest, MessageRole};
 
 #[derive(Debug, Clone)]
 pub struct ChatRuntimeConfig {
+    pub provider: std::sync::Arc<mlx_provider::MlxProvider>,
     pub models_dir: PathBuf,
     pub command: String,
     pub command_prefix_args: Vec<String>,
@@ -43,10 +44,8 @@ pub struct ChatStreamEvent {
     pub completion_tokens: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub total_tokens: Option<usize>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub prompt_tps: Option<f32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub generation_tps: Option<f32>,
+    #[serde(flatten)]
+    pub timings: mlx_ollama_core::InferenceTiming,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub peak_memory_gb: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -69,8 +68,7 @@ impl ChatStreamEvent {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
-            prompt_tps: None,
-            generation_tps: None,
+            timings: Default::default(),
             peak_memory_gb: None,
             latency_ms: None,
             raw_metrics: None,
@@ -88,8 +86,7 @@ impl ChatStreamEvent {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
-            prompt_tps: None,
-            generation_tps: None,
+            timings: Default::default(),
             peak_memory_gb: None,
             latency_ms: None,
             raw_metrics: None,
@@ -107,8 +104,7 @@ impl ChatStreamEvent {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
-            prompt_tps: None,
-            generation_tps: None,
+            timings: Default::default(),
             peak_memory_gb: None,
             latency_ms: None,
             raw_metrics: None,
@@ -126,8 +122,11 @@ impl ChatStreamEvent {
             prompt_tokens: metrics.prompt_tokens,
             completion_tokens: metrics.generation_tokens,
             total_tokens: None,
-            prompt_tps: metrics.prompt_tps,
-            generation_tps: metrics.generation_tps,
+            timings: mlx_ollama_core::InferenceTiming {
+                prompt_tps: metrics.prompt_tps,
+                generation_tps: metrics.generation_tps,
+                ..Default::default()
+            },
             peak_memory_gb: metrics.peak_memory_gb,
             latency_ms: None,
             raw_metrics: metrics
@@ -155,8 +154,11 @@ impl ChatStreamEvent {
             prompt_tokens: Some(prompt_tokens),
             completion_tokens: Some(completion_tokens),
             total_tokens: Some(prompt_tokens + completion_tokens),
-            prompt_tps: metrics.prompt_tps,
-            generation_tps: metrics.generation_tps,
+            timings: mlx_ollama_core::InferenceTiming {
+                prompt_tps: metrics.prompt_tps,
+                generation_tps: metrics.generation_tps,
+                ..Default::default()
+            },
             peak_memory_gb: metrics.peak_memory_gb,
             latency_ms: Some(latency_ms),
             raw_metrics: metrics
@@ -177,8 +179,7 @@ impl ChatStreamEvent {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
-            prompt_tps: None,
-            generation_tps: None,
+            timings: Default::default(),
             peak_memory_gb: None,
             latency_ms: None,
             raw_metrics: None,
@@ -196,8 +197,7 @@ impl ChatStreamEvent {
             prompt_tokens: None,
             completion_tokens: None,
             total_tokens: None,
-            prompt_tps: None,
-            generation_tps: None,
+            timings: Default::default(),
             peak_memory_gb: None,
             latency_ms: None,
             raw_metrics: None,
@@ -318,6 +318,9 @@ async fn run_chat_stream(
     }
 
     args.extend(cfg.command_suffix_args.clone());
+    cfg.provider
+        .append_reasoning_args(&mut args, &request.options)
+        .map_err(ChatStreamError::InvalidRequest)?;
     if should_try_airllm {
         append_large_model_guard_args(&mut args);
     }
@@ -494,7 +497,9 @@ async fn run_chat_stream(
                 (raw_output, prompt_text, latency_ms, false)
             }
             Err(ChatStreamError::CommandFailed(message))
-                if should_try_airllm && is_memory_pressure_error(&message) =>
+                if should_try_airllm
+                    && request.options.chat_template_kwargs().is_none()
+                    && is_memory_pressure_error(&message) =>
             {
                 send_event(&tx, ChatStreamEvent::status("fallback_airllm")).await?;
                 announce_airllm_start(&cfg, &tx).await?;
@@ -549,6 +554,7 @@ async fn run_chat_stream(
         .generation_tokens
         .unwrap_or_else(|| parsed.answer.split_whitespace().count());
 
+    cfg.provider.record_inference_success(used_fallback);
     send_event(
         &tx,
         ChatStreamEvent::done(

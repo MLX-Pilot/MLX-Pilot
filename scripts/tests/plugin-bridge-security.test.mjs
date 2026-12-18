@@ -16,7 +16,7 @@ async function nodeSuite(t, source) {
   const env = { ...process.env };
   delete env.NODE_TEST_CONTEXT;
   const result = spawnSync(process.execPath, ["--test", "--test-reporter=tap", file], {
-    env, encoding: "utf8", timeout: 10_000, windowsHide: true,
+    env, encoding: "utf8", timeout: process.platform === "win32" ? 60_000 : 10_000, windowsHide: true,
   });
   assert.ifError(result.error);
   assert.match(result.stdout, /^TAP version 13\r?\n/);
@@ -74,7 +74,7 @@ test("standalone runner exits nonzero and records both unavailable suites", asyn
   await mkdir(path.dirname(script), { recursive: true });
   await copyFile(new URL("../release-gate/plugin-bridge-security.mjs", import.meta.url), script);
   const result = spawnSync(process.execPath, [script], {
-    encoding: "utf8", timeout: 10_000, windowsHide: true,
+    encoding: "utf8", timeout: process.platform === "win32" ? 60_000 : 10_000, windowsHide: true,
   });
   assert.ifError(result.error);
   assert.equal(result.status, 1);

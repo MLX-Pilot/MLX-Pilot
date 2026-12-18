@@ -264,7 +264,7 @@ const server = http.createServer((req, res) => {
     switch (pathname) {
       // Health
       case '/health':
-        if (method === 'GET') return json(res, 200, { status: 'ok', provider: 'mlx', version: '1.0.0' });
+        if (method === 'GET') return json(res, 200, { status: 'ok', provider: 'mlx', provider_ready: true, degraded: false, version: '1.0.0' });
         break;
 
       // Inicializacao: `app_ready` encerra o polling do splash.
@@ -298,7 +298,7 @@ const server = http.createServer((req, res) => {
       case '/agent/sessions':
         if (method === 'GET') return json(res, 200, sessions);
         if (method === 'POST') {
-          const s = { id: `sess-${Date.now()}`, name: payload?.name || 'Nova sessao', message_count: 0, created_at: new Date().toISOString() };
+          const s = { id: `sess-${Date.now()}`, name: payload?.name || 'Nova sessão', message_count: 0, created_at: new Date().toISOString() };
           sessions.unshift(s);
           return json(res, 200, s);
         }
@@ -438,7 +438,11 @@ const server = http.createServer((req, res) => {
 
       // Chat stream
       case '/chat/stream':
-        if (method === 'POST') return json(res, 200, { message: 'Resposta do modelo.', role: 'assistant' });
+        if (method === 'POST') {
+          res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+          res.write(JSON.stringify({ event: 'answer_delta', delta: 'Resposta do modelo.' }) + '\n');
+          return res.end('{"event":"done"}\n');
+        }
         break;
 
       // Agent stream

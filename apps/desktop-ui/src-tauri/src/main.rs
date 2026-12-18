@@ -322,9 +322,9 @@ fn configure_embedded_llamacpp(app: &tauri::App) {
         if candidate.is_file() {
             let _ = append_desktop_log_line(
                 "info",
-                &format!("using bundled llama-server at {}", candidate.display()),
+                &format!("bundled llama-server available at {}", candidate.display()),
             );
-            std::env::set_var("APP_LLAMACPP_SERVER_BINARY", &candidate);
+            std::env::set_var("MLX_PILOT_BUNDLED_LLAMA", &candidate);
             // We ship the engine; never fall back to auto-installing it externally.
             if std::env::var("APP_LLAMACPP_AUTO_INSTALL").is_err() {
                 std::env::set_var("APP_LLAMACPP_AUTO_INSTALL", "false");
@@ -366,7 +366,43 @@ fn bootstrap_embedded_daemon() {
     });
 }
 
+#[cfg(windows)]
+fn configure_portable_paths() {
+    let Ok(executable) = std::env::current_exe() else {
+        return;
+    };
+    let Some(directory) = executable.parent() else {
+        return;
+    };
+    if !directory.join("portable.marker").is_file() {
+        return;
+    }
+
+    let data = directory.join("MLX-Pilot-Data");
+    for (name, path) in [
+        ("APP_SETTINGS_PATH", data.join("settings.json")),
+        ("APP_MODELS_DIR", data.join("models")),
+        (
+            "APP_OLLAMA_RUNTIME_ROOT",
+            data.join("ollama").join("runtime"),
+        ),
+        ("OLLAMA_MODELS", data.join("ollama").join("models")),
+        (
+            "MLX_PILOT_DESKTOP_LOG",
+            data.join("logs").join("desktop.log"),
+        ),
+        ("WEBVIEW2_USER_DATA_FOLDER", data.join("webview")),
+    ] {
+        if std::env::var_os(name).is_none() {
+            std::env::set_var(name, path);
+        }
+    }
+}
+
 fn main() {
+    #[cfg(windows)]
+    configure_portable_paths();
+
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             desktop_runtime_info,

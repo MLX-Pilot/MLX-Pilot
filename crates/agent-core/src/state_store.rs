@@ -186,6 +186,20 @@ impl StateStore {
                 "#,
             );
             run_migrations(&conn)?;
+            ensure_column(
+                &conn,
+                "scheduled_tasks",
+                "action_type",
+                "TEXT NOT NULL DEFAULT 'builtin'",
+            )?;
+            ensure_column(&conn, "scheduled_tasks", "action_config", "TEXT")?;
+            ensure_column(
+                &conn,
+                "scheduled_tasks",
+                "paused",
+                "INTEGER NOT NULL DEFAULT 0",
+            )?;
+            ensure_column(&conn, "task_runs", "output", "TEXT")?;
             Ok(())
         })
         .await
@@ -960,26 +974,25 @@ impl StateStore {
         let db_path = self.db_path.clone();
         let content = content.to_string();
         tokio::task::spawn_blocking(move || -> io::Result<()> {
-            let conn = open_connection(&db_path)?;
-            let updated = conn
-                .execute(
-                    "UPDATE session_events SET content = ?2 WHERE id = ?1",
+            let mut conn = open_connection(&db_path)?;
+            let tx = conn.transaction().map_err(sql_error)?;
+            let session_id: String = tx
+                .query_row(
+                    "UPDATE session_events SET content = ?2 WHERE id = ?1 RETURNING session_id",
                     params![event_id, content],
+                    |row| row.get(0),
                 )
-                .map_err(sql_error)?;
-            if updated == 0 {
-                return Err(io::Error::new(
-                    io::ErrorKind::NotFound,
-                    "Evento nao encontrado",
-                ));
-            }
-            if table_exists(&conn, "session_events_fts") {
-                let _ = conn.execute(
+                .optional()
+                .map_err(sql_error)?
+                .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Evento nao encontrado"))?;
+            invalidate_ooda_cursor(&tx, &session_id)?;
+            if table_exists(&tx, "session_events_fts") {
+                let _ = tx.execute(
                     "UPDATE session_events_fts SET content = ?2 WHERE event_id = ?1",
                     params![event_id, content],
                 );
             }
-            Ok(())
+            tx.commit().map_err(sql_error)
         })
         .await
         .map_err(join_error)?
@@ -989,17 +1002,26 @@ impl StateStore {
         let db_path = self.db_path.clone();
         let session_id = session_id.to_string();
         tokio::task::spawn_blocking(move || -> io::Result<()> {
-            let conn = open_connection(&db_path)?;
-            conn.execute("DELETE FROM session_events WHERE id = ?1", [event_id])
+            let mut conn = open_connection(&db_path)?;
+            let tx = conn.transaction().map_err(sql_error)?;
+            let removed = tx
+                .execute(
+                    "DELETE FROM session_events WHERE session_id = ?1 AND id = ?2",
+                    params![session_id, event_id],
+                )
                 .map_err(sql_error)?;
-            if table_exists(&conn, "session_events_fts") {
-                let _ = conn.execute(
+            if removed == 0 {
+                return Ok(());
+            }
+            invalidate_ooda_cursor(&tx, &session_id)?;
+            if table_exists(&tx, "session_events_fts") {
+                let _ = tx.execute(
                     "DELETE FROM session_events_fts WHERE event_id = ?1",
                     [event_id],
                 );
             }
-            recompute_message_count(&conn, &session_id)?;
-            Ok(())
+            recompute_message_count(&tx, &session_id)?;
+            tx.commit().map_err(sql_error)
         })
         .await
         .map_err(join_error)?
@@ -1013,20 +1035,26 @@ impl StateStore {
         let db_path = self.db_path.clone();
         let session_id = session_id.to_string();
         tokio::task::spawn_blocking(move || -> io::Result<usize> {
-            let conn = open_connection(&db_path)?;
-            let removed = conn
+            let mut conn = open_connection(&db_path)?;
+            let tx = conn.transaction().map_err(sql_error)?;
+            let removed = tx
                 .execute(
                     "DELETE FROM session_events WHERE session_id = ?1 AND id > ?2",
                     params![session_id, event_id],
                 )
                 .map_err(sql_error)?;
-            if table_exists(&conn, "session_events_fts") {
-                let _ = conn.execute(
+            if removed == 0 {
+                return Ok(0);
+            }
+            invalidate_ooda_cursor(&tx, &session_id)?;
+            if table_exists(&tx, "session_events_fts") {
+                let _ = tx.execute(
                     "DELETE FROM session_events_fts WHERE session_id = ?1 AND CAST(event_id AS INTEGER) > ?2",
                     params![session_id, event_id],
                 );
             }
-            recompute_message_count(&conn, &session_id)?;
+            recompute_message_count(&tx, &session_id)?;
+            tx.commit().map_err(sql_error)?;
             Ok(removed)
         })
         .await
@@ -1269,6 +1297,18 @@ impl StateStore {
     }
 }
 
+fn invalidate_ooda_cursor(conn: &Connection, session_id: &str) -> io::Result<()> {
+    // A plan derived from a changed transcript must not resume on the next turn.
+    conn.execute(
+        "UPDATE session_context_snapshots SET snapshot_json = json_remove(snapshot_json, '$.ooda')
+         WHERE session_id = ?1 AND CASE WHEN json_valid(snapshot_json)
+             THEN json_type(snapshot_json, '$.ooda') END IS NOT NULL",
+        [session_id],
+    )
+    .map_err(sql_error)?;
+    Ok(())
+}
+
 fn recompute_message_count(conn: &Connection, session_id: &str) -> io::Result<()> {
     conn.execute(
         r#"
@@ -1403,7 +1443,7 @@ fn row_to_memory_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryRecor
     let embedding: Option<Vec<f32>> = embedding_blob
         .filter(|b| !b.is_empty())
         .map(|b| crate::embeddings::deserialize_embedding(&b));
-    Ok(MemoryRecord {
+    let mut record = MemoryRecord {
         id: row.get(0)?,
         session_id: row.get(1)?,
         source_session_id: row.get(2)?,
@@ -1422,7 +1462,14 @@ fn row_to_memory_record(row: &rusqlite::Row<'_>) -> rusqlite::Result<MemoryRecor
         summary_ref: row.get(15).unwrap_or_default(),
         embedding,
         embedding_dim: embedding_dim as usize,
-    })
+    };
+    if record.kind == "session_summary"
+        && record.promotion_source == "turn_summary"
+        && record.tags == crate::agent_runtime::LEGACY_SUMMARY_TAGS
+    {
+        record.tags[1] = "internal".to_owned();
+    }
+    Ok(record)
 }
 
 fn row_to_preset(row: &rusqlite::Row<'_>) -> rusqlite::Result<Preset> {
@@ -1514,6 +1561,81 @@ const MIGRATIONS: &[Migration] = &[
             ON comparisons(created_at DESC);
         "#,
     },
+    Migration {
+        id: 3,
+        name: "wave2_scheduler",
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS scheduled_tasks (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                schedule_kind TEXT NOT NULL DEFAULT 'once',
+                cron_expr TEXT,
+                interval_secs INTEGER,
+                run_at TEXT,
+                job_kind TEXT NOT NULL DEFAULT 'generic',
+                payload_json TEXT,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                last_run_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS task_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id TEXT NOT NULL,
+                job_id TEXT,
+                status TEXT NOT NULL DEFAULT 'queued',
+                started_at TEXT NOT NULL,
+                finished_at TEXT,
+                error TEXT,
+                FOREIGN KEY(task_id) REFERENCES scheduled_tasks(id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_task_runs_task_id ON task_runs(task_id);
+        "#,
+    },
+    Migration {
+        id: 4,
+        name: "monitor_orchestration_runs",
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS orchestration_runs (
+                run_id TEXT PRIMARY KEY,
+                root_session_id TEXT NOT NULL,
+                label TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'completed',
+                started_at TEXT NOT NULL,
+                ended_at TEXT,
+                total_tokens INTEGER NOT NULL DEFAULT 0,
+                tool_calls INTEGER NOT NULL DEFAULT 0,
+                agents INTEGER NOT NULL DEFAULT 0,
+                snapshot_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_orchestration_runs_started
+            ON orchestration_runs(started_at DESC);
+        "#,
+    },
+    Migration {
+        id: 5,
+        name: "wave6_notes_tasks",
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS notes (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL DEFAULT '',
+                color TEXT,
+                pinned INTEGER NOT NULL DEFAULT 0,
+                due_date TEXT,
+                checklist_json TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_notes_pinned ON notes(pinned DESC);
+            CREATE INDEX IF NOT EXISTS idx_notes_due_date ON notes(due_date);
+            CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes(updated_at DESC);
+        "#,
+    },
 ];
 
 /// Apply any not-yet-recorded migrations from [`MIGRATIONS`] in order, tracking
@@ -1554,6 +1676,89 @@ fn run_migrations(conn: &Connection) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{fts_query_string, FTS_MAX_TERMS};
+
+    #[tokio::test]
+    async fn only_generated_summary_tags_are_migrated_on_read() -> std::io::Result<()> {
+        use crate::agent_runtime::LEGACY_SUMMARY_TAGS;
+        let temp = tempfile::tempdir()?;
+        let store = super::StateStore::new(temp.path().join("agent.db")).await?;
+        for source in ["turn_summary", "memory_write_tool"] {
+            let record = serde_json::from_value(serde_json::json!({
+                "id": source, "session_id": "test", "kind": "session_summary",
+                "title": "title", "content": "content", "created_at": chrono::Utc::now(),
+                "promotion_source": source, "tags": LEGACY_SUMMARY_TAGS
+            }))?;
+            store.upsert_memory_records(&[record]).await?;
+            let saved = store.get_memory_record(source).await?.unwrap();
+            if source == "turn_summary" {
+                assert_eq!(saved.tags, ["summary", "internal"]);
+            } else {
+                assert_eq!(saved.tags, LEGACY_SUMMARY_TAGS);
+            }
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn transcript_changes_invalidate_only_the_affected_ooda_cursor() -> std::io::Result<()> {
+        use crate::session::{SessionMessage, SessionStore};
+        use serde_json::json;
+
+        let temp = tempfile::tempdir()?;
+        let sessions = SessionStore::new(temp.path().join("sessions")).await?;
+        let snapshot = json!({"summary":"keep", "ooda":{"current":{"id":2}}});
+        let other = SessionStore::new_session_id();
+        sessions
+            .append(&other, &SessionMessage::user("other".into()))
+            .await?;
+        sessions
+            .save_snapshot(&other, "other", Some(snapshot.clone()))
+            .await?;
+        let foreign_id = sessions.load_with_ids(&other).await?[0].0;
+
+        for change in ["edit", "delete", "truncate"] {
+            let id = SessionStore::new_session_id();
+            sessions
+                .append(&id, &SessionMessage::user("task".into()))
+                .await?;
+            sessions
+                .append(&id, &SessionMessage::assistant("answer".into()))
+                .await?;
+            sessions
+                .save_snapshot(&id, "keep", Some(snapshot.clone()))
+                .await?;
+            let events = sessions.load_with_ids(&id).await?;
+            sessions.delete_message(&id, foreign_id).await?;
+            assert_eq!(sessions.truncate_after(&id, events[1].0).await?, 0);
+            assert_eq!(
+                sessions
+                    .latest_snapshot(&id)
+                    .await?
+                    .unwrap()
+                    .snapshot_json
+                    .as_ref(),
+                Some(&snapshot)
+            );
+            match change {
+                "edit" => sessions.edit_message(events[0].0, "new task").await?,
+                "delete" => sessions.delete_message(&id, events[0].0).await?,
+                _ => assert_eq!(sessions.truncate_after(&id, events[0].0).await?, 1),
+            }
+            let saved = sessions.latest_snapshot(&id).await?.unwrap();
+            assert_eq!(saved.text, "keep");
+            assert_eq!(saved.snapshot_json, Some(json!({"summary":"keep"})));
+        }
+        assert_eq!(sessions.load(&other).await?.len(), 1);
+        assert_eq!(
+            sessions
+                .latest_snapshot(&other)
+                .await?
+                .unwrap()
+                .snapshot_json,
+            Some(snapshot)
+        );
+        Ok(())
+    }
 
     #[test]
     fn fts_query_is_deduplicated_and_capped() {

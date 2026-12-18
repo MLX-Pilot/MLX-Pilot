@@ -114,6 +114,13 @@ struct DaemonFlowHost {
 impl FlowHost for DaemonFlowHost {
     async fn run_agent(&self, request: AgentNodeRequest) -> Result<AgentNodeResult, String> {
         let run_request = crate::agent_api::AgentRunRequest {
+            attachments: Vec::new(),
+            attachment_scope: None,
+            filename_review: None,
+            reasoning_effort: None,
+            airllm_enabled: None,
+            web_context: None,
+            vision_only: false,
             session_id: request.session_id.clone(),
             message: request.message,
             provider: request.provider,

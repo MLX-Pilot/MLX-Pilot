@@ -184,8 +184,7 @@ export function startDaemon({
         APP_LLAMACPP_BASE_URL: `http://127.0.0.1:${llamaFixture?.port ?? 1}`,
         APP_OLLAMA_AUTO_START: "false",
         APP_OLLAMA_AUTO_INSTALL: "false",
-        APP_LLAMACPP_AUTO_START: llamaFixture ? "true" : "false",
-        ...(llamaFixture && { APP_LLAMACPP_SERVER_BINARY: llamaFixture.launcher }),
+        APP_LLAMACPP_AUTO_START: "false",
         APP_LLAMACPP_AUTO_INSTALL: "false",
         PATH: pathValue,
       },
@@ -521,7 +520,7 @@ export async function seedReleaseGateSkills(skillsDir) {
 name: mock-install
 description: Mock install helper for release gate scripts.
 metadata:
-  hermes:
+  mlx_pilot:
     requires:
       bins:
         - rg
@@ -538,7 +537,7 @@ metadata:
 name: summarize
 description: Summary helper.
 metadata:
-  hermes:
+  mlx_pilot:
     primaryEnv: OPENAI_API_KEY
     requires:
       env:

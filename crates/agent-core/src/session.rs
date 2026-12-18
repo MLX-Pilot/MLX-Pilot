@@ -54,6 +54,34 @@ impl SessionMessage {
         }
     }
 
+    pub fn user_with_attachments(
+        content: String,
+        attachments: &[String],
+        attachment_scope: Option<&str>,
+    ) -> Self {
+        let mut message = Self::user(content);
+        if !attachments.is_empty() {
+            message.metadata_json = Some(serde_json::json!({
+                "attachments": attachments, "attachment_scope": attachment_scope,
+            }));
+        }
+        message
+    }
+
+    pub fn assistant_with_metrics(
+        content: String,
+        metrics: Value,
+        reasoning: Option<&str>,
+    ) -> Self {
+        let mut message = Self::assistant(content);
+        let mut metadata = serde_json::json!({"chat_metrics": metrics});
+        if let Some(reasoning) = reasoning.filter(|text| !text.trim().is_empty()) {
+            metadata["reasoning"] = reasoning.into();
+        }
+        message.metadata_json = Some(metadata);
+        message
+    }
+
     pub fn system_snapshot(content: String) -> Self {
         Self {
             role: "system".to_string(),
@@ -219,7 +247,7 @@ impl SessionStore {
         let merged = if let Some(existing) = existing {
             SessionMeta {
                 id: existing.id,
-                name: if meta.name.trim().is_empty() {
+                name: if meta.name.trim().is_empty() || meta.name == "Nova conversa" {
                     existing.name
                 } else {
                     meta.name
@@ -241,7 +269,7 @@ impl SessionStore {
                 } else {
                     meta.workspace_root
                 },
-                origin_kind: if meta.origin_kind.trim().is_empty() {
+                origin_kind: if meta.origin_kind.trim().is_empty() || meta.origin_kind == "local" {
                     existing.origin_kind
                 } else {
                     meta.origin_kind
@@ -453,7 +481,22 @@ impl SessionStore {
     }
 
     pub async fn export(&self, session_id: &str) -> std::io::Result<String> {
-        let messages = self.load(session_id).await?;
+        let mut messages = self.load(session_id).await?;
+        for message in &mut messages {
+            let Some(metadata) = message
+                .metadata_json
+                .as_mut()
+                .and_then(Value::as_object_mut)
+            else {
+                continue;
+            };
+            if let Some(attachments) = metadata.remove("attachments") {
+                metadata.remove("attachment_scope");
+                if let Some(count) = attachments.as_array().map(Vec::len) {
+                    metadata.insert("attachment_count".into(), count.into());
+                }
+            }
+        }
         serde_json::to_string_pretty(&messages)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
     }
@@ -716,6 +759,26 @@ mod tests {
         let id = SessionStore::new_session_id();
         assert_eq!(id.len(), 36);
         assert!(uuid::Uuid::parse_str(&id).is_ok());
+    }
+
+    #[tokio::test]
+    async fn runtime_defaults_preserve_session_title_and_origin() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SessionStore::new(dir.path().join("sessions"))
+            .await
+            .unwrap();
+        let id = SessionStore::new_session_id();
+        let mut meta = SessionMeta::basic(id.clone(), "Title".into());
+        meta.origin_kind = "agent".into();
+        store.ensure_session_with_meta(meta).await.unwrap();
+        store.rename(&id, "My session").await.unwrap();
+        store
+            .ensure_session_with_meta(SessionMeta::basic(id.clone(), "Nova conversa".into()))
+            .await
+            .unwrap();
+        let stored = store.get_meta(&id).await.unwrap().unwrap();
+        assert_eq!(stored.name, "My session");
+        assert_eq!(stored.origin_kind, "agent");
     }
 
     #[tokio::test]

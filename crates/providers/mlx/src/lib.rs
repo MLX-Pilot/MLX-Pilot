@@ -1,16 +1,20 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{ExitStatus, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
 use mlx_ollama_core::{
-    ChatMessage, ChatRequest, ChatResponse, MessageRole, ModelDescriptor, ModelProvider,
-    ProviderError, TokenUsage,
+    ChatMessage, ChatRequest, ChatResponse, GenerationOptions, MessageRole, ModelDescriptor,
+    ModelProvider, ProviderError, TokenUsage,
 };
 use tokio::process::Command;
 use tokio::time::timeout;
 use tracing::debug;
+
+mod metadata;
 
 fn silence_console(command: &mut Command) {
     #[cfg(windows)]
@@ -60,6 +64,7 @@ impl Default for MlxProviderConfig {
 #[derive(Debug, Clone)]
 pub struct MlxProvider {
     cfg: MlxProviderConfig,
+    native_ready: Arc<AtomicBool>,
 }
 
 const RUNTIME_META_PREFIX: &str = "[[MLX-PILOT-META";
@@ -67,11 +72,91 @@ const AIRLLM_SAFE_CPU_RATIO: f64 = 1.0;
 
 impl MlxProvider {
     pub fn new(cfg: MlxProviderConfig) -> Self {
-        Self { cfg }
+        Self {
+            cfg,
+            native_ready: Arc::default(),
+        }
+    }
+
+    pub fn record_inference_success(&self, airllm_used: bool) {
+        if !airllm_used {
+            self.native_ready.store(true, Ordering::Relaxed);
+        }
+    }
+
+    pub fn native_ready(&self) -> bool {
+        self.native_ready.load(Ordering::Relaxed)
     }
 
     pub fn config(&self) -> &MlxProviderConfig {
         &self.cfg
+    }
+
+    pub fn supports_reasoning(&self) -> bool {
+        let command = Path::new(&self.cfg.command)
+            .file_name()
+            .and_then(|s| s.to_str());
+        let prefix = &self.cfg.command_prefix_args;
+        let generate = matches!(command, Some("mlx_lm.generate" | "mlx_lm.generate.exe"))
+            || prefix.iter().take(2).eq(["-m", "mlx_lm.generate"])
+            || prefix.iter().take(3).eq(["-m", "mlx_lm", "generate"]);
+        generate
+            && !prefix
+                .iter()
+                .chain(&self.cfg.command_suffix_args)
+                .any(|arg| {
+                    matches!(
+                        arg.split('=').next(),
+                        Some(
+                            "--ignore-chat-template"
+                                | "--trust-remote-code"
+                                | "--use-default-chat-template"
+                                | "--chat-template-config"
+                        )
+                    )
+                })
+    }
+
+    /// The local model identity and default template used by Transformers.
+    pub async fn reasoning_template(
+        &self,
+        model_id: &str,
+    ) -> Option<(Option<String>, Option<String>)> {
+        if !self.supports_reasoning() {
+            return Some((None, None));
+        }
+        let path = self.resolve_model_path(model_id);
+        if !tokio::fs::metadata(&path).await.ok()?.is_dir() {
+            return None;
+        }
+        Some(
+            tokio::task::spawn_blocking(move || metadata::read_template(&path))
+                .await
+                .ok()?
+                .unwrap_or_default(),
+        )
+    }
+
+    pub fn append_reasoning_args(
+        &self,
+        args: &mut Vec<String>,
+        options: &GenerationOptions,
+    ) -> Result<(), String> {
+        let Some(kwargs) = options.chat_template_kwargs() else {
+            return Ok(());
+        };
+        if options.airllm_enabled == Some(true) {
+            return Err(
+                "AirLLM does not support reasoning controls. Choose the model default.".into(),
+            );
+        }
+        if !self.supports_reasoning() {
+            return Err(
+                "The configured MLX command does not allow chat template overrides.".into(),
+            );
+        }
+        args.extend(["--chat-template-config".to_string(), kwargs.to_string()]);
+        Ok(())
     }
 
     /// Validate whether the MLX runtime is usable on this platform.
@@ -696,36 +781,28 @@ fn default_models_dir() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from(".").join("models"))
 }
 
-#[async_trait]
-impl ModelProvider for MlxProvider {
-    fn provider_id(&self) -> &'static str {
-        "mlx"
-    }
-
-    async fn list_models(&self) -> Result<Vec<ModelDescriptor>, ProviderError> {
+impl MlxProvider {
+    pub async fn list_models_in(&self, root: &Path) -> Result<Vec<ModelDescriptor>, ProviderError> {
         if cfg!(target_os = "windows") {
             return Err(ProviderError::Unavailable {
                 details: "mlx provider nao e suportado nativamente no Windows neste runtime; use ollama ou llama.cpp".to_string(),
             });
         }
 
-        if !self.cfg.models_dir.exists() {
-            tokio::fs::create_dir_all(&self.cfg.models_dir)
+        if !root.exists() {
+            tokio::fs::create_dir_all(root)
                 .await
                 .map_err(|source| ProviderError::Io {
-                    context: format!(
-                        "creating models directory {}",
-                        self.cfg.models_dir.display()
-                    ),
+                    context: format!("creating models directory {}", root.display()),
                     source,
                 })?;
             return Ok(Vec::new());
         }
 
-        let mut entries = tokio::fs::read_dir(&self.cfg.models_dir)
+        let mut entries = tokio::fs::read_dir(root)
             .await
             .map_err(|source| ProviderError::Io {
-                context: format!("reading models directory {}", self.cfg.models_dir.display()),
+                context: format!("reading models directory {}", root.display()),
                 source,
             })?;
 
@@ -736,10 +813,7 @@ impl ModelProvider for MlxProvider {
                 .next_entry()
                 .await
                 .map_err(|source| ProviderError::Io {
-                    context: format!(
-                        "iterating models directory {}",
-                        self.cfg.models_dir.display()
-                    ),
+                    context: format!("iterating models directory {}", root.display()),
                     source,
                 })?;
 
@@ -765,8 +839,17 @@ impl ModelProvider for MlxProvider {
                 continue;
             }
 
+            let id = if root == self.cfg.models_dir {
+                name.clone()
+            } else {
+                tokio::fs::canonicalize(&path)
+                    .await
+                    .unwrap_or_else(|_| path.clone())
+                    .display()
+                    .to_string()
+            };
             models.push(ModelDescriptor {
-                id: name.clone(),
+                id,
                 name,
                 provider: self.provider_id().to_string(),
                 path: path.display().to_string(),
@@ -779,6 +862,17 @@ impl ModelProvider for MlxProvider {
 
         models.sort_by_key(|a| a.name.to_lowercase());
         Ok(models)
+    }
+}
+
+#[async_trait]
+impl ModelProvider for MlxProvider {
+    fn provider_id(&self) -> &'static str {
+        "mlx"
+    }
+
+    async fn list_models(&self) -> Result<Vec<ModelDescriptor>, ProviderError> {
+        self.list_models_in(&self.cfg.models_dir).await
     }
 
     async fn chat(&self, request: ChatRequest) -> Result<ChatResponse, ProviderError> {
@@ -861,6 +955,8 @@ impl ModelProvider for MlxProvider {
         }
 
         primary_args.extend(self.cfg.command_suffix_args.clone());
+        self.append_reasoning_args(&mut primary_args, &request.options)
+            .map_err(|details| ProviderError::InvalidRequest { details })?;
 
         if should_try_airllm {
             Self::append_large_model_guard_args(&mut primary_args);
@@ -927,6 +1023,7 @@ impl ModelProvider for MlxProvider {
             if primary.status.success() {
                 primary.stdout
             } else if should_try_airllm
+                && request.options.chat_template_kwargs().is_none()
                 && Self::is_memory_pressure_error(&primary.stdout, &primary.stderr)
             {
                 let runner_path = PathBuf::from(&self.cfg.airllm_runner);
@@ -992,6 +1089,7 @@ impl ModelProvider for MlxProvider {
             total_tokens: prompt_tokens + completion_tokens,
         };
 
+        self.record_inference_success(airllm_used);
         Ok(ChatResponse {
             model_id: Self::model_name_from_path(&model_path),
             provider: self.provider_id().to_string(),
@@ -1005,9 +1103,45 @@ impl ModelProvider for MlxProvider {
 
 #[cfg(test)]
 mod tests {
-    use mlx_ollama_core::{ChatMessage, MessageRole};
+    use mlx_ollama_core::{ChatMessage, GenerationOptions, MessageRole, ReasoningEffort};
 
-    use super::MlxProvider;
+    use super::{MlxProvider, MlxProviderConfig};
+
+    #[test]
+    fn mlx_only_passes_explicit_template_options_to_native_generation() {
+        let mut provider = MlxProvider::new(MlxProviderConfig::default());
+        let mut args = Vec::new();
+        let mut options = GenerationOptions::default();
+        provider.append_reasoning_args(&mut args, &options).unwrap();
+        assert!(args.is_empty());
+
+        options.thinking = Some(false);
+        provider.append_reasoning_args(&mut args, &options).unwrap();
+        assert_eq!(
+            args,
+            ["--chat-template-config", r#"{"enable_thinking":false}"#]
+        );
+        args.clear();
+        options.thinking = None;
+        options.reasoning_effort = Some(ReasoningEffort::Low);
+        provider.append_reasoning_args(&mut args, &options).unwrap();
+        assert_eq!(
+            args,
+            [
+                "--chat-template-config",
+                r#"{"enable_thinking":true,"reasoning_effort":"low"}"#
+            ]
+        );
+        args.clear();
+        options.airllm_enabled = Some(true);
+        assert!(provider.append_reasoning_args(&mut args, &options).is_err());
+        options.airllm_enabled = None;
+        for flag in ["--ignore-chat-template", "--chat-template-config={}"] {
+            provider.cfg.command_suffix_args = vec![flag.to_string()];
+            assert!(provider.append_reasoning_args(&mut args, &options).is_err());
+        }
+        assert!(args.is_empty());
+    }
 
     #[test]
     fn prompt_contains_all_roles_and_assistant_suffix() {

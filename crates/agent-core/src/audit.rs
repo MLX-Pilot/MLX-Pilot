@@ -128,8 +128,9 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn audit_log_write_stub_ok() {
-        let log = AuditLog::new(PathBuf::from("/tmp/audit"));
+    async fn audit_log_writes_entry() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = AuditLog::new(dir.path().to_owned());
         let entry = AuditLogEntry {
             id: uuid::Uuid::new_v4().to_string(),
             timestamp: Utc::now(),
@@ -151,7 +152,14 @@ mod tests {
             error: None,
             error_summary: None,
         };
-        // Should succeed (stub does nothing).
         log.write(&entry).await.unwrap();
+        let path = dir
+            .path()
+            .join(entry.timestamp.format("%Y-%m-%d.jsonl").to_string());
+        let raw = tokio::fs::read(path).await.unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&raw).unwrap()["id"],
+            entry.id
+        );
     }
 }

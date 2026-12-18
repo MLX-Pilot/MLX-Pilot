@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180" fill="none">
+  <defs>
+    <linearGradient id="rim" x1="0" x2="1" y1=".15" y2=".8">
+      <stop stop-color="#f1fbff"/><stop offset=".26" stop-color="#55ebff"/>
+      <stop offset=".49" stop-color="#518dce"/><stop offset=".67" stop-color="#bdbaff"/><stop offset="1" stop-color="#7261e1"/>
+    </linearGradient>
+    <linearGradient id="surface" x2="1" y2="1">
+      <stop stop-color="#448ea9"/><stop offset=".22" stop-color="#18344f"/>
+      <stop offset=".6" stop-color="#0d1c37"/><stop offset=".9" stop-color="#383268"/><stop offset="1" stop-color="#908ddd"/>
+    </linearGradient>
+    <pattern id="grid" patternUnits="userSpaceOnUse" width="9" height="9">
+      <path d="M0 .5H9M.5 0V9" stroke="#bbf5ff" stroke-opacity=".11"/>
+      <circle cx=".6" cy=".6" r=".65" fill="#acf7ff" opacity=".45"/>
+    </pattern>
+    <path id="die" d="M24 6H156L174 24V156L156 174H24L6 156V24Z" stroke-linejoin="round"/>
+    <g id="leads">
+      <path d="M31 10h28m35 0h18m17 0h12m9 0h5" stroke="#e5faff" stroke-width="2"/>
+      <path d="M40 18h11l23 23v12m-11-35v3l18 18v14m-6-35 13 13v21m8-34v34m9-34v24l-4 4v6m11-13v-6l14-14m-12 27 17-17h22m-35 23 16-16h7" stroke="#b1efff" stroke-width="1.2" opacity=".7"/>
+      <path d="M25 26V16H35m-12 16h16l19 19m-35-9h12l11 11" stroke="#bdf6ff" opacity=".5"/>
+      <circle cx="40" cy="18" r="2" fill="#edfaff"/><circle cx="112" cy="40" r="2" fill="#fff"/>
+      <circle cx="141" cy="37" r="2" fill="#9deaff"/><circle cx="31" cy="24" r="2" fill="#73b8d6"/>
+    </g>
+  </defs>
+  <use href="#die" stroke="#112644" stroke-width="9"/>
+  <use href="#die" fill="url(#surface)" stroke="url(#rim)" stroke-width="4"/>
+  <use href="#die" fill="url(#grid)"/>
+  <use href="#leads"/><use href="#leads" transform="rotate(90 90 90)"/>
+  <use href="#leads" transform="rotate(180 90 90)"/><use href="#leads" transform="rotate(270 90 90)"/>
+  <rect x="52" y="52" width="76" height="76" rx="11" stroke="url(#rim)" stroke-width="2" fill="#09172b"/>
+  <rect x="56" y="56" width="68" height="68" rx="8" stroke="#244371"/>
+</svg>

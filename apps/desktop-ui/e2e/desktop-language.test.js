@@ -5,6 +5,41 @@ import { JSDOM, VirtualConsole } from "jsdom";
 
 const readUi = (name) => readFileSync(new URL(`../ui/${name}`, import.meta.url), "utf8");
 
+test("translation keys preserve every template placeholder in both languages", () => {
+  const dom = loadPage({ savedLanguage: "pt-BR" });
+  try {
+    const { MLXPilotLocaleCatalog: catalog, MLXPilotLocale } = dom.window;
+    for (const [namespace, entries] of Object.entries(catalog)) {
+      for (const [key, value] of Object.entries(entries.text || entries)) {
+        assert.equal(typeof value, "string", namespace + " " + key);
+        if (key.trim()) assert.ok(value.trim(), namespace + " " + key);
+      }
+      for (const [raw, translated] of Object.entries(entries.templates || {})) {
+        const original = JSON.parse(raw);
+        assert.equal(translated.length, original.length, namespace + " " + raw);
+        // A null segment reuses the exact English fragment between placeholders.
+        assert.ok(translated.every(part => part === null || typeof part === "string"));
+        const tokens = original.slice(1).map((_, i) => "⟦" + i + "⟧");
+        const result = MLXPilotLocale.createTranslator(namespace)(original, ...tokens);
+        assert.deepEqual(result.match(/⟦\d+⟧/gu) || [], tokens);
+      }
+    }
+    for (const [, key] of readUi("desktop.js").matchAll(/\bt\('([^']+)'\)/g)) {
+      assert.ok(Object.hasOwn(catalog.app.text, key), key);
+    }
+    const source = loadPage();
+    try {
+      for (const control of source.window.document.querySelectorAll("#appearance, #appearance *, #commands, #commands *, #settings-jump, #jump-latest, #stop-chat, #open-commands, #filter-sessions, #sidebar-resize, #web-search-toggle")) {
+        const strings = ["title", "aria-label", "placeholder"].map(attr => control.getAttribute(attr));
+        for (const node of control.childNodes) {
+          if (node.nodeType === 3 && control.tagName !== "KBD" && /\p{L}/u.test(node.textContent)) strings.push(node.textContent.trim());
+        }
+        for (const key of strings.filter(Boolean)) assert.ok(Object.hasOwn(catalog.index, key), key);
+      }
+    } finally { source.window.close(); }
+  } finally { dom.window.close(); }
+});
+
 function loadPage({ query = "", savedLanguage } = {}) {
   const dom = new JSDOM(readUi("index.html"), {
     url: `https://desktop.test/${query}`,
@@ -38,6 +73,9 @@ test("Portuguese localizes the shell, attributes, and dynamic template punctuati
   assert.equal(picker.value, "pt-BR");
   assert.equal(picker.getAttribute("aria-label"), "Idioma da interface");
   assert.match(document.querySelector('button[data-panel="agent"]').textContent, /Agente/);
+  const suggestion = document.querySelector("#agent-empty-template").content.querySelector(".agent-prompt-card");
+  assert.equal(suggestion.textContent, "Revisar ambiente");
+  assert.match(suggestion.dataset.agentPrompt, /^Revise a configuração/);
 
   const channels = MLXPilotLocale.createTranslator("agent-channels");
   const id = "account user named in English";

@@ -49,24 +49,27 @@
     }
     if (language === "pt-BR") {
       const translate = createTranslator("index");
-      const textNodes = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
-        acceptNode(node) {
-          return node.parentElement?.closest("script, style, [data-native-language]")
-            ? NodeFilter.FILTER_REJECT
-            : NodeFilter.FILTER_ACCEPT;
-        },
-      });
-      for (let node = textNodes.nextNode(); node; node = textNodes.nextNode()) {
-        const value = node.nodeValue;
-        const original = value.trim();
-        const translated = translate(original);
-        if (translated !== original) node.nodeValue = value.replace(original, () => translated);
-      }
-      const attributes = ["aria-label", "title", "placeholder", "alt", "data-prompt"];
-      for (const element of document.querySelectorAll(attributes.map((name) => `[${name}]`).join(","))) {
-        for (const attribute of attributes) {
-          const original = element.getAttribute(attribute);
-          if (original !== null) element.setAttribute(attribute, translate(original));
+      const roots = [document.body, ...Array.from(document.querySelectorAll("template"), template => template.content)];
+      for (const root of roots) {
+        const textNodes = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+          acceptNode(node) {
+            return node.parentElement?.closest("script, style, [data-native-language]")
+              ? NodeFilter.FILTER_REJECT
+              : NodeFilter.FILTER_ACCEPT;
+          },
+        });
+        for (let node = textNodes.nextNode(); node; node = textNodes.nextNode()) {
+          const value = node.nodeValue;
+          const original = value.trim();
+          const translated = translate(original);
+          if (translated !== original) node.nodeValue = value.replace(original, () => translated);
+        }
+        const attributes = ["aria-label", "title", "placeholder", "alt", "data-prompt", "data-agent-prompt"];
+        for (const element of root.querySelectorAll(attributes.map((name) => `[${name}]`).join(","))) {
+          for (const attribute of attributes) {
+            const original = element.getAttribute(attribute);
+            if (original !== null) element.setAttribute(attribute, translate(original));
+          }
         }
       }
     }

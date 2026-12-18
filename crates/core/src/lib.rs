@@ -3,6 +3,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use thiserror::Error;
 
+#[cfg(windows)]
+pub mod windows_job;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum MessageRole {
@@ -13,10 +16,30 @@ pub enum MessageRole {
     Tool,
 }
 
+#[derive(Clone, PartialEq, Eq)]
+pub struct ChatImage {
+    pub mime: String,
+    pub data: String,
+}
+
+impl std::fmt::Debug for ChatImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChatImage")
+            .field("mime", &self.mime)
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChatMessage {
     pub role: MessageRole,
     pub content: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub attachments: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub attachment_scope: Option<String>,
+    #[serde(skip)]
+    pub images: Vec<ChatImage>,
     /// Tool calls requested by the assistant (only set when role=Assistant).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tool_calls: Vec<ToolCallRequest>,
@@ -40,6 +63,9 @@ impl ChatMessage {
             role,
             content: content.into(),
             tool_calls: Vec::new(),
+            attachments: Vec::new(),
+            attachment_scope: None,
+            images: Vec::new(),
             tool_call_id: None,
             reasoning: None,
         }
@@ -51,6 +77,9 @@ impl ChatMessage {
             role: MessageRole::Tool,
             content: content.into(),
             tool_calls: Vec::new(),
+            attachments: Vec::new(),
+            attachment_scope: None,
+            images: Vec::new(),
             tool_call_id: Some(tool_call_id.into()),
             reasoning: None,
         }
@@ -62,11 +91,31 @@ impl ChatMessage {
     /// só não o escreveu como resposta.
     pub fn is_blank(&self) -> bool {
         self.content.trim().is_empty()
+            && self.images.is_empty()
+            && self.attachments.is_empty()
             && self.tool_calls.is_empty()
             && self
                 .reasoning
                 .as_deref()
                 .is_none_or(|value| value.trim().is_empty())
+    }
+
+    pub fn openai_content(&self) -> serde_json::Value {
+        use serde_json::json;
+        if self.images.is_empty() {
+            return json!(self.content);
+        }
+        let mut parts = Vec::with_capacity(self.images.len() + 1);
+        if !self.content.is_empty() {
+            parts.push(json!({"type": "text", "text": self.content}));
+        }
+        parts.extend(self.images.iter().map(|image| {
+            json!({
+                "type": "image_url",
+                "image_url": {"url": format!("data:{};base64,{}", image.mime, image.data)}
+            })
+        }));
+        json!(parts)
     }
 
     /// Se o turno raciocinou mas não escreveu resposta nem chamou ferramenta.
@@ -108,6 +157,9 @@ pub struct ChatToolsRequest {
     pub messages: Vec<ChatMessage>,
     #[serde(default)]
     pub tools: Vec<FunctionDef>,
+    /// Internal, per-inference constraint. Never accept it from a client payload.
+    #[serde(skip)]
+    pub require_tool: bool,
     #[serde(default)]
     pub options: GenerationOptions,
 }
@@ -125,6 +177,34 @@ pub struct RuntimeProviderConfig {
 
 // ── Generation options ─────────────────────────────────────────────
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReasoningEffort {
+    Off,
+    On,
+    Minimal,
+    Low,
+    Medium,
+    High,
+    Xhigh,
+    Max,
+}
+
+impl ReasoningEffort {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::On => "on",
+            Self::Minimal => "minimal",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Xhigh => "xhigh",
+            Self::Max => "max",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct GenerationOptions {
     #[serde(default)]
@@ -133,15 +213,32 @@ pub struct GenerationOptions {
     pub max_tokens: Option<u32>,
     #[serde(default)]
     pub top_p: Option<f32>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub stop: Vec<String>,
     #[serde(default)]
     pub airllm_enabled: Option<bool>,
     #[serde(default)]
     pub context_window: Option<u32>,
     #[serde(default)]
     pub thinking: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning_effort: Option<ReasoningEffort>,
     /// Request constrained JSON output from providers that support JSON mode.
     #[serde(default)]
     pub json_mode: Option<bool>,
+}
+
+impl GenerationOptions {
+    /// Template parameters shared by llama.cpp and mlx_lm.generate.
+    pub fn chat_template_kwargs(&self) -> Option<serde_json::Value> {
+        use serde_json::json;
+        Some(match self.reasoning_effort {
+            Some(ReasoningEffort::Off) => json!({"enable_thinking": false}),
+            Some(ReasoningEffort::On) => json!({"enable_thinking": true}),
+            Some(level) => json!({"enable_thinking": true, "reasoning_effort": level}),
+            None => json!({"enable_thinking": self.thinking?}),
+        })
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -167,6 +264,110 @@ pub struct ChatResponse {
     pub usage: TokenUsage,
     pub latency_ms: u64,
     pub raw_output: Option<String>,
+}
+
+impl ChatResponse {
+    pub fn timings(&self) -> InferenceTiming {
+        let mut timing = InferenceTiming::default();
+        if let Some(payload) = self
+            .raw_output
+            .as_deref()
+            .and_then(|raw| serde_json::from_str(raw).ok())
+        {
+            timing.record_native(&payload);
+            timing.record_elapsed(
+                reported_completion_tokens(&payload),
+                self.latency_ms as f64 / 1_000.0,
+            );
+        }
+        timing
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct InferenceTiming {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prompt_tps: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generation_tps: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_to_first_token_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub time_to_first_answer_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub model_load_duration_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub prefill_duration_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub decode_duration_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end_to_end_tps: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cached_prompt_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub draft_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accepted_draft_tokens: Option<u64>,
+}
+
+impl InferenceTiming {
+    pub fn record_native(&mut self, payload: &serde_json::Value) {
+        let ms = |path| {
+            payload
+                .pointer(path)
+                .and_then(serde_json::Value::as_f64)
+                .filter(|n| n.is_finite() && *n >= 0.0)
+        };
+        let native_rate = |path| ms(path).and_then(positive_rate);
+        let count = |path| payload.pointer(path).and_then(serde_json::Value::as_u64);
+        let ns_to_ms = |path| count(path).map(|n| n as f64 / 1_000_000.0);
+        let ollama_rate = |tokens, duration| {
+            positive_rate(count(tokens)? as f64 * 1_000_000_000.0 / count(duration)? as f64)
+        };
+        self.time_to_first_token_ms = ms("/time_to_first_token_ms").or(self.time_to_first_token_ms);
+        self.time_to_first_answer_ms =
+            ms("/time_to_first_answer_ms").or(self.time_to_first_answer_ms);
+        self.prefill_duration_ms = ms("/timings/prompt_ms")
+            .or_else(|| ns_to_ms("/prompt_eval_duration"))
+            .or(self.prefill_duration_ms);
+        self.decode_duration_ms = ms("/timings/predicted_ms")
+            .or_else(|| ns_to_ms("/eval_duration"))
+            .or(self.decode_duration_ms);
+        self.prompt_tps = native_rate("/timings/prompt_per_second")
+            .or_else(|| ollama_rate("/prompt_eval_count", "/prompt_eval_duration"))
+            .or(self.prompt_tps);
+        self.generation_tps = native_rate("/timings/predicted_per_second")
+            .or_else(|| ollama_rate("/eval_count", "/eval_duration"))
+            .or(self.generation_tps);
+        self.reasoning_tokens =
+            count("/usage/completion_tokens_details/reasoning_tokens").or(self.reasoning_tokens);
+        self.model_load_duration_ms = ns_to_ms("/load_duration").or(self.model_load_duration_ms);
+        self.cached_prompt_tokens = count("/timings/cache_n")
+            .or_else(|| count("/usage/prompt_tokens_details/cached_tokens"))
+            .or(self.cached_prompt_tokens);
+        self.draft_tokens = count("/timings/draft_n").or(self.draft_tokens);
+        self.accepted_draft_tokens =
+            count("/timings/draft_n_accepted").or(self.accepted_draft_tokens);
+    }
+
+    pub fn record_elapsed(&mut self, completion_tokens: Option<usize>, seconds: f64) {
+        self.end_to_end_tps = completion_tokens.and_then(|n| positive_rate(n as f64 / seconds));
+    }
+}
+
+fn positive_rate(rate: f64) -> Option<f32> {
+    let rate = rate as f32;
+    (rate.is_finite() && rate > 0.0).then_some(rate)
+}
+
+pub fn reported_completion_tokens(payload: &serde_json::Value) -> Option<usize> {
+    payload
+        .pointer("/usage/completion_tokens")
+        .or_else(|| payload.get("eval_count"))
+        .and_then(serde_json::Value::as_u64)
+        .and_then(|value| value.try_into().ok())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -203,6 +404,13 @@ pub enum ProviderError {
     #[error("provider unavailable: {details}")]
     Unavailable { details: String },
 }
+
+pub enum ChatDelta {
+    Text(String),
+    Reasoning(String),
+}
+
+pub type ChatDeltaCallback<'a> = &'a (dyn Fn(ChatDelta) + Send + Sync);
 
 // async-trait adds #[must_use] to generated future-returning methods.
 // Newer Clippy considers that redundant; scope the allowance to this trait.
@@ -245,6 +453,27 @@ pub trait ModelProvider: Send + Sync {
         })
     }
 
+    async fn chat_with_deltas(
+        &self,
+        request: ChatToolsRequest,
+        runtime: Option<RuntimeProviderConfig>,
+        _on_delta: ChatDeltaCallback<'_>,
+    ) -> Result<ChatResponse, ProviderError> {
+        if request.tools.is_empty() {
+            self.chat_with_runtime(
+                ChatRequest {
+                    model_id: request.model_id,
+                    messages: request.messages,
+                    options: request.options,
+                },
+                runtime,
+            )
+            .await
+        } else {
+            self.chat_with_tools_with_runtime(request, runtime).await
+        }
+    }
+
     /// Chat with tool-calling support and runtime overrides.
     async fn chat_with_tools_with_runtime(
         &self,
@@ -268,6 +497,9 @@ mod chat_message_tests {
             role: MessageRole::Assistant,
             content: String::new(),
             tool_calls: Vec::new(),
+            attachments: Vec::new(),
+            attachment_scope: None,
+            images: Vec::new(),
             tool_call_id: None,
             reasoning: Some("O usuario quer a soma de 17 e 25.".to_string()),
         };

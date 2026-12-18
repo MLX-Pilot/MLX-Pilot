@@ -169,6 +169,17 @@ pub struct ToolsetProfile {
 pub fn tool_catalog() -> Vec<ToolCatalogEntry> {
     vec![
         entry(
+            "inspect_region",
+            ToolSection::Automation,
+            ToolRisk::Low,
+            "Ampliar e reconhecer texto de uma região da imagem anexada ao turno.",
+            &[
+                ToolProfileName::Minimal,
+                ToolProfileName::Coding,
+                ToolProfileName::Full,
+            ],
+        ),
+        entry(
             "read_file",
             ToolSection::Filesystem,
             ToolRisk::Low,
@@ -286,7 +297,7 @@ pub fn tool_catalog() -> Vec<ToolCatalogEntry> {
             "toolsets_list",
             ToolSection::Sessions,
             ToolRisk::Low,
-            "Listar toolsets nomeados disponiveis para runs Hermes-inspired e delegacao.",
+            "Listar toolsets nomeados disponiveis para o agente e para delegacao.",
             &[
                 ToolProfileName::Minimal,
                 ToolProfileName::Coding,
@@ -531,9 +542,8 @@ pub fn toolset_profiles() -> Vec<ToolsetProfile> {
     vec![
         ToolsetProfile {
             id: "general".to_string(),
-            description:
-                "Balanced Hermes-inspired local agent toolset for coding and memory-aware sessions."
-                    .to_string(),
+            description: "Balanced local agent toolset for coding and memory-aware sessions."
+                .to_string(),
             enabled_tools: profile_tool_names(ToolProfileName::Coding)
                 .into_iter()
                 .collect(),

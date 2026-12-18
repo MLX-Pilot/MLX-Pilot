@@ -15,7 +15,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 
 def output(*command):
@@ -60,6 +60,26 @@ def unmount_document_portal(runtime):
         result = subprocess.run(["sudo", "-n", "umount", "--no-canonicalize", "--lazy", "--", portal])
         if result.returncode and document_portal_is_mounted(portal):
             result.check_returncode()
+
+
+def wait_for_runtime(base, model):
+    def health():
+        try:
+            with urlopen(base + "/health", timeout=4) as response:
+                info = json.load(response)
+            return info if info.get("daemon_ready") else None
+        except OSError:
+            return None
+
+    initial = until("embedded daemon", health)
+    if not model:
+        return initial
+    assert not initial["provider_ready"], initial
+    request = Request(base + "/runtime/startup/retry", b'{"provider":"ollama"}',
+                      {"Content-Type": "application/json"})
+    with urlopen(request, timeout=60) as response:
+        response.read()
+    return until("Ollama", lambda: info if (info := health()) and info["provider_ready"] else None)
 
 
 def exercise(binary, evidence, state, report, model):
@@ -123,13 +143,6 @@ def exercise(binary, evidence, state, report, model):
         assert model in {item["name"] for item in get_json(ollama_url + "/api/tags")["models"]}
         report["ollama_model"] = model
 
-    def health():
-        try:
-            info = get_json(f"{base}/health")
-            return info if not model or info.get("provider_ready") else None
-        except OSError:
-            return None
-
     def session_ids():
         return {session["id"] for session in get_json(f"{base}/agent/sessions")}
 
@@ -151,7 +164,7 @@ def exercise(binary, evidence, state, report, model):
             until("Openbox desktop registration", lambda: x11("get_num_desktops").isdigit())
             app = subprocess.Popen([binary], env=env, cwd=state, stdout=log, stderr=log)
             report["pid"] = app.pid
-            report["health"] = until("embedded daemon", health)
+            report["health"] = wait_for_runtime(base, model)
             report["listener_owned_by_app"] = f"pid={app.pid}," in output("ss", "-ltnp", f"sport = :{port}")
             assert report["listener_owned_by_app"], "The listener does not belong to the installed app"
             report["executable"] = str(Path(f"/proc/{app.pid}/exe").resolve())

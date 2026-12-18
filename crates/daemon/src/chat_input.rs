@@ -11,7 +11,7 @@ pub(crate) fn validate_model_id(raw: &str) -> Result<(), &'static str> {
     }
     let (display_name, _) = crate::normalize_display_model_id(raw);
     let id = match display_name.split_once("::") {
-        Some(("mlx" | "llama" | "ollama", name)) => name,
+        Some(("mlx" | "llama" | "ollama" | "strata", name)) => name,
         _ => match display_name.split_once(':') {
             Some((provider, name)) if CLOUD_PROVIDERS.contains(&provider) => name,
             _ => display_name.as_str(),
@@ -45,8 +45,17 @@ pub(crate) fn validate_chat(request: &ChatRequest) -> Result<(), &'static str> {
     if request.messages.is_empty() {
         return Err("messages cannot be empty");
     }
+    if request.options.thinking.is_some() && request.options.reasoning_effort.is_some() {
+        return Err("use reasoning_effort or thinking, not both");
+    }
+    for sequence in &request.options.stop {
+        text(sequence)?;
+    }
     for turn in &request.messages {
         text(&turn.content)?;
+        if turn.role != MessageRole::User && !turn.attachments.is_empty() {
+            return Err("attachments require a user message");
+        }
         if let Some(reasoning) = &turn.reasoning {
             text(reasoning)?;
         }
@@ -71,7 +80,8 @@ pub(crate) fn validate_chat(request: &ChatRequest) -> Result<(), &'static str> {
         let has_content = match turn.role {
             MessageRole::Assistant => !turn.is_blank(),
             MessageRole::Tool => turn.tool_call_id.is_some() || !turn.content.trim().is_empty(),
-            MessageRole::System | MessageRole::User => !turn.content.trim().is_empty(),
+            MessageRole::System => !turn.content.trim().is_empty(),
+            MessageRole::User => !turn.content.trim().is_empty() || !turn.attachments.is_empty(),
         };
         if !has_content {
             return Err("message cannot be empty");
@@ -82,7 +92,7 @@ pub(crate) fn validate_chat(request: &ChatRequest) -> Result<(), &'static str> {
 
 pub(crate) fn validate_agent(request: &AgentRunRequest) -> Result<(), &'static str> {
     text(&request.message)?;
-    if request.message.trim().is_empty() {
+    if request.message.trim().is_empty() && request.attachments.is_empty() {
         return Err("message cannot be empty");
     }
     if let Some(prompt) = &request.system_prompt {
@@ -160,6 +170,7 @@ mod tests {
             "",
             "   ",
             "ollama::",
+            "strata::",
             "mlx:: [MLX]",
             "openai:",
             "id\nlinha",

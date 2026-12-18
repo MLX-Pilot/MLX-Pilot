@@ -12,8 +12,19 @@ use tokio::sync::broadcast;
 #[allow(clippy::large_enum_variant)]
 pub enum AgentEvent {
     // ── Lifecycle ──
+    FilenameReview {
+        key: String,
+        session_id: String,
+        suggestions: Vec<crate::agent_loop::FilenameSuggestion>,
+        plural: bool,
+    },
     RunStarted {
         session_id: String,
+        model: String,
+    },
+    RunResolved {
+        session_id: String,
+        provider: String,
         model: String,
     },
     SessionIngress {
@@ -47,6 +58,14 @@ pub enum AgentEvent {
     ThinkingDelta {
         session_id: String,
         delta: String,
+    },
+
+    ActivityDelta {
+        session_id: String,
+        delta: String,
+    },
+    AnswerReset {
+        session_id: String,
     },
 
     // ── Tool execution ──
@@ -102,18 +121,34 @@ pub enum AgentEvent {
 /// Broadcast-based event bus for the agent.
 pub struct EventBus {
     sender: broadcast::Sender<AgentEvent>,
+    parent: Option<broadcast::Sender<AgentEvent>>,
 }
 
 impl EventBus {
     /// Create a new event bus with the given channel capacity.
     pub fn new(capacity: usize) -> Self {
         let (sender, _) = broadcast::channel(capacity);
-        Self { sender }
+        Self {
+            sender,
+            parent: None,
+        }
+    }
+
+    /// Each request sees its own events while global subscribers still receive them.
+    pub fn scoped(&self) -> Self {
+        let (sender, _) = broadcast::channel(512);
+        Self {
+            sender,
+            parent: Some(self.parent.as_ref().unwrap_or(&self.sender).clone()),
+        }
     }
 
     /// Emit an event to all subscribers.
     pub fn emit(&self, event: AgentEvent) {
         // Ignore send errors (no subscribers).
+        if let Some(parent) = &self.parent {
+            let _ = parent.send(event.clone());
+        }
         let _ = self.sender.send(event);
     }
 

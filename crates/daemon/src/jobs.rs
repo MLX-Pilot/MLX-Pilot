@@ -10,6 +10,7 @@
 use std::collections::HashMap;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -26,7 +27,7 @@ use tokio::task::JoinHandle;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::{Stream, StreamExt};
 use tokio_util::sync::CancellationToken;
-use tracing::{debug, info, warn};
+use tracing::{info, warn};
 
 // ── Core types ──────────────────────────────────────────────────────────────
 
@@ -321,6 +322,71 @@ impl JobCtx {
     }
 }
 
+// ── Clock abstraction for deterministic scheduling ─────────────────────────
+
+/// Injectable clock for deterministic tests.
+pub trait Clock: Send + Sync {
+    fn now(&self) -> DateTime<Utc>;
+}
+
+/// Production clock — delegates to [`Utc::now`].
+pub struct RealClock;
+
+impl Clock for RealClock {
+    fn now(&self) -> DateTime<Utc> {
+        Utc::now()
+    }
+}
+
+// ── Action dispatcher ──────────────────────────────────────────────────────
+
+/// Type-erased, boxed future returned by an [`ActionHandler`].
+pub type ActionFuture = Pin<Box<dyn std::future::Future<Output = Result<Value, String>> + Send>>;
+
+/// A registered action handler: receives a JSON payload and a [`JobCtx`],
+/// returns a result.
+pub type ActionHandler = Arc<dyn Fn(Value, JobCtx) -> ActionFuture + Send + Sync>;
+
+/// Extensible registry of [`ActionHandler`]s keyed by `job_kind`.
+///
+/// Each `job_kind` string (e.g. `"deep_research"`, `"reindex"`) maps to
+/// a handler that receives the task's `payload_json` and a [`JobCtx`] for
+/// progress reporting and cancellation.
+pub struct ActionDispatcher {
+    handlers: RwLock<HashMap<String, ActionHandler>>,
+}
+
+impl ActionDispatcher {
+    /// Create an empty dispatcher.
+    pub fn new() -> Self {
+        Self {
+            handlers: RwLock::new(HashMap::new()),
+        }
+    }
+
+    /// Register (or replace) a handler for `kind`.
+    #[cfg(test)]
+    pub async fn register(&self, kind: &str, handler: ActionHandler) {
+        let mut handlers = self.handlers.write().await;
+        handlers.insert(kind.to_string(), handler);
+    }
+
+    /// Execute the handler registered for `kind` with the given `payload` and `ctx`.
+    ///
+    /// Returns `Err` if no handler is registered for `kind`.
+    pub async fn dispatch(&self, kind: &str, payload: Value, ctx: JobCtx) -> Result<Value, String> {
+        let handler = self.handlers.read().await.get(kind).cloned();
+        if let Some(handler) = handler {
+            handler(payload, ctx).await
+        } else if kind == "generic" {
+            ctx.progress(50, "working", "Delivering reminder");
+            Ok(payload)
+        } else {
+            Err(format!("no handler registered for job_kind: {kind}"))
+        }
+    }
+}
+
 // ── SSE endpoint handlers ───────────────────────────────────────────────────
 
 /// Axum handler that streams job progress as Server-Sent Events.
@@ -402,6 +468,18 @@ pub struct ScheduledTask {
     pub enabled: bool,
     pub created_at: DateTime<Utc>,
     pub last_run_at: Option<DateTime<Utc>>,
+    #[serde(default = "default_action_type")]
+    pub action_type: String,
+    /// JSON config for the action (prompt text, skill name, etc.).
+    #[serde(default)]
+    pub action_config: Option<String>,
+    /// Whether the task is paused (skipped by scheduler).
+    #[serde(default)]
+    pub paused: bool,
+}
+
+fn default_action_type() -> String {
+    "builtin".to_string()
 }
 
 /// A record marking that a scheduled task ran.
@@ -414,6 +492,9 @@ pub struct TaskRun {
     pub started_at: DateTime<Utc>,
     pub finished_at: Option<DateTime<Utc>>,
     pub error: Option<String>,
+    /// Structured output / stdout from the run (JSON or plain text).
+    #[serde(default)]
+    pub output: Option<String>,
 }
 
 // ── Smoke test job ──────────────────────────────────────────────────────────
@@ -463,6 +544,12 @@ pub struct ScheduledTaskRequest {
     pub payload_json: Option<String>,
     #[serde(default = "default_enabled")]
     pub enabled: bool,
+    #[serde(default = "default_action_type")]
+    pub action_type: String,
+    #[serde(default)]
+    pub action_config: Option<String>,
+    #[serde(default)]
+    pub paused: bool,
 }
 
 fn default_enabled() -> bool {
@@ -471,30 +558,49 @@ fn default_enabled() -> bool {
 
 // ── Scheduler ───────────────────────────────────────────────────────────────
 
-/// Background scheduler that polls SQLite for due tasks and spawns them via the
-/// JobRegistry.
+/// Background scheduler that polls SQLite for due tasks, atomically claims
+/// them to prevent duplicates, and dispatches each `job_kind` to the
+/// appropriate [`ActionHandler`].
 pub struct Scheduler {
     db_path: PathBuf,
     registry: Arc<JobRegistry>,
+    dispatcher: Arc<ActionDispatcher>,
+    clock: Arc<dyn Clock>,
 }
 
 impl Scheduler {
-    pub fn new(db_path: PathBuf, registry: Arc<JobRegistry>) -> Self {
-        Self { db_path, registry }
+    pub fn new(
+        db_path: PathBuf,
+        registry: Arc<JobRegistry>,
+        dispatcher: Arc<ActionDispatcher>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            db_path,
+            registry,
+            dispatcher,
+            clock,
+        }
     }
 
-    /// Start the scheduler loop. Runs until the CancellationToken is triggered.
+    /// Start the scheduler loop. Runs recovery first, then ticks on a periodic
+    /// interval until `shutdown` is triggered. When shutting down, cancels all
+    /// active jobs cooperatively.
     pub fn start(self, shutdown: CancellationToken) -> JoinHandle<()> {
         tokio::spawn(async move {
-            // Wait a bit before first tick to let the system stabilize.
-            tokio::time::sleep(Duration::from_secs(5)).await;
+            // Recovery: mark any task_run rows still "running" as errored.
+            if let Err(e) = self.recover_stale_runs().await {
+                warn!("scheduler recovery error: {e}");
+            }
+
             let mut interval = tokio::time::interval(Duration::from_secs(30));
             info!("scheduler started (30s tick)");
 
             loop {
                 tokio::select! {
                     _ = shutdown.cancelled() => {
-                        info!("scheduler shutting down");
+                        info!("scheduler shutting down — cancelling active jobs");
+                        self.cancel_all_active().await;
                         break;
                     }
                     _ = interval.tick() => {
@@ -507,52 +613,152 @@ impl Scheduler {
         })
     }
 
+    /// Retry unstarted reminders, but never replay an action that already started.
+    async fn recover_stale_runs(&self) -> Result<(), String> {
+        let db_path = self.db_path.clone();
+        let now = self.clock.now();
+        let affected = tokio::task::spawn_blocking(move || -> Result<usize, io::Error> {
+            let mut conn = open_sqlite(&db_path)?;
+            let tx = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(sql_error)?;
+            tx.execute(
+                "UPDATE scheduled_tasks SET enabled = 1, last_run_at = NULL
+                 WHERE schedule_kind = 'once' AND id IN
+                   (SELECT task_id FROM task_runs WHERE status = 'queued' AND job_id IS NULL)",
+                [],
+            )
+            .map_err(sql_error)?;
+            tx.execute(
+                "DELETE FROM task_runs WHERE status = 'queued' AND job_id IS NULL
+                 AND task_id IN (SELECT id FROM scheduled_tasks WHERE schedule_kind = 'once')",
+                [],
+            )
+            .map_err(sql_error)?;
+            let now_str = now.to_rfc3339();
+            let n = tx
+                .execute(
+                    "UPDATE task_runs SET status = 'error', error = 'daemon restarted',
+                     finished_at = ?1 WHERE status = 'running'",
+                    params![now_str],
+                )
+                .map_err(sql_error)?;
+            tx.commit().map_err(sql_error)?;
+            Ok(n)
+        })
+        .await
+        .map_err(|e| format!("recover_stale_runs join error: {e}"))?
+        .map_err(|e| format!("recover_stale_runs: {e}"))?;
+        if affected > 0 {
+            info!("scheduler marked {affected} stale task_run(s) as error");
+        }
+        Ok(())
+    }
+
+    /// Cancel every active (queued or running) job in the registry.
+    async fn cancel_all_active(&self) {
+        let records = self.registry.list().await;
+        for r in &records {
+            if matches!(r.status, JobStatus::Queued | JobStatus::Running) {
+                self.registry.cancel(&r.id).await;
+            }
+        }
+    }
+
     async fn tick(&self) -> Result<(), String> {
-        let tasks = load_due_tasks(&self.db_path)
+        let tasks = claim_due_tasks(&self.db_path, self.clock.now())
             .await
             .map_err(|e| e.to_string())?;
-        if tasks.is_empty() {
-            return Ok(());
+        for (task, queued_run) in tasks {
+            spawn_task(
+                &self.registry,
+                self.dispatcher.clone(),
+                self.db_path.clone(),
+                task,
+                queued_run,
+                self.clock.clone(),
+            )
+            .await;
         }
-
-        debug!("scheduler found {} due task(s)", tasks.len());
-        for task in tasks {
-            if !task.enabled {
-                continue;
-            }
-            let registry = self.registry.clone();
-            let db_path = self.db_path.clone();
-            let task_id = task.id.clone();
-
-            let job_id = registry
-                .spawn(&task.job_kind, move |ctx| {
-                    let db_path = db_path.clone();
-                    let task_id = task_id.clone();
-                    async move {
-                        ctx.progress(10, "running", "Executing scheduled task");
-                        let run_id = record_run_start(&db_path, &task_id).await;
-
-                        // The actual work is driven by the job_kind.
-                        // Here we just mark it as completed.
-                        let result = serde_json::json!({"scheduled": true, "task_id": task_id});
-
-                        record_run_finish(&db_path, run_id, "success", None).await;
-                        ctx.progress(100, "done", "Scheduled task completed");
-                        Ok(result)
-                    }
-                })
-                .await;
-
-            info!("scheduler spawned job {job_id}");
-        }
-
         Ok(())
     }
 }
 
-// ── SQLite helpers (private to this module) ─────────────────────────────────
+pub(super) async fn spawn_task(
+    registry: &Arc<JobRegistry>,
+    dispatcher: Arc<ActionDispatcher>,
+    db_path: PathBuf,
+    task: ScheduledTask,
+    queued_run: Option<i64>,
+    clock: Arc<dyn Clock>,
+) -> JobId {
+    let kind = task.job_kind.clone();
+    registry
+        .spawn(&kind, move |ctx| async move {
+            let run_id = record_run_start(&db_path, &task.id, &ctx.job_id, clock.now(), queued_run)
+                .await
+                .map_err(|e| e.to_string())?;
+            let payload = task
+                .payload_json
+                .as_deref()
+                .map(serde_json::from_str::<Value>)
+                .transpose();
+            let result = match payload {
+                _ if task.action_type != "builtin" || task.action_config.is_some() => {
+                    Err("Unsupported scheduled action".into())
+                }
+                Ok(value) => {
+                    dispatcher
+                        .dispatch(&task.job_kind, value.unwrap_or(Value::Null), ctx.clone())
+                        .await
+                }
+                Err(_) => Err("Invalid task payload".into()),
+            };
+            let (status, error, output) = match &result {
+                Ok(value) => ("success", None, Some(value.to_string())),
+                Err(err) => (
+                    if ctx.is_cancelled() {
+                        "cancelled"
+                    } else {
+                        "error"
+                    },
+                    Some(err.clone()),
+                    None,
+                ),
+            };
+            let now = clock.now().to_rfc3339();
+            tokio::task::spawn_blocking(move || {
+                let conn = open_sqlite(&db_path)?;
+                conn.execute(
+                    "UPDATE task_runs SET status = ?1, finished_at = ?2,
+                         error = ?3, output = ?4 WHERE id = ?5",
+                    params![status, now, error, output, run_id],
+                )
+                .map_err(sql_error)
+            })
+            .await
+            .map_err(|e| e.to_string())?
+            .map_err(|e| e.to_string())?;
+            match &result {
+                Ok(value) => crate::notes_tasks::push_toast(
+                    Some(task.id),
+                    &task.name,
+                    value
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("Task completed"),
+                    "success",
+                ),
+                Err(error) => {
+                    crate::notes_tasks::push_toast(Some(task.id), &task.name, error, "error")
+                }
+            }
+            result
+        })
+        .await
+}
 
-fn open_sqlite(db_path: &Path) -> Result<Connection, io::Error> {
+pub(super) fn open_sqlite(db_path: &Path) -> Result<Connection, io::Error> {
     let conn = Connection::open(db_path).map_err(|e| {
         io::Error::other(format!(
             "Failed to open SQLite at {}: {e}",
@@ -564,53 +770,11 @@ fn open_sqlite(db_path: &Path) -> Result<Connection, io::Error> {
     Ok(conn)
 }
 
-fn sql_error(e: rusqlite::Error) -> io::Error {
+pub(super) fn sql_error(e: rusqlite::Error) -> io::Error {
     io::Error::other(format!("SQLite error: {e}"))
 }
 
-/// Ensure scheduler tables exist in the given database.
-pub async fn ensure_scheduler_tables(db_path: &Path) -> io::Result<()> {
-    let db_path = db_path.to_path_buf();
-    tokio::task::spawn_blocking(move || {
-        let conn = open_sqlite(&db_path)?;
-        conn.execute_batch(
-            r#"
-            CREATE TABLE IF NOT EXISTS scheduled_tasks (
-                id TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                schedule_kind TEXT NOT NULL DEFAULT 'once',
-                cron_expr TEXT,
-                interval_secs INTEGER,
-                run_at TEXT,
-                job_kind TEXT NOT NULL DEFAULT 'generic',
-                payload_json TEXT,
-                enabled INTEGER NOT NULL DEFAULT 1,
-                created_at TEXT NOT NULL,
-                last_run_at TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS task_runs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                task_id TEXT NOT NULL,
-                job_id TEXT,
-                status TEXT NOT NULL DEFAULT 'queued',
-                started_at TEXT NOT NULL,
-                finished_at TEXT,
-                error TEXT,
-                FOREIGN KEY(task_id) REFERENCES scheduled_tasks(id)
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_task_runs_task_id ON task_runs(task_id);
-            "#,
-        )
-        .map_err(sql_error)?;
-        Ok(())
-    })
-    .await
-    .map_err(|e| io::Error::other(e.to_string()))?
-}
-
-fn row_to_scheduled_task(row: &rusqlite::Row) -> rusqlite::Result<ScheduledTask> {
+pub fn row_to_scheduled_task(row: &rusqlite::Row) -> rusqlite::Result<ScheduledTask> {
     Ok(ScheduledTask {
         id: row.get(0)?,
         name: row.get(1)?,
@@ -638,6 +802,11 @@ fn row_to_scheduled_task(row: &rusqlite::Row) -> rusqlite::Result<ScheduledTask>
                 .ok()
                 .map(|dt| dt.with_timezone(&Utc))
         }),
+        action_type: row
+            .get::<_, Option<String>>(11)?
+            .unwrap_or_else(default_action_type),
+        action_config: row.get(12)?,
+        paused: row.get::<_, bool>(13).unwrap_or(false),
     })
 }
 
@@ -673,8 +842,23 @@ pub async fn scheduler_create_task(
         enabled: req.enabled,
         created_at: now,
         last_run_at: None,
+        action_type: req.action_type,
+        action_config: req.action_config,
+        paused: req.paused,
     };
 
+    if task.name.trim().is_empty()
+        || task.action_type != "builtin"
+        || task.action_config.is_some()
+        || (task.enabled && task.job_kind != "generic")
+        || task
+            .payload_json
+            .as_deref()
+            .is_some_and(|s| serde_json::from_str::<Value>(s).is_err())
+        || !valid_schedule(&task)
+    {
+        return Err(StatusCode::BAD_REQUEST);
+    }
     upsert_scheduled_task(&state.state_db_path, &task)
         .await
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?;
@@ -701,154 +885,124 @@ pub async fn scheduler_task_runs(
         .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)
 }
 
-async fn load_due_tasks(db_path: &Path) -> Result<Vec<ScheduledTask>, io::Error> {
-    let db_path = db_path.to_path_buf();
-    tokio::task::spawn_blocking(move || {
-        let conn = open_sqlite(&db_path)?;
-        let mut stmt = conn
-            .prepare(
-                "SELECT id, name, schedule_kind, cron_expr, interval_secs, run_at,
-                        job_kind, payload_json, enabled, created_at, last_run_at
-                 FROM scheduled_tasks
-                 WHERE enabled = 1",
-            )
-            .map_err(sql_error)?;
-
-        let rows = stmt
-            .query_map([], row_to_scheduled_task)
-            .map_err(sql_error)?;
-
-        let mut tasks = Vec::new();
-        for row in rows {
-            let task = row.map_err(sql_error)?;
-            if is_task_due(&task) {
-                tasks.push(task);
-            }
-        }
-        Ok(tasks)
-    })
-    .await
-    .map_err(|e| io::Error::other(e.to_string()))?
-}
-
-async fn record_run_start(db_path: &Path, task_id: &str) -> i64 {
-    let db_path = db_path.to_path_buf();
-    let task_id = task_id.to_string();
-    match tokio::task::spawn_blocking(move || {
-        let conn = open_sqlite(&db_path)?;
-        let now = Utc::now().to_rfc3339();
-        conn.execute(
-            "INSERT INTO task_runs (task_id, status, started_at) VALUES (?1, 'running', ?2)",
-            params![task_id, now],
-        )
-        .map_err(sql_error)?;
-        Ok::<i64, io::Error>(conn.last_insert_rowid())
-    })
-    .await
-    {
-        Ok(Ok(id)) => id,
-        _ => 0,
+fn valid_schedule(task: &ScheduledTask) -> bool {
+    match task.schedule_kind.as_str() {
+        "interval" => task.interval_secs.is_some_and(|seconds| seconds > 0),
+        "once" => task.run_at.is_some(),
+        "cron" => task
+            .cron_expr
+            .as_deref()
+            .is_some_and(|s| s.parse::<cron::Schedule>().is_ok()),
+        _ => false,
     }
 }
 
-async fn record_run_finish(db_path: &Path, run_id: i64, status: &str, error: Option<&str>) {
+async fn claim_due_tasks(
+    db_path: &Path,
+    now: DateTime<Utc>,
+) -> io::Result<Vec<(ScheduledTask, Option<i64>)>> {
     let db_path = db_path.to_path_buf();
-    let status = status.to_string();
-    let error = error.map(|s| s.to_string());
-    let _ = tokio::task::spawn_blocking(move || {
-        let conn = open_sqlite(&db_path)?;
-        let now = Utc::now().to_rfc3339();
-        conn.execute(
-            "UPDATE task_runs SET status = ?1, finished_at = ?2, error = ?3 WHERE id = ?4",
-            params![status, now, error, run_id],
-        )
-        .map_err(sql_error)?;
-        Ok::<_, io::Error>(())
+    tokio::task::spawn_blocking(move || {
+        let mut conn = open_sqlite(&db_path)?;
+        let tx = conn
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .map_err(sql_error)?;
+        let mut due = Vec::new();
+        {
+            let mut stmt = tx
+                .prepare(
+                    "SELECT id, name, schedule_kind, cron_expr, interval_secs, run_at,
+                    job_kind, payload_json, enabled, created_at, last_run_at,
+                    action_type, action_config, paused
+                 FROM scheduled_tasks WHERE enabled = 1 AND paused = 0",
+                )
+                .map_err(sql_error)?;
+            let rows = stmt
+                .query_map([], row_to_scheduled_task)
+                .map_err(sql_error)?;
+            for row in rows {
+                let task = row.map_err(sql_error)?;
+                if is_task_due(&task, now) {
+                    due.push((task, None));
+                }
+            }
+        }
+        for (task, queued_run) in &mut due {
+            if task.schedule_kind == "once" {
+                tx.execute(
+                    "INSERT INTO task_runs (task_id, status, started_at) VALUES (?1, 'queued', ?2)",
+                    params![task.id, now.to_rfc3339()],
+                )
+                .map_err(sql_error)?;
+                *queued_run = Some(tx.last_insert_rowid());
+            }
+            tx.execute(
+                "UPDATE scheduled_tasks SET last_run_at = ?1,
+                        enabled = (schedule_kind != 'once') WHERE id = ?2",
+                params![now.to_rfc3339(), task.id],
+            )
+            .map_err(sql_error)?;
+        }
+        tx.commit().map_err(sql_error)?;
+        Ok(due)
     })
-    .await;
+    .await
+    .map_err(io::Error::other)?
 }
 
-#[allow(dead_code)]
-async fn disable_task(db_path: &Path, task_id: &str) {
+async fn record_run_start(
+    db_path: &Path,
+    task_id: &str,
+    job_id: &str,
+    now: DateTime<Utc>,
+    queued_run: Option<i64>,
+) -> io::Result<i64> {
     let db_path = db_path.to_path_buf();
     let task_id = task_id.to_string();
-    let _ = tokio::task::spawn_blocking(move || {
+    let job_id = job_id.to_string();
+    tokio::task::spawn_blocking(move || {
         let conn = open_sqlite(&db_path)?;
+        if let Some(id) = queued_run {
+            return conn
+                .query_row(
+                    "UPDATE task_runs SET status = 'running', job_id = ?1, started_at = ?2
+                 WHERE id = ?3 AND status = 'queued' RETURNING id",
+                    params![job_id, now.to_rfc3339(), id],
+                    |row| row.get(0),
+                )
+                .map_err(sql_error);
+        }
         conn.execute(
-            "UPDATE scheduled_tasks SET enabled = 0 WHERE id = ?1",
-            params![task_id],
+            "INSERT INTO task_runs (task_id, job_id, status, started_at)
+             VALUES (?1, ?2, 'running', ?3)",
+            params![task_id, job_id, now.to_rfc3339()],
         )
         .map_err(sql_error)?;
-        Ok::<_, io::Error>(())
+        Ok(conn.last_insert_rowid())
     })
-    .await;
+    .await
+    .map_err(io::Error::other)?
 }
 
-#[allow(dead_code)]
-async fn touch_last_run(db_path: &Path, task_id: &str) {
-    let db_path = db_path.to_path_buf();
-    let task_id = task_id.to_string();
-    let _ = tokio::task::spawn_blocking(move || {
-        let conn = open_sqlite(&db_path)?;
-        let now = Utc::now().to_rfc3339();
-        conn.execute(
-            "UPDATE scheduled_tasks SET last_run_at = ?1 WHERE id = ?2",
-            params![now, task_id],
-        )
-        .map_err(sql_error)?;
-        Ok::<_, io::Error>(())
-    })
-    .await;
-}
-
-fn is_task_due(task: &ScheduledTask) -> bool {
-    let now = Utc::now();
+fn is_task_due(task: &ScheduledTask, now: DateTime<Utc>) -> bool {
     match task.schedule_kind.as_str() {
-        "once" => {
-            if let Some(run_at) = task.run_at {
-                run_at <= now && task.last_run_at.is_none()
-            } else {
-                false
-            }
-        }
-        "interval" => {
-            if let Some(interval_secs) = task.interval_secs {
-                let interval = chrono::Duration::seconds(interval_secs);
-                match task.last_run_at {
-                    Some(last) => last + interval <= now,
-                    None => true,
-                }
-            } else {
-                false
-            }
-        }
-        "cron" => {
-            if let Some(cron_expr) = &task.cron_expr {
-                if let Ok(schedule) = cron_expr.parse::<cron::Schedule>() {
-                    if let Some(last) = task.last_run_at {
-                        for fire_time in schedule.upcoming(Utc).take(5) {
-                            if fire_time > last && fire_time <= now {
-                                return true;
-                            }
-                        }
-                        false
-                    } else {
-                        // Never run — check if a fire time is within the last tick window.
-                        for fire_time in schedule.upcoming(Utc).take(3) {
-                            let diff = (fire_time - now).num_seconds().abs();
-                            if diff <= 60 {
-                                return true;
-                            }
-                        }
-                        false
-                    }
-                } else {
-                    false
-                }
-            } else {
-                false
-            }
-        }
+        "once" => task.run_at.is_some_and(|at| at <= now) && task.last_run_at.is_none(),
+        "interval" => task.interval_secs.is_some_and(|s| {
+            s > 0
+                && task
+                    .last_run_at
+                    .is_none_or(|last| (now - last).num_seconds() >= s)
+        }),
+        "cron" => task
+            .cron_expr
+            .as_deref()
+            .and_then(|s| s.parse::<cron::Schedule>().ok())
+            .and_then(|sched| {
+                sched
+                    .after(&task.last_run_at.unwrap_or(task.created_at))
+                    .next()
+            })
+            .is_some_and(|next| next <= now),
         _ => false,
     }
 }
@@ -862,7 +1016,8 @@ pub async fn list_scheduled_tasks(db_path: &Path) -> io::Result<Vec<ScheduledTas
         let mut stmt = conn
             .prepare(
                 "SELECT id, name, schedule_kind, cron_expr, interval_secs, run_at,
-                        job_kind, payload_json, enabled, created_at, last_run_at
+                        job_kind, payload_json, enabled, created_at, last_run_at,
+                        COALESCE(action_type,'builtin'), action_config, COALESCE(paused,0)
                  FROM scheduled_tasks
                  ORDER BY created_at DESC",
             )
@@ -890,8 +1045,9 @@ pub async fn upsert_scheduled_task(db_path: &Path, task: &ScheduledTask) -> io::
         conn.execute(
             "INSERT OR REPLACE INTO scheduled_tasks
              (id, name, schedule_kind, cron_expr, interval_secs, run_at,
-              job_kind, payload_json, enabled, created_at, last_run_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+              job_kind, payload_json, enabled, created_at, last_run_at,
+              action_type, action_config, paused)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
             params![
                 task.id,
                 task.name,
@@ -904,6 +1060,9 @@ pub async fn upsert_scheduled_task(db_path: &Path, task: &ScheduledTask) -> io::
                 task.enabled as i32,
                 task.created_at.to_rfc3339(),
                 task.last_run_at.map(|dt| dt.to_rfc3339()),
+                task.action_type,
+                task.action_config,
+                task.paused as i32,
             ],
         )
         .map_err(sql_error)?;
@@ -917,10 +1076,13 @@ pub async fn delete_scheduled_task(db_path: &Path, id: &str) -> io::Result<()> {
     let db_path = db_path.to_path_buf();
     let id = id.to_string();
     tokio::task::spawn_blocking(move || {
-        let conn = open_sqlite(&db_path)?;
-        conn.execute("DELETE FROM scheduled_tasks WHERE id = ?1", params![id])
+        let mut conn = open_sqlite(&db_path)?;
+        let tx = conn.transaction().map_err(sql_error)?;
+        tx.execute("DELETE FROM task_runs WHERE task_id = ?1", params![id])
             .map_err(sql_error)?;
-        Ok(())
+        tx.execute("DELETE FROM scheduled_tasks WHERE id = ?1", params![id])
+            .map_err(sql_error)?;
+        tx.commit().map_err(sql_error)
     })
     .await
     .map_err(|e| io::Error::other(e.to_string()))?
@@ -937,7 +1099,7 @@ pub async fn list_task_runs(
         let conn = open_sqlite(&db_path)?;
         let mut stmt = conn
             .prepare(
-                "SELECT id, task_id, job_id, status, started_at, finished_at, error
+                "SELECT id, task_id, job_id, status, started_at, finished_at, error, output
                  FROM task_runs
                  WHERE task_id = ?1
                  ORDER BY id DESC
@@ -969,6 +1131,7 @@ pub async fn list_task_runs(
                             .map(|dt| dt.with_timezone(&Utc))
                     }),
                     error: row.get(6)?,
+                    output: row.get(7)?,
                 })
             })
             .map_err(sql_error)?;
@@ -981,4 +1144,800 @@ pub async fn list_task_runs(
     })
     .await
     .map_err(|e| io::Error::other(e.to_string()))?
+}
+
+// ── Tests ───────────────────────────────────────────────────────────────────
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+    use std::sync::Mutex as StdMutex;
+
+    /// A clock whose time can be externally controlled.
+    pub struct FakeClock {
+        now: StdMutex<DateTime<Utc>>,
+    }
+
+    impl FakeClock {
+        pub fn new(start: DateTime<Utc>) -> Self {
+            Self {
+                now: StdMutex::new(start),
+            }
+        }
+
+        pub fn set(&self, t: DateTime<Utc>) {
+            *self.now.lock().unwrap() = t;
+        }
+
+        pub fn advance(&self, d: chrono::Duration) -> DateTime<Utc> {
+            let mut now = self.now.lock().unwrap();
+            *now += d;
+            *now
+        }
+    }
+
+    impl Clock for FakeClock {
+        fn now(&self) -> DateTime<Utc> {
+            *self.now.lock().unwrap()
+        }
+    }
+
+    // ── Test helpers ──────────────────────────────────────────────────────
+
+    async fn setup_harness(start_time: DateTime<Utc>) -> TestHarness {
+        let dir = tempfile::TempDir::new().unwrap();
+        let db_path = dir.path().join("agent/state.sqlite");
+        mlx_agent_core::SessionStore::new(dir.path().join("sessions"))
+            .await
+            .unwrap();
+
+        let clock = Arc::new(FakeClock::new(start_time));
+        let registry = Arc::new(JobRegistry::new(4));
+        let dispatcher = Arc::new(ActionDispatcher::new());
+
+        let scheduler = Scheduler::new(
+            db_path.clone(),
+            registry.clone(),
+            dispatcher.clone(),
+            clock.clone(),
+        );
+
+        TestHarness {
+            _dir: dir,
+            db_path,
+            clock,
+            registry,
+            dispatcher,
+            scheduler,
+        }
+    }
+
+    struct TestHarness {
+        _dir: tempfile::TempDir,
+        db_path: PathBuf,
+        clock: Arc<FakeClock>,
+        registry: Arc<JobRegistry>,
+        dispatcher: Arc<ActionDispatcher>,
+        scheduler: Scheduler,
+    }
+
+    fn default_task(id: &str, name: &str) -> ScheduledTask {
+        let now = Utc::now();
+        ScheduledTask {
+            id: id.to_string(),
+            name: name.to_string(),
+            schedule_kind: "generic".to_string(),
+            cron_expr: None,
+            interval_secs: None,
+            run_at: None,
+            job_kind: "generic".to_string(),
+            payload_json: Some(r#"{"test":true}"#.to_string()),
+            enabled: true,
+            created_at: now,
+            last_run_at: None,
+            action_type: "builtin".to_string(),
+            action_config: None,
+            paused: false,
+        }
+    }
+
+    fn get_task(db_path: &Path, id: &str) -> Option<ScheduledTask> {
+        let conn = open_sqlite(db_path).unwrap();
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, name, schedule_kind, cron_expr, interval_secs, run_at,
+                        job_kind, payload_json, enabled, created_at, last_run_at,
+                        COALESCE(action_type,'builtin'), action_config, COALESCE(paused,0)
+                 FROM scheduled_tasks WHERE id = ?1",
+            )
+            .unwrap();
+        stmt.query_row(params![id], row_to_scheduled_task).ok()
+    }
+
+    async fn wait_for_jobs(h: &TestHarness) {
+        let handles: Vec<_> = h.registry.inner.read().await.values().cloned().collect();
+        for handle in handles {
+            let join = handle.join_handle.write().await.take();
+            if let Some(join) = join {
+                tokio::time::timeout(Duration::from_secs(20), join)
+                    .await
+                    .unwrap()
+                    .unwrap();
+            }
+        }
+    }
+
+    async fn tick_and_wait(h: &TestHarness) {
+        h.scheduler.tick().await.unwrap();
+        wait_for_jobs(h).await;
+    }
+
+    #[tokio::test]
+    async fn paused_tasks_stay_idle_and_completed_tasks_can_be_deleted() {
+        let now = Utc::now();
+        let h = setup_harness(now).await;
+        let mut task = ScheduledTask {
+            schedule_kind: "interval".into(),
+            interval_secs: Some(30),
+            paused: true,
+            ..default_task("paused", "Paused")
+        };
+        upsert_scheduled_task(&h.db_path, &task).await.unwrap();
+        assert!(claim_due_tasks(&h.db_path, now).await.unwrap().is_empty());
+        task.paused = false;
+        upsert_scheduled_task(&h.db_path, &task).await.unwrap();
+        tick_and_wait(&h).await;
+        let runs = list_task_runs(&h.db_path, &task.id, 1).await.unwrap();
+        assert_eq!(runs[0].output, task.payload_json);
+        delete_scheduled_task(&h.db_path, &task.id).await.unwrap();
+        assert!(list_task_runs(&h.db_path, &task.id, 1)
+            .await
+            .unwrap()
+            .is_empty());
+    }
+
+    #[test]
+    fn invalid_schedule_never_runs() {
+        let task = ScheduledTask {
+            schedule_kind: "interval".into(),
+            interval_secs: Some(-1),
+            ..default_task("invalid", "invalid")
+        };
+        assert!(!valid_schedule(&task));
+        assert!(!is_task_due(&task, Utc::now()));
+    }
+
+    // ── Unit tests: is_task_due ───────────────────────────────────────────
+
+    #[test]
+    fn due_once_past_run_at_not_yet_run() {
+        let t0 = Utc::now();
+        let task = ScheduledTask {
+            run_at: Some(t0 - chrono::Duration::minutes(10)),
+            last_run_at: None,
+            schedule_kind: "once".to_string(),
+            ..default_task("t1", "test")
+        };
+        assert!(is_task_due(&task, t0));
+    }
+
+    #[test]
+    fn due_once_not_due_before_run_at() {
+        let t0 = Utc::now();
+        let task = ScheduledTask {
+            run_at: Some(t0 + chrono::Duration::minutes(10)),
+            last_run_at: None,
+            schedule_kind: "once".to_string(),
+            ..default_task("t1", "test")
+        };
+        assert!(!is_task_due(&task, t0));
+    }
+
+    #[test]
+    fn due_once_not_due_if_already_run() {
+        let t0 = Utc::now();
+        let task = ScheduledTask {
+            run_at: Some(t0 - chrono::Duration::minutes(20)),
+            last_run_at: Some(t0 - chrono::Duration::minutes(10)),
+            schedule_kind: "once".to_string(),
+            ..default_task("t1", "test")
+        };
+        assert!(!is_task_due(&task, t0));
+    }
+
+    #[test]
+    fn due_interval_first_run_always_due() {
+        let task = ScheduledTask {
+            interval_secs: Some(60),
+            last_run_at: None,
+            schedule_kind: "interval".to_string(),
+            ..default_task("t1", "test")
+        };
+        assert!(is_task_due(&task, Utc::now()));
+    }
+
+    #[test]
+    fn due_interval_not_due_before_elapsed() {
+        let t0 = Utc::now();
+        let task = ScheduledTask {
+            interval_secs: Some(60),
+            last_run_at: Some(t0 - chrono::Duration::seconds(30)),
+            schedule_kind: "interval".to_string(),
+            ..default_task("t1", "test")
+        };
+        assert!(!is_task_due(&task, t0));
+    }
+
+    #[test]
+    fn due_interval_due_after_elapsed() {
+        let t0 = Utc::now();
+        let task = ScheduledTask {
+            interval_secs: Some(60),
+            last_run_at: Some(t0 - chrono::Duration::seconds(65)),
+            schedule_kind: "interval".to_string(),
+            ..default_task("t1", "test")
+        };
+        assert!(is_task_due(&task, t0));
+    }
+
+    #[test]
+    fn due_cron_fires_after_last_run() {
+        let t0 = Utc.with_ymd_and_hms(2025, 6, 14, 12, 0, 0).unwrap();
+        let created = t0 - chrono::Duration::hours(1);
+        let task = ScheduledTask {
+            cron_expr: Some("0 5 * * * *".to_string()),
+            last_run_at: None,
+            created_at: created,
+            schedule_kind: "cron".to_string(),
+            ..default_task("t1", "test")
+        };
+        // Next fire after created (11:00) is 11:05, which is ≤ 12:00 → due.
+        assert!(is_task_due(&task, t0));
+    }
+
+    #[test]
+    fn due_cron_not_due_before_first_fire() {
+        let t0 = Utc.with_ymd_and_hms(2025, 6, 14, 12, 0, 0).unwrap();
+        let created = t0 - chrono::Duration::minutes(2); // 11:58
+        let task = ScheduledTask {
+            cron_expr: Some("0 5 * * * *".to_string()),
+            last_run_at: None,
+            created_at: created,
+            schedule_kind: "cron".to_string(),
+            ..default_task("t1", "test")
+        };
+        // After 11:58, next fire is 12:05, > 12:00 → not due.
+        assert!(!is_task_due(&task, t0));
+    }
+
+    #[test]
+    fn due_cron_due_after_interval() {
+        let t0 = Utc.with_ymd_and_hms(2025, 6, 14, 12, 10, 0).unwrap();
+        let last_run = t0 - chrono::Duration::minutes(15); // 11:55
+        let task = ScheduledTask {
+            cron_expr: Some("0 5 * * * *".to_string()),
+            last_run_at: Some(last_run),
+            schedule_kind: "cron".to_string(),
+            ..default_task("t1", "test")
+        };
+        // After 11:55, next fire is 12:05, ≤ 12:10 → due.
+        assert!(is_task_due(&task, t0));
+    }
+
+    #[test]
+    fn due_cron_not_due_future_fire() {
+        let t0 = Utc.with_ymd_and_hms(2025, 6, 14, 12, 3, 0).unwrap();
+        let last_run = Utc.with_ymd_and_hms(2025, 6, 14, 12, 0, 0).unwrap();
+        let task = ScheduledTask {
+            cron_expr: Some("0 5 * * * *".to_string()),
+            last_run_at: Some(last_run),
+            schedule_kind: "cron".to_string(),
+            ..default_task("t1", "test")
+        };
+        // After 12:00, next fire is 12:05, > 12:03 → not due.
+        assert!(!is_task_due(&task, t0));
+    }
+
+    // ── Integration tests ─────────────────────────────────────────────────
+
+    #[tokio::test]
+    async fn once_task_fires_exactly_once() {
+        let t0 = Utc::now();
+        let h = setup_harness(t0).await;
+
+        upsert_scheduled_task(
+            &h.db_path,
+            &ScheduledTask {
+                id: "once-1".into(),
+                name: "test once".into(),
+                schedule_kind: "once".into(),
+                run_at: Some(t0 - chrono::Duration::seconds(1)),
+                job_kind: "generic".into(),
+                enabled: true,
+                last_run_at: None,
+                ..default_task("once-1", "test")
+            },
+        )
+        .await
+        .unwrap();
+
+        tick_and_wait(&h).await;
+        assert_eq!(
+            list_task_runs(&h.db_path, "once-1", 100)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // Second tick — must NOT fire again.
+        tick_and_wait(&h).await;
+        assert_eq!(
+            list_task_runs(&h.db_path, "once-1", 100)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "once task must not fire twice"
+        );
+    }
+
+    #[tokio::test]
+    async fn once_task_disabled_after_run() {
+        let t0 = Utc::now();
+        let h = setup_harness(t0).await;
+
+        upsert_scheduled_task(
+            &h.db_path,
+            &ScheduledTask {
+                id: "once-dis".into(),
+                name: "test once disable".into(),
+                schedule_kind: "once".into(),
+                run_at: Some(t0 - chrono::Duration::seconds(1)),
+                job_kind: "generic".into(),
+                enabled: true,
+                last_run_at: None,
+                ..default_task("once-dis", "test")
+            },
+        )
+        .await
+        .unwrap();
+
+        tick_and_wait(&h).await;
+        let t = get_task(&h.db_path, "once-dis").expect("task should exist");
+        assert!(!t.enabled, "once task must be disabled after run");
+        assert!(t.last_run_at.is_some(), "last_run_at must be set");
+    }
+
+    #[tokio::test]
+    async fn interval_task_fires_repeatedly() {
+        let t0 = Utc::now();
+        let h = setup_harness(t0).await;
+
+        upsert_scheduled_task(
+            &h.db_path,
+            &ScheduledTask {
+                id: "int-1".into(),
+                name: "test interval".into(),
+                schedule_kind: "interval".into(),
+                interval_secs: Some(10),
+                job_kind: "generic".into(),
+                enabled: true,
+                last_run_at: None,
+                ..default_task("int-1", "test")
+            },
+        )
+        .await
+        .unwrap();
+
+        tick_and_wait(&h).await;
+        assert_eq!(
+            list_task_runs(&h.db_path, "int-1", 100)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // Advance 5 s — not due yet.
+        h.clock.advance(chrono::Duration::seconds(5));
+        tick_and_wait(&h).await;
+        assert_eq!(
+            list_task_runs(&h.db_path, "int-1", 100)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // Advance another 10 s — due (15 s total).
+        h.clock.advance(chrono::Duration::seconds(10));
+        tick_and_wait(&h).await;
+        assert_eq!(
+            list_task_runs(&h.db_path, "int-1", 100)
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    #[tokio::test]
+    async fn cron_task_fires_on_schedule() {
+        let t0 = Utc.with_ymd_and_hms(2025, 6, 14, 12, 0, 0).unwrap();
+        let h = setup_harness(t0).await;
+
+        upsert_scheduled_task(
+            &h.db_path,
+            &ScheduledTask {
+                id: "cron-1".into(),
+                name: "test cron".into(),
+                schedule_kind: "cron".into(),
+                cron_expr: Some("0 * * * * *".into()), // every minute
+                job_kind: "generic".into(),
+                enabled: true,
+                last_run_at: None,
+                created_at: t0 - chrono::Duration::minutes(5),
+                ..default_task("cron-1", "test")
+            },
+        )
+        .await
+        .unwrap();
+
+        tick_and_wait(&h).await;
+        assert_eq!(
+            list_task_runs(&h.db_path, "cron-1", 100)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // Advance 30 s — not due.
+        h.clock.advance(chrono::Duration::seconds(30));
+        tick_and_wait(&h).await;
+        assert_eq!(
+            list_task_runs(&h.db_path, "cron-1", 100)
+                .await
+                .unwrap()
+                .len(),
+            1
+        );
+
+        // Advance to 12:01.
+        h.clock
+            .set(Utc.with_ymd_and_hms(2025, 6, 14, 12, 1, 0).unwrap());
+        tick_and_wait(&h).await;
+        assert_eq!(
+            list_task_runs(&h.db_path, "cron-1", 100)
+                .await
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    #[tokio::test]
+    async fn concurrent_ticks_do_not_duplicate() {
+        let t0 = Utc::now();
+        let h = setup_harness(t0).await;
+
+        upsert_scheduled_task(
+            &h.db_path,
+            &ScheduledTask {
+                id: "conc-1".into(),
+                name: "test concurrent".into(),
+                schedule_kind: "once".into(),
+                run_at: Some(t0 - chrono::Duration::seconds(1)),
+                job_kind: "generic".into(),
+                enabled: true,
+                last_run_at: None,
+                ..default_task("conc-1", "test")
+            },
+        )
+        .await
+        .unwrap();
+
+        let (r1, r2) = tokio::join!(h.scheduler.tick(), h.scheduler.tick());
+        r1.unwrap();
+        r2.unwrap();
+        wait_for_jobs(&h).await;
+
+        assert_eq!(
+            list_task_runs(&h.db_path, "conc-1", 100)
+                .await
+                .unwrap()
+                .len(),
+            1,
+            "concurrent ticks must produce exactly one task_run"
+        );
+    }
+
+    #[tokio::test]
+    async fn job_id_recorded_in_task_runs() {
+        let t0 = Utc::now();
+        let h = setup_harness(t0).await;
+
+        upsert_scheduled_task(
+            &h.db_path,
+            &ScheduledTask {
+                id: "jid-1".into(),
+                name: "test job_id".into(),
+                schedule_kind: "once".into(),
+                run_at: Some(t0 - chrono::Duration::seconds(1)),
+                job_kind: "generic".into(),
+                enabled: true,
+                last_run_at: None,
+                ..default_task("jid-1", "test")
+            },
+        )
+        .await
+        .unwrap();
+
+        tick_and_wait(&h).await;
+        let runs = list_task_runs(&h.db_path, "jid-1", 100).await.unwrap();
+        assert_eq!(runs.len(), 1);
+        let jid = runs[0].job_id.as_ref().expect("job_id must be set");
+        assert!(!jid.is_empty());
+        assert_eq!(jid.len(), 36, "job_id should be a UUID v4");
+    }
+
+    #[tokio::test]
+    async fn failure_records_error_in_task_runs() {
+        let t0 = Utc::now();
+        let h = setup_harness(t0).await;
+
+        // Register a handler that always fails.
+        h.dispatcher
+            .register(
+                "failing",
+                Arc::new(|_payload: Value, _ctx: JobCtx| {
+                    Box::pin(async move { Err("simulated failure".to_string()) })
+                }),
+            )
+            .await;
+
+        upsert_scheduled_task(
+            &h.db_path,
+            &ScheduledTask {
+                id: "fail-1".into(),
+                name: "test failure".into(),
+                schedule_kind: "once".into(),
+                run_at: Some(t0 - chrono::Duration::seconds(1)),
+                job_kind: "failing".into(),
+                enabled: true,
+                last_run_at: None,
+                ..default_task("fail-1", "test")
+            },
+        )
+        .await
+        .unwrap();
+
+        tick_and_wait(&h).await;
+        let runs = list_task_runs(&h.db_path, "fail-1", 100).await.unwrap();
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].status, "error");
+        assert_eq!(runs[0].error.as_deref(), Some("simulated failure"));
+    }
+
+    #[tokio::test]
+    async fn last_run_at_updated_after_completion() {
+        let t0 = Utc::now();
+        let h = setup_harness(t0).await;
+
+        upsert_scheduled_task(
+            &h.db_path,
+            &ScheduledTask {
+                id: "lru-1".into(),
+                name: "test last_run_at".into(),
+                schedule_kind: "interval".into(),
+                interval_secs: Some(30),
+                job_kind: "generic".into(),
+                enabled: true,
+                last_run_at: None,
+                ..default_task("lru-1", "test")
+            },
+        )
+        .await
+        .unwrap();
+
+        tick_and_wait(&h).await;
+        let t = get_task(&h.db_path, "lru-1").expect("task should exist");
+        assert!(t.last_run_at.is_some(), "last_run_at must be updated");
+        let diff = (t.last_run_at.unwrap() - t0).num_seconds().abs();
+        assert!(diff < 5, "last_run_at should be within 5s of start");
+    }
+
+    #[tokio::test]
+    async fn restart_retries_only_unstarted_once_tasks() {
+        let now = Utc::now();
+        let h = setup_harness(now).await;
+        let task = ScheduledTask {
+            schedule_kind: "once".into(),
+            run_at: Some(now),
+            ..default_task("queued", "Reminder")
+        };
+        upsert_scheduled_task(&h.db_path, &task).await.unwrap();
+        assert_eq!(claim_due_tasks(&h.db_path, now).await.unwrap().len(), 1);
+        h.scheduler.recover_stale_runs().await.unwrap();
+        tick_and_wait(&h).await;
+        h.scheduler.recover_stale_runs().await.unwrap();
+        tick_and_wait(&h).await;
+        let runs = list_task_runs(&h.db_path, &task.id, 10).await.unwrap();
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].status, "success");
+    }
+
+    #[tokio::test]
+    async fn recovery_marks_stale_runs_as_error() {
+        let t0 = Utc::now();
+        let h = setup_harness(t0).await;
+
+        // Insert a parent task so the FK constraint is satisfied.
+        let dummy_task = ScheduledTask {
+            id: "dummy-task".into(),
+            name: "dummy".into(),
+            ..default_task("dummy-task", "dummy")
+        };
+        upsert_scheduled_task(&h.db_path, &dummy_task)
+            .await
+            .unwrap();
+
+        // Simulate a "running" task_run left over from a crash.
+        {
+            let conn = open_sqlite(&h.db_path).unwrap();
+            conn.execute(
+                "INSERT INTO task_runs (task_id, job_id, status, started_at)
+                 VALUES ('dummy-task', 'dummy-jid', 'running', ?1)",
+                params![t0.to_rfc3339()],
+            )
+            .unwrap();
+        }
+
+        h.scheduler.recover_stale_runs().await.unwrap();
+
+        let conn = open_sqlite(&h.db_path).unwrap();
+        let (status, error): (String, Option<String>) = conn
+            .query_row(
+                "SELECT status, error FROM task_runs WHERE task_id = 'dummy-task'",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(status, "error");
+        assert_eq!(error.as_deref(), Some("daemon restarted"));
+    }
+
+    #[tokio::test]
+    async fn cancel_active_jobs_on_shutdown() {
+        let t0 = Utc::now();
+        let h = setup_harness(t0).await;
+
+        h.dispatcher
+            .register(
+                "long_running",
+                Arc::new(|_payload: Value, ctx: JobCtx| {
+                    Box::pin(async move {
+                        ctx.progress(10, "start", "long job started");
+                        for _ in 0..50 {
+                            if ctx.is_cancelled() {
+                                return Err("cancelled".to_string());
+                            }
+                            tokio::time::sleep(Duration::from_millis(100)).await;
+                        }
+                        Ok(Value::Null)
+                    })
+                }),
+            )
+            .await;
+
+        upsert_scheduled_task(
+            &h.db_path,
+            &ScheduledTask {
+                id: "long-1".into(),
+                name: "test cancel".into(),
+                schedule_kind: "once".into(),
+                run_at: Some(t0 - chrono::Duration::seconds(1)),
+                job_kind: "long_running".into(),
+                enabled: true,
+                last_run_at: None,
+                ..default_task("long-1", "test")
+            },
+        )
+        .await
+        .unwrap();
+
+        h.scheduler.tick().await.unwrap();
+
+        // Cancel all active jobs (simulating shutdown).
+        h.scheduler.cancel_all_active().await;
+        wait_for_jobs(&h).await;
+
+        let jobs = h.registry.list().await;
+        let long_job = jobs.iter().find(|j| j.kind == "long_running");
+        if let Some(j) = long_job {
+            assert!(
+                matches!(j.status, JobStatus::Cancelled | JobStatus::Error),
+                "long job should be cancelled, got {:?}",
+                j.status
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn once_task_disabled_even_on_failure() {
+        let t0 = Utc::now();
+        let h = setup_harness(t0).await;
+
+        h.dispatcher
+            .register(
+                "fragile",
+                Arc::new(|_payload: Value, _ctx: JobCtx| {
+                    Box::pin(async move { Err("boom".to_string()) })
+                }),
+            )
+            .await;
+
+        upsert_scheduled_task(
+            &h.db_path,
+            &ScheduledTask {
+                id: "frag-1".into(),
+                name: "test fragile".into(),
+                schedule_kind: "once".into(),
+                run_at: Some(t0 - chrono::Duration::seconds(1)),
+                job_kind: "fragile".into(),
+                enabled: true,
+                last_run_at: None,
+                ..default_task("frag-1", "test")
+            },
+        )
+        .await
+        .unwrap();
+
+        tick_and_wait(&h).await;
+
+        let t = get_task(&h.db_path, "frag-1").expect("task should exist");
+        assert!(!t.enabled, "once task must be disabled even after failure");
+        assert!(t.last_run_at.is_some(), "last_run_at must be set");
+
+        let runs = list_task_runs(&h.db_path, "frag-1", 100).await.unwrap();
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].status, "error");
+    }
+
+    #[tokio::test]
+    async fn no_orphan_jobs_after_completion() {
+        let t0 = Utc::now();
+        let h = setup_harness(t0).await;
+
+        upsert_scheduled_task(
+            &h.db_path,
+            &ScheduledTask {
+                id: "orphan-1".into(),
+                name: "test orphan".into(),
+                schedule_kind: "once".into(),
+                run_at: Some(t0 - chrono::Duration::seconds(1)),
+                job_kind: "generic".into(),
+                enabled: true,
+                last_run_at: None,
+                ..default_task("orphan-1", "test")
+            },
+        )
+        .await
+        .unwrap();
+
+        tick_and_wait(&h).await;
+
+        let jobs = h.registry.list().await;
+        let done: Vec<_> = jobs
+            .iter()
+            .filter(|j| j.status == JobStatus::Done)
+            .collect();
+        assert!(!done.is_empty(), "completed jobs should be visible");
+
+        let record = h.registry.get(&done[0].id).await;
+        assert!(record.is_some());
+        assert_eq!(record.unwrap().status, JobStatus::Done);
+    }
 }

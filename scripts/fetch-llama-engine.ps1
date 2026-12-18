@@ -1,74 +1,61 @@
-<#
-.SYNOPSIS
-  Fetches a prebuilt llama.cpp engine and stages it for bundling with MLX Pilot.
-
-.DESCRIPTION
-  Downloads an official llama.cpp Windows release and extracts the `llama-server`
-  launcher plus its shared libraries into the Tauri `binaries/llamacpp` resource
-  folder. This is the CPU "baseline" engine that ships inside the installer so that
-  local inference works offline on first run. Accelerated builds (Vulkan/CUDA) are
-  fetched automatically at runtime by the daemon based on detected hardware, so they
-  are NOT bundled here.
-
-  Binaries are intentionally git-ignored — run this script once before building the
-  installer (or let it run as part of your release pipeline).
-
-.PARAMETER Release
-  Upstream release tag to pull (must match DEFAULT_RELEASE in the daemon provisioner).
-
-.PARAMETER Variant
-  Engine variant to bundle. Defaults to `cpu` (universal, no GPU/driver requirements).
-
-.EXAMPLE
-  ./scripts/fetch-llama-engine.ps1
-  ./scripts/fetch-llama-engine.ps1 -Release b9601 -Variant cpu
-#>
+# Stage the private Windows engine before Tauri bundles its resources.
+# Digests from ggml-org/llama.cpp release assets. Pin the matching MIT notice too.
 [CmdletBinding()]
 param(
-  [string]$Release = 'b9601',
-  [ValidateSet('cpu', 'vulkan', 'cuda')]
-  [string]$Variant = 'cpu',
+  [ValidateSet('b9601')][string]$Release = 'b9601',
+  [ValidateSet('cpu', 'vulkan', 'cuda')][string]$Variant = 'cpu',
   [switch]$Force
 )
-
 $ErrorActionPreference = 'Stop'
-
-$repoRoot = Split-Path -Parent $PSScriptRoot
-$destDir = Join-Path $repoRoot 'apps\desktop-ui\src-tauri\binaries\llamacpp'
-$serverExe = Join-Path $destDir 'llama-server.exe'
-
-if ((Test-Path $serverExe) -and -not $Force) {
-  Write-Host "[fetch-llama-engine] Engine ja presente em $destDir (use -Force para refazer)."
-  exit 0
+$ProgressPreference = 'SilentlyContinue'
+$dest = Join-Path (Split-Path -Parent $PSScriptRoot) 'apps\desktop-ui\src-tauri\binaries\llamacpp'
+$hashes = @{
+  cpu = '33b1888cdc8e0469561a58019174bad8a2705d2717270f35e99757b342c25596'
+  vulkan = '8ac86643963709946ccb9faf809b620e6c3aa5ec68c3b2059153f0d0244b57b3'
+  cuda = '5b3322714efb6378e2e1294e9b9facc0d2a0aa605b2bd0703d84a1db348ece74'
 }
-
-switch ($Variant) {
-  'cpu'    { $asset = "llama-$Release-bin-win-cpu-x64.zip" }
-  'vulkan' { $asset = "llama-$Release-bin-win-vulkan-x64.zip" }
-  'cuda'   { $asset = "llama-$Release-bin-win-cuda-12.4-x64.zip" }
+$backend = if ($Variant -eq 'cuda') { 'cuda-12.4' } else { $Variant }
+$asset = "llama-$Release-bin-win-$backend-x64.zip"
+$staging = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+$archive = Join-Path $staging $asset
+$payload = Join-Path $staging 'payload'
+New-Item -ItemType Directory -Path $staging | Out-Null
+try {
+  Write-Host "Fetching $asset"
+  Invoke-WebRequest "https://github.com/ggml-org/llama.cpp/releases/download/$Release/$asset" -OutFile $archive -UseBasicParsing -TimeoutSec 600
+  if ((Get-FileHash -LiteralPath $archive).Hash -ne $hashes[$Variant]) { throw "SHA-256 mismatch for $asset" }
+  Expand-Archive -LiteralPath $archive -DestinationPath $payload
+  $license = Join-Path $payload 'LICENSE-llama.cpp.txt'
+  Invoke-WebRequest "https://raw.githubusercontent.com/ggml-org/llama.cpp/$Release/LICENSE" -OutFile $license -UseBasicParsing
+  if ((Get-FileHash -LiteralPath $license).Hash -ne '94f29bbed6a22c35b992c5c6ebf0e7c92f13b836b90f36f461c9cf2f0f1d010d') {
+    throw 'Unexpected llama.cpp license'
+  }
+  $required = @('llama-server.exe','llama-server-impl.dll','llama.dll','ggml.dll','ggml-base.dll','ggml-cpu-x64.dll')
+  if ($Variant -ne 'cpu') { $required += "ggml-$Variant.dll" }
+  $files = Get-ChildItem -LiteralPath $payload -File | Where-Object {
+    $_.Extension -eq '.dll' -or $_.Name -in 'llama-server.exe','LICENSE-llama.cpp.txt'
+  }
+  foreach ($name in $required) {
+    if ($name -notin $files.Name) { throw "Missing $name in $asset" }
+  }
+  New-Item -ItemType Directory -Force -Path $dest | Out-Null
+  $existing = @(Get-ChildItem -LiteralPath $dest -File | Where-Object {
+    $_.Extension -eq '.dll' -or $_.Name -in 'llama-server.exe','LICENSE-llama.cpp.txt'
+  })
+  if ($existing.Count -and !$Force -and (Compare-Object $existing.Name $files.Name)) {
+    throw "Different or incomplete engine in $dest. Use -Force to replace it."
+  }
+  foreach ($old in $existing) {
+    $source = Join-Path $payload $old.Name
+    if ($old.Name -notin $files.Name -or (Get-FileHash -LiteralPath $old.FullName).Hash -ne (Get-FileHash -LiteralPath $source).Hash) {
+      if (!$Force) { throw "Different or unverified $($old.Name) in $dest. Use -Force to replace the staged engine." }
+    }
+  }
+  foreach ($old in $existing) {
+    if ($old.Name -notin $files.Name) { Remove-Item -LiteralPath $old.FullName -Force }
+  }
+  foreach ($file in $files) { Copy-Item -LiteralPath $file.FullName -Destination $dest -Force }
+  Write-Host "Verified $asset $($hashes[$Variant]) ($($files.Count) files)"
+} finally {
+  Remove-Item -LiteralPath $staging -Recurse -Force
 }
-
-$url = "https://github.com/ggml-org/llama.cpp/releases/download/$Release/$asset"
-$tmpZip = Join-Path ([System.IO.Path]::GetTempPath()) "llama-$Release-$Variant.zip"
-$tmpDir = Join-Path ([System.IO.Path]::GetTempPath()) "llama-$Release-$Variant"
-
-Write-Host "[fetch-llama-engine] Baixando $asset ..."
-Invoke-WebRequest -Uri $url -OutFile $tmpZip -UseBasicParsing -TimeoutSec 600
-
-if (Test-Path $tmpDir) { Remove-Item -Recurse -Force $tmpDir }
-Expand-Archive -Path $tmpZip -DestinationPath $tmpDir -Force
-
-New-Item -ItemType Directory -Force -Path $destDir | Out-Null
-# Keep every shared library plus the server launcher; the other CLI exes are unused.
-$files = Get-ChildItem -Path $tmpDir -File | Where-Object {
-  $_.Extension -eq '.dll' -or $_.Name -eq 'llama-server.exe'
-}
-foreach ($f in $files) {
-  Copy-Item $f.FullName -Destination $destDir -Force
-}
-
-Remove-Item -Force $tmpZip -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force $tmpDir -ErrorAction SilentlyContinue
-
-$count = (Get-ChildItem -Path $destDir -File | Measure-Object).Count
-Write-Host "[fetch-llama-engine] OK: $count arquivos em $destDir (variant=$Variant, release=$Release)."

@@ -509,7 +509,7 @@ mod tests {
             ),
             tool(
                 "toolsets_list",
-                "Listar toolsets nomeados disponiveis para runs Hermes-inspired e delegacao.",
+                "Listar toolsets nomeados disponiveis para o agente e para delegacao.",
             ),
             tool("message", "Enviar mensagem por um canal configurado."),
             tool(

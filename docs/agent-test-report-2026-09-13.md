@@ -12,7 +12,7 @@ Data: 2026-09-13 · Autor: sessão de teste automatizada · Endpoint: `POST /age
 - **Modelos escolhidos** (pequenos, aceitam tools, cabem folgados na 5070):
   - `qwen2.5:7b-instruct-q4_K_M` — ~4,7 GB VRAM. **Melhor custo/benefício.**
   - `llama3.1:8b` (Q4_K_M) — ~5,3 GB VRAM. Comparativo.
-- **Runtime:** `hermes_inspired` (padrão recomendado no projeto).
+- Foi testado o modo reativo com memória do agente, hoje identificado como `internal`.
 - **Workspace de teste:** `G:/TCC/agent-test-ws` (fixtures: `src/main.rs`, `src/config.rs`, `docs/notes.md`, `data/items.csv`, `.env`).
 - **Harness:** `agent-test-ws/runner.mjs` (24 casos) + `analyze.mjs` (verificação) + `probe.mjs` (sondas dirigidas). Cada caso cruza a resposta final com o **audit log** (`/agent/audit`) para saber quais tools rodaram de fato.
 
@@ -84,8 +84,8 @@ Perfil `small_local` (≤8B) só coloca **3 tools** no prompt (`prompt_builder.r
 cargo build -p mlx-ollama-daemon
 APP_AGENT_WORKSPACE=/g/TCC/agent-test-ws RUST_LOG=info ./target/debug/mlx-ollama-daemon.exe &
 cd agent-test-ws
-node runner.mjs "qwen2.5:7b-instruct-q4_K_M" hermes_inspired report-qwen25-hermes.json
-node analyze.mjs report-qwen25-hermes.json
+node runner.mjs "qwen2.5:7b-instruct-q4_K_M" internal report-qwen25-internal.json
+node analyze.mjs report-qwen25-internal.json
 node probe.mjs   # sondas de segurança/contexto
 ```
 

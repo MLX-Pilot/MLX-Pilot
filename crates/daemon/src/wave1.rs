@@ -248,6 +248,21 @@ pub async fn get_memory(
     Ok(Json(record))
 }
 
+fn apply_memory_update(record: &mut MemoryRecord, existing: MemoryRecord) {
+    record.id = existing.id;
+    record.created_at = existing.created_at;
+    if record.title == existing.title
+        && record.kind == existing.kind
+        && record.content == existing.content
+    {
+        record.embedding = existing.embedding;
+        record.embedding_dim = existing.embedding_dim;
+    } else {
+        record.embedding = None;
+        record.embedding_dim = 0;
+    }
+}
+
 pub async fn update_memory(
     State(state): State<AppState>,
     Path(id): Path<String>,
@@ -260,8 +275,7 @@ pub async fn update_memory(
         .await
         .map_err(internal)?
         .ok_or_else(|| not_found(format!("memory {id} not found")))?;
-    record.id = id;
-    record.created_at = existing.created_at;
+    apply_memory_update(&mut record, existing);
     state
         .agent_state
         .memory
@@ -354,6 +368,76 @@ pub async fn session_messages(
         .map(|(event_id, message)| MessageWithId { event_id, message })
         .collect();
     Ok(Json(out))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum TranscriptRole {
+    User,
+    Assistant,
+}
+
+#[derive(Deserialize)]
+pub struct AppendMessageRequest {
+    role: TranscriptRole,
+    content: String,
+    metrics: Option<std::collections::BTreeMap<String, f64>>,
+    #[serde(default)]
+    attachments: Vec<String>,
+    attachment_scope: Option<String>,
+    #[serde(default)]
+    interrupted: bool,
+}
+
+pub async fn session_append_message(
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(req): Json<AppendMessageRequest>,
+) -> ApiResult<Value> {
+    if req.content.trim().is_empty() && req.attachments.is_empty() {
+        return Err(bad_request("Message content is empty"));
+    }
+    if !req.attachments.is_empty() {
+        if !matches!(req.role, TranscriptRole::User) {
+            return Err(bad_request("Attachments require a user message"));
+        }
+        crate::uploads::check_ids(&state, &req.attachments, req.attachment_scope.as_deref())
+            .await
+            .map_err(|_| bad_request("Attachment unavailable in this conversation"))?;
+    }
+    state
+        .session_store
+        .get_meta(&id)
+        .await
+        .map_err(internal)?
+        .ok_or_else(|| not_found("Session not found"))?;
+    let message = match req.role {
+        TranscriptRole::User => {
+            let mut message = SessionMessage::user(req.content);
+            if !req.attachments.is_empty() {
+                message.metadata_json = Some(json!({
+                    "attachments": req.attachments, "attachment_scope": req.attachment_scope,
+                }));
+            }
+            message
+        }
+        TranscriptRole::Assistant => {
+            let mut message = SessionMessage::assistant(req.content);
+            if req.metrics.is_some() || req.interrupted {
+                message.metadata_json = Some(json!({
+                    "chat_metrics": req.metrics,
+                    "chat_interrupted": req.interrupted,
+                }));
+            }
+            message
+        }
+    };
+    state
+        .session_store
+        .append(&id, &message)
+        .await
+        .map_err(internal)?;
+    Ok(ok())
 }
 
 pub async fn session_set_flags(
@@ -813,6 +897,11 @@ then state which label is best and briefly why. Be concise.\n\n",
 
 /// POST /agent/memory/reindex — recompute embeddings for all records.
 pub async fn reindex_memory(State(state): State<AppState>) -> ApiResult<Value> {
+    state
+        .embedder
+        .activate(&state.agent_state.memory)
+        .await
+        .map_err(|error| ApiError::new(StatusCode::CONFLICT, error.to_string()))?;
     let count = state.agent_state.memory.reindex().await.map_err(internal)?;
     Ok(Json(json!({ "ok": true, "reindexed": count })))
 }
@@ -824,4 +913,33 @@ pub async fn memory_semantic_status(State(state): State<AppState>) -> Json<Value
         "semantic_active": memory.has_semantic(),
         "embedder": memory.embedder_name(),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memory_updates_ignore_client_vectors_and_invalidate_changed_text() {
+        let existing: MemoryRecord = serde_json::from_value(json!({
+            "id":"saved","session_id":"","title":"title","content":"text","kind":"note",
+            "created_at":Utc::now(),"embedding":[0.1,0.2],"embedding_dim":2
+        }))
+        .unwrap();
+        for field in ["pin_state", "title", "content", "kind"] {
+            let mut patch = serde_json::to_value(&existing).unwrap();
+            patch[field] = json!("changed");
+            patch["embedding"] = json!([9.9]);
+            patch["embedding_dim"] = json!(1);
+            let mut update = serde_json::from_value(patch).unwrap();
+            apply_memory_update(&mut update, existing.clone());
+            if field == "pin_state" {
+                assert_eq!(update.embedding, existing.embedding);
+                assert_eq!(update.embedding_dim, 2);
+            } else {
+                assert_eq!(update.embedding, None);
+                assert_eq!(update.embedding_dim, 0);
+            }
+        }
+    }
 }

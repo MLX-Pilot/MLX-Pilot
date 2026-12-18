@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -80,6 +80,10 @@ impl CatalogService {
             cancel_flags: Arc::new(RwLock::new(HashMap::new())),
             sequence: Arc::new(AtomicU64::new(1)),
         })
+    }
+
+    pub(crate) fn downloads_root(&self) -> &Path {
+        &self.cfg.downloads_root
     }
 
     pub fn list_sources(&self) -> Vec<CatalogSourceDescriptor> {
@@ -231,6 +235,7 @@ impl CatalogService {
             source: source.as_str().to_string(),
             model_id: model_id.to_string(),
             destination: destination.display().to_string(),
+            revision: None,
             status: DownloadStatus::Queued,
             created_at,
             started_at: None,
@@ -247,15 +252,12 @@ impl CatalogService {
             can_cancel: true,
         };
 
-        {
-            let mut jobs = self.jobs.write().await;
-            jobs.insert(job_id.clone(), job.clone());
-        }
-
         let cancel_flag = Arc::new(AtomicBool::new(false));
         {
+            let mut jobs = self.jobs.write().await;
             let mut flags = self.cancel_flags.write().await;
             flags.insert(job_id.clone(), cancel_flag.clone());
+            jobs.insert(job_id.clone(), job.clone());
         }
 
         let service = self.clone();
@@ -267,35 +269,24 @@ impl CatalogService {
     }
 
     pub async fn cancel_download(&self, job_id: &str) -> Result<DownloadJob, CatalogError> {
-        let job = self
-            .get_download(job_id)
-            .await
+        let mut jobs = self.jobs.write().await;
+        let job = jobs
+            .get_mut(job_id)
             .ok_or_else(|| CatalogError::NotFound(format!("download '{job_id}' nao encontrado")))?;
-
         if !job.can_cancel {
             return Err(CatalogError::BadRequest(
                 "download nao pode mais ser cancelado".to_string(),
             ));
         }
-
-        let cancel_flag = {
-            let flags = self.cancel_flags.read().await;
-            flags.get(job_id).cloned()
-        }
-        .ok_or_else(|| CatalogError::BadRequest("download nao esta ativo".to_string()))?;
-
-        cancel_flag.store(true, Ordering::Relaxed);
-
-        self.patch_job(job_id, |entry| {
-            entry.status = DownloadStatus::Cancelling;
-            entry.output = Some("cancelamento solicitado".to_string());
-            entry.can_cancel = false;
-        })
-        .await;
-
-        self.get_download(job_id)
-            .await
-            .ok_or_else(|| CatalogError::NotFound(format!("download '{job_id}' nao encontrado")))
+        let flags = self.cancel_flags.read().await;
+        let flag = flags
+            .get(job_id)
+            .ok_or_else(|| CatalogError::BadRequest("download nao esta ativo".to_string()))?;
+        flag.store(true, Ordering::Relaxed);
+        job.status = DownloadStatus::Cancelling;
+        job.output = Some("cancelamento solicitado".to_string());
+        job.can_cancel = false;
+        Ok(job.clone())
     }
 
     pub async fn list_downloads(&self) -> Vec<DownloadJob> {
@@ -312,10 +303,12 @@ impl CatalogService {
 
     async fn execute_download(&self, job_id: String, cancel_flag: Arc<AtomicBool>) {
         self.patch_job(&job_id, |job| {
-            job.status = DownloadStatus::Running;
-            job.started_at = Some(now_epoch_ms());
-            job.error = None;
-            job.output = Some("download em andamento".to_string());
+            if job.can_cancel {
+                job.status = DownloadStatus::Running;
+                job.started_at = Some(now_epoch_ms());
+                job.error = None;
+                job.output = Some("download em andamento".to_string());
+            }
         })
         .await;
 
@@ -362,7 +355,6 @@ impl CatalogService {
                 .await;
             }
             Err(CatalogError::Cancelled { details }) => {
-                let _ = tokio::fs::remove_dir_all(&destination).await;
                 self.patch_job(&job_id, |job| {
                     job.status = DownloadStatus::Cancelled;
                     job.finished_at = Some(now_epoch_ms());
@@ -390,18 +382,21 @@ impl CatalogService {
         allow_patterns: &[String],
         cancel_flag: Arc<AtomicBool>,
     ) -> Result<String, CatalogError> {
-        tokio::fs::create_dir_all(destination)
-            .await
+        check_cancelled(&cancel_flag)?;
+        let detail = self.fetch_hf_model_detail(model_id).await?;
+        let revision = detail.revision()?;
+        let root = self.cfg.source_download_dir(CatalogSource::HuggingFace);
+        let staging = tempfile::Builder::new()
+            .prefix(".download-")
+            .tempdir_in(root)
             .map_err(|source| CatalogError::Io {
-                context: format!("criando destino {}", destination.display()),
+                context: "criando pasta temporaria para o download".into(),
                 source,
             })?;
 
-        let detail = self.fetch_hf_model_detail(model_id).await?;
-
         let mut files = detail
             .siblings
-            .into_iter()
+            .iter()
             .filter(|entry| should_include_file(&entry.rfilename, allow_patterns))
             .collect::<Vec<_>>();
 
@@ -417,6 +412,7 @@ impl CatalogService {
         let bytes_total = files.iter().filter_map(|entry| entry.size).sum::<u64>();
 
         self.patch_job(job_id, |job| {
+            job.revision = Some(revision.to_string());
             job.total_files = total_files;
             job.bytes_total = bytes_total;
             job.progress_percent = 0.0;
@@ -431,20 +427,15 @@ impl CatalogService {
         let mut completed_files = 0_usize;
 
         for file in files {
-            if cancel_flag.load(Ordering::Relaxed) {
-                return Err(CatalogError::Cancelled {
-                    details: "cancelado pelo usuario".to_string(),
-                });
-            }
+            check_cancelled(&cancel_flag)?;
 
             self.patch_job(job_id, |job| {
                 job.current_file = Some(file.rfilename.clone());
-                job.status = DownloadStatus::Running;
             })
             .await;
 
-            let file_relative = file.rfilename.replace('\\', "/");
-            let target_file = destination.join(&file_relative);
+            let file_relative = safe_hf_file(&file.rfilename)?;
+            let target_file = staging.path().join(&file_relative);
             if let Some(parent) = target_file.parent() {
                 tokio::fs::create_dir_all(parent)
                     .await
@@ -457,7 +448,7 @@ impl CatalogService {
             let mut request = self
                 .http
                 .get(format!(
-                    "{base}/{}/resolve/main/{}?download=1",
+                    "{base}/{}/resolve/{revision}/{}?download=1",
                     encode_repo_id(model_id),
                     encode_file_path(&file_relative)
                 ))
@@ -484,23 +475,18 @@ impl CatalogService {
                 })?;
 
             let mut stream = response.bytes_stream();
-            let temp_file = target_file.with_extension("part");
-            let mut writer = tokio::fs::File::create(&temp_file)
+            let mut writer = tokio::fs::File::create_new(&target_file)
                 .await
                 .map_err(|source| CatalogError::Io {
-                    context: format!("criando arquivo temporario {}", temp_file.display()),
+                    context: format!("criando arquivo temporario {}", target_file.display()),
                     source,
                 })?;
 
             let mut last_update = Instant::now();
+            let before_file = downloaded_bytes;
 
             while let Some(next) = stream.next().await {
-                if cancel_flag.load(Ordering::Relaxed) {
-                    let _ = tokio::fs::remove_file(&temp_file).await;
-                    return Err(CatalogError::Cancelled {
-                        details: "cancelado pelo usuario".to_string(),
-                    });
-                }
+                check_cancelled(&cancel_flag)?;
 
                 let chunk = next.map_err(|error| {
                     CatalogError::Network(format!("falha no stream do arquivo: {error}"))
@@ -510,7 +496,7 @@ impl CatalogService {
                     .write_all(&chunk)
                     .await
                     .map_err(|source| CatalogError::Io {
-                        context: format!("escrevendo arquivo {}", temp_file.display()),
+                        context: format!("escrevendo arquivo {}", target_file.display()),
                         source,
                     })?;
 
@@ -534,21 +520,18 @@ impl CatalogService {
                 }
             }
 
+            if file
+                .size
+                .is_some_and(|size| size != downloaded_bytes - before_file)
+            {
+                return Err(CatalogError::Network(format!(
+                    "tamanho incorreto no download de {file_relative}"
+                )));
+            }
             writer.flush().await.map_err(|source| CatalogError::Io {
-                context: format!("flush arquivo {}", temp_file.display()),
+                context: format!("flush arquivo {}", target_file.display()),
                 source,
             })?;
-
-            tokio::fs::rename(&temp_file, &target_file)
-                .await
-                .map_err(|source| CatalogError::Io {
-                    context: format!(
-                        "movendo arquivo temporario {} para {}",
-                        temp_file.display(),
-                        target_file.display()
-                    ),
-                    source,
-                })?;
 
             completed_files = completed_files.saturating_add(1);
             let bytes_total_copy = bytes_total;
@@ -565,6 +548,28 @@ impl CatalogService {
             .await;
         }
 
+        let mut jobs = self.jobs.write().await;
+        check_cancelled(&cancel_flag)?;
+        // Publish one complete revision without merging with older, filtered downloads.
+        let destination = if destination.symlink_metadata().is_ok() {
+            let name = destination
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy();
+            destination.with_file_name(format!("{name}--{}--{job_id}", &revision[..12]))
+        } else {
+            destination.to_owned()
+        };
+        tokio::fs::rename(staging.path(), &destination)
+            .await
+            .map_err(|source| CatalogError::Io {
+                context: format!("publicando download em {}", destination.display()),
+                source,
+            })?;
+        if let Some(job) = jobs.get_mut(job_id) {
+            job.destination = destination.display().to_string();
+            job.can_cancel = false;
+        }
         Ok(format!("download concluido em {}", destination.display()))
     }
 
@@ -644,6 +649,8 @@ pub struct DownloadJob {
     pub source: String,
     pub model_id: String,
     pub destination: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<String>,
     pub status: DownloadStatus,
     pub created_at: u128,
     pub started_at: Option<u128>,
@@ -720,8 +727,45 @@ struct HfModelSearchItem {
 
 #[derive(Debug, Deserialize)]
 struct HfModelDetail {
+    sha: Option<String>,
     #[serde(default)]
     siblings: Vec<HfSibling>,
+}
+
+impl HfModelDetail {
+    fn revision(&self) -> Result<&str, CatalogError> {
+        self.sha
+            .as_deref()
+            .filter(|sha| sha.len() == 40 && sha.bytes().all(|byte| byte.is_ascii_hexdigit()))
+            .ok_or_else(|| {
+                CatalogError::Unavailable("revisao invalida no catalogo Hugging Face".into())
+            })
+    }
+}
+
+fn safe_hf_file(name: &str) -> Result<String, CatalogError> {
+    let path = name.replace('\\', "/");
+    if path
+        .split('/')
+        .any(|part| part.is_empty() || part.ends_with(['.', ' ']) || part.contains(':'))
+        || !Path::new(&path)
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+    {
+        return Err(CatalogError::BadRequest(
+            "caminho invalido no catalogo Hugging Face".into(),
+        ));
+    }
+    Ok(path)
+}
+
+fn check_cancelled(flag: &AtomicBool) -> Result<(), CatalogError> {
+    if flag.load(Ordering::Relaxed) {
+        return Err(CatalogError::Cancelled {
+            details: "cancelado pelo usuario".into(),
+        });
+    }
+    Ok(())
 }
 
 #[derive(Debug, Deserialize)]
@@ -902,6 +946,104 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn hf_download_pins_revision_and_preserves_existing_snapshot() {
+        const SHA: &str = "a123456789012345678901234567890123456789";
+        let root = tempfile::tempdir().unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let application = axum::Router::new()
+            .route(
+                "/api/models/acme/model",
+                axum::routing::get(|| async {
+                    axum::Json(serde_json::json!({
+                        "sha": SHA,
+                        "siblings": [
+                            {"rfilename":"tokenizer/chat_template.jinja", "size":3},
+                            {"rfilename":"unused.gguf"}
+                        ]
+                    }))
+                }),
+            )
+            .route(
+                &format!("/acme/model/resolve/{SHA}/tokenizer/chat_template.jinja"),
+                axum::routing::get(|| async { "new" }),
+            );
+        let server = tokio::spawn(async move { axum::serve(listener, application).await.unwrap() });
+        let service = CatalogService::new(CatalogConfig {
+            hf_api_base: format!("http://{address}"),
+            downloads_root: root.path().to_owned(),
+            ..test_service().cfg
+        })
+        .unwrap();
+        let old = root
+            .path()
+            .join(format!("huggingface--{}", sanitize_model_id("acme/model")));
+        std::fs::create_dir(&old).unwrap();
+        std::fs::write(old.join("old.gguf"), "keep").unwrap();
+        let job = service
+            .create_download(CreateDownloadRequest {
+                source: "huggingface".into(),
+                model_id: "acme/model".into(),
+                allow_patterns: vec!["tokenizer/*".into()],
+            })
+            .await
+            .unwrap();
+        let completed = tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                let job = service.get_download(&job.id).await.unwrap();
+                if !job.can_cancel {
+                    let terminal = matches!(
+                        job.status,
+                        DownloadStatus::Completed | DownloadStatus::Failed
+                    );
+                    if terminal {
+                        break job;
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        })
+        .await
+        .unwrap();
+        server.abort();
+        assert_eq!(
+            completed.status,
+            DownloadStatus::Completed,
+            "{:?}",
+            completed.error
+        );
+        assert_eq!(completed.revision.as_deref(), Some(SHA));
+        let dest = PathBuf::from(completed.destination);
+        assert_ne!(dest, old);
+        assert_eq!(
+            std::fs::read_to_string(old.join("old.gguf")).unwrap(),
+            "keep"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dest.join("tokenizer/chat_template.jinja")).unwrap(),
+            "new"
+        );
+        assert!(!dest.join("unused.gguf").exists());
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn invalid_hub_metadata_cannot_escape_staging_or_use_main() {
+        for path in [
+            "../model.gguf",
+            "a/.. /model.gguf",
+            "C:/model.gguf",
+            "//model.gguf",
+        ] {
+            assert!(safe_hf_file(path).is_err());
+        }
+        for payload in [r#"{}"#, r#"{"sha":"main"}"#, r#"{"sha":"../main"}"#] {
+            let detail: HfModelDetail = serde_json::from_str(payload).unwrap();
+            assert!(detail.revision().is_err());
+        }
+    }
+
+    #[tokio::test]
     async fn cancelling_job_disables_repeated_cancellation() {
         let service = test_service();
         let job_id = "dl-test-cancel".to_string();
@@ -914,6 +1056,7 @@ mod tests {
                 source: HF_SOURCE_ID.to_string(),
                 model_id: "acme/model".to_string(),
                 destination: "unused".to_string(),
+                revision: None,
                 status: DownloadStatus::Running,
                 created_at: 1,
                 started_at: Some(1),

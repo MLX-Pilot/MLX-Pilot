@@ -20,7 +20,7 @@ Construir a primeira linha funcional do MLX-Pilot: base Rust, inferencia local c
 
 - Provider MLX com listagem de modelos locais e inferencia.
 - Daemon HTTP com configuracao por variaveis de ambiente.
-- Rotas para chat, catalogo, healthcheck e integracao inicial com OpenClaw.
+- Rotas para chat, catalogo, healthcheck e integração inicial com um agente externo.
 - Streaming de chat e parsing de metricas para observabilidade basica.
 
 #### Catalogo e descoberta
@@ -50,15 +50,15 @@ Construir a primeira linha funcional do MLX-Pilot: base Rust, inferencia local c
 
 ### Objetivo
 
-Expandir o prototipo para uma entrega incremental mais robusta, com OpenClaw melhor integrado, multi-provider local, busca web, historico de conversas, hub de configuracoes, onboarding/diagnosticos de providers, gerenciamento de modelos instalados e uma UX desktop mais madura.
+Expandir o prototipo para uma entrega incremental mais robusta, com melhor integração do agente externo, multi-provider local, busca web, historico de conversas, hub de configuracoes, onboarding/diagnosticos de providers, gerenciamento de modelos instalados e uma UX desktop mais madura.
 
 ### O que entrou
 
-#### OpenClaw mais completo
+#### Integração do agente externo
 
-- Logs em tempo real e chat nativo no OpenClaw.
+- Logs em tempo real e chat nativo no agente externo.
 - Runtime controls e observabilidade persistente.
-- Suporte a provider Ollama dentro do fluxo OpenClaw.
+- Suporte ao Ollama no fluxo do agente externo.
 - Melhorias de compatibilidade, defaults e sincronizacao de estado do runtime.
 
 #### Multi-provider local
@@ -77,7 +77,7 @@ Expandir o prototipo para uma entrega incremental mais robusta, com OpenClaw mel
 
 #### Configuracao, diagnostico e operacao
 
-- Hub de configuracoes para OpenClaw, NanoBot e secrets.
+- Configuração dos agentes externos e das credenciais.
 - Endpoints e telas para onboarding, install-state e diagnosticos dos providers.
 - Sincronizacao de variaveis de ambiente, secrets e estado operacional do app.
 - Correcoes de readiness, compatibilidade e operacao local no desktop.
@@ -99,7 +99,7 @@ Expandir o prototipo para uma entrega incremental mais robusta, com OpenClaw mel
 ### Como foi feito
 
 - A Sprint 2 foi construida em camadas: primeiro ampliando o backend/runtime, depois adicionando UI e configuracoes, e por fim consolidando a integracao entre esses blocos.
-- OpenClaw, NanoBot, Ollama e llama.cpp foram sendo encaixados no mesmo fluxo local por meio de configuracoes, diagnosticos e roteamento dinamico.
+- Os dois agentes externos, Ollama e llama.cpp foram sendo encaixados no mesmo fluxo local por meio de configuracoes, diagnosticos e roteamento dinamico.
 - A interface desktop deixou de ser apenas uma casca funcional e passou a incorporar estados de onboarding, feedback, visualizacao de runtime e gerenciamento de modelos.
 - Os blocos de agent foram introduzidos em paralelo, mas conectados ao mesmo backend e ao mesmo produto desktop para evitar duplicacao de infraestrutura.
 
@@ -162,9 +162,9 @@ Consolidar o agente local como uma camada funcional de automacao: agent core, fe
 
 #### Runtime nativo de agentes
 
-- Fundacoes do runtime Hermes/native agent.
+- Base do agente interno do MLX-Pilot.
 - Novos modulos de capacidade, memoria, state store, recall de sessoes e catalogo de tools.
-- Endurecimento de execucao local, runtime doctor, backend health checks e remocao dos artefatos legados de OpenClaw.
+- Endurecimento de execucao local, runtime doctor, backend health checks e remoção dos artefatos da primeira integração com um agente externo.
 - Ajustes nos providers MLX, Ollama, llama.cpp e HTTP para roteamento local mais uniforme.
 
 #### Tools, skills e operacao
@@ -248,7 +248,7 @@ Iniciar a evolucao pos-MVP: canais oficiais, release gate final, empacotamento m
 
 - `README_DEV.md` para orientacao de desenvolvimento.
 - Revisoes de arquitetura, runtime hardening, runtime doctor e assimilacao de ecossistemas locais.
-- Documentos de integracao Hermes, matriz de paridade de tools e relatorios de release gate.
+- Documentação da arquitetura do agente, matriz de paridade de ferramentas e relatórios de release gate.
 - Adaptador TypeScript unificado para providers externos.
 
 ### Como foi feito

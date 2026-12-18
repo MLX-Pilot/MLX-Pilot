@@ -13,7 +13,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   const DAEMON_READY_EVENT = 'mlx-pilot-daemon-ready';
   const API_DEFAULT_TIMEOUT_MS = 8000;
   const API_SLOW_TIMEOUT_MS = 20000;
-  const MIN_SPLASH_MS = 480;
   const MODEL_CACHE_KEY = 'mlxPilotModelCache';
   const CURRENT_MODEL_KEY = 'mlxPilotCurrentModel';
 
@@ -64,6 +63,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     { value: 'ollama', label: 'Ollama (local)' },
     { value: 'mlx', label: 'MLX (local)' },
     { value: 'llamacpp', label: 'llama.cpp (local)' },
+    { value: 'strata', label: 'Strata (local)' },
     { value: 'openai', label: 'OpenAI' },
     { value: 'anthropic', label: 'Anthropic' },
     { value: 'openrouter', label: 'OpenRouter' },
@@ -100,6 +100,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     models: Array.isArray(cachedModels) ? cachedModels : [],
     modelsLoaded: Array.isArray(cachedModels) && cachedModels.length > 0,
     modelsLoading: false,
+    modelLoadError: '',
     modelsStale: true,
     modelsPromise: null,
     currentModel: cachedCurrentModel || null,
@@ -109,6 +110,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     webSearchEnabled: false,
     airllmEnabled: false,
     healthOk: false,
+    healthBackends: [],
     provider: '',
     runtimeStartup: null,
     daemonConfig: null,
@@ -213,12 +215,12 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function stripModelDecoration(value) {
     return String(value || '')
       .trim()
-      .replace(/\s+\[(Ollama|MLX|llama\.cpp)\]$/i, '')
+      .replace(/\s+\[(Ollama|MLX|llama\.cpp|Strata)\]$/i, '')
       .trim();
   }
 
   function humanizeModelLabel(value) {
-    return stripModelDecoration(value).replace(/^(ollama|mlx|llama)::/i, '').trim();
+    return stripModelDecoration(value).replace(/^(ollama|mlx|llama|strata)::/i, '').trim();
   }
 
   function normalizeProviderId(provider) {
@@ -246,6 +248,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       || normalized === 'ollama'
       || normalized === 'mlx'
       || normalized === 'llamacpp'
+      || normalized === 'strata'
       || normalized === 'local'
       || normalized === 'auto';
   }
@@ -267,26 +270,33 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function providerPrefix(provider) {
     const normalized = String(provider || '').trim().toLowerCase();
     if (normalized.includes('ollama')) return 'ollama::';
+    if (normalized === 'mlx-pilot') return '';
     if (normalized === 'mlx' || normalized.includes('mlx')) return 'mlx::';
     if (normalized.includes('llama')) return 'llama::';
+    if (normalized === 'strata') return 'strata::';
     return '';
   }
 
   function inferModelProvider(modelId, fallback = '') {
     const raw = String(modelId || '').trim().toLowerCase();
-    const fallbackPrefix = providerPrefix(fallback);
-    if (raw.startsWith('ollama::') || fallbackPrefix === 'ollama::') return 'ollama';
-    if (raw.startsWith('mlx::') || fallbackPrefix === 'mlx::') return 'mlx';
-    if (raw.startsWith('llama::') || fallbackPrefix === 'llama::') return 'llamacpp';
-    return fallback || state.agentConfig?.provider || state.provider || 'configured';
+    const prefix = /^(ollama|mlx|llama|strata)::/.exec(raw)?.[1]
+      || providerPrefix(fallback || state.models.find(model => model.id === modelId)?.provider).slice(0, -2);
+    return normalizeProviderId(prefix) || fallback || state.agentConfig?.provider || state.provider || 'configured';
   }
 
   function resolveModelId(candidate, provider = '') {
     const raw = stripModelDecoration(candidate);
     if (!raw) return '';
 
-    const exact = state.models.find(model =>
+    const prefix = providerPrefix(provider);
+    if (prefix === 'strata::' && !raw.includes('::')) return `${prefix}${raw}`;
+
+    const candidates = prefix && !raw.includes('::')
+      ? state.models.filter(model => providerPrefix(model.provider) === prefix || model.id.startsWith(prefix))
+      : state.models;
+    const exact = candidates.find(model =>
       model.id === raw
+      || (raw.includes('::') && providerPrefix(model.provider) + model.id === raw)
       || model.name === raw
       || stripModelDecoration(model.id) === raw
       || stripModelDecoration(model.name) === raw
@@ -294,11 +304,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (exact) return exact.id;
 
     if (!raw.includes('::')) {
-      const suffixMatch = state.models.find(model => model.id.endsWith(`::${raw}`));
+      const suffixMatch = candidates.find(model => model.id.endsWith(`::${raw}`));
       if (suffixMatch) return suffixMatch.id;
     }
 
-    const prefix = providerPrefix(provider);
     if (prefix && !raw.startsWith(prefix) && !raw.includes('::') && !raw.includes('/') && !raw.includes('\\')) {
       return `${prefix}${raw}`;
     }
@@ -306,8 +315,13 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     return raw;
   }
 
+  function resolveChatModelId(id) {
+    return state.models.some(model => model.id === id) ? id : resolveModelId(id, state.agentConfig?.provider);
+  }
+
   function activeModelId() {
-    return resolveModelId(state.currentModel || state.agentConfig?.model_id || '', state.agentConfig?.provider);
+    return state.currentModel ? resolveChatModelId(state.currentModel)
+      : resolveModelId(state.agentConfig?.model_id, state.agentConfig?.provider);
   }
 
   function activeAgentModelId() {
@@ -328,11 +342,12 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
     const explicit = String(model.agent_tool_mode || '').trim().toLowerCase();
     if (explicit) return explicit;
+    if (model.is_available === false) return 'unknown';
 
     const provider = String(model.provider || inferModelProvider(model.id, '')).trim().toLowerCase();
     const label = `${model.id || ''} ${model.name || ''}`.toLowerCase();
     if (provider !== 'ollama') return 'chat_only';
-    if (/(embed|embedding|nomic-embed|mxbai-embed|qwen3-vl|vision|-vl\b)/.test(label)) return 'chat_only';
+    if (/(embed|embedding|nomic-embed|mxbai-embed)/.test(label)) return 'chat_only';
     if (/(deepseek-r1|dolphin3|dolphin-mixtral|mythomax)/.test(label)) return 'chat_only';
     if (/(llama3\.1|qwen2\.5|qwen2\.5-coder|qwen3:8b|qwen3:14b|qwen3\.5:9b)/.test(label)) return 'tool_ready';
     return 'unknown';
@@ -512,10 +527,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
               </div>
               <div class="config-field">
                 <label>Runtime</label>
-                <select class="input" data-field="runtime_variant">
-                  <option value="classic"${draft.runtime_variant === 'classic' ? ' selected' : ''}>classic</option>
-                  <option value="hermes_inspired"${draft.runtime_variant === 'hermes_inspired' ? ' selected' : ''}>hermes_inspired</option>
-                </select>
+                <select class="input" data-field="runtime_variant"></select>
               </div>
               <div class="config-field" style="grid-column:1 / -1">
                 <label>Description</label>
@@ -523,6 +535,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
               </div>
             </div>
           </div>`;
+        const runtime = row.querySelector('[data-field="runtime_variant"]');
+        runtime.add(new Option(appText('Classic'), 'classic', false, draft.runtime_variant === 'classic'));
+        runtime.add(new Option(appText('MLX-Pilot Agent'), 'internal', false, draft.runtime_variant === 'internal'));
+        runtime.add(new Option(appText('Step-by-step planning (OODA)'), 'ooda', false, draft.runtime_variant === 'ooda'));
         list.appendChild(row);
         row.querySelectorAll('[data-field]').forEach((input) => {
           input.addEventListener('input', () => syncProviderProfileRow(row));
@@ -676,7 +692,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const providerId = normalizeProviderId(state.agentConfig?.provider);
     const selectedProfileId = String(state.agentConfig?.provider_profile_id || '').trim();
     const matched =
-      options.find((option) => option.profileId && option.profileId === selectedProfileId)
+      options.find((option) => option.provider === providerId && option.profileId && option.profileId === selectedProfileId)
       || options.find((option) => option.provider === providerId);
     return matched?.value || AGENT_LOCAL_PROVIDER_CHOICE;
   }
@@ -742,8 +758,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   function capabilityBadge(mode) {
-    if (mode === 'tool_ready') return { label: 'Tool-ready', tone: 'tool-ready' };
-    if (mode === 'chat_only') return { label: 'Chat-only', tone: 'chat-only' };
+    if (mode === 'tool_ready') return { label: appText('Tool-ready'), tone: 'tool-ready' };
+    if (mode === 'chat_only') return { label: appText('Chat-only'), tone: 'chat-only' };
     return { label: appText('Check compatibility'), tone: 'unknown' };
   }
 
@@ -754,11 +770,12 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (inferredProvider === 'ollama') return raw.replace(/^ollama::/i, '');
     if (inferredProvider === 'mlx') return raw.replace(/^mlx::/i, '');
     if (inferredProvider === 'llamacpp') return raw.replace(/^llama::/i, '');
+    if (inferredProvider === 'strata') return raw.replace(/^strata::/i, '');
     return raw;
   }
 
   async function persistAgentModelSelection(modelId) {
-    const resolvedId = resolveModelId(modelId, state.agentConfig?.provider);
+    const resolvedId = resolveChatModelId(modelId);
     if (!resolvedId) return false;
 
     const model = state.models.find(entry => entry.id === resolvedId);
@@ -826,80 +843,110 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const { timeoutMs = inferredTimeoutMs, headers: requestHeaders = {}, ...fetchOpts } = opts;
     const headers = { ...requestHeaders };
 
-    if (fetchOpts.body != null && !Object.keys(headers).some(key => key.toLowerCase() === 'content-type')) {
+    // OCR can inspect a private draft before the user has chosen to upload it.
+    if (path === '/vision/ocr') {
+      const endpoint = URL.canParse(url) ? new URL(url) : null;
+      if (!endpoint || !['http:', 'https:'].includes(endpoint.protocol) ||
+          !/^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/.test(endpoint.hostname) ||
+          endpoint.username || endpoint.password || endpoint.search || endpoint.hash || endpoint.pathname !== path) {
+        throw new Error(appText('Text extraction requires a local daemon. Your image was not sent.'));
+      }
+      fetchOpts.redirect = 'error';
+    }
+
+    if (fetchOpts.body != null && !(fetchOpts.body instanceof FormData) && !Object.keys(headers).some(key => key.toLowerCase() === 'content-type')) {
       headers['Content-Type'] = 'application/json';
     }
 
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    const cancel = () => controller.abort();
+    if (opts.signal?.aborted) cancel();
+    opts.signal?.addEventListener('abort', cancel, { once: true });
 
-    let res;
     try {
-      res = await fetch(url, {
+      const res = await fetch(url, {
         ...fetchOpts,
         headers,
         signal: controller.signal,
       });
+      if (res.status === 204 || res.status === 205) return null;
+      if (!res.ok) {
+        let msg = `HTTP ${res.status}`;
+        try {
+          const body = await res.json();
+          if (body.error || body.message) {
+            const code = body.error_code ? `${body.error_code}: ` : '';
+            const main = body.error || body.message;
+            const details = typeof body.details === 'string'
+              ? body.details
+              : body.details ? JSON.stringify(body.details) : '';
+            msg = details && details !== main ? `${code}${main}: ${details}` : `${code}${main}`;
+          }
+        } catch (error) {
+          if (error?.name === 'AbortError') throw error;
+        }
+        throw new Error(msg);
+      }
+      const text = await res.text();
+      if (!text) return null;
+      try { return JSON.parse(text); } catch { return { message: text }; }
     } catch (error) {
-      if (error?.name === 'AbortError') {
+      if (error?.name === 'AbortError' && !opts.signal?.aborted) {
         throw new Error(appText`Timed out accessing ${path}`);
       }
       throw error;
     } finally {
       clearTimeout(timeoutId);
+      opts.signal?.removeEventListener('abort', cancel);
     }
 
-    if (res.status === 204 || res.status === 205) return null;
-    if (!res.ok) {
-      let msg = `HTTP ${res.status}`;
-      try {
-        const body = await res.json();
-        if (body.error || body.message) {
-          const code = body.error_code ? `${body.error_code}: ` : '';
-          const main = body.error || body.message;
-          const details = typeof body.details === 'string'
-            ? body.details
-            : body.details
-              ? JSON.stringify(body.details)
-              : '';
-          msg = details && details !== main
-            ? `${code}${main}: ${details}`
-            : `${code}${main}`;
-        }
-      } catch { /* ok */ }
-      throw new Error(msg);
-    }
-    const text = await res.text();
-    if (!text) return null;
-    try { return JSON.parse(text); } catch { return { message: text }; }
   }
 
   // -- Splash -------------------------------------------------
   const splash = document.getElementById('splash');
   const appEl = document.getElementById('app');
-  const splashStartedAt = performance.now();
-
   function revealApp() {
-    const remaining = Math.max(0, MIN_SPLASH_MS - (performance.now() - splashStartedAt));
-    setTimeout(() => {
-      if (!splash || !appEl) return;
-      splash.classList.add('fade-out');
-      appEl.classList.remove('hidden');
-      setTimeout(() => { splash.style.display = 'none'; }, 450);
-    }, remaining);
+    if (!splash || !appEl) return;
+    splash.hidden = true;
+    appEl.classList.remove('hidden');
   }
 
   function runtimeProviderStatus(modelId, fallbackProvider = '') {
     const provider = inferModelProvider(modelId, fallbackProvider);
     const normalized = provider === 'llama' || provider === 'llama.cpp' ? 'llamacpp' : provider;
-    return state.runtimeStartup?.providers?.find(entry => entry.provider === normalized) || null;
+    const snapshot = state.runtimeStartup?.providers;
+    const providers = Array.isArray(snapshot) ? snapshot : state.healthBackends;
+    return providers.find(entry => entry?.provider === normalized) || null;
+  }
+
+  function updateSelectedRuntimeStatus() {
+    const agent = isAgentPanelActive();
+    const model = agent ? activeAgentModelId() : activeModelId();
+    const runtime = model ? runtimeProviderStatus(model, agent ? state.agentConfig?.provider : '') : null;
+    renderRuntimeNotice(runtime);
+    const readiness = runtime?.ready ? appText('Ready')
+      : runtime?.phase === 'idle' ? appText('On demand')
+      : providerPending(runtime) ? appText('Starting') : appText('Not ready');
+    const description = runtime ? `${startupProviderLabel(runtime.provider)} · ${readiness}` : '';
+    const status = document.getElementById('selected-runtime-status');
+    const trigger = document.getElementById('model-trigger');
+    if (status && status.textContent !== description) status.textContent = description;
+    const runtimeButton = document.getElementById('welcome-runtime');
+    if (runtimeButton && !agent) {
+      runtimeButton.hidden = false;
+      runtimeButton.textContent = description || (model ? currentModelLabel() : appText('Select a model'));
+      runtimeButton.dataset.ready = String(!!runtime?.ready);
+    }
+    if (trigger) trigger.title = [description, runtime?.error].filter(Boolean).join(' — ');
+    return description;
   }
 
   function ensureRuntimeReadyForModel(modelId, fallbackProvider = '') {
     const provider = inferModelProvider(modelId, fallbackProvider);
     if (!isLocalProvider(provider)) return;
     const runtime = runtimeProviderStatus(modelId, fallbackProvider);
-    if (!runtime || runtime.ready) return;
+    if (!runtime || runtime.ready || runtime.phase === 'idle') return;
     const cause = runtime.error || runtime.message || appText('local provider unavailable');
     throw new Error(appText`${startupProviderLabel(runtime.provider)} is not ready: ${cause}`);
   }
@@ -909,12 +956,15 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       ollama: 'Ollama',
       llamacpp: 'llama.cpp',
       mlx: 'MLX',
+      strata: 'Strata',
     }[provider] || provider;
   }
 
   function renderStartupStatus(snapshot) {
     if (!snapshot) return;
     state.runtimeStartup = snapshot;
+    state.healthOk = snapshot.ready === true || ['ready', 'idle', 'install_required', 'cancelled'].includes(snapshot.phase);
+    updateStatusBadge(state.healthOk, snapshot.degraded && snapshot.phase !== 'offline' ? 'degraded' : snapshot.phase);
     const message = document.getElementById('startup-message');
     const meta = document.getElementById('startup-meta');
     const progress = document.getElementById('startup-progress');
@@ -955,20 +1005,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         </span>
       `).join('');
     }
-    const open = document.getElementById('startup-open');
-    if (open) open.hidden = !runtimePending(snapshot);
-    const notice = document.getElementById('runtime-notice');
-    if (notice) {
-      const preparing = runtimePending(snapshot);
-      const failures = (snapshot.providers || []).filter(p => p.applicable !== false && !p.ready && p.error);
-      notice.hidden = !preparing && !failures.length;
-      const text = document.getElementById('runtime-notice-text');
-      if (text) text.textContent = preparing
-        ? `${appText('Preparing local runtimes')} · ${snapshot.message || snapshot.phase}${determinate ? ` · ${Math.round(percent)}%` : ''}. ${appText('Chat becomes available for each model when its runtime is ready.')}`
-        : failures.map(p => `${startupProviderLabel(p.provider)}: ${p.error}`).join(' · ');
-      const resume = document.getElementById('runtime-retry');
-      if (resume) resume.hidden = preparing || !failures.length;
-    }
     if (cancel) cancel.hidden = !snapshot.can_cancel;
     if (retry) retry.hidden = !['failed', 'cancelled', 'degraded'].includes(snapshot.phase);
     if (technical) {
@@ -981,32 +1017,63 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     }
   }
 
+  function renderRuntimeNotice(runtime) {
+    const snapshot = state.runtimeStartup;
+    if (!snapshot) return;
+    const notice = document.getElementById('runtime-notice');
+    const offline = snapshot.phase === 'offline';
+    const preparing = providerPending(runtime);
+    const install = runtime?.phase === 'install_required';
+    const failure = runtime?.applicable !== false && !runtime?.ready && (runtime?.error || install || ['failed', 'cancelled'].includes(runtime?.phase));
+    notice.hidden = !offline && !preparing && !failure;
+    document.getElementById('runtime-diagnostics').hidden = !failure;
+    setText('runtime-affected', failure ? [appText('Not ready'), startupProviderLabel(runtime.provider)].join(' · ') : '');
+    setText('runtime-notice-text', failure ? runtime.error || runtime.message : '');
+    const percent = runtime?.provider === 'ollama' ? snapshot.progress_percent : null;
+    setText('runtime-progress', offline ? snapshot.message : preparing
+      ? `${appText('Preparing local runtimes')} · ${runtime.message || snapshot.message || runtime.phase}${Number.isFinite(percent) ? ` · ${Math.round(percent)}%` : ''}`
+      : '');
+    const action = document.getElementById('runtime-retry');
+    action.hidden = preparing && !snapshot.can_cancel;
+    action.dataset.provider = runtime?.provider || '';
+    action.dataset.runtimeAction = preparing ? 'cancel' : install ? 'install' : 'retry';
+    action.textContent = preparing ? appText('Cancel') : install ? appText('Install Ollama') : appText('Retry');
+  }
+
   let startupSkipped = false;
   let runtimePoll = null;
-  const runtimePending = snapshot => (snapshot?.providers || []).some(provider =>
-    provider.applicable !== false && ['checking', 'downloading', 'installing', 'updating', 'starting', 'validating'].includes(provider.phase));
+  const providerPending = provider => provider?.applicable !== false
+    && ['checking', 'downloading', 'installing', 'updating', 'starting', 'validating'].includes(provider?.phase);
+  const runtimePending = snapshot => snapshot?.providers?.some(providerPending);
 
   document.getElementById('startup-open')?.addEventListener('click', () => {
     startupSkipped = true;
+    revealApp();
   });
 
-  function monitorRuntimePreparation(force = false) {
-    if (runtimePoll || (!force && !runtimePending(state.runtimeStartup))) return;
+  function monitorRuntimePreparation() {
+    if (runtimePoll || !runtimePending(state.runtimeStartup)) return;
     let polling = false;
+    let failures = 0;
     runtimePoll = setInterval(async () => {
       if (polling) return;
       polling = true;
       try {
         const snapshot = await api('/runtime/startup', { timeoutMs: 5000 });
         renderStartupStatus(snapshot);
-        updateStatusBadge(snapshot.phase === 'ready', snapshot.degraded ? 'degraded' : snapshot.phase);
+        failures = 0;
         if (!runtimePending(snapshot)) {
           clearInterval(runtimePoll);
           runtimePoll = null;
           await loadModels({ force: true });
+          if (state.activeDiscoverTab === 'engines') void loadEngines();
         }
       } catch (error) {
         pushConsoleEntry('warn', 'startup', error.message);
+        if (++failures >= 4) {
+          clearInterval(runtimePoll);
+          runtimePoll = null;
+        }
       } finally {
         polling = false;
       }
@@ -1044,32 +1111,60 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     }
   }
 
-  document.getElementById('startup-cancel')?.addEventListener('click', async () => {
+  async function requestRuntime(button, runtime, action) {
+    if (!runtime || button.disabled) return;
+    const provider = runtime.provider;
+    const install = action === 'install';
+    if (install) {
+      const details = [appText('Install Ollama?'), runtime.install_version,
+        runtime.install_size_bytes ? fmtBytes(runtime.install_size_bytes) : appText('Download size unavailable'), runtime.install_path];
+      if (provider !== 'ollama' || runtime.phase !== 'install_required' || !confirm(details.filter(Boolean).join('\n'))) return;
+    }
+    button.disabled = true;
     try {
-      renderStartupStatus(await api('/runtime/startup/cancel', { method: 'POST' }));
+      const snapshot = await api('/runtime/startup/' + (action === 'cancel' ? 'cancel' : 'retry'), {
+        method: 'POST', body: JSON.stringify(install ? { provider, install } : { provider }),
+      });
+      renderStartupStatus(snapshot);
+      monitorRuntimePreparation();
+      if (!runtimePending(snapshot)) await loadModels({ force: true });
+      if (state.activeDiscoverTab === 'engines') await loadEngines();
     } catch (error) {
       pushConsoleEntry('error', 'startup', error.message);
+      alert(error.message);
+    } finally {
+      button.disabled = false;
     }
+  }
+
+  document.getElementById('startup-cancel')?.addEventListener('click', event => {
+    void requestRuntime(event.currentTarget, state.runtimeStartup?.providers?.find(providerPending), 'cancel');
   });
 
-  document.getElementById('runtime-retry')?.addEventListener('click', () => {
-    document.getElementById('startup-retry')?.click();
+  document.getElementById('runtime-retry')?.addEventListener('click', async event => {
+    const button = event.currentTarget;
+    if (state.runtimeStartup?.phase === 'offline') {
+      button.disabled = true;
+      try { await bootSequence(); } finally { button.disabled = false; }
+      return;
+    }
+    const runtime = state.runtimeStartup?.providers?.find(p => p.provider === button.dataset.provider);
+    await requestRuntime(button, runtime, button.dataset.runtimeAction);
   });
 
-  document.getElementById('startup-retry')?.addEventListener('click', async () => {
-    const retry = document.getElementById('startup-retry');
-    if (retry) retry.hidden = true;
+  document.getElementById('startup-retry')?.addEventListener('click', event => {
+    const failed = state.runtimeStartup?.providers?.find(p => p.applicable !== false && !p.ready && p.error);
+    void requestRuntime(event.currentTarget, failed, 'retry');
+  });
+
+  async function refreshRuntimeStatus() {
     try {
-      renderStartupStatus(await api('/runtime/startup/retry', { method: 'POST' }));
-      startupSkipped = false;
-      const snapshot = await waitForRuntimeStartup();
-      monitorRuntimePreparation(true);
-      updateStatusBadge(snapshot?.phase === 'ready', snapshot?.degraded ? 'degraded' : snapshot?.phase);
-      if (snapshot?.app_ready) revealApp();
+      renderStartupStatus(await api('/runtime/startup', { timeoutMs: 5000 }));
+      monitorRuntimePreparation();
     } catch (error) {
-      pushConsoleEntry('error', 'startup', error.message);
+      pushConsoleEntry('warn', 'startup', error.message);
     }
-  });
+  }
 
   function updateSidebarDaemonUrl(label) {
     const sidebarUrl = document.getElementById('sidebar-daemon-url');
@@ -1095,8 +1190,17 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     dot.classList.toggle('offline', !online);
   }
 
+  const chatSidebar = document.getElementById('chat-sidebar');
+  const compactChat = window.matchMedia?.('(max-width: 840px)');
+  function syncChatSidebar() {
+    chatSidebar.toggleAttribute('popover', !!compactChat?.matches);
+  }
+  compactChat?.addEventListener('change', syncChatSidebar);
+  syncChatSidebar();
+
   function syncShellLayout(target) {
     if (!appEl) return;
+    if (chatSidebar.hasAttribute('popover')) chatSidebar.hidePopover?.();
     appEl.dataset.activePanel = target;
     appEl.classList.toggle('chat-sidebar-visible', target === 'chat');
   }
@@ -1117,7 +1221,9 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const normalizedId = resolveModelId(modelId, provider);
     if (!normalizedId) return;
 
-    const displayName = humanizeModelLabel(modelId) || normalizedId;
+    const cached = readJsonStorage(MODEL_CACHE_KEY, []);
+    const previous = Array.isArray(cached) ? cached.find(model => model.id === normalizedId) : null;
+    const displayName = previous?.name || humanizeModelLabel(modelId) || normalizedId;
 
     if (state.models.some(model => model.id === normalizedId)) return;
 
@@ -1136,6 +1242,464 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     ];
   }
 
+  const agentActions = document.querySelector('.chat-input-actions').cloneNode(true);
+  agentActions.querySelectorAll('[id]').forEach(el => { el.id = 'agent-' + el.id; });
+  agentActions.querySelectorAll('[aria-controls]').forEach(el => {
+    el.setAttribute('aria-controls', 'agent-' + el.getAttribute('aria-controls'));
+  });
+  agentActions.querySelector('#agent-stop-chat').id = 'stop-agent';
+  document.querySelector('.agent-input-box').classList.add('chat-input-wrapper');
+  document.getElementById('agent-send-btn').remove();
+  document.querySelector('.agent-input-box').append(agentActions);
+  document.getElementById('agent-command-input').classList.add('chat-input');
+  document.querySelector('.agent-input-zone').append(document.querySelector('.chat-hint').cloneNode(true));
+  document.querySelector('.agent-input-zone').prepend(Object.assign(document.createElement('button'), {
+    id: 'agent-jump-latest', type: 'button', hidden: true, textContent: '↓',
+    title: appText('Go to latest message'), ariaLabel: appText('Go to latest message'),
+  }));
+
+  const composers = Object.fromEntries(['chat', 'agent'].map(panel => [
+    panel, mountAttachmentComposer(panel),
+  ]));
+  let agentStreamController = null;
+  const reasoningEffort = document.getElementById('reasoning-effort');
+  const agentReasoningEffort = document.getElementById('agent-reasoning-effort');
+  const effortLabels = {
+    off: appText('Off'), on: appText('On'), minimal: appText('Minimal'), low: appText('Low'),
+    medium: appText('Medium'), high: appText('High'), xhigh: appText('Extra high'), max: appText('Max'),
+  };
+
+  function composerModel(panel) {
+    const id = panel === 'agent' ? activeAgentModelId() : activeModelId();
+    const provider = panel === 'agent' ? normalizeProviderId(state.agentConfig?.provider) : inferModelProvider(id, '');
+    return state.models.find(m => m.id === id && (!provider || m.provider === provider))
+      || state.models.find(m => m.id === id);
+  }
+
+  function composerToggle(panel, action) {
+    const id = action === 'web' ? 'web-search-toggle' : 'airllm-toggle';
+    return document.getElementById((panel === 'agent' ? 'agent-' : '') + id);
+  }
+
+  function composerAirllm(panel) {
+    return composerModel(panel)?.provider === 'mlx' && composerToggle(panel, 'airllm')?.classList.contains('active');
+  }
+
+  function renderReasoningPicker() {
+    for (const panel of ['chat', 'agent']) {
+      const model = composerModel(panel);
+      const select = panel === 'chat' ? reasoningEffort : agentReasoningEffort;
+      const picker = select.closest('label');
+      const label = document.getElementById(panel === 'chat' ? 'reasoning-label' : 'agent-reasoning-label');
+      const levels = Array.isArray(model?.reasoning_levels)
+        ? model.reasoning_levels.filter(level => typeof level === 'string' && Object.hasOwn(effortLabels, level))
+        : [];
+      const airllmToggle = composerToggle(panel, 'airllm');
+      airllmToggle.hidden = model?.provider !== 'mlx';
+      select.replaceChildren();
+      picker.hidden = !levels.length || composerAirllm(panel);
+      if (!picker.hidden) {
+        const profile = panel === 'agent' && !isLocalProvider(model.provider)
+          ? String(state.agentConfig?.provider_profile_id || '') : '';
+        const key = 'mlxPilotReasoningEffort:' + model.provider + ':' + (profile ? profile + ':' : '') + model.id;
+        const saved = readStorage(key);
+        const fallback = levels.includes(model.reasoning_default) ? effortLabels[model.reasoning_default] : '';
+        select.add(new Option(appText('Default') + (fallback ? ' (' + fallback + ')' : ''), ''));
+        for (const level of new Set(levels)) select.add(new Option(effortLabels[level], level));
+        if (levels.includes(saved)) select.value = saved;
+        const update = () => {
+          label.textContent = select.selectedOptions[0]?.textContent || '';
+          picker.classList.toggle('active', !!select.value);
+        };
+        update();
+        select.onchange = () => {
+          update();
+          try {
+            if (select.value) localStorage.setItem(key, select.value);
+            else localStorage.removeItem(key);
+          } catch { /* Session only. */ }
+          renderReasoningPicker();
+        };
+      } else {
+        select.onchange = null;
+      }
+      renderAttachmentComposer(panel);
+    }
+  }
+
+  function attachmentVision(panel) {
+    if (composerAirllm(panel)) return 'unsupported';
+    const model = composerModel(panel);
+    if (!model || !isLocalProvider(model.provider)) return 'unsupported';
+    return model.vision_status || (model.vision === true ? 'ready' : 'unsupported');
+  }
+
+  function mountAttachmentComposer(panel) {
+    const input = document.getElementById(panel === 'chat' ? 'chat-input' : 'agent-command-input');
+    const wrapper = input.closest('.chat-input-wrapper');
+    const media = document.createElement('div');
+    media.className = 'composer-attachments';
+    media.hidden = true;
+    media.setAttribute('aria-label', appText('Attachments'));
+    const notice = document.createElement('p');
+    notice.className = 'composer-attachment-notice';
+    notice.setAttribute('role', 'status');
+    notice.hidden = true;
+    const row = document.createElement('div');
+    row.className = 'composer-editor';
+    const picker = document.createElement('input');
+    picker.type = 'file';
+    picker.multiple = true;
+    picker.hidden = true;
+    picker.accept = '.png,.jpeg,.jpg,.webp,.pdf,.txt,.md,.csv';
+    const plus = Object.assign(document.createElement('button'), {
+      type: 'button', className: 'toggle-chip composer-attach', hidden: true, textContent: '+',
+    });
+    input.before(media, notice, row);
+    row.append(plus, input, picker);
+    const composer = {
+      input, plus, media, notice, session: null, drafts: new Map(), processing: false,
+      draft: { text: '', files: [], scope: null, message: '' },
+    };
+    plus.addEventListener('click', async () => {
+      if (attachmentVision(panel) === 'ready') { picker.click(); return; }
+      if (attachmentVision(panel) !== 'setup' || composer.processing) return;
+      const model = composerModel(panel);
+      const draft = composer.draft;
+      composer.processing = true;
+      renderAttachmentComposer(panel);
+      try {
+        const info = await api('/runtime/strata/vision?model_id=' + encodeURIComponent(model.id));
+        if (composerModel(panel)?.id !== model.id) return;
+        if (info.download_bytes && Number.isFinite(info.available_bytes) && info.available_bytes < info.download_bytes) {
+          throw new Error(appText('There is not enough disk space for the vision component.'));
+        }
+        const details = [
+          info.download_bytes ? appText`Download size ${fmtBytes(info.download_bytes)}` : '',
+          Number.isFinite(info.available_bytes) ? appText`Disk space available ${fmtBytes(info.available_bytes)}` : '',
+          info.reload_required ? appText('The runtime will reload the model.') : '',
+        ].filter(Boolean).join('\n');
+        if (!window.confirm([appText('Enable vision?'), details].filter(Boolean).join('\n'))) return;
+        setAttachmentNotice(panel, appText('Preparing vision…'), draft);
+        await api('/runtime/strata/vision', {
+          method: 'POST', body: JSON.stringify({ model_id: model.id }), timeoutMs: 900000,
+        });
+        await loadModels({ force: true });
+        setAttachmentNotice(panel, '', draft);
+        input.focus();
+      } catch (error) {
+        setAttachmentNotice(panel, error.message, draft);
+      } finally {
+        composer.processing = false;
+        renderAttachmentComposer(panel);
+      }
+    });
+    picker.addEventListener('change', () => {
+      queueAttachments(panel, picker.files);
+      picker.value = '';
+      input.focus();
+    });
+    input.addEventListener('paste', event => {
+      const clipboard = event.clipboardData;
+      const files = clipboard?.files?.length ? [...clipboard.files]
+        : [...(clipboard?.items || [])].filter(item => item.kind === 'file').map(item => item.getAsFile()).filter(Boolean);
+      if (!files.length) return;
+      event.preventDefault();
+      queueAttachments(panel, files);
+      const text = clipboard.getData('text/plain');
+      if (text) {
+        input.setRangeText(text, input.selectionStart, input.selectionEnd, 'end');
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    });
+    for (const kind of ['dragenter', 'dragover', 'drop']) {
+      wrapper.addEventListener(kind, event => {
+        if (!event.dataTransfer || !Array.from(event.dataTransfer.types || []).includes('Files')) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (kind === 'drop') queueAttachments(panel, event.dataTransfer.files);
+      });
+    }
+    return composer;
+  }
+
+  function setAttachmentNotice(panel, message, draft = composers[panel].draft) {
+    draft.message = message;
+    if (composers[panel].draft === draft) renderAttachmentComposer(panel);
+  }
+
+  function queueAttachments(panel, files, normalized = false) {
+    const composer = composers[panel];
+    const vision = attachmentVision(panel);
+    if (!['ready', 'setup', 'unknown', 'checking'].includes(vision)) {
+      setAttachmentNotice(panel, appText('Choose a model that can receive images and files.'));
+      return;
+    }
+    const draft = composer.draft;
+    let unsupported = false;
+    for (let file of files || []) {
+      if (!/\.(png|jpe?g|webp|pdf|txt|md|csv)$/i.test(file.name) && !/^image\/(png|jpeg|webp)$/.test(file.type)) {
+        unsupported = true;
+        continue;
+      }
+      if (draft.files.some(item => item.file === file)) continue;
+      // Local drag-and-drop may omit the MIME type even for supported images.
+      if (!file.type || file.type === 'application/octet-stream') {
+        const ext = /\.(png|jpe?g|webp)$/i.exec(file.name)?.[1].toLowerCase();
+        if (ext) file = new File([file], file.name, { type: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) });
+      }
+      draft.files.push({ file, name: file.name || appText('Image'), mime: file.type, size: file.size, normalized });
+    }
+    if (panel === 'agent' && draft.files.length) state.pendingAgentShortcut = null;
+    setAttachmentNotice(panel, unsupported ? appText('Supported formats are PNG, JPEG, WebP, PDF, TXT, Markdown and CSV.') : '');
+  }
+
+  function changeComposerSession(panel, session, adoptDraft = false) {
+    const composer = composers[panel];
+    if (composer.session === session) return;
+    composer.draft.text = composer.input.value;
+    if (adoptDraft) {
+      composer.drafts.delete(composer.session);
+    } else {
+      composer.drafts.set(composer.session, composer.draft);
+      composer.draft = composer.drafts.get(session) || { text: '', files: [], scope: null, message: '' };
+      composer.input.value = composer.draft.text;
+      resizeTextArea(composer.input);
+      if (panel === 'agent') state.pendingAgentShortcut = null;
+    }
+    composer.session = session;
+    renderAttachmentComposer(panel);
+  }
+
+  function renderAttachmentComposer(panel) {
+    const { draft, media, notice, plus, processing } = composers[panel];
+    const vision = attachmentVision(panel);
+    plus.hidden = vision !== 'ready' && vision !== 'setup';
+    plus.disabled = processing;
+    plus.title = appText(vision === 'setup' ? 'Enable vision' : 'Add attachments');
+    plus.setAttribute('aria-label', plus.title);
+    notice.textContent = draft.message || (draft.files.length && vision !== 'ready'
+      ? appText(vision === 'setup' ? 'Enable vision to send these attachments.'
+        : 'The selected model cannot receive these attachments yet.') : '');
+    notice.hidden = !notice.textContent;
+    media.hidden = !draft.files.length;
+    const rendered = composers[panel].renderedFiles || [];
+    if (rendered.length === draft.files.length && rendered.every((item, index) => item === draft.files[index])) return;
+    composers[panel].renderedFiles = [...draft.files];
+    media.querySelectorAll('img').forEach(image => URL.revokeObjectURL?.(image.src));
+    media.replaceChildren(...draft.files.map(item => attachmentChip(item, () => {
+      const index = draft.files.indexOf(item);
+      if (index >= 0) draft.files.splice(index, 1);
+      setAttachmentNotice(panel, '');
+      composers[panel].input.focus();
+    }, file => {
+      const index = draft.files.indexOf(item);
+      if (index < 0 || composers[panel].draft !== draft || (panel === 'chat' ? state.isStreaming : agentStreamController)) {
+        throw new Error(appText('Reopen this image in the current draft after sending finishes.'));
+      }
+      // A crop is a new attachment. Never carry over a previous upload ID or scope.
+      const original = item.original || item.file;
+      draft.files[index] = {
+        file, name: file.name, mime: file.type, size: file.size, normalized: item.normalized,
+        original: file === original ? undefined : original,
+      };
+      setAttachmentNotice(panel, '');
+      return media.children[index].querySelector('.attachment-preview');
+    })));
+  }
+
+  function attachmentRoute(id, scope, path = '') {
+    return '/api/uploads/' + encodeURIComponent(id) + path + '?scope=' + encodeURIComponent(scope);
+  }
+
+  async function attachmentBlob(item) {
+    if (item.file) return item.file;
+    const res = await fetch(state.daemonUrl + attachmentRoute(item.id, item.scope, '/raw'));
+    if (!res.ok) throw new Error(appText('This file is unavailable. Attach it again to resend it.'));
+    return res.blob();
+  }
+
+  async function copyAttachmentImage(item) {
+    const blob = await attachmentBlob(item);
+    if (blob.type === 'image/png') {
+      await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+      return;
+    }
+    const bitmap = await createImageBitmap(blob);
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = bitmap.width;
+      canvas.height = bitmap.height;
+      canvas.getContext('2d').drawImage(bitmap, 0, 0);
+      const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+      if (!png) throw new Error(appText('Copy failed'));
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    } finally { bitmap.close(); }
+  }
+
+  async function openAttachmentImage(item, trigger, replace) {
+    const blob = await attachmentBlob(item);
+    return MLXPilotImageInspector.open({
+      blob, name: item.name, normalized: !item.file || item.normalized, original: item.original,
+      trigger, replace, api, t: appText,
+    });
+  }
+
+  function openAttachmentDialog(label, content, trigger) {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'attachment-dialog';
+    dialog.setAttribute('aria-label', label);
+    const close = Object.assign(document.createElement('button'), {
+      className: 'toggle-chip', type: 'button', textContent: appText('Close'),
+    });
+    close.onclick = () => dialog.close();
+    dialog.addEventListener('close', () => {
+      dialog.remove();
+      trigger.focus();
+    }, { once: true });
+    dialog.append(close, content);
+    document.body.append(dialog);
+    dialog.showModal();
+  }
+
+  function attachmentChip(item, remove, replace) {
+    const chip = document.createElement('div');
+    chip.className = 'attachment-chip';
+    const name = Object.assign(document.createElement('span'), { textContent: item.name || appText('Attachment') });
+    const status = document.createElement('span');
+    status.className = 'attachment-chip-status';
+    status.setAttribute('role', 'status');
+    chip.title = item.size ? item.name + ' · ' + fmtBytes(item.size) : item.name;
+    chip.append(name, status);
+    if (item.mime?.startsWith('image/')) {
+      const preview = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'attachment-preview', ariaLabel: appText`View ${item.name}`,
+      });
+      preview.onclick = () => void openAttachmentImage(item, preview, replace).catch(e => { status.textContent = e.message; });
+      function thumbnail(blob) {
+        if (!URL.createObjectURL) return;
+        const url = URL.createObjectURL(blob);
+        const image = Object.assign(document.createElement('img'), { alt: '', src: url });
+        if (item.file) {
+          item.imageCheck = image.decode().then(() => {
+            if (MLXPilotImageInspector.tooLarge(blob.size, image.naturalWidth, image.naturalHeight)) {
+              status.textContent = appText('Crop before sending');
+              return status.textContent;
+            }
+          }).catch(() => appText('Could not open this image.'));
+        } else {
+          image.onload = image.onerror = () => URL.revokeObjectURL(url);
+        }
+        preview.append(image);
+      }
+      if (item.file) thumbnail(item.file);
+      else attachmentBlob(item).then(blob => {
+        if (preview.isConnected) thumbnail(blob);
+      }).catch(e => { status.textContent = e.message; });
+      const copy = () => void copyAttachmentImage(item).then(() => {
+        status.textContent = appText('Copied');
+      }).catch(() => { status.textContent = appText('Copy failed'); });
+      preview.onkeydown = event => {
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'c') {
+          event.preventDefault();
+          copy();
+        }
+      };
+      const copyButton = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'attachment-action', textContent: '⧉',
+        title: appText('Copy image'), ariaLabel: appText('Copy image'),
+      });
+      copyButton.onclick = copy;
+      chip.prepend(preview);
+      chip.append(copyButton);
+    } else if (item.id && item.scope) {
+      const viewText = appText('View text used from this file');
+      const textButton = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'attachment-action', textContent: '≡',
+        title: viewText, ariaLabel: viewText,
+      });
+      textButton.onclick = async () => {
+        try {
+          const extracted = await api(attachmentRoute(item.id, item.scope, '/extract'));
+          const content = Object.assign(document.createElement('pre'), { textContent: extracted.content });
+          openAttachmentDialog(viewText + ' · ' + item.name, content, textButton);
+        } catch (error) {
+          status.textContent = error.message;
+        }
+      };
+      chip.append(textButton);
+    }
+    if (remove) {
+      const button = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'attachment-action', textContent: '×',
+        ariaLabel: appText`Remove ${item.name}`,
+      });
+      button.onclick = remove;
+      chip.append(button);
+    }
+    return chip;
+  }
+
+  async function uploadDraftAttachments(draft, signal) {
+    if (!draft.files.length) return [];
+    draft.scope ||= crypto.randomUUID();
+    const items = [...draft.files];
+    for (const item of items) {
+      const error = await item.imageCheck;
+      signal.throwIfAborted();
+      if (error) throw new Error(item.name + ' · ' + error);
+    }
+    for (const item of items) {
+      if (item.id && item.scope === draft.scope) continue;
+      const body = new FormData();
+      body.set('scope', draft.scope);
+      body.set('file', item.file);
+      Object.assign(item, await api('/api/uploads', { method: 'POST', body, signal, timeoutMs: 120000 }), { scope: draft.scope });
+    }
+    return items;
+  }
+
+  function attachmentMetadata(message) {
+    let metadata = message.metadata_json;
+    if (typeof metadata === 'string') {
+      try { metadata = JSON.parse(metadata); } catch { metadata = {}; }
+    }
+    return {
+      scope: message.attachment_scope || metadata?.attachment_scope,
+      attachments: message.attachments || metadata?.attachments || [],
+    };
+  }
+
+  function renderMessageAttachments(element, message) {
+    const { scope, attachments } = attachmentMetadata(message);
+    if (!attachments.length || !scope) return;
+    const list = document.createElement('div');
+    list.className = 'message-attachments';
+    for (const entry of attachments) {
+      const id = typeof entry === 'string' ? entry : entry?.id;
+      if (!id) continue;
+      const placeholder = document.createElement('span');
+      placeholder.className = 'attachment-chip';
+      placeholder.textContent = entry.name || appText('Attachment');
+      list.append(placeholder);
+      const item = typeof entry === 'string' ? api(attachmentRoute(id, scope)) : Promise.resolve(entry);
+      void item.then(meta => placeholder.replaceWith(attachmentChip({ ...meta, id, scope }))).catch(() => {
+        placeholder.textContent = appText('Attachment unavailable');
+      });
+    }
+    element.querySelector('.msg-content').before(list);
+  }
+
+  function validateComposerAttachments(panel) {
+    const draft = composers[panel].draft;
+    const historical = panel === 'agent' ? agentHistoryHasAttachments
+      : state.messages.some(message => attachmentMetadata(message).attachments.length);
+    if (!draft.files.length && !historical) return;
+    if (attachmentVision(panel) !== 'ready') {
+      throw new Error(appText('Choose a compatible model or enable vision to send this conversation with attachments.'));
+    }
+  }
+
   function hydrateModelShell() {
     const configuredModel = resolveModelId(state.agentConfig?.model_id || '', state.agentConfig?.provider);
     if (configuredModel) {
@@ -1147,12 +1711,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
     renderAgentProviderSelector();
     renderModelPicker();
-    const currentModelId = activeModelId();
-    if (currentModelId) {
-      const currentLabel = state.models.find(model => model.id === currentModelId);
-      const nameEl = document.getElementById('current-model');
-      if (nameEl) nameEl.textContent = currentLabel ? (currentLabel.name || currentLabel.id) : humanizeModelLabel(currentModelId);
-    }
+    if (activeModelId()) setText('current-model', currentModelLabel());
     renderInstalledModels();
     updateAgentWorkspaceSummary();
   }
@@ -1206,7 +1765,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
       const health = JSON.parse(await response.text());
       // All daemon health phases prove connectivity, even if no provider is ready.
-      if (!['ok', 'starting', 'degraded', 'failed'].includes(health?.status) ||
+      if (!['ok', 'idle', 'starting', 'degraded', 'failed'].includes(health?.status) ||
           typeof health.provider !== 'string' || !health.provider.trim() ||
           typeof health.provider_ready !== 'boolean' || typeof health.degraded !== 'boolean') return null;
       return { health, endpoint: healthUrl.href.slice(0, -'/health'.length) };
@@ -1251,9 +1810,11 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       }
 
       state.daemonUrl = candidate;
-      state.healthOk = health?.status === 'ok';
+      window.listenTaskReminders?.(candidate);
+      state.healthOk = ['ok', 'idle'].includes(health?.status);
       state.provider = health?.provider || 'auto';
-      localStorage.setItem('mlxPilotDaemonUrl', candidate);
+      state.healthBackends = Array.isArray(health?.backends) ? health.backends : [];
+      try { localStorage.setItem('mlxPilotDaemonUrl', candidate); } catch { /* Session only. */ }
       updateSidebarDaemonUrl();
       updateStatusBadge(state.healthOk, health?.status);
       pushConsoleEntry('info', 'daemon', appText`Connected to ${candidate}`);
@@ -1263,6 +1824,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     state.daemonUrl = candidates[0] || DEFAULT_DAEMON_URL;
     state.healthOk = false;
     state.provider = '';
+    state.healthBackends = [];
     updateSidebarDaemonUrl(appText`Daemon ${state.daemonUrl.replace(/^https?:\/\//, '')} unavailable`);
     updateStatusBadge(false, 'offline');
     pushConsoleEntry('warn', 'daemon', appText`No daemon responded. Tried: ${candidates.join(', ')}`);
@@ -1272,8 +1834,15 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   async function bootSequence() {
     const health = await resolveDaemonConnection();
     if (!health) {
+      const history = document.getElementById('chat-history');
+      if (!state.agentSessions.length) {
+        const note = document.createElement('p');
+        note.className = 'history-note';
+        note.textContent = appText('Sessions unavailable while offline.');
+        history.replaceChildren(note);
+      }
       renderStartupStatus({
-        phase: 'failed',
+        phase: 'offline',
         step: 'failed',
         message: appText('Local daemon unavailable'),
         app_ready: true,
@@ -1285,10 +1854,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       return;
     }
 
-    const startup = await waitForRuntimeStartup();
+    await waitForRuntimeStartup();
     monitorRuntimePreparation();
-    state.healthOk = startup?.phase === 'ready';
-    updateStatusBadge(state.healthOk, startup?.degraded ? 'degraded' : startup?.phase);
     revealApp();
 
     await Promise.allSettled([
@@ -1318,6 +1885,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   void startApp();
 
   function updateStatusBadge(online, phase = online ? 'ready' : 'offline') {
+    appEl.dataset.runtime = phase;
     const degraded = phase === 'degraded';
     const starting = phase === 'starting'
       || ['checking', 'downloading', 'installing', 'updating', 'validating'].includes(phase);
@@ -1349,8 +1917,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function currentModelLabel() {
     const selectedId = activeModelId();
     const selected = state.models.find(m => m.id === selectedId);
-    if (selected) return selected.name || selected.id;
-    return humanizeModelLabel(selectedId || state.currentModel || state.agentConfig?.model_id || '') || appText('No model selected');
+    const label = selected?.name || humanizeModelLabel(selectedId);
+    return label.replace(/^mlx-community\//, '') || appText('No model selected');
   }
 
   function currentAgentModelLabel() {
@@ -1381,21 +1949,33 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   let renderedAgentSession = null;
   let agentHistoryRequest = 0;
+  let agentHistoryHasAttachments = false;
+  let agentHistoryLoad = Promise.resolve();
 
   function renderAgentChatEmptyState() {
     const box = document.getElementById('agent-chat-messages');
     const template = document.getElementById('agent-empty-template');
     if (!box || !template) return;
     renderedAgentSession = state.currentSessionId;
+    changeComposerSession('agent', state.currentSessionId);
+    agentHistoryHasAttachments = false;
+    agentHistoryLoad = Promise.resolve();
     agentHistoryRequest++;
     box.replaceChildren(template.content.cloneNode(true));
   }
 
-  async function loadAgentConversation(sessionId) {
+  function loadAgentConversation(sessionId) {
+    agentHistoryLoad = readAgentConversation(sessionId);
+    return agentHistoryLoad;
+  }
+
+  async function readAgentConversation(sessionId) {
     const box = document.getElementById('agent-chat-messages');
     if (!box || !sessionId) return;
     const request = ++agentHistoryRequest;
     renderedAgentSession = sessionId;
+    changeComposerSession('agent', sessionId);
+    agentHistoryHasAttachments = false;
     const note = document.createElement('p');
     note.className = 'agent-thread-note';
     note.textContent = appText('Loading conversation…');
@@ -1404,14 +1984,28 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       const messages = await api(`/agent/sessions/${encodeURIComponent(sessionId)}`);
       if (request !== agentHistoryRequest || state.currentSessionId !== sessionId) return;
       const visible = (Array.isArray(messages) ? messages : []).filter(message =>
-        ['user', 'assistant'].includes(message.role) && String(message.content || '').trim()
+        ['user', 'assistant'].includes(message.role)
+          && (String(message.content || '').trim() || attachmentMetadata(message).attachments.length)
       );
+      for (const message of visible) {
+        const { attachments, scope } = attachmentMetadata(message);
+        if (attachments.length) {
+          agentHistoryHasAttachments = true;
+          composers.agent.draft.scope ||= scope;
+        }
+      }
       if (!visible.length) { renderAgentChatEmptyState(); return; }
       box.replaceChildren();
       for (const message of visible) {
         const assistant = message.role === 'assistant';
-        const element = addMessage(message.role, assistant ? '' : message.content, box);
-        if (assistant) renderAssistantOutput(element, { rawAnswer: message.content, finalize: true });
+        const element = addMessage(message.role, assistant ? '' : message.content, box, message);
+        if (assistant) {
+          renderAssistantOutput(element, {
+            rawAnswer: message.content, streamedThinking: message.metadata_json?.reasoning || '', finalize: true,
+          });
+          addMetrics(element, message.metadata_json?.chat_metrics || {});
+          if (message.metadata_json?.chat_interrupted) markInterruptedAnswer(element);
+        }
       }
       box.scrollTop = box.scrollHeight;
     } catch (error) {
@@ -1441,9 +2035,9 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const modelLabel = currentAgentModelLabel();
     const providerLabel = currentProviderLabel();
 
-    setText('agent-session-count', String(state.agentSessions.length));
+    setText('agent-session-count', String(state.agentSessions.filter(s => s.origin_kind !== 'chat').length));
     setText('agent-provider-pill', providerLabel);
-    setText('agent-model-pill', humanizeModelLabel(modelLabel) || appText('Select a model'));
+    setText('agent-model-pill', humanizeModelLabel(modelLabel).replace(/^mlx-community\//, '') || appText('Select a model'));
     setText('agent-current-session', currentSession?.name?.trim() || appText('New conversation'));
     setText('agent-current-model', modelLabel);
     setText('agent-current-provider', `Provider ${providerLabel}`);
@@ -1458,9 +2052,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       policyControl.title = policyDescription;
       policyControl.setAttribute('aria-label', policyDescription);
     }
+    const selectedRuntime = updateSelectedRuntimeStatus();
     const modelControl = document.getElementById('agent-model-control');
     if (modelControl) {
-      modelControl.title = appText`Select a model · ${providerLabel}`;
+      modelControl.title = [appText`Select a model · ${providerLabel}`, selectedRuntime].filter(Boolean).join(' · ');
       modelControl.setAttribute('aria-label', appText`Select a model: ${modelLabel}`);
     }
     setText('agent-channel-count', String(state.channels.length));
@@ -1471,6 +2066,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
     const exportBtn = document.getElementById('btn-export-session');
     if (exportBtn) exportBtn.disabled = !state.currentSessionId;
+    renderReasoningPicker();
   }
 
   // -- Daemon Config (/config) --------------------------------
@@ -1513,7 +2109,6 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       const get = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
       const getNum = (id) => { const v = get(id); return v != null && v !== '' ? Number(v) : undefined; };
       const getCheck = (id) => { const el = document.getElementById(id); return el ? el.checked : undefined; };
-      const fw = document.querySelector('input[name="settings-framework"]:checked');
       if (get('set-mlx-cmd')) c.mlx_command = get('set-mlx-cmd');
       if (get('set-mlx-prefix')) c.mlx_prefix_args = get('set-mlx-prefix');
       if (getNum('set-mlx-timeout')) c.mlx_timeout_secs = getNum('set-mlx-timeout');
@@ -1804,20 +2399,243 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   });
 
   // -- Models -------------------------------------------------
+  let strataRuntime = null;
+  let strataActionPending = false;
+  const phaseLabels = {
+    idle: 'On demand', install_required: 'Not installed', cancelled: 'Canceled',
+    not_installed: 'Not installed', installing: 'Installing', stopped: 'Stopped',
+    starting: 'Starting', ready: 'Ready', busy: 'Busy', stopping: 'Stopping',
+    failed: 'Failed', updating: 'Updating', unsupported: 'Unavailable',
+    downloading: 'Downloading', checking: 'Checking', validating: 'Checking',
+  };
+
+  async function loadEngines() {
+    const list = document.getElementById('engine-list');
+    const refresh = document.getElementById('refresh-engines');
+    if (refresh.disabled) return;
+    refresh.disabled = true;
+    list.setAttribute('aria-busy', 'true');
+    if (!list.childElementCount) list.textContent = appText('Checking inference engines…');
+    try {
+      const [startup, strata] = await Promise.allSettled([api('/runtime/startup'), api('/runtime/strata')]);
+      if (startup.value) {
+        renderStartupStatus(startup.value);
+        monitorRuntimePreparation();
+      }
+      const engines = new Map();
+      for (const info of startup.value?.providers || []) {
+        if (info.provider) engines.set(info.provider, info);
+      }
+      if (strata.value?.phase) engines.set('strata', strata.value);
+      const warnings = [startup, strata].filter(result => result.status === 'rejected');
+      list.innerHTML = warnings.map(result => `<p class="library-warning">${esc(result.reason.message)}</p>`).join('');
+      if (!engines.size && !warnings.length) list.textContent = appText('No engine information available.');
+      for (const [provider, info] of engines) {
+        const row = document.createElement('article');
+        const ready = info.ready || ['ready', 'busy'].includes(info.phase);
+        const phase = phaseLabels[info.phase] || (ready ? 'Ready' : 'Unknown');
+        const metrics = [
+          info.version || info.external_server_version, info.backend, info.gpu_name,
+          info.vram_bytes > 0 ? `${fmtBytes(info.vram_bytes)} VRAM` : '', info.model_id,
+        ].filter(Boolean);
+        const models = state.models.filter(model => model.is_available && inferModelProvider(model.id, model.provider) === provider);
+        row.className = 'engine-row';
+        row.dataset.provider = provider;
+        row.dataset.ready = String(Boolean(ready));
+        row.innerHTML = `
+          <div><h3>${esc(startupProviderLabel(provider))}</h3><span>${esc(appText(phase))}</span></div>
+          <div>
+            ${metrics.length ? `<p class="engine-spec">${esc(metrics.join(' · '))}</p>` : ''}
+            <p>${esc(info.error || info.message || '')}</p>
+          </div>
+          ${models.length ? `<button type="button" class="action-btn">${appText('View models')} · ${models.length}</button>` : ''}`;
+        row.querySelector('button')?.addEventListener('click', () => {
+          document.getElementById('installed-filter').value = 'available';
+          document.getElementById('installed-search').value = startupProviderLabel(provider);
+          document.getElementById('tab-installed').click();
+          document.getElementById('installed-search').focus();
+        });
+        if (!ready && info.applicable !== false && ['ollama', 'llamacpp', 'mlx'].includes(provider)) {
+          const actions = document.createElement('div');
+          const addAction = (action, label) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'action-btn';
+            button.dataset.runtimeAction = action;
+            button.textContent = appText(label);
+            button.addEventListener('click', () => requestRuntime(button, info, action));
+            actions.appendChild(button);
+          };
+          if (providerPending(info)) {
+            if (startup.value.can_cancel) addAction('cancel', 'Cancel');
+          } else {
+            addAction('retry', provider === 'ollama' ? 'Connect Ollama' : info.phase === 'idle' ? 'Start' : 'Retry');
+            if (info.phase === 'install_required') addAction('install', 'Install Ollama');
+          }
+          const modelsButton = row.querySelector('button');
+          if (modelsButton) actions.appendChild(modelsButton);
+          row.appendChild(actions);
+        }
+        list.appendChild(row);
+      }
+    } finally {
+      refresh.disabled = false;
+      list.removeAttribute('aria-busy');
+    }
+  }
+
+  document.getElementById('refresh-engines').addEventListener('click', loadEngines);
+  document.getElementById('manage-strata').addEventListener('click', () => {
+    switchTab('settings');
+    document.getElementById('strata-context-size').focus();
+  });
+
+  function renderStrataRuntime(message = '') {
+    const phase = strataRuntime?.phase;
+    document.getElementById('strata-runtime-card').dataset.phase = phase || 'unknown';
+    const phaseLabel = phase ? appText(phaseLabels[phase] || phase) : '';
+    const status = document.getElementById('strata-runtime-status');
+    status.textContent = message || [phaseLabel, strataRuntime?.version, strataRuntime?.model_id, strataRuntime?.message]
+      .filter(Boolean).join(' · ');
+
+    const running = phase === 'ready' || phase === 'busy';
+    const changing = ['installing', 'starting', 'stopping', 'updating'].includes(phase);
+    const unavailable = !phase || phase === 'unsupported' || changing;
+    const actions = document.getElementById('strata-runtime-actions');
+    actions.querySelector('[data-strata-action="install"]').disabled = strataActionPending || unavailable || running;
+    actions.querySelector('[data-strata-action="start"]').disabled = strataActionPending || unavailable || phase === 'not_installed' || running || !activeModelId();
+    actions.querySelector('[data-strata-action="stop"]').disabled = strataActionPending || !(running || phase === 'starting');
+    actions.querySelector('[data-strata-action="refresh"]').disabled = strataActionPending;
+  }
+
+  async function loadStrataMetrics(runtime) {
+    const panel = document.getElementById('strata-telemetry');
+    const list = document.getElementById('strata-metrics');
+    panel.hidden = true;
+    if (!['ready', 'busy'].includes(runtime?.phase)) return;
+    const snapshot = await api('/runtime/strata/metrics').catch(() => null);
+    if (strataRuntime !== runtime || strataActionPending) return;
+
+    list.replaceChildren();
+    const valid = value => Number.isFinite(value) && value >= 0;
+    const append = (label, value) => {
+      const row = document.createElement('li');
+      row.textContent = label;
+      if (value) {
+        const metric = document.createElement('strong');
+        metric.textContent = value;
+        row.append(' · ', metric);
+      }
+      list.appendChild(row);
+    };
+    const number = (label, value, format) => {
+      if (valid(value)) append(label, format(value));
+    };
+    const memory = (label, used, total) => {
+      if (valid(used) || valid(total)) {
+        append(label, `${valid(used) ? fmtBytes(used) : '—'} / ${valid(total) ? fmtBytes(total) : '—'}`);
+      }
+    };
+    const localNumber = value => value.toLocaleString(document.documentElement.lang, { maximumFractionDigits: 3 });
+
+    if (snapshot?.schema_version === 1) {
+      const rate = value => `${localNumber(value)} tok/s`;
+      number(appText('Answer speed'), snapshot.rates?.answer_tok_s, rate);
+      number(appText('Prefill speed'), snapshot.rates?.prefill_tok_s, rate);
+      number(appText('Context limit'), snapshot.model?.context, value => `${localNumber(value)} ${appText('tokens')}`);
+      number(appText('Active requests'), snapshot.work?.active, localNumber);
+      number(appText('Queued requests'), snapshot.work?.queued, localNumber);
+      if (Array.isArray(snapshot.recent)) {
+        number(appText('First engine token (last request)'), snapshot.recent[0]?.first_engine_token_s, value => `${localNumber(value)} s`);
+      }
+      memory('RAM', snapshot.ram?.used, snapshot.ram?.total);
+      if (Array.isArray(snapshot.devices)) {
+        for (const device of snapshot.devices.slice(0, 16)) {
+          const name = typeof device?.name === 'string' && device.name ? device.name : 'GPU';
+          memory(`${name} VRAM`, device?.mem_used, device?.mem_total);
+          number(`${name} ${appText('utilization')}`, device?.util, value => `${localNumber(value)}%`);
+        }
+      }
+    }
+    if (!list.childElementCount) append(appText('Strata telemetry is unavailable.'));
+    panel.hidden = false;
+  }
+
+  async function loadStrataRuntime() {
+    try {
+      const runtime = await api('/runtime/strata');
+      if (strataActionPending) return;
+      strataRuntime = runtime;
+      renderStrataRuntime();
+      void loadStrataMetrics(runtime);
+    } catch (error) {
+      if (!strataActionPending) renderStrataRuntime(error.message);
+    }
+  }
+
+  async function runStrataAction(action, modelId) {
+    if (strataActionPending) throw new Error(appText('A Strata operation is already in progress.'));
+    strataActionPending = true;
+    renderStrataRuntime(appText('Strata operation in progress…'));
+    document.getElementById('strata-telemetry').hidden = true;
+    let errorMessage = '';
+    try {
+      const start = { model_id: modelId };
+      if (action === 'start') {
+        const context = document.getElementById('strata-context-size');
+        if (!context.validity.valid) {
+          throw new Error(appText('Enter a whole-number context size between 4096 and 131072.'));
+        }
+        if (context.value !== '') start.context_size = context.valueAsNumber;
+      }
+      strataRuntime = await api(`/runtime/strata/${action}`, {
+        method: 'POST',
+        body: action === 'start' ? JSON.stringify(start) : undefined,
+        timeoutMs: 900000,
+      });
+      invalidateModels();
+      if (state.activePanel !== 'discover') refreshModelsInBackground();
+      return strataRuntime;
+    } catch (error) {
+      errorMessage = error.message;
+      throw error;
+    } finally {
+      strataActionPending = false;
+      renderStrataRuntime(errorMessage);
+      if (state.activePanel === 'settings') void loadStrataMetrics(strataRuntime);
+    }
+  }
+
+  document.getElementById('strata-runtime-actions')?.addEventListener('click', (event) => {
+    const action = event.target.closest('button[data-strata-action]')?.dataset.strataAction;
+    if (action === 'refresh') void loadStrataRuntime();
+    else if (action) void runStrataAction(action, activeModelId()).catch(() => {});
+  });
+
   async function loadModels({ force = false } = {}) {
     if (state.modelsLoading) return state.modelsPromise;
     if (!force && state.modelsLoaded && !state.modelsStale) return state.models;
 
     state.modelsLoading = true;
+    state.modelLoadError = '';
     renderInstalledModels();
 
     state.modelsPromise = (async () => {
       try {
         const models = await api('/models');
         state.models = Array.isArray(models) ? models : [];
+        if (state.daemonConfig?.default_agent_config && !readStorage(CURRENT_MODEL_KEY)) {
+          const local = state.models.find(model => model.is_available && inferModelProvider(model.id, model.provider) === 'llamacpp');
+          if (local) {
+            state.currentModel = local.id;
+            setText('current-model', currentModelLabel());
+          }
+        }
         if (state.agentConfig?.model_id) ensureVisibleModel(state.agentConfig.model_id, state.agentConfig.provider);
-        if (state.currentModel) state.currentModel = resolveModelId(state.currentModel, state.agentConfig?.provider);
-        if (state.currentModel) ensureVisibleModel(state.currentModel, state.agentConfig?.provider);
+        if (state.currentModel) {
+          state.currentModel = resolveChatModelId(state.currentModel);
+          ensureVisibleModel(state.currentModel, inferModelProvider(state.currentModel));
+        }
         if (state.agentConfig && (!state.agentConfig.model_id || isAgentPanelActive())) {
           ensureAgentCompatibleModel();
         }
@@ -1825,15 +2643,15 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         state.modelsStale = false;
         saveModelCache();
         renderModelPicker();
-        renderInstalledModels();
+        updateSelectedRuntimeStatus();
         return state.models;
       } catch (e) {
         console.error('Models load failed:', e);
+        state.modelLoadError = e.message;
         if (!state.modelsLoaded) {
           state.models = [];
           renderModelPicker();
         }
-        renderInstalledModels();
         throw e;
       } finally {
         state.modelsLoading = false;
@@ -1860,6 +2678,9 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   function renderModelPicker() {
+    renderReasoningPicker();
+    const modelId = isAgentPanelActive() ? activeAgentModelId() : activeModelId();
+    setText('current-model', isAgentPanelActive() ? currentAgentModelLabel() : currentModelLabel());
     const menu = document.getElementById('model-menu');
     if (!menu) return;
     menu.innerHTML = '';
@@ -1870,22 +2691,22 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     }
     visibleModels.forEach(m => {
       const badge = capabilityBadge(modelCapabilityMode(m));
-      const item = document.createElement('div');
-      item.className = 'model-menu-item' + (state.currentModel === m.id ? ' selected' : '');
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'model-menu-item' + (modelId === m.id ? ' selected' : '');
+      item.setAttribute('aria-current', String(modelId === m.id));
       item.dataset.model = m.id;
       item.title = modelCapabilityReason(m);
       item.innerHTML = `
-        <div class="model-menu-info">
+        <span class="model-menu-info">
           <span class="model-menu-name">${esc(m.name || m.id)}</span>
           <span class="model-menu-meta">${esc(m.provider || '')}</span>
-        </div>
-        <div class="model-menu-badges">
-          <span class="model-capability-badge ${badge.tone}">${badge.label}</span>
-        </div>`;
-      item.addEventListener('click', (e) => {
-        e.stopPropagation();
+        </span>
+        <span class="model-capability-badge ${badge.tone}">${badge.label}</span>`;
+      item.addEventListener('click', () => {
         selectModel(m.id, { persistAgentConfig: isAgentPanelActive() });
-        menu.classList.add('hidden');
+        showModelMenu(false);
+        modelTrigger.focus();
       });
       menu.appendChild(item);
     });
@@ -1895,61 +2716,177 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   function selectModel(id, { persistAgentConfig = false } = {}) {
-    const resolvedId = resolveModelId(id, state.agentConfig?.provider);
+    const resolvedId = resolveChatModelId(id);
+    if (persistAgentConfig) {
+      void persistAgentModelSelection(resolvedId || id);
+      return;
+    }
     state.currentModel = resolvedId || id;
     try {
       localStorage.setItem(CURRENT_MODEL_KEY, state.currentModel);
     } catch {
       /* ignore storage errors */
     }
-    const nameEl = document.getElementById('current-model');
-    const model = state.models.find(m => m.id === state.currentModel);
-    if (nameEl) nameEl.textContent = model ? (model.name || model.id) : humanizeModelLabel(state.currentModel);
+    setText('current-model', currentModelLabel());
     renderModelPicker();
     updateAgentWorkspaceSummary();
-    if (persistAgentConfig) void persistAgentModelSelection(state.currentModel);
+  }
+
+  function renderModelBackends(container, modelId, { selected, choices }) {
+    const compatibilityLabels = {
+      Compatible: 'Compatible', CompatibleWithWarnings: 'Compatible with warnings',
+      RequiresConversion: 'Requires conversion', RequiresAdditionalArtifacts: 'Requires additional files',
+      InsufficientMemory: 'Insufficient memory', UnsupportedArchitecture: 'Unsupported architecture',
+      UnsupportedQuantization: 'Unsupported quantization', BackendUnavailable: 'Unavailable', Unknown: 'Unknown',
+    };
+    const compatible = choice => ['Compatible', 'CompatibleWithWarnings'].includes(choice.state);
+    const engineChoices = choices.filter(choice => choice.backend !== 'auto');
+    const options = engineChoices.map(choice =>
+      `<option value="${esc(choice.backend)}"${compatible(choice) ? '' : ' disabled'}>${esc(startupProviderLabel(choice.backend))}</option>`
+    ).join('');
+    const descriptions = engineChoices.map(choice => {
+      const label = appText(compatibilityLabels[choice.state] || 'Unknown');
+      const description = [label, choice.reason].filter(Boolean).join(' · ');
+      return `<li data-compatibility="${esc(choice.state)}"><strong>${esc(startupProviderLabel(choice.backend))}</strong> <span>${esc(description)}</span></li>`;
+    }).join('');
+    const strataChoice = engineChoices.find(choice => choice.backend === 'strata');
+    container.innerHTML = `
+      <ul class="model-backend-choices">${descriptions}</ul>
+      <div class="backend-controls">
+        <label>${appText('Preferred inference engine')}
+          <select class="input"><option value="auto">${appText('Automatic')}</option>${options}</select>
+        </label>
+        <button type="button" class="action-btn"${strataChoice && compatible(strataChoice) ? '' : ' disabled'}>${appText('Start with Strata')}</button>
+      </div>
+      <p role="status"></p>`;
+
+    const select = container.querySelector('select');
+    const status = container.querySelector('[role="status"]');
+    select.value = selected || 'auto';
+    const selectedLabel = select.selectedOptions[0]?.textContent;
+    container.previousElementSibling.textContent = [appText('Inference engine'), selectedLabel].filter(Boolean).join(' · ');
+    select.addEventListener('change', async () => {
+      container.dataset.loading = 'true';
+      select.disabled = true;
+      try {
+        const updated = await api('/models/backend', {
+          method: 'POST', body: JSON.stringify({ model_id: modelId, backend: select.value }), timeoutMs: 50000,
+        });
+        renderModelBackends(container, modelId, updated);
+        container.querySelector('select').focus();
+        container.querySelector('[role="status"]').textContent = appText('Inference engine saved.');
+      } catch (error) {
+        select.value = selected || 'auto';
+        select.disabled = false;
+        status.textContent = error.message;
+      } finally {
+        delete container.dataset.loading;
+      }
+    });
+
+    const start = container.querySelector('button');
+    start.addEventListener('click', async () => {
+      start.disabled = true;
+      status.textContent = appText('Starting Strata…');
+      try {
+        const runtime = await runStrataAction('start', modelId);
+        status.textContent = runtime?.message || appText('Strata status updated.');
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        start.disabled = false;
+      }
+    });
+  }
+
+  async function loadModelBackends(details, modelId) {
+    const container = details.querySelector('.model-backend-panel');
+    if (!details.open || container.dataset.loading) return;
+    container.dataset.loading = 'true';
+    container.textContent = appText('Checking inference engines…');
+    try {
+      const params = new URLSearchParams({ model_id: modelId });
+      const report = await api(`/models/backend?${params}`, { timeoutMs: 50000 });
+      renderModelBackends(container, modelId, report);
+    } catch (error) {
+      container.textContent = error.message;
+    } finally {
+      delete container.dataset.loading;
+    }
   }
 
   function renderInstalledModels() {
     const list = document.getElementById('installed-list');
     const count = document.getElementById('installed-count');
     if (!list) return;
-    if (count) {
-      if (!state.modelsLoaded && state.modelsLoading) {
-        count.textContent = appText('Loading models...');
-      } else {
-        const suffix = state.modelsLoading ? appText(' • refreshing...') : '';
-        const toolReadyCount = state.models.filter(isToolReadyModel).length;
-        count.textContent = appText`${state.models.length} installed model${state.models.length !== 1 ? 's' : ''} • ${toolReadyCount} Tool-ready${suffix}`;
-      }
-    }
-    list.innerHTML = '';
-    if (!state.modelsLoaded && state.modelsLoading) {
-      list.innerHTML = appText('<div style="padding:24px;text-align:center;color:var(--text-tertiary)">Loading models...</div>');
+    const loading = state.modelsLoading && !state.modelsLoaded;
+    document.getElementById('refresh-installed').disabled = state.modelsLoading;
+    const query = document.getElementById('installed-search').value.trim().toLowerCase();
+    const filter = document.getElementById('installed-filter').value;
+    const supportsTools = m => m.is_available && m.agent_tool_mode === 'tool_ready';
+    const matches = state.models.filter(m => {
+      if (filter === 'available' && !m.is_available) return false;
+      if (filter === 'tools' && !supportsTools(m)) return false;
+      // Searching for Llama must not match every Ollama provider prefix.
+      const provider = inferModelProvider(m.id, m.provider);
+      return provider === query || startupProviderLabel(provider).toLowerCase() === query
+        || [m.id, m.name].some(text => humanizeModelLabel(text).toLowerCase().includes(query))
+        || (query.includes('::') && m.id.toLowerCase().includes(query));
+    });
+    const suffix = state.modelsLoading ? appText(' • refreshing...') : '';
+    count.textContent = state.modelLoadError ? appText('Could not refresh models.') + ' ' + state.modelLoadError
+      : loading ? appText('Loading models...')
+      : appText`${matches.length} installed model${matches.length !== 1 ? 's' : ''} • ${matches.filter(supportsTools).length} Tool-ready${suffix}`;
+
+    if (!matches.length) {
+      list.replaceChildren();
+      if (loading || state.modelLoadError) return;
+      const empty = !state.models.length;
+      list.innerHTML = `<div class="library-empty"><p>${empty ? appText('No models installed') : appText('No models match these filters.')}</p>
+        <button type="button" class="action-btn">${empty ? appText('Browse catalog') : appText('Clear filters')}</button></div>`;
+      list.querySelector('button').addEventListener('click', () => {
+        if (empty) {
+          document.getElementById('tab-catalog').click();
+          catalogSearch.focus();
+        } else {
+          document.getElementById('installed-search').value = '';
+          document.getElementById('installed-filter').value = 'all';
+          document.getElementById('installed-search').focus();
+          renderInstalledModels();
+        }
+      });
       return;
     }
-    if (state.models.length === 0) {
-      list.innerHTML = appText('<div style="padding:24px;text-align:center;color:var(--text-tertiary)">No models installed</div>');
-      return;
-    }
-    state.models.forEach(m => {
-      const badge = capabilityBadge(modelCapabilityMode(m));
-      const item = document.createElement('div');
+    const rows = document.createDocumentFragment();
+    matches.forEach(m => {
+      const badge = capabilityBadge(m.agent_tool_mode);
+      const reason = m.agent_tool_mode ? modelCapabilityReason(m) : appText('Tool compatibility has yet to be verified.');
+      const item = document.createElement('article');
       item.className = 'installed-item';
-      const ic = modelIcon(m.id);
-      item.innerHTML = appText`
-        <span class="installed-icon ${ic}">${(m.name || m.id)[0].toUpperCase()}</span>
+      const provider = inferModelProvider(m.id, m.provider);
+      const canCheckBackend = m.is_available !== false && isLocalProvider(provider);
+      const name = humanizeModelLabel(m.name || m.id);
+      item.innerHTML = `
+        ${modelIcon(name)}
         <div class="installed-info">
-          <span class="installed-name">${esc(m.name || m.id)}</span>
-          <span class="installed-meta">${esc(m.provider || '')} &middot; ${m.is_available ? appText('Available') : appText('Unavailable')}</span>
-          <span class="installed-capability"><span class="model-capability-badge ${badge.tone}" title="${esc(modelCapabilityReason(m))}">${badge.label}</span></span>
+          <h3 class="installed-name">${esc(name)}</h3>
+          <span class="installed-meta">${esc(startupProviderLabel(provider))} · ${appText(m.is_available ? 'Available' : 'Unavailable')}</span>
+          <span class="model-capability-badge ${badge.tone}" title="${esc(reason)}">${badge.label}</span>
         </div>
         <div class="installed-actions">
           <button class="action-btn" data-act="chat" data-id="${esc(m.id)}">Chat</button>
-          <button class="action-btn danger" data-act="del" data-id="${esc(m.id)}">Remove</button>
-        </div>`;
-      list.appendChild(item);
+          ${provider === 'strata' ? '' : `<button class="action-btn danger" data-act="del" data-id="${esc(m.id)}">${appText('Remove')}</button>`}
+        </div>
+        <details class="model-backends">
+          <summary>${canCheckBackend ? appText('Inference engine') : appText('Model details')}</summary>
+          ${canCheckBackend ? '<div class="model-backend-panel" aria-live="polite"></div>' : ''}
+          <p>${esc(reason)}</p><code>${esc(m.id)}</code>
+        </details>`;
+      rows.appendChild(item);
+      const details = item.querySelector('.model-backends');
+      if (canCheckBackend) details.addEventListener('toggle', () => void loadModelBackends(details, m.id));
     });
+    list.replaceChildren(rows);
     list.querySelectorAll('[data-act="chat"]').forEach(b => b.addEventListener('click', () => { selectModel(b.dataset.id); switchTab('chat'); }));
     list.querySelectorAll('[data-act="del"]').forEach(b => b.addEventListener('click', async () => {
       if (!confirm(appText`Remove model ${b.dataset.id}?`)) return;
@@ -1990,33 +2927,33 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     ].join('\n');
   }
 
-  async function buildWebAugmentedMessages(userText) {
-    if (!isWebSearchEnabled()) return state.messages;
+  async function requestWebContext(text, signal) {
+    const response = await api('/web/brave/search', {
+      method: 'POST', signal, timeoutMs: API_SLOW_TIMEOUT_MS,
+      body: JSON.stringify({ query: text, max_results: 5 }),
+    });
+    return { context: renderWebSearchContext(response), count: Array.isArray(response?.results) ? response.results.length : 0 };
+  }
+
+  async function buildWebAugmentedMessages(userText, messages, signal, enabled) {
+    if (!enabled || !userText.trim() || signal.aborted) return messages;
 
     try {
-      const searchResponse = await api('/web/brave/search', {
-        method: 'POST',
-        timeoutMs: API_SLOW_TIMEOUT_MS,
-        body: JSON.stringify({
-          query: userText,
-          max_results: 5,
-        }),
-      });
-      const webContext = renderWebSearchContext(searchResponse);
-      const resultCount = Array.isArray(searchResponse?.results) ? searchResponse.results.length : 0;
+      const { context: webContext, count: resultCount } = await requestWebContext(userText, signal);
       if (!webContext) {
-        addSystemMsg(appText('The web search returned no relevant results.'));
-        return state.messages;
+        if (state.messages === messages) addSystemMsg(appText('The web search returned no relevant results.'));
+        return messages;
       }
-      addSystemMsg(appText`Web search added to the context (${resultCount} result${resultCount === 1 ? '' : 's'}).`);
+      if (state.messages === messages) addSystemMsg(appText`Web search added to the context (${resultCount} result${resultCount === 1 ? '' : 's'}).`);
       return [
         { role: 'system', content: webContext },
-        ...state.messages,
+        ...messages,
       ];
     } catch (error) {
-      addSystemMsg(appText`Web search could not run: ${error.message}`);
+      if (signal.aborted) throw error;
+      if (state.messages === messages) addSystemMsg(appText`Web search could not run: ${error.message}`);
       pushConsoleEntry('warn', 'web', appText`Web search failed: ${error.message}`);
-      return state.messages;
+      return messages;
     }
   }
 
@@ -2024,8 +2961,31 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   const ACTIVE_DOWNLOAD_STATUSES = new Set(['queued', 'running', 'cancelling']);
 
   function downloadPercent(job) {
-    const percent = Number(job?.progress_percent || 0);
-    return Math.round(Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0)));
+    if (job.status === 'completed') return 100;
+    if (!job.bytes_total && !job.total_files && !job.progress_percent) return null;
+    if (!Number.isFinite(job.progress_percent)) return null;
+    return Math.floor(Math.max(0, Math.min(100, job.progress_percent)));
+  }
+
+  function downloadCaption(job) {
+    const percent = downloadPercent(job);
+    return downloadStatusLabel(job.status) + (percent === null ? '' : ` ${percent}%`);
+  }
+
+  function transferFigures(job) {
+    const figures = [];
+    if (job.bytes_total > 0) figures.push(appText`${fmtBytes(job.bytes_downloaded || 0)} of ${fmtBytes(job.bytes_total)}`);
+    if (job.total_files > 0) figures.push(appText`${job.completed_files || 0} of ${job.total_files} files`);
+    if (job.status === 'running' && job.started_at && job.bytes_downloaded > 0) {
+      const elapsed = (Date.now() - job.started_at) / 1000;
+      if (elapsed >= 1) {
+        const speed = job.bytes_downloaded / elapsed;
+        figures.push(`${appText('Average')} ${fmtBytes(speed)}/s`);
+        const remaining = job.bytes_total - job.bytes_downloaded;
+        if (remaining > 0) figures.push(`≈ ${fmtDuration(Math.ceil(remaining / speed))} ${appText('remaining')}`);
+      }
+    }
+    return figures.join(' · ');
   }
 
   function downloadStatusLabel(status) {
@@ -2048,6 +3008,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   function upsertDownload(job) {
+    if (!job?.id || !job.model_id || !job.status) throw new Error(appText('Invalid download response.'));
     state.downloads = [
       job,
       ...state.downloads.filter(entry => entry.id !== job.id),
@@ -2063,27 +3024,33 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     state.downloadRefreshTimer = setTimeout(() => {
       state.downloadRefreshTimer = null;
       void loadDownloads();
-    }, 800);
+    }, document.hidden || state.activePanel !== 'discover' ? 5000 : 800);
   }
 
   async function loadDownloads() {
     if (state.downloadsLoading) return;
     state.downloadsLoading = true;
-    const previous = new Map(state.downloads.map(job => [job.id, job.status]));
+    const previous = state.downloads;
     try {
       const jobs = await api('/catalog/downloads');
-      state.downloads = Array.isArray(jobs) ? jobs : [];
+      // A newer POST may have started or cancelled a transfer while this GET was in flight.
+      if (previous !== state.downloads) return;
+      if (!Array.isArray(jobs) || jobs.some(job => !job?.id || !job.model_id || !job.status)) {
+        throw new Error(appText('Invalid download response.'));
+      }
+      state.downloads = jobs;
       const completedNow = state.downloads.some(job =>
-        job.status === 'completed' && ACTIVE_DOWNLOAD_STATUSES.has(previous.get(job.id))
+        job.status === 'completed' && previous.some(old => old.id === job.id && ACTIVE_DOWNLOAD_STATUSES.has(old.status))
       );
+      setText('download-warning', '');
       renderDownloads();
-      renderCatalog();
       if (completedNow) {
         invalidateModels();
         refreshModelsInBackground();
       }
     } catch (error) {
-      console.error('Download refresh failed:', error);
+      document.getElementById('catalog-download-panel').hidden = false;
+      setText('download-warning', appText('Could not refresh downloads.') + ' ' + error.message);
     } finally {
       state.downloadsLoading = false;
       scheduleDownloadRefresh();
@@ -2092,262 +3059,436 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   async function cancelDownload(jobId) {
     const current = state.downloads.find(job => job.id === jobId);
-    if (current) {
-      current.status = 'cancelling';
-      current.can_cancel = false;
-      renderDownloads();
-      renderCatalog();
-    }
+    if (!current?.can_cancel) return;
+    upsertDownload({ ...current, status: 'cancelling', can_cancel: false });
+    renderDownloads();
     try {
-      const job = await api(`/catalog/downloads/${encodeURIComponent(jobId)}/cancel`, {
-        method: 'POST',
-      });
+      const job = await api(`/catalog/downloads/${encodeURIComponent(jobId)}/cancel`, { method: 'POST' });
       upsertDownload(job);
-      renderDownloads();
-      renderCatalog();
-      scheduleDownloadRefresh();
+      setText('download-warning', '');
     } catch (error) {
-      await loadDownloads();
-      alert(appText('Could not cancel the download: ') + error.message);
+      upsertDownload(current);
+      setText('download-warning', appText('Could not cancel the download: ') + error.message);
     }
+    renderDownloads();
+    scheduleDownloadRefresh();
   }
 
   function renderDownloads() {
     const panel = document.getElementById('catalog-download-panel');
     const list = document.getElementById('catalog-download-list');
     const summary = document.getElementById('catalog-download-summary');
-    if (!panel || !list) return;
+    const active = state.downloads.filter(job => ACTIVE_DOWNLOAD_STATUSES.has(job.status));
+    const recent = state.downloads.filter(job => !ACTIVE_DOWNLOAD_STATUSES.has(job.status));
+    panel.hidden = !state.downloads.length && !document.getElementById('download-warning').textContent;
+    const label = active.length ? appText`${active.length} in progress`
+      : appText`${recent.length} recent download${recent.length === 1 ? '' : 's'}`;
+    if (summary.textContent !== label) summary.textContent = label;
 
-    panel.hidden = state.downloads.length === 0;
-    if (state.downloads.length === 0) {
-      list.innerHTML = '';
-      if (summary) summary.textContent = '';
-      return;
-    }
-
-    const activeCount = state.downloads.filter(job => ACTIVE_DOWNLOAD_STATUSES.has(job.status)).length;
-    if (summary) {
-      summary.textContent = activeCount > 0
-        ? appText`${activeCount} in progress`
-        : appText`${state.downloads.length} recent download${state.downloads.length === 1 ? '' : 's'}`;
-    }
-
-    list.innerHTML = '';
-    state.downloads.slice(0, 6).forEach(job => {
+    // Preserve focused controls, expanded details and progress animations across polls.
+    const rows = new Map([...list.children].map(row => [row.dataset.job, row]));
+    [...active, ...recent.slice(0, 6)].forEach((job, index) => {
+      let row = rows.get(job.id);
+      rows.delete(job.id);
+      if (!row) {
+        row = document.createElement('div');
+        row.dataset.job = job.id;
+        row.innerHTML = `<div class="download-row-header">
+            <span class="download-row-name">${esc(job.model_id)}</span>
+            <span class="download-status"></span>
+          </div>
+          <div class="download-progress-track" role="progressbar" aria-label="${esc(job.model_id)}" aria-valuemin="0" aria-valuemax="100">
+            <div class="download-progress-fill"></div>
+          </div>
+          <div class="download-row-meta"><span class="download-figures"></span></div>
+          <p class="download-current-file"></p>`;
+      }
+      if (list.children[index] !== row) list.insertBefore(row, list.children[index] || null);
+      row.className = `download-row ${job.status}`;
+      const status = row.querySelector('.download-status');
+      status.className = `download-status ${job.status}`;
+      status.textContent = downloadCaption(job);
       const percent = downloadPercent(job);
-      const row = document.createElement('div');
-      row.className = `download-row ${esc(job.status)}`;
-      const byteProgress = job.bytes_total > 0
-        ? appText`${fmtBytes(job.bytes_downloaded || 0)} of ${fmtBytes(job.bytes_total)}`
-        : appText`${job.completed_files || 0} of ${job.total_files || 0} files`;
-      const detail = job.error || job.current_file || byteProgress;
-      const canCancel = Boolean(job.can_cancel) && ACTIVE_DOWNLOAD_STATUSES.has(job.status);
-      row.innerHTML = appText`
-        <div class="download-row-header">
-          <span class="download-row-name" title="${esc(job.model_id)}">${esc(job.model_id)}</span>
-          <span class="download-status ${esc(job.status)}">${downloadStatusLabel(job.status)} ${percent}%</span>
-        </div>
-        <div class="download-progress-track" role="progressbar" aria-label="Download for ${esc(job.model_id)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}">
-          <div class="download-progress-fill" style="width:${percent}%"></div>
-        </div>
-        <div class="download-row-meta">
-          <span class="download-current-file" title="${esc(detail)}">${esc(detail)}</span>
-          ${canCancel ? appText`<button class="download-cancel-btn" type="button" data-download-cancel="${esc(job.id)}">Cancel</button>` : ''}
-        </div>`;
-      list.appendChild(row);
+      const track = row.querySelector('.download-progress-track');
+      if (percent === null) track.removeAttribute('aria-valuenow');
+      else track.setAttribute('aria-valuenow', String(percent));
+      track.firstElementChild.style.width = percent === null ? '' : `${percent}%`;
+      row.querySelector('.download-figures').textContent = transferFigures(job);
+      row.querySelector('.download-current-file').textContent = job.error || job.current_file || '';
+      const cancel = row.querySelector('button');
+      if (job.can_cancel && ACTIVE_DOWNLOAD_STATUSES.has(job.status)) {
+        if (!cancel) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.dataset.downloadCancel = job.id;
+          button.className = 'download-cancel-btn';
+          button.textContent = appText('Cancel');
+          button.setAttribute('aria-label', `${appText('Cancel')} ${job.model_id}`);
+          button.addEventListener('click', () => void cancelDownload(job.id));
+          row.querySelector('.download-row-meta').appendChild(button);
+        }
+      } else cancel?.remove();
     });
-
-    list.querySelectorAll('[data-download-cancel]').forEach(button => {
-      button.addEventListener('click', () => void cancelDownload(button.dataset.downloadCancel));
-    });
+    rows.forEach(row => row.remove());
+    syncDownloadButtons();
   }
 
+  let catalogRequest = 0;
+  let lastQuery = '';
+  const submittingDownloads = new Set();
+
   async function searchCatalog(query) {
+    const request = ++catalogRequest;
+    const container = document.getElementById('catalog-results');
+    const status = document.getElementById('catalog-status');
+    lastQuery = query;
+    state.catalogModels = [];
+    document.getElementById('catalog-empty').hidden = true;
+    container.replaceChildren();
+    container.setAttribute('aria-busy', 'true');
+    status.textContent = appText('Searching Hugging Face…');
+    document.getElementById('catalog-sort').disabled = true;
+    document.querySelectorAll('[data-family]').forEach(button => {
+      button.setAttribute('aria-pressed', String(query.toLowerCase() === button.dataset.family));
+    });
     try {
-      const models = await api(`/catalog/models?source=huggingface&query=${encodeURIComponent(query)}&limit=20`);
-      state.catalogModels = Array.isArray(models) ? models : [];
+      const models = await api(`/catalog/models?source=huggingface&query=${encodeURIComponent(query)}&limit=20`, { timeoutMs: 50000 });
+      if (request !== catalogRequest) return;
+      if (!Array.isArray(models) || models.some(m => typeof m?.model_id !== 'string' || !m.model_id)) {
+        throw new Error(appText('Invalid catalog response.'));
+      }
+      state.catalogModels = models;
       renderCatalog();
     } catch (e) {
-      console.error('Catalog search failed:', e);
-      const c = document.getElementById('catalog-results');
-      if (c) c.innerHTML = appText`<div style="padding:24px;text-align:center;color:var(--rose)">Error: ${esc(e.message)}</div>`;
+      if (request !== catalogRequest) return;
+      lastQuery = '';
+      status.textContent = appText('Could not search Hugging Face.') + ' ' + e.message;
+      document.getElementById('catalog-empty').hidden = false;
+      document.querySelector('.catalog-retry').hidden = false;
+    } finally {
+      if (request === catalogRequest) container.removeAttribute('aria-busy');
     }
   }
 
   async function startDownload(source, modelId) {
-    if (activeDownloadForModel(source, modelId)) return;
+    if (activeDownloadForModel(source, modelId) || submittingDownloads.has(modelId)) return;
+    submittingDownloads.add(modelId);
+    syncDownloadButtons();
     try {
       const job = await api('/catalog/downloads', { method: 'POST', body: JSON.stringify({ source, model_id: modelId }) });
       upsertDownload(job);
+      setText('download-warning', '');
       invalidateModels();
+      const panel = document.getElementById('catalog-download-panel');
+      panel.open = true;
       renderDownloads();
-      renderCatalog();
+      panel.scrollIntoView?.({ block: 'nearest' });
       scheduleDownloadRefresh();
-    } catch (e) { alert(appText('Download failed: ') + e.message); }
+    } catch (e) {
+      document.getElementById('catalog-download-panel').hidden = false;
+      document.getElementById('catalog-download-panel').open = true;
+      setText('download-warning', appText('Download failed: ') + e.message);
+      document.getElementById('download-warning').scrollIntoView?.({ block: 'nearest' });
+    } finally {
+      submittingDownloads.delete(modelId);
+      syncDownloadButtons();
+    }
+  }
+
+  function syncDownloadButtons() {
+    document.querySelectorAll('#catalog-results .download-btn').forEach(button => {
+      const { src, mid } = button.dataset;
+      const job = activeDownloadForModel(src, mid);
+      const pending = submittingDownloads.has(mid);
+      const caption = job ? downloadCaption(job) : pending ? appText('Starting') : appText('Download');
+      const label = button.querySelector('span');
+      if (label.textContent !== caption) label.textContent = caption;
+      button.disabled = Boolean(job || pending);
+    });
   }
 
   function renderCatalog() {
     const container = document.getElementById('catalog-results');
-    if (!container) return;
-    container.innerHTML = '';
-    if (state.catalogModels.length === 0) {
-      container.innerHTML = appText('<div style="padding:24px;text-align:center;color:var(--text-tertiary)">No models found.</div>');
-      return;
-    }
-    state.catalogModels.forEach(m => {
-      const card = document.createElement('div');
+    const sort = document.getElementById('catalog-sort');
+    const models = [...state.catalogModels].sort((a, b) => sort.value === 'size_bytes'
+      ? (a.size_bytes || Infinity) - (b.size_bytes || Infinity)
+      : (b[sort.value] || 0) - (a[sort.value] || 0));
+    sort.disabled = models.length < 2;
+    document.getElementById('catalog-empty').hidden = models.length > 0;
+    document.querySelector('.catalog-retry').hidden = true;
+    setText('catalog-status', models.length
+      ? `${appText('Search results')} · ${models.length} — ${appText('Download includes all files in the repository.')}`
+      : appText('No results. Try a different model name or family.'));
+    const cards = document.createDocumentFragment();
+    models.forEach(m => {
+      const card = document.createElement('article');
       card.className = 'model-card';
-      const ic = modelIcon(m.model_id || m.name);
-      const size = m.size_bytes ? fmtBytes(m.size_bytes) : 'N/A';
-      const dl = m.downloads ? fmtNum(m.downloads) : '0';
-      const lk = m.likes ? fmtNum(m.likes) : '0';
-      const activeDownload = activeDownloadForModel('huggingface', m.model_id);
-      const downloadLabel = activeDownload
-        ? `${downloadStatusLabel(activeDownload.status)} ${downloadPercent(activeDownload)}%`
-        : appText('Download');
-      card.innerHTML = appText`
-        <div class="model-card-header">
-          <div class="model-card-icon ${ic}">${(m.name || m.model_id || 'M')[0].toUpperCase()}</div>
-          <div class="model-card-info">
-            <h3>${esc(m.name || m.model_id)}</h3>
-            <span class="model-card-source">${esc(m.author || m.source || '')}</span>
-          </div>
-          <button class="download-btn" data-src="huggingface" data-mid="${esc(m.model_id)}" ${activeDownload ? 'disabled' : ''}>
-            <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 2v9M4 8l4 4 4-4M2 14h12"/></svg>
-            ${downloadLabel}
-          </button>
+      const name = m.name || m.model_id;
+      const tags = Array.isArray(m.tags) ? m.tags.filter(tag => typeof tag === 'string') : [];
+      const size = m.size_bytes > 0 ? fmtBytes(m.size_bytes) : '—';
+      const modified = Date.parse(m.last_modified);
+      const date = Number.isFinite(modified) ? new Date(modified).toLocaleDateString(document.documentElement.lang) : '';
+      card.innerHTML = `
+        ${modelIcon(name)}
+        <div class="model-card-info">
+          <h3>${esc(name)}</h3>
+          <span class="model-card-source">${esc([m.author || m.source, m.task].filter(Boolean).join(' · '))}</span>
         </div>
-        <div class="model-card-stats">
-          <span class="stat"><span class="stat-val">${esc(size)}</span> size</span>
-          <span class="stat"><span class="stat-val">${esc(dl)}</span> downloads</span>
-          <span class="stat"><span class="stat-val">${esc(lk)}</span> likes</span>
-        </div>`;
-      container.appendChild(card);
+        <button class="download-btn" data-src="huggingface" data-mid="${esc(m.model_id)}">
+          <svg aria-hidden="true" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M8 2v9M4 8l4 4 4-4M2 14h12"/></svg>
+          <span></span>
+        </button>
+        <dl class="model-card-stats">
+          <div><dt>${appText('Repository size')}</dt><dd>${esc(size)}</dd></div>
+          <div><dt>${appText('Downloads')}</dt><dd>${esc(fmtNum(m.downloads ?? 0))}</dd></div>
+          <div><dt>${appText('Likes')}</dt><dd>${esc(fmtNum(m.likes ?? 0))}</dd></div>
+        </dl>
+        <details class="catalog-specs">
+          <summary>${appText('Model details')}</summary>
+          <code>${esc(m.model_id)}</code>
+          ${m.summary ? `<p>${esc(m.summary)}</p>` : ''}
+          ${date ? `<p>${appText('Updated')} · ${esc(date)}</p>` : ''}
+          ${tags.length ? `<div class="model-tags">${tags.map(tag => `<span>${esc(tag)}</span>`).join('')}</div>` : ''}
+        </details>`;
+      cards.appendChild(card);
     });
-    container.querySelectorAll('.download-btn').forEach(b => b.addEventListener('click', () => startDownload(b.dataset.src, b.dataset.mid)));
+    container.replaceChildren(cards);
+    syncDownloadButtons();
   }
 
+  document.getElementById('catalog-results').addEventListener('click', event => {
+    const button = event.target.closest('.download-btn');
+    if (button) void startDownload(button.dataset.src, button.dataset.mid);
+  });
+
   // -- Chat Streaming -----------------------------------------
+  let chatSessionId = null;
+  let chatHistoryRequest = 0;
+  let chatHistoryLoading = false;
+
+  function appendChatMessage(sessionId, message) {
+    return api(`/agent/sessions/${encodeURIComponent(sessionId)}/messages`, {
+      method: 'POST', body: JSON.stringify(message),
+    });
+  }
+
+  function setGenerating(active) {
+    state.isStreaming = active;
+    reasoningEffort.disabled = active;
+    state.streamController = active ? new AbortController() : null;
+    document.getElementById('send-btn').hidden = active;
+    document.getElementById('stop-chat').hidden = !active;
+    appEl.toggleAttribute('data-chat-busy', active);
+  }
+
   async function sendChatMessage(text) {
-    if (!text.trim() || state.isStreaming) return;
+    const draft = composers.chat.draft;
+    if ((!text.trim() && !draft.files.length) || state.isStreaming || chatHistoryLoading) return;
     const modelId = activeModelId();
+    const options = { temperature: 0.2, airllm_enabled: Boolean(composerAirllm('chat')) };
+    const webSearch = isWebSearchEnabled();
+    if (reasoningEffort.value) options.reasoning_effort = reasoningEffort.value;
     if (!modelId) { addSystemMsg(appText('Select a model first.')); return; }
     try {
+      validateComposerAttachments('chat');
       ensureRuntimeReadyForModel(modelId);
     } catch (error) {
-      addSystemMsg(error.message);
+      if (draft.files.length) setAttachmentNotice('chat', error.message, draft);
+      else addSystemMsg(error.message);
       return;
     }
 
-    addMessage('user', text);
-    const input = document.getElementById('chat-input');
-    if (input) { input.value = ''; input.style.height = 'auto'; }
-
-    // Remove welcome message if present
-    const welcome = document.querySelector('.welcome-message');
-    if (welcome) welcome.remove();
-
-    state.messages.push({ role: 'user', content: text });
-    const assistantEl = addMessage('assistant', '');
-    state.isStreaming = true;
-    const outboundMessages = await buildWebAugmentedMessages(text);
-
-    state.streamController = new AbortController();
-
-    const payload = {
-      model_id: modelId,
-      messages: outboundMessages,
-      options: { temperature: 0.2, airllm_enabled: state.airllmEnabled },
-    };
-
-    let streamedThinking = '', rawAnswer = '', metrics = {};
-
+    const messages = state.messages;
+    const userMessage = { role: 'user', content: text };
+    let sessionId = chatSessionId;
+    let assistantEl;
+    setGenerating(true);
+    const signal = state.streamController.signal;
     try {
+      const files = await uploadDraftAttachments(draft, signal);
+      signal.throwIfAborted();
+      if (files.length) Object.assign(userMessage, { attachments: files.map(file => file.id), attachment_scope: draft.scope });
+      if (!sessionId) {
+        const session = await api('/agent/sessions', { method: 'POST', body: JSON.stringify({ origin_kind: 'chat' }), signal });
+        if (!session?.id) throw new Error(appText('Could not create the conversation.'));
+        sessionId = session.id;
+        if (state.messages === messages) {
+          chatSessionId = sessionId;
+          changeComposerSession('chat', sessionId, true);
+        }
+      }
+      await appendChatMessage(sessionId, userMessage);
+      messages.push(userMessage);
+      const sent = new Set(files);
+      draft.files = draft.files.filter(item => !sent.has(item));
+      setAttachmentNotice('chat', '', draft);
+
+      if (state.messages === messages) {
+        addMessage('user', text, undefined, userMessage);
+        const input = document.getElementById('chat-input');
+        if (input?.value === text) { input.value = ''; input.style.height = 'auto'; }
+        document.querySelector('.welcome-message')?.remove();
+        assistantEl = addMessage('assistant', '');
+        assistantEl.classList.add('generating');
+        updateStreamStatus(assistantEl, 'thinking');
+      }
+      void loadSessions();
+
+      const payload = {
+        model_id: modelId,
+        messages: await buildWebAugmentedMessages(text, messages, signal, webSearch),
+        ...(draft.scope ? { attachment_scope: draft.scope } : {}),
+        options,
+      };
+      signal.throwIfAborted();
       const res = await fetch(state.daemonUrl + '/chat/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
-        signal: state.streamController.signal,
+        signal,
       });
 
-      if (!res.ok) {
-        if (res.status === 404 || res.status === 405) return sendChatNonStreaming(payload, assistantEl);
-        throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status} ${await res.text()}`.trim());
+      const { answer, metrics, interrupted } = await readChatStream(res, assistantEl, signal);
+      if (answer) {
+        const message = { role: 'assistant', content: answer };
+        messages.push(message);
+        const numericMetrics = Object.fromEntries(Object.entries(metrics).filter(([, value]) => Number.isFinite(value)));
+        try {
+          await appendChatMessage(sessionId, { ...message, metrics: numericMetrics, interrupted: Boolean(interrupted) });
+          if (interrupted) markInterruptedAnswer(assistantEl);
+        } finally {
+          addMetrics(assistantEl, metrics);
+        }
+        if (chatSessionId === sessionId && state.messages !== messages) await loadChatSessionIntoView(sessionId);
+        void loadSessions();
+      } else {
+        addMetrics(assistantEl, metrics);
       }
+      if (interrupted) throw interrupted;
+    } catch (e) {
+      if (state.messages === messages) {
+        if (e.name === 'AbortError') addSystemMsg(appText('Generation interrupted.'));
+        else addSystemMsg(appText`Error: ${e.message}`);
+      }
+      if (e.name !== 'AbortError') console.error('Chat:', e);
+    } finally {
+      assistantEl?.classList.remove('generating');
+      if (assistantEl?.querySelector('.thinking-indicator')) assistantEl.querySelector('.msg-content').replaceChildren();
+      if (!assistantEl?.querySelector('.msg-content')?.textContent && !assistantEl?.querySelector('.thinking-content')) assistantEl?.remove();
+      setGenerating(false);
+      void refreshRuntimeStatus();
+    }
+  }
 
-      const reader = res.body.getReader();
+  async function readChatStream(res, assistantEl, signal) {
+    let buf = '', streamedThinking = '', rawAnswer = '', metrics = {};
+    let interrupted = null;
+    let reader;
+    let frame = 0;
+    let painted = false;
+    function paint() {
+      frame = 0;
+      painted = true;
+      if (assistantEl?.isConnected) renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+    }
+    function schedule() {
+      if (frame || !assistantEl?.isConnected) return;
+      if (painted && window.requestAnimationFrame) frame = requestAnimationFrame(paint);
+      else paint();
+    }
+    try {
+      reader = res.body.getReader();
       const decoder = createStreamDecoder();
-      let buf = '';
-
       while (true) {
         const { done, value } = await reader.read();
-        if (done) break;
+        signal.throwIfAborted();
+        if (done) throw new Error(appText('The response stream ended early.'));
         buf += decoder.decode(value, { stream: true });
         const lines = buf.split('\n');
         buf = lines.pop() || '';
         for (const line of lines) {
           if (!line.trim()) continue;
-          let evt;
-          try { evt = JSON.parse(line); } catch { continue; }
+          const evt = JSON.parse(line);
           if (evt.event === 'status') {
             updateStreamStatus(assistantEl, evt.status);
           } else if (evt.event === 'thinking_delta') {
             streamedThinking += evt.delta || '';
-            renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+            schedule();
           } else if (evt.event === 'answer_delta') {
             rawAnswer += evt.delta || '';
-            renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+            schedule();
           } else if (evt.event === 'metrics') {
             metrics = { ...metrics, ...evt };
           } else if (evt.event === 'done') {
+            if (evt.status && evt.status !== 'completed') throw new Error(evt.message || evt.status);
             metrics = { ...metrics, ...evt };
-            addMetrics(assistantEl, metrics);
-            const rendered = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
-            if (rendered.answer) {
-              state.messages.push({ role: 'assistant', content: rendered.answer });
-            }
+            const { answer } = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
+            return { answer, metrics };
           } else if (evt.event === 'error') {
             throw new Error(evt.message || appText('Unknown error'));
           }
         }
       }
-    } catch (e) {
-      if (e.name === 'AbortError') addSystemMsg(appText('Generation interrupted.'));
-      else { addSystemMsg(appText`Error: ${e.message}`); console.error('Chat:', e); }
+    } catch (error) {
+      interrupted = error;
+      if (!signal.aborted) void reader?.cancel?.().catch(() => {});
     } finally {
-      state.isStreaming = false;
-      state.streamController = null;
+      if (frame) cancelAnimationFrame(frame);
     }
+    const { answer } = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
+    return { answer, metrics: {}, interrupted };
   }
 
-  async function sendChatNonStreaming(payload, el = addMessage('assistant', '')) {
-    updateStreamStatus(el, 'thinking');
-    try {
-      const res = await api('/chat', { method: 'POST', body: JSON.stringify(payload) });
-      const content = res?.message?.content || res?.final_response || appText('No response.');
-      const rendered = renderAssistantOutput(el, { rawAnswer: content, finalize: true });
-      if (rendered.answer) {
-        state.messages.push({ role: 'assistant', content: rendered.answer });
-      }
-      if (res?.usage) addMetrics(el, { prompt_tokens: res.usage.prompt_tokens, completion_tokens: res.usage.completion_tokens, total_tokens: res.usage.total_tokens, latency_ms: res.latency_ms });
-    } catch (e) {
-      updateAnswer(el, appText`Error: ${e.message}`);
-    }
-    state.isStreaming = false;
+  function markInterruptedAnswer(el) {
+    const time = el?.querySelector('.msg-time');
+    if (time) time.textContent += ' · ' + appText('Incomplete response');
   }
 
   // -- Message DOM helpers ------------------------------------
-  function addMessage(role, content, container = document.getElementById('chat-messages')) {
+  function addMessage(role, content, container = document.getElementById('chat-messages'), message = {}) {
     if (!container) return null;
     const div = document.createElement('div');
     div.className = `message ${role}-message`;
     const letter = role === 'user' ? 'U' : container.id === 'agent-chat-messages' ? '›_' : 'AI';
     const cls = role === 'assistant' ? ' assistant' : '';
-    const now = new Date();
+    const parsedTime = message.timestamp ? new Date(message.timestamp) : null;
+    const now = parsedTime && Number.isFinite(parsedTime.getTime()) ? parsedTime : new Date();
     const time = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
     div.innerHTML = `<div class="msg-avatar${cls}">${letter}</div><div class="msg-body"><div class="msg-content markdown-body">${esc(content)}</div><div class="msg-time">${time}</div></div>`;
+    const follow = container.scrollHeight - container.clientHeight - container.scrollTop < 72;
     container.appendChild(div);
-    container.scrollTop = container.scrollHeight;
+    if (follow && !chatHistoryLoading) container.scrollTop = container.scrollHeight;
+    if (role === 'user') {
+      const panel = container.id === 'agent-chat-messages' ? 'agent' : 'chat';
+      const attachmentInfo = attachmentMetadata(message);
+      if (!String(content || '').trim()) div.querySelector('.msg-content').hidden = true;
+      renderMessageAttachments(div, message);
+      const action = document.createElement('button');
+      action.className = 'message-action';
+      action.type = 'button';
+      action.textContent = appText('Reuse prompt');
+      action.addEventListener('click', async () => {
+        const { input, draft } = composers[panel];
+        if (input.value) input.setRangeText(content, input.selectionStart, input.selectionEnd, 'end');
+        else input.value = content;
+        input.dispatchEvent(new Event('input'));
+        input.focus();
+        if (!attachmentInfo.attachments.length || !attachmentInfo.scope) return;
+        try {
+          const files = await Promise.all(attachmentInfo.attachments.map(async entry => {
+            const id = typeof entry === 'string' ? entry : entry.id;
+            const meta = typeof entry === 'string' ? await api(attachmentRoute(id, attachmentInfo.scope)) : entry;
+            const blob = await attachmentBlob({ id, scope: attachmentInfo.scope });
+            return new File([blob], meta.name, { type: meta.mime || blob.type });
+          }));
+          if (composers[panel].draft === draft) queueAttachments(panel, files, true);
+        } catch (error) {
+          setAttachmentNotice(panel, error.message, draft);
+        }
+      });
+      div.querySelector('.msg-time').after(action);
+    }
     return div;
   }
 
@@ -2355,7 +3496,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const container = document.getElementById('chat-messages');
     if (!container) return;
     const div = document.createElement('div');
-    div.style.cssText = 'text-align:center;padding:8px;font-size:12px;color:var(--text-tertiary)';
+    div.className = 'chat-notice';
+    div.setAttribute('role', 'status');
     div.textContent = text;
     container.appendChild(div);
     container.scrollTop = container.scrollHeight;
@@ -2365,14 +3507,27 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   async function loadChatSessionIntoView(sessionId) {
     const container = document.getElementById('chat-messages');
     if (!container) return;
+    const request = ++chatHistoryRequest;
+    chatSessionId = sessionId;
+    changeComposerSession('chat', sessionId);
+    chatHistoryLoading = true;
+    state.messages = [];
     container.innerHTML = appText('<div style="text-align:center;padding:24px;font-size:12px;color:var(--text-tertiary)">Loading conversation...</div>');
     try {
       const messages = await api(`/agent/sessions/${encodeURIComponent(sessionId)}`);
-      state.messages = Array.isArray(messages) ? messages : [];
+      if (request !== chatHistoryRequest) return;
       container.innerHTML = '';
-      const visible = state.messages.filter(m => {
+      const visible = (Array.isArray(messages) ? messages : []).filter(m => {
         const role = m && m.role;
-        return (role === 'user' || role === 'assistant') && String(m.content || '').trim();
+        return (role === 'user' || role === 'assistant')
+          && (String(m.content || '').trim() || attachmentMetadata(m).attachments.length);
+      });
+      state.messages = visible.map(message => {
+        const { role, content } = message;
+        const { scope, attachments } = attachmentMetadata(message);
+        if (!attachments.length) return { role, content };
+        composers.chat.draft.scope ||= scope;
+        return { role, content, attachments, attachment_scope: scope };
       });
       if (!visible.length) {
         addSystemMsg(appText('This conversation contains no visible messages.'));
@@ -2380,21 +3535,37 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       }
       visible.forEach(m => {
         const role = m.role === 'assistant' ? 'assistant' : 'user';
-        const el = addMessage(role, role === 'assistant' ? '' : m.content);
-        if (role === 'assistant' && el) updateAnswer(el, m.content);
+        const el = addMessage(role, role === 'assistant' ? '' : m.content, container, m);
+        if (role === 'assistant' && el) {
+          updateAnswer(el, m.content);
+          addMetrics(el, m.metadata_json?.chat_metrics || {});
+          if (m.metadata_json?.chat_interrupted) markInterruptedAnswer(el);
+        }
       });
       container.scrollTop = container.scrollHeight;
     } catch (e) {
+      if (request !== chatHistoryRequest) return;
       container.innerHTML = '';
       addSystemMsg(appText('Could not load conversation: ') + e.message);
+    } finally {
+      if (request === chatHistoryRequest) chatHistoryLoading = false;
     }
+  }
+
+  const renderedMarkdown = new WeakMap();
+
+  function writeMessageMarkdown(element, text) {
+    if (renderedMarkdown.get(element) === text) return;
+    element.innerHTML = renderMarkdown(text);
+    renderedMarkdown.set(element, text);
   }
 
   function updateStreamStatus(el, status) {
     const c = el?.querySelector('.msg-content');
-    if (!c) return;
-    if (status === 'thinking') c.innerHTML = appText('<div class="thinking-indicator"><span>Thinking</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>');
-    else if (status === 'answering') c.innerHTML = '';
+    if (!c || !['thinking', 'answering'].includes(status)) return;
+    renderedMarkdown.delete(c);
+    if (status === 'thinking') c.innerHTML = appText('<div class="thinking-indicator"><span>Generating</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>');
+    else c.innerHTML = '';
   }
 
   function updateThinking(el, text) {
@@ -2413,23 +3584,25 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       toggle = document.createElement('button');
       toggle.type = 'button';
       toggle.className = 'msg-thinking-toggle';
+      toggle.setAttribute('aria-expanded', 'true');
       toggle.innerHTML = appText('<span class="thinking-chevron">&#9662;</span><span class="thinking-label">Thinking</span>');
       block = document.createElement('div');
       block.className = 'msg-thinking';
       block.innerHTML = `<div class="thinking-content markdown-body"></div>`;
       toggle.addEventListener('click', () => {
         const collapsed = toggle.classList.toggle('collapsed');
+        toggle.setAttribute('aria-expanded', String(!collapsed));
         block.style.display = collapsed ? 'none' : 'block';
       });
       body.insertBefore(block, body.firstChild);
       body.insertBefore(toggle, block);
     }
-    block.querySelector('.thinking-content').innerHTML = renderMarkdown(normalized);
+    writeMessageMarkdown(block.querySelector('.thinking-content'), normalized);
   }
 
   function updateAnswer(el, text) {
     const c = el?.querySelector('.msg-content');
-    if (c) c.innerHTML = renderMarkdown(text);
+    if (c) writeMessageMarkdown(c, text);
   }
 
   function joinThinkingSections(...sections) {
@@ -2472,16 +3645,24 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   function renderAssistantOutput(el, { rawAnswer = '', streamedThinking = '', finalize = false } = {}) {
+    const box = el?.parentElement;
+    const follow = box && !chatHistoryLoading && box.scrollHeight - box.clientHeight - box.scrollTop < 72;
     const parsed = splitThinkingBlocks(rawAnswer);
     const combinedThinking = joinThinkingSections(streamedThinking, parsed.thinking);
     if (combinedThinking) updateThinking(el, combinedThinking);
+    if (finalize) {
+      const label = el?.querySelector('.thinking-label');
+      if (label) label.textContent = appText('Reasoning');
+      el?.querySelector('.thinking-indicator')?.remove();
+    }
 
     const answerText = parsed.answer;
     const hasThinkMarkup = /<\/?think>/i.test(rawAnswer);
-    if (answerText || (finalize && rawAnswer && !hasThinkMarkup)) {
+    if (answerText || (finalize && rawAnswer.trim() && !hasThinkMarkup)) {
       updateAnswer(el, answerText || rawAnswer);
     }
 
+    if (follow) box.scrollTop = box.scrollHeight;
     return { thinking: combinedThinking, answer: answerText || (!hasThinkMarkup ? String(rawAnswer || '').trim() : '') };
   }
 
@@ -2491,92 +3672,248 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     return new Decoder();
   }
 
-  async function sendAgentMessageStreaming(payload, assistantEl) {
+  function agentActivity(el) {
+    const body = el?.querySelector('.msg-body');
+    if (!body) return null;
+    let activity = body.querySelector('.agent-activity');
+    if (!activity) {
+      activity = document.createElement('details');
+      activity.className = 'agent-activity';
+      const summary = document.createElement('summary');
+      summary.textContent = appText('Agent activity');
+      activity.append(summary);
+      body.prepend(activity);
+    }
+    return activity;
+  }
+
+  function updateAgentActivity(el, line) {
+    if (!line) return;
+    const activity = agentActivity(el);
+    if (!activity) return;
+    const step = document.createElement('p');
+    step.textContent = line;
+    activity.append(step);
+  }
+
+  function agentApprovalCard(assistantEl, id) {
+    return [...(assistantEl?.querySelectorAll('[data-approval-id]') || [])].find(card => card.dataset.approvalId === id);
+  }
+
+  function showAgentApproval(assistantEl, approval, signal) {
+    const id = approval?.id;
+    if (!id || agentApprovalCard(assistantEl, id)) return;
+    const activity = agentActivity(assistantEl);
+    if (!activity) return;
+    const card = document.createElement('section');
+    card.className = 'agent-approval';
+    card.dataset.approvalId = id;
+    card.setAttribute('aria-label', appText('Tool approval required'));
+    const heading = document.createElement('strong');
+    heading.textContent = appText('Tool approval required') + ' · ' + (approval.tool_name || '');
+    const details = document.createElement('p');
+    details.textContent = [approval.description, approval.params_summary, approval.risk].filter(Boolean).join(' · ');
+    const controls = document.createElement('div');
+    controls.className = 'agent-approval-controls';
+    const status = document.createElement('span');
+    status.setAttribute('role', 'status');
+    const buttons = [];
+    for (const [decision, label] of [['allow_once', 'Allow once'], ['deny', 'Deny']]) {
+      const button = Object.assign(document.createElement('button'), {
+        type: 'button', className: 'toggle-chip', textContent: appText(label),
+      });
+      buttons.push(button);
+      controls.append(button);
+      button.onclick = async () => {
+        buttons.forEach(item => { item.disabled = true; });
+        try {
+          await api('/agent/approve', { method: 'POST', body: JSON.stringify({ id, decision }), signal });
+          if (!card.dataset.resolved) status.textContent = appText('Decision sent');
+        } catch (error) {
+          if (signal.aborted || card.dataset.resolved) return;
+          status.textContent = error.message;
+          buttons.forEach(item => { item.disabled = false; });
+        }
+      };
+    }
+    signal.addEventListener('abort', () => {
+      buttons.forEach(item => { item.disabled = true; });
+      status.textContent = appText('Generation interrupted.');
+    }, { once: true });
+    card.append(heading, details, controls, status);
+    activity.append(card);
+    activity.open = true;
+  }
+
+  async function sendAgentMessageStreaming(payload, assistantEl, signal) {
     let streamedThinking = '';
     let rawAnswer = '';
     let metrics = {};
-    pushConsoleEntry('info', 'agent', appText`Starting stream: provider=${payload.provider || '-'} model=${payload.model_id || '-'} session=${payload.session_id || appText('new')}`);
+    let review;
+    let reader;
+    try {
+      const res = await fetch(state.daemonUrl + '/agent/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...payload, streaming: true }),
+        signal,
+      });
+      if (!res.ok) {
+        if ([404, 405, 501].includes(res.status)) return null;
+        throw new Error(`HTTP ${res.status} ${await res.text()}`.trim());
+      }
 
-    const res = await fetch(state.daemonUrl + '/agent/stream', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...payload, streaming: true }),
-    });
-
-    if (!res.ok) {
-      if (res.status === 404 || res.status === 405 || res.status === 501) return null;
-      throw new Error(`HTTP ${res.status}`);
-    }
-
-    const reader = res.body?.getReader?.();
-    if (!reader) return null;
-    const decoder = createStreamDecoder();
-    let buffer = '';
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      let idx;
-      while ((idx = buffer.indexOf('\n')) >= 0) {
-        const line = buffer.slice(0, idx).trim();
-        buffer = buffer.slice(idx + 1);
-        if (!line) continue;
-        const evt = JSON.parse(line);
-        if (evt.event === 'status') {
-          pushConsoleEntry('info', 'agent', `Status: ${evt.status || 'desconhecido'} session=${evt.session_id || payload.session_id || '-'}`);
-          updateStreamStatus(assistantEl, evt.status);
-        } else if (evt.event === 'thinking_delta') {
-          streamedThinking += evt.delta || '';
-          renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-        } else if (evt.event === 'answer_delta') {
-          rawAnswer += evt.delta || '';
-          renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-        } else if (evt.event === 'tool_call_started') {
-          pushConsoleEntry('info', 'agent-tool', appText`Started: ${evt.tool || '?'} session=${evt.session_id || payload.session_id || '-'}`);
-          streamedThinking = joinThinkingSections(streamedThinking, appText`Running tool '${evt.tool || '?'}'...`);
-          renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-        } else if (evt.event === 'tool_call_completed') {
-          const preview = evt.message ? `: ${evt.message}` : '';
-          pushConsoleEntry('info', 'agent-tool', appText`Completed: ${evt.tool || '?'}${preview}`);
-          streamedThinking = joinThinkingSections(streamedThinking, appText`Tool '${evt.tool || '?'}' completed${preview}`);
-          renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-        } else if (evt.event === 'tool_call_denied') {
-          const preview = evt.message ? `: ${evt.message}` : '';
-          pushConsoleEntry('warn', 'agent-tool', appText`Denied: ${evt.tool || '?'}${preview}`);
-          streamedThinking = joinThinkingSections(streamedThinking, appText`Tool '${evt.tool || '?'} denied${preview}`);
-          renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
-        } else if (evt.event === 'done') {
-          metrics = { ...metrics, ...evt };
-          pushConsoleEntry('info', 'agent', appText`Completed: tokens=${evt.total_tokens ?? '-'} latency=${evt.latency_ms ?? '-'}ms session=${evt.session_id || payload.session_id || '-'}`);
-        } else if (evt.event === 'error') {
-          pushConsoleEntry('error', 'agent', evt.message || appText('Agent streaming failed'));
-          throw new Error(evt.message || appText('Agent streaming failed'));
+      reader = res.body?.getReader?.();
+      if (!reader) throw new Error(appText('The response stream ended early.'));
+      const decoder = createStreamDecoder();
+      let buffer = '';
+      let runId;
+      for (;;) {
+        const { value, done } = await reader.read();
+        signal.throwIfAborted();
+        if (done) throw new Error(appText('The response stream ended early.'));
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          const evt = JSON.parse(line);
+          if (evt.run_id) {
+            runId ||= evt.run_id;
+            if (evt.run_id !== runId) continue;
+          }
+          if (evt.session_id) metrics.session_id = evt.session_id;
+          if (evt.event === 'status' && !rawAnswer) {
+            updateStreamStatus(assistantEl, evt.status);
+          } else if (evt.event === 'thinking_delta') {
+            streamedThinking += evt.delta || '';
+            renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+          } else if (evt.event === 'answer_delta') {
+            rawAnswer += evt.delta || '';
+            renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking });
+          } else if (evt.event === 'answer_reset') {
+            rawAnswer = '';
+            streamedThinking = '';
+            updateThinking(assistantEl, '');
+            updateStreamStatus(assistantEl, 'thinking');
+          } else if (evt.event === 'activity_delta') {
+            updateAgentActivity(assistantEl, evt.delta || evt.message);
+          } else if (evt.event === 'approval_required') {
+            showAgentApproval(assistantEl, evt.approval, signal);
+          } else if (evt.event === 'approval_resolved') {
+            const card = agentApprovalCard(assistantEl, evt.approval_id);
+            if (card) {
+              card.dataset.resolved = 'true';
+              card.querySelectorAll('button').forEach(item => { item.disabled = true; });
+              card.querySelector('[role=status]').textContent = appText('Approval resolved');
+            }
+          } else if (evt.event === 'filename_review') {
+            review = JSON.parse(evt.message);
+          } else if (evt.event === 'tool_call_started') {
+            pushConsoleEntry('info', 'agent-tool', appText`Started: ${evt.tool || '?'}`);
+            updateAgentActivity(assistantEl, appText`Running tool '${evt.tool || '?'}'...`);
+          } else if (evt.event === 'tool_call_completed') {
+            pushConsoleEntry('info', 'agent-tool', appText`Completed: ${evt.tool || '?'}`);
+            updateAgentActivity(assistantEl, appText`Tool '${evt.tool || '?'}' completed`);
+          } else if (evt.event === 'tool_call_denied') {
+            pushConsoleEntry('warn', 'agent-tool', appText`Denied: ${evt.tool || '?'}`);
+            updateAgentActivity(assistantEl, appText`Tool '${evt.tool || '?'}' denied`);
+          } else if (evt.event === 'metrics') {
+            metrics = { ...metrics, ...evt };
+          } else if (evt.event === 'done') {
+            if (evt.status && evt.status !== 'completed') throw new Error(evt.message || evt.status);
+            metrics = { ...metrics, ...evt };
+            const { answer } = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
+            addMetrics(assistantEl, metrics);
+            return { answer, metrics, review, session_id: metrics.session_id || payload.session_id || null };
+          } else if (evt.event === 'error') {
+            throw new Error(evt.message || appText('Agent streaming failed'));
+          }
         }
       }
+    } catch (error) {
+      if (rawAnswer) {
+        renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
+        markInterruptedAnswer(assistantEl);
+        addMetrics(assistantEl, metrics);
+      }
+      return { error, session_id: metrics.session_id || payload.session_id || null };
+    } finally {
+      void reader?.cancel?.()?.catch(() => {});
+      assistantEl?.querySelectorAll('.agent-approval button').forEach(button => { button.disabled = true; });
     }
+  }
 
-    const rendered = renderAssistantOutput(assistantEl, { rawAnswer, streamedThinking, finalize: true });
-    if (rendered.answer) {
-      state.messages.push({ role: 'assistant', content: rendered.answer });
-    }
-    if (metrics?.total_tokens) addMetrics(assistantEl, metrics);
-    return { answer: rendered.answer, metrics, session_id: metrics?.session_id || payload.session_id || null };
+  function addAnswerCopy(footer, markdown) {
+    const button = document.createElement('button');
+    button.className = 'message-action answer-copy';
+    button.type = 'button';
+    button.setAttribute('aria-label', appText('Copy answer'));
+    button.innerHTML = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <g><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/></g>
+      <path class="copy-success" d="m4 12 5 5L20 6"/><path class="copy-error" d="m6 6 12 12M18 6 6 18"/>
+    </svg>`;
+    const feedback = document.createElement('span');
+    feedback.className = 'copy-feedback';
+    feedback.setAttribute('role', 'status');
+    let reset;
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(markdown);
+        button.dataset.result = 'success';
+        feedback.textContent = appText('Copied');
+      } catch {
+        button.dataset.result = 'error';
+        feedback.textContent = appText('Copy failed');
+      }
+      clearTimeout(reset);
+      reset = setTimeout(() => {
+        delete button.dataset.result;
+        feedback.textContent = '';
+      }, 1600);
+    });
+    footer.append(button, feedback);
   }
 
   function addMetrics(el, m) {
     const body = el?.querySelector('.msg-body');
     if (!body) return;
-    const div = document.createElement('div');
-    div.className = 'msg-metrics';
+    const locale = document.documentElement.lang;
+    const measured = value => Number.isFinite(value) && value >= 0;
+    const number = (value, digits = 2) => value.toLocaleString(locale, { maximumFractionDigits: digits });
+    const count = value => measured(value) ? number(value, 0) : '';
+    const duration = value => measured(value) ? (value < 1000 ? `${number(value)} ms` : `${number(value / 1000)} s`) : '';
+    const rate = value => Number.isFinite(value) && value > 0
+      ? `${value.toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })} tokens/s` : '';
+    const metric = (label, value) => value === '' ? ''
+      : `<span class="metric"><span class="metric-label">${appText(label)}</span> <span class="metric-value">${value}</span></span>`;
     let h = '';
-    if (m.total_tokens != null) h += `<span class="metric"><span class="metric-label">Tokens</span> <span class="metric-value">${fmtNum(m.total_tokens)}</span></span>`;
-    if (m.latency_ms != null) h += appText`<span class="metric"><span class="metric-label">Time</span> <span class="metric-value">${(m.latency_ms / 1000).toFixed(1)}s</span></span>`;
-    if (m.generation_tps != null) h += `<span class="metric"><span class="metric-label">TPS</span> <span class="metric-value">${m.generation_tps.toFixed(1)}</span></span>`;
+    h += metric('Decode', rate(m.generation_tps));
+    h += metric('Total tokens', count(m.total_tokens));
+    h += metric('End-to-end time', duration(m.latency_ms));
     if (m.airllm_used) h += appText`<span class="metric"><span class="metric-label">AIRLLM</span> <span class="metric-value">Active</span></span>`;
-    if (m.iterations != null) h += appText`<span class="metric"><span class="metric-label">Iterations</span> <span class="metric-value">${m.iterations}</span></span>`;
-    if (m.tool_calls_made != null) h += `<span class="metric"><span class="metric-label">Tools</span> <span class="metric-value">${m.tool_calls_made}</span></span>`;
+    h += metric('Iterations', count(m.iterations));
+    h += metric('Tools', count(m.tool_calls_made));
+    const rows = [
+      ['Prompt tokens', count(m.prompt_tokens)],
+      ['Generated tokens', count(m.completion_tokens)],
+      ['Reasoning tokens', count(m.reasoning_tokens)],
+      ['Model load', duration(m.model_load_duration_ms)],
+      ['Time to first token', duration(m.time_to_first_token_ms)],
+      ['Time to first answer', duration(m.time_to_first_answer_ms)],
+      ['Prefill time', duration(m.prefill_duration_ms)],
+      ['Prefill speed', rate(m.prompt_tps)],
+      ['Decode time', duration(m.decode_duration_ms)],
+      ['End-to-end speed', rate(m.end_to_end_tps)],
+    ].filter(([, value]) => value !== '').map(([label, value]) => `<dt>${appText(label)}</dt><dd>${value}</dd>`).join('');
+    if (rows) h += `<details class="msg-timing-details"><summary>${appText('Performance details')}</summary><dl>${rows}</dl></details>`;
+    const markdown = renderedMarkdown.get(body.querySelector('.msg-content'));
+    body.querySelector('.msg-metrics, .msg-actions')?.remove();
+    if (!h && !markdown) return;
+    const div = document.createElement('div');
+    div.className = h ? 'msg-metrics' : 'msg-actions';
     div.innerHTML = h;
+    if (markdown) addAnswerCopy(div, markdown);
     body.appendChild(div);
   }
 
@@ -2585,8 +3922,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     try {
       const sessions = await api('/agent/sessions');
       state.agentSessions = Array.isArray(sessions) ? sessions : [];
-      if (state.currentSessionId && !state.agentSessions.some(session => session.id === state.currentSessionId)) state.currentSessionId = null;
-      if (!state.currentSessionId && state.agentSessions[0]?.id) state.currentSessionId = state.agentSessions[0].id;
+      const agents = state.agentSessions.filter(s => s.origin_kind !== 'chat');
+      if (!agents.some(session => session.id === state.currentSessionId)) state.currentSessionId = agents[0]?.id || null;
       if (state.activePanel === 'agent' && state.currentSessionId && renderedAgentSession !== state.currentSessionId) void loadAgentConversation(state.currentSessionId);
       renderSidebarHistory();
     } catch {
@@ -2605,57 +3942,83 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function renderSessionCollection(container, variant) {
     if (!container) return;
     container.innerHTML = '';
-    if (state.agentSessions.length === 0) {
+    // Older local sessions have no surface marker and remain accessible in both lists.
+    const sessions = state.agentSessions.filter(s => variant === 'agent'
+      ? s.origin_kind !== 'chat'
+      : !s.origin_kind || ['chat', 'local'].includes(s.origin_kind));
+    if (sessions.length === 0) {
       container.innerHTML = variant === 'agent'
         ? appText('<p class="agent-rail-empty">No saved conversations.</p>')
         : appText('<div style="padding:8px 12px;font-size:12px;color:var(--text-tertiary)">No sessions yet</div>');
       return;
     }
-    state.agentSessions.forEach(s => {
-      const item = document.createElement(variant === 'agent' ? 'button' : 'div');
+    sessions.forEach(s => {
+      const item = document.createElement('button');
+      item.type = 'button';
       const name = s.name || appText`Session ${s.id?.substring(0, 6) || '?'}`;
       const count = s.message_count || 0;
-      const active = s.id === state.currentSessionId;
+      const active = s.id === (variant === 'sidebar' && state.activePanel === 'chat' ? chatSessionId : state.currentSessionId);
+      item.setAttribute('aria-current', String(active));
       if (variant === 'agent') {
-        item.type = 'button';
         item.dataset.sessionId = s.id;
         item.className = 'agent-session-item' + (active ? ' active' : '');
-        item.setAttribute('aria-current', active ? 'true' : 'false');
         item.innerHTML = appText`<span class="agent-session-name" title="${esc(name)}">${esc(name)}</span>
           <span class="agent-session-count" aria-label="${count} messages">${fmtNum(count)}</span>`;
       } else {
         item.className = 'history-item' + (active ? ' active' : '');
-        item.innerHTML = `<span class="history-icon">&#9679;</span><span class="history-label" title="${esc(name)}">${esc(name)} <span style="opacity:0.5;font-size:11px">(${count})</span></span>`;
+        item.innerHTML = `<svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M3 4h14v10H8l-5 3z"/></svg>
+          <span class="history-label" title="${esc(name)}">${esc(name)}</span>
+          <span class="history-count">${fmtNum(count)}</span>`;
       }
       item.addEventListener('click', event => {
-        state.currentSessionId = s.id;
         if (variant === 'agent') {
+          state.currentSessionId = s.id;
           if (renderedAgentSession !== s.id) void loadAgentConversation(s.id);
         } else {
+          switchTab('chat');
           void loadChatSessionIntoView(s.id);
+          if (compactChat?.matches) chatInput.focus();
         }
         renderSidebarHistory();
-        if (variant === 'agent' && event.detail === 0) {
-          container.querySelector('.agent-session-item.active')?.focus();
-        }
+        if (event.detail === 0) container.querySelector('button.active')?.focus();
       });
-      container.appendChild(item);
+      const row = document.createElement('div');
+      row.className = 'session-row';
+      row.append(item);
+      for (const [action, label, icon] of [
+        ['rename', appText('Rename conversation'), 'M3 13 13 3l4 4L7 17H3zM11 5l4 4'],
+        ['delete', appText('Delete conversation'), 'M3 5h14M7 5V2h6v3M5 5l1 13h8l1-13M8 8v7m4-7v7'],
+      ]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'session-action';
+        button.dataset.sessionAction = action;
+        button.title = label;
+        button.setAttribute('aria-label', label + ' · ' + name);
+        button.innerHTML = `<svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><path d="${icon}"/></svg>`;
+        button.addEventListener('click', async () => {
+          if (state.isStreaming || agentStreamController) return alert(appText('Wait for the response to finish.'));
+          const rename = action === 'rename';
+          const next = rename ? prompt(label, name)?.trim() : null;
+          if (rename ? !next || next === name : !confirm(label + ' · ' + name + '?')) return;
+          try {
+            await api(`/agent/sessions/${encodeURIComponent(s.id)}`, rename
+              ? { method: 'PATCH', body: JSON.stringify({ name: next }) }
+              : { method: 'DELETE' });
+            if (!rename && chatSessionId === s.id) document.getElementById('btn-new-chat').click();
+            if (!rename && state.currentSessionId === s.id) {
+              state.currentSessionId = null;
+              renderAgentChatEmptyState();
+            }
+            await loadSessions();
+          } catch (error) { alert(appText('Error: ') + error.message); }
+        });
+        row.append(button);
+      }
+      container.appendChild(row);
     });
   }
 
-  async function createNewSession() {
-    try {
-      const session = await api('/agent/sessions', { method: 'POST', body: JSON.stringify({}) });
-      if (session?.id) {
-        state.currentSessionId = session.id;
-        state.messages = [];
-        const msgs = document.getElementById('chat-messages');
-        if (msgs) msgs.innerHTML = '';
-        await loadSessions();
-        renderAgentChatEmptyState();
-      }
-    } catch (e) { console.error('New session failed:', e); }
-  }
   // -- Plugins ------------------------------------------------
   async function loadPlugins() {
     try {
@@ -3001,6 +4364,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
           type="${v.is_secret ? 'password' : 'text'}"
           class="input env-val"
           value="${esc(displayValue)}"
+          aria-label="${esc(v.key)}"
           data-key="${esc(v.key)}"
           data-secret="${v.is_secret ? 'true' : 'false'}"
           data-present="${v.present ? 'true' : 'false'}"
@@ -4758,6 +6122,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   const sectionsDisclosure = document.getElementById('sections-disclosure');
   const sectionsToggle = document.getElementById('sections-toggle');
   const sectionsMenu = document.getElementById('more-sections');
+  sectionsToggle.dataset.compactLabel = appText('More');
   const sectionButtons = [...sectionsMenu.querySelectorAll('[data-panel]')];
   const navigationButtons = document.querySelectorAll('.tab-bar [data-panel]');
 
@@ -4797,6 +6162,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const panel = document.getElementById(`panel-${target}`);
     if (!tab || !panel) return;
     const menuHadFocus = sectionsMenu.contains(document.activeElement);
+    const previous = document.querySelector('.tab-bar > .active, #sections-toggle.active');
+    const origin = previous?.getBoundingClientRect();
     state.activePanel = target;
     navigationButtons.forEach(button => {
       button.classList.toggle('active', button === tab);
@@ -4810,14 +6177,28 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     sectionsToggle.classList.toggle('active', secondary);
     sectionsToggle.setAttribute('aria-label', secondary ? appText`${label}, more sections` : appText('More sections'));
     showMoreSections(false);
+    showModelMenu(false);
     if (menuHadFocus) (secondary ? sectionsToggle : tab).focus();
     syncShellLayout(target);
+    const active = secondary ? sectionsToggle : tab;
+    if (previous !== active && origin) {
+      const rect = active.getBoundingClientRect();
+      const marker = document.getElementById('nav-marker');
+      if (marker) active.append(marker);
+      if (marker?.animate && rect.width && document.documentElement.dataset.motion === 'on') {
+        marker.getAnimations().forEach(animation => animation.cancel());
+        marker.animate([
+          { transform: `translateX(${origin.x - rect.x}px) scaleX(${origin.width / rect.width})` },
+          { transform: 'none' },
+        ], { duration: 320, easing: 'cubic-bezier(.18,.86,.26,1)' });
+      }
+    }
     renderModelPicker();
+    updateSelectedRuntimeStatus();
 
     if (target === 'discover') {
-      searchCatalog('llama');
+      showLibrarySection();
       void loadDownloads();
-      if (state.activeDiscoverTab === 'installed') showInstalledModels();
     }
     if (target === 'agent') {
       if (state.currentSessionId && renderedAgentSession !== state.currentSessionId) void loadAgentConversation(state.currentSessionId);
@@ -4825,8 +6206,11 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       updateAgentWorkspaceSummary();
     }
     if (target === 'workflows') void initFlowsPanel();
-    if (target === 'ai-interaction') initAICanvas();
+    if (target === 'monitor') window.openMonitor?.(api, state.daemonUrl);
+    else window.closeMonitor?.();
+    if (target === 'notes-tasks') window.openNotesTasks(document.getElementById('notes-tasks-root'), api, state.daemonUrl);
     if (target === 'console') void loadConsoleSnapshot();
+    if (target === 'settings') void loadStrataRuntime();
   }
 
   navigationButtons.forEach(tab => tab.addEventListener('click', () => switchTab(tab.dataset.panel)));
@@ -4917,37 +6301,110 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   });
 
   // -- Model Picker -------------------------------------------
-  document.getElementById('model-trigger')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    document.getElementById('model-menu')?.classList.toggle('hidden');
+  const modelTrigger = document.getElementById('model-trigger');
+  const modelMenu = document.getElementById('model-menu');
+  const modelPicker = document.getElementById('model-picker');
+
+  function showModelMenu(open) {
+    modelMenu.classList.toggle('hidden', !open);
+    modelTrigger.setAttribute('aria-expanded', String(open));
+    if (open) showMoreSections(false);
+  }
+
+  modelTrigger.addEventListener('click', () => showModelMenu(modelMenu.classList.contains('hidden')));
+  modelPicker.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    showModelMenu(true);
+    const items = [...modelMenu.querySelectorAll('button')];
+    const index = items.indexOf(document.activeElement);
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    const next = index === -1 ? (step > 0 ? 0 : -1) : (index + step) % items.length;
+    items.at(next)?.focus();
   });
-  document.addEventListener('click', () => document.getElementById('model-menu')?.classList.add('hidden'));
+  modelPicker.addEventListener('focusout', event => {
+    if (event.relatedTarget && !modelPicker.contains(event.relatedTarget)) showModelMenu(false);
+  });
+  document.addEventListener('click', event => {
+    if (!modelPicker.contains(event.target)) showModelMenu(false);
+  }, true);
 
   // -- Discover Sub-tabs --------------------------------------
-  document.querySelectorAll('.discover-tab').forEach(tab => {
+  const catalogSearch = document.getElementById('catalog-search');
+  const libraryDensity = document.getElementById('library-density');
+  const libraryTabs = [...document.querySelectorAll('.discover-tab')];
+
+  function showLibrarySection() {
+    libraryDensity.disabled = state.activeDiscoverTab === 'engines';
+    if (state.activeDiscoverTab === 'installed') return showInstalledModels();
+    if (state.activeDiscoverTab === 'engines') return void loadEngines();
+    const query = catalogSearch.value.trim() || 'llama';
+    if (lastQuery.toLowerCase() !== query.toLowerCase()) void searchCatalog(query);
+  }
+
+  libraryTabs.forEach((tab, index) => {
     tab.addEventListener('click', () => {
-      document.querySelectorAll('.discover-tab').forEach(t => t.classList.remove('active'));
-      tab.classList.add('active');
-      const d = tab.dataset.dtab;
-      state.activeDiscoverTab = d;
-      document.getElementById('dtab-catalog').style.display = d === 'catalog' ? 'block' : 'none';
-      document.getElementById('dtab-installed').style.display = d === 'installed' ? 'block' : 'none';
-      if (d === 'installed') showInstalledModels();
-      if (d === 'catalog') void loadDownloads();
+      state.activeDiscoverTab = tab.dataset.dtab;
+      for (const item of libraryTabs) {
+        const selected = item === tab;
+        item.classList.toggle('active', selected);
+        item.setAttribute('aria-selected', String(selected));
+        item.tabIndex = selected ? 0 : -1;
+        document.getElementById(item.getAttribute('aria-controls')).hidden = !selected;
+      }
+      showLibrarySection();
+    });
+    tab.addEventListener('keydown', event => {
+      const n = libraryTabs.length;
+      const target = { Home: 0, End: n - 1, ArrowLeft: (index + n - 1) % n, ArrowRight: (index + 1) % n }[event.key];
+      if (target === undefined) return;
+      event.preventDefault();
+      libraryTabs[target].click();
+      libraryTabs[target].focus();
     });
   });
 
-  // Refresh installed models
-  document.getElementById('refresh-installed')?.addEventListener('click', () => {
+  function setLibraryDensity(compact) {
+    libraryDensity.setAttribute('aria-pressed', String(compact));
+    document.getElementById('panel-discover').classList.toggle('library-compact', compact);
+  }
+  setLibraryDensity(readStorage('mlxPilotCompactLibrary') === 'true');
+  libraryDensity.addEventListener('click', () => {
+    const compact = libraryDensity.getAttribute('aria-pressed') !== 'true';
+    setLibraryDensity(compact);
+    try { localStorage.setItem('mlxPilotCompactLibrary', String(compact)); } catch {}
+  });
+  document.getElementById('installed-search').addEventListener('input', renderInstalledModels);
+  document.getElementById('installed-filter').addEventListener('change', renderInstalledModels);
+  document.getElementById('refresh-installed').addEventListener('click', () => {
     invalidateModels();
     refreshModelsInBackground();
   });
 
-  // -- Catalog Search -----------------------------------------
   let searchTimeout;
-  document.getElementById('catalog-search')?.addEventListener('input', (e) => {
+  document.querySelector('.catalog-retry').addEventListener('click', () => {
     clearTimeout(searchTimeout);
-    searchTimeout = setTimeout(() => { if (e.target.value.trim().length >= 2) searchCatalog(e.target.value.trim()); }, 500);
+    catalogSearch.focus();
+    void searchCatalog(catalogSearch.value.trim() || 'llama');
+  });
+  document.getElementById('catalog-local').addEventListener('click', () => {
+    document.getElementById('tab-installed').click();
+    document.getElementById('installed-search').focus();
+  });
+  document.getElementById('catalog-sort').addEventListener('change', renderCatalog);
+  document.querySelectorAll('[data-family]').forEach(button => button.addEventListener('click', () => {
+    clearTimeout(searchTimeout);
+    catalogSearch.value = button.textContent.trim();
+    void searchCatalog(button.dataset.family);
+  }));
+  catalogSearch.addEventListener('input', () => {
+    clearTimeout(searchTimeout);
+    searchTimeout = setTimeout(() => searchCatalog(catalogSearch.value.trim() || 'llama'), 500);
+  });
+  catalogSearch.addEventListener('keydown', event => {
+    if (event.key !== 'Enter' || event.isComposing) return;
+    clearTimeout(searchTimeout);
+    void searchCatalog(catalogSearch.value.trim() || 'llama');
   });
 
   function enabledNames(items, key = 'name') {
@@ -5082,10 +6539,11 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     ].join('\n');
   }
 
-  async function runAgentShortcut(kind, assistantEl) {
+  async function runAgentShortcut(kind, assistantEl, signal) {
     pushConsoleEntry('info', 'agent-shortcut', appText`Running shortcut: ${kind}`);
-    updateThinking(assistantEl, appText('Collecting daemon status...\nGenerating local diagnostics...'));
+    updateAgentActivity(assistantEl, appText('Collecting daemon status...\nGenerating local diagnostics...'));
     const snapshot = await loadAgentShortcutSnapshot();
+    signal.throwIfAborted();
     const answer = buildAgentShortcutResponse(kind, snapshot);
     renderAssistantOutput(assistantEl, { rawAnswer: answer, finalize: true });
     pushConsoleEntry('info', 'agent-shortcut', appText`Shortcut completed: ${kind}`);
@@ -5114,79 +6572,167 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     state.pendingAgentShortcut = null;
     resizeTextArea(agentInput);
   });
-  agentSendBtn?.addEventListener('click', async () => {
-    if (!agentInput?.value.trim()) return;
+  agentSendBtn?.addEventListener('click', () => sendAgentMessage());
+  async function sendAgentMessage(reviewKey = null) {
+    const draft = composers.agent.draft;
     const msg = agentInput.value.trim();
+    if ((!msg && !draft.files.length) || agentStreamController) return;
     const startedInSession = state.currentSessionId;
-    renderedAgentSession = startedInSession;
-    agentHistoryRequest++;
-    const shortcut = state.pendingAgentShortcut;
-    state.pendingAgentShortcut = null;
-    agentInput.value = '';
-    resizeTextArea(agentInput);
-
-    const box = ensureAgentChatReady();
-    if (!box) return;
-
-    box.insertAdjacentHTML('beforeend', `<div class="message user-message"><div class="msg-avatar">U</div><div class="msg-body"><div class="msg-content">${esc(msg)}</div></div></div>`);
-    const agDiv = document.createElement('div');
-    agDiv.className = 'message assistant-message';
-    agDiv.innerHTML = appText`<div class="msg-avatar assistant" aria-label="Agent">›_</div><div class="msg-body"><div class="msg-content markdown-body"><div class="thinking-indicator"><span>Processing</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div></div></div>`;
-    box.appendChild(agDiv);
-    box.scrollTop = box.scrollHeight;
-
+    agentSendBtn.disabled = true;
     try {
+      await Promise.all([agentConfigWrite, agentHistoryLoad]);
+    } catch (error) {
+      setAttachmentNotice('agent', error.message, draft);
+      return;
+    } finally {
+      agentSendBtn.disabled = false;
+    }
+    if (state.currentSessionId !== startedInSession || composers.agent.draft !== draft) return;
+    const modelId = activeAgentModelId();
+    const provider = state.agentConfig?.provider || inferModelProvider(modelId, 'ollama') || 'ollama';
+    const model = composerModel('agent');
+    const reasoning = agentReasoningEffort.value;
+    const airllm = Boolean(composerAirllm('agent'));
+    const web = !reviewKey && composerToggle('agent', 'web').classList.contains('active');
+    const shortcut = draft.files.length ? null : state.pendingAgentShortcut;
+    const needsVision = draft.files.length || agentHistoryHasAttachments;
+    let visionOnly = false;
+    try {
+      if (!shortcut) {
+        if (!modelId) throw new Error(appText('Select a valid model before running the agent.'));
+        validateComposerAttachments('agent');
+        ensureRuntimeReadyForModel(modelId, provider);
+        if (needsVision && model?.vision_tools === false) {
+          visionOnly = window.confirm(appText('This model can read images but cannot use tools with them. Continue with a direct response?'));
+          if (!visionOnly) return;
+        }
+      }
+    } catch (error) {
+      setAttachmentNotice('agent', error.message, draft);
+      return;
+    }
+
+    agentStreamController = new AbortController();
+    const signal = agentStreamController.signal;
+    const stop = document.getElementById('stop-agent');
+    agentSendBtn.hidden = true;
+    agentSendBtn.disabled = true;
+    stop.hidden = false;
+    agentReasoningEffort.disabled = true;
+    appEl.setAttribute('data-agent-busy', '');
+    let agDiv;
+    let resultSession;
+    try {
+      const files = shortcut ? [] : await uploadDraftAttachments(draft, signal);
+      signal.throwIfAborted();
+      const attachmentFields = files.length ? { attachments: files.map(file => file.id), attachment_scope: draft.scope } : {};
+      if (state.currentSessionId === startedInSession) {
+        renderedAgentSession = startedInSession;
+        agentHistoryRequest++;
+        state.pendingAgentShortcut = null;
+        if (agentInput.value.trim() === msg) {
+          agentInput.value = '';
+          resizeTextArea(agentInput);
+        }
+        const box = ensureAgentChatReady();
+        addMessage('user', msg, box, attachmentFields);
+        agDiv = addMessage('assistant', '', box);
+        agDiv?.classList.add('generating');
+        updateStreamStatus(agDiv, 'thinking');
+      }
+      const sent = new Set(files);
+      draft.files = draft.files.filter(item => !sent.has(item));
+      setAttachmentNotice('agent', '', draft);
       if (shortcut) {
-        await runAgentShortcut(shortcut, agDiv);
+        await runAgentShortcut(shortcut, agDiv, signal);
+        addMetrics(agDiv, {});
         return;
       }
-      await agentConfigWrite;
-      const modelId = activeAgentModelId();
-      if (!modelId) throw new Error(appText('Select a valid model before running the agent.'));
-      ensureRuntimeReadyForModel(modelId, state.agentConfig?.provider || 'ollama');
+
       const payload = {
-        session_id: state.currentSessionId,
+        session_id: startedInSession,
         message: msg,
-        provider: state.agentConfig?.provider || inferModelProvider(modelId, 'ollama') || 'ollama',
+        provider,
         model_id: modelId,
         max_iterations: 25,
+        ...attachmentFields,
+        ...(reviewKey ? { filename_review: reviewKey } : {}),
+        ...(reasoning ? { reasoning_effort: reasoning } : {}),
+        ...(airllm ? { airllm_enabled: true } : {}),
+        ...(visionOnly ? { vision_only: true } : {}),
       };
-      pushConsoleEntry('info', 'agent', appText`Sending message: provider=${payload.provider} model=${payload.model_id} session=${payload.session_id || appText('new')}`);
-      let res = null;
-      const streamed = await sendAgentMessageStreaming(payload, agDiv);
-      if (!streamed) {
-        pushConsoleEntry('info', 'agent', appText('Streaming unavailable. Falling back to /agent/run'));
-        res = await api('/agent/run', { method: 'POST', body: JSON.stringify(payload) });
-      } else if (streamed.session_id) {
-        state.currentSessionId = streamed.session_id;
-        await loadSessions();
-      }
-      if (res?.session_id) {
-        if (state.currentSessionId === startedInSession) {
-          state.currentSessionId = res.session_id;
-          renderedAgentSession = res.session_id;
+      if (web && msg) {
+        try {
+          const { context } = await requestWebContext(msg, signal);
+          if (context) payload.web_context = context;
+        } catch (error) {
+          signal.throwIfAborted();
+          if (agDiv) updateAgentActivity(agDiv, appText`Web search could not run: ${error.message}`);
         }
-        await loadSessions();
+      }
+      const workspace = state.agentConfig?.workspace_root;
+      const streamed = await sendAgentMessageStreaming(payload, agDiv, signal);
+      if (streamed) {
+        resultSession = streamed.session_id;
+        if (streamed.error) throw streamed.error;
+        if (streamed.review && agDiv?.isConnected) {
+          const turn = agentHistoryRequest;
+          const images = files.filter(f => f.mime?.startsWith('image/'));
+          window.mountFilenameReview(agDiv, streamed.review, images, openAttachmentImage, names => {
+            if (!agDiv.isConnected || turn !== agentHistoryRequest || state.currentSessionId !== resultSession ||
+                state.agentConfig?.workspace_root !== workspace || agentStreamController || agentInput.value.trim() ||
+                activeAgentModelId() !== modelId || agentReasoningEffort.value !== reasoning ||
+                composers.agent.draft.files.length || agentSendBtn.disabled) return false;
+            agentInput.value = appText('Read') + ' ' + names.map(n => '"' + n + '"').join(', ') + ' ' + appText('with read_file.');
+            agentInput.dispatchEvent(new Event('input'));
+            void sendAgentMessage(streamed.review.key);
+            return true;
+          }, appText);
+        }
+      } else {
+        const res = await api('/agent/run', { method: 'POST', body: JSON.stringify(payload), signal });
+        resultSession = res?.session_id;
+        renderAssistantOutput(agDiv, { rawAnswer: res?.final_response || appText('No response.'), finalize: true });
+        addMetrics(agDiv, res || {});
+      }
+      if (state.currentSessionId === startedInSession) agentHistoryHasAttachments ||= Boolean(files.length);
+    } catch (error) {
+      if (!signal.aborted) pushConsoleEntry('error', 'agent', error.message);
+      if (agDiv?.isConnected) {
+        const note = document.createElement('p');
+        note.className = 'chat-notice';
+        note.setAttribute('role', 'status');
+        note.textContent = signal.aborted ? appText('Generation interrupted.') : appText`Error: ${error.message}`;
+        agDiv.after(note);
+      } else if (composers.agent.draft === draft) {
+        setAttachmentNotice('agent', signal.aborted ? appText('Generation interrupted.') : error.message);
+      }
+    } finally {
+      agDiv?.classList.remove('generating');
+      agDiv?.querySelector('.thinking-indicator')?.remove();
+      if (agDiv && !agDiv.querySelector('.msg-content').textContent && !agDiv.querySelector('.agent-activity, .msg-thinking')) agDiv.remove();
+      if (resultSession) {
+        if (state.currentSessionId === startedInSession) {
+          state.currentSessionId = resultSession;
+          renderedAgentSession = resultSession;
+          changeComposerSession('agent', resultSession, !startedInSession);
+        }
+        void loadSessions();
       } else {
         updateAgentWorkspaceSummary();
       }
-      if (res) {
-        const content = res?.final_response || appText('No response.');
-        renderAssistantOutput(agDiv, { rawAnswer: content, finalize: true });
-        if (res?.total_tokens) addMetrics(agDiv, res);
-        pushConsoleEntry('info', 'agent', appText`Run completed: tokens=${res.total_tokens ?? '-'} latency=${res.latency_ms ?? '-'}ms session=${res.session_id || '-'}`);
-      }
-    } catch (e) {
-      pushConsoleEntry('error', 'agent', e.message);
-      agDiv.querySelector('.msg-content').innerHTML = appText`<span style="color:var(--rose)">Error: ${esc(e.message)}</span>`;
+      agentStreamController = null;
+      agentReasoningEffort.disabled = false;
+      agentSendBtn.disabled = false;
+      agentSendBtn.hidden = false;
+      stop.hidden = true;
+      appEl.removeAttribute('data-agent-busy');
+      if (!shortcut) void refreshRuntimeStatus();
     }
-    box.scrollTop = box.scrollHeight;
-  });
-  agentInput?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
-      e.preventDefault();
-      agentSendBtn?.click();
-    }
+  }
+  document.getElementById('stop-agent').addEventListener('click', () => {
+    agentStreamController?.abort();
+    agentInput.focus();
   });
 
   // -- Audit Refresh ------------------------------------------
@@ -5282,13 +6828,25 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   });
 
   // -- Sidebar: New Chat --------------------------------------
+  const welcome = document.querySelector('.welcome-message');
   document.getElementById('btn-new-chat')?.addEventListener('click', () => {
     state.messages = [];
-    state.currentSessionId = null;
-    const msgs = document.getElementById('chat-messages');
-    if (msgs) msgs.innerHTML = appText('<div class="welcome-message" style="text-align:center;padding:60px 20px;max-width:500px;margin:0 auto"><h3 style="font-family:var(--font-heading);font-size:20px;margin-bottom:8px">MLX Pilot Chat</h3><p style="font-size:14px;color:var(--text-tertiary)">Select a model and send a message.</p></div>');
-    createNewSession();
+    chatSessionId = null;
+    changeComposerSession('chat', null);
+    chatHistoryRequest += 1;
+    chatHistoryLoading = false;
+    document.getElementById('chat-messages').replaceChildren(welcome);
     switchTab('chat');
+    renderSidebarHistory();
+    chatInput.focus();
+  });
+
+  document.addEventListener('mlx:open-chat-session', event => {
+    if (typeof event.detail !== 'string' || !event.detail) return;
+    switchTab('chat');
+    void loadChatSessionIntoView(event.detail);
+    void loadSessions();
+    chatInput.focus();
   });
 
   document.getElementById('topbar-brand')?.addEventListener('click', () => switchTab('chat'));
@@ -5298,7 +6856,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const input = document.getElementById('daemon-url');
     if (input?.value.trim()) {
       state.daemonUrl = input.value.trim().replace(/\/+$/, '');
-      localStorage.setItem('mlxPilotDaemonUrl', state.daemonUrl);
+      try { localStorage.setItem('mlxPilotDaemonUrl', state.daemonUrl); } catch { /* Session only. */ }
       const sidebarUrl = document.getElementById('sidebar-daemon-url');
       if (sidebarUrl) sidebarUrl.textContent = `Daemon ${state.daemonUrl.replace(/^https?:\/\//, '')}`;
       bootSequence();
@@ -5306,21 +6864,59 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   });
 
   // -- Toggle Chips -------------------------------------------
-  document.querySelectorAll('.toggle-chip').forEach(chip => {
-    if (chip.id === 'web-search-toggle') state.webSearchEnabled = chip.classList.contains('active');
-    if (chip.id === 'airllm-toggle') state.airllmEnabled = chip.classList.contains('active');
-    chip.addEventListener('click', () => {
-      chip.classList.toggle('active');
-      if (chip.id === 'web-search-toggle') state.webSearchEnabled = chip.classList.contains('active');
-      if (chip.id === 'airllm-toggle') state.airllmEnabled = chip.classList.contains('active');
-    });
-  });
+  for (const panel of ['chat', 'agent']) {
+    for (const action of ['web', 'airllm']) {
+      const chip = composerToggle(panel, action);
+      chip.setAttribute('aria-pressed', String(chip.classList.contains('active')));
+      chip.addEventListener('click', () => {
+        const active = chip.classList.toggle('active');
+        chip.setAttribute('aria-pressed', String(active));
+        if (panel === 'chat') state[action === 'web' ? 'webSearchEnabled' : 'airllmEnabled'] = active;
+        if (action === 'airllm') renderReasoningPicker();
+      });
+    }
 
-  // -- Chat Input ---------------------------------------------
-  const chatInput = document.getElementById('chat-input');
-  chatInput?.addEventListener('input', () => resizeTextArea(chatInput, 160));
-  chatInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendChatMessage(chatInput.value); } });
-  document.getElementById('send-btn')?.addEventListener('click', () => sendChatMessage(chatInput?.value || ''));
+    const input = composers[panel].input;
+    const send = document.getElementById(panel === 'chat' ? 'send-btn' : 'agent-send-btn');
+    input.closest('.chat-input-wrapper').addEventListener('click', e => {
+      if (!e.target.closest('textarea, button, select, label, .preset-menu, .composer-attachments')) input.focus({ preventScroll: true });
+    });
+    input.addEventListener('input', () => resizeTextArea(input));
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        send.click();
+      }
+    });
+
+    const transcript = document.getElementById(panel === 'chat' ? 'chat-messages' : 'agent-chat-messages');
+    const jumpLatest = document.getElementById(panel === 'chat' ? 'jump-latest' : 'agent-jump-latest');
+    transcript.addEventListener('scroll', () => {
+      jumpLatest.hidden = transcript.scrollHeight - transcript.scrollTop - transcript.clientHeight < 72;
+    }, { passive: true });
+    jumpLatest.addEventListener('click', () => {
+      transcript.scrollTop = transcript.scrollHeight;
+      input.focus({ preventScroll: true });
+    });
+  }
+
+  // Prevent a file dropped outside either editor from navigating the webview.
+  for (const kind of ['dragover', 'drop']) {
+    window.addEventListener(kind, event => {
+      if (Array.from(event.dataTransfer?.types || []).includes('Files')) event.preventDefault();
+    });
+  }
+
+  const chatInput = composers.chat.input;
+  document.getElementById('send-btn')?.addEventListener('click', () => sendChatMessage(chatInput.value));
+  document.getElementById('stop-chat')?.addEventListener('click', () => {
+    state.streamController?.abort();
+    chatInput.focus();
+  });
+  document.getElementById('welcome-runtime')?.addEventListener('click', () => {
+    modelTrigger.focus();
+    showModelMenu(true);
+  });
 
   // -- Radio Card generic -------------------------------------
   document.querySelectorAll('.radio-card input[type="radio"]').forEach(radio => {
@@ -5335,59 +6931,17 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const btn = e.target.closest('.code-copy');
     if (!btn) return;
     const code = btn.closest('.code-block')?.querySelector('code');
-    if (code) { navigator.clipboard.writeText(code.textContent).then(() => { btn.textContent = appText('Copied!'); setTimeout(() => { btn.textContent = appText('Copy'); }, 2000); }); }
+    if (code) {
+      Promise.resolve().then(() => navigator.clipboard.writeText(code.textContent))
+        .then(() => { btn.textContent = appText('Copied!'); }, () => { btn.textContent = appText('Copy failed'); })
+        .finally(() => setTimeout(() => { btn.textContent = appText('Copy'); }, 2000));
+    }
   });
 
-  // -- AI Canvas Particles ------------------------------------
-  let aiCanvas, aiCtx, aiAnimFrame, particles = [];
-  function initAICanvas() {
-    aiCanvas = document.getElementById('ai-canvas');
-    if (!aiCanvas) return;
-    aiCtx = aiCanvas.getContext('2d');
-    const r = aiCanvas.parentElement.getBoundingClientRect();
-    aiCanvas.width = r.width; aiCanvas.height = r.height;
-    if (!particles.length) {
-      const n = Math.min(80, Math.floor(window.innerWidth / 15));
-      for (let i = 0; i < n; i++) particles.push({ x: Math.random() * aiCanvas.width, y: Math.random() * aiCanvas.height, vx: (Math.random() - 0.5) * 0.3, vy: (Math.random() - 0.5) * 0.3, size: Math.random() * 2 + 0.5, opacity: Math.random() * 0.4 + 0.1, hue: Math.random() > 0.5 ? 190 : 260 });
-    }
-    if (!aiAnimFrame) animParticles();
-  }
-  function animParticles() {
-    if (!aiCtx || !aiCanvas) return;
-    aiCtx.clearRect(0, 0, aiCanvas.width, aiCanvas.height);
-    for (let i = 0; i < particles.length; i++) {
-      for (let j = i + 1; j < particles.length; j++) {
-        const dx = particles[i].x - particles[j].x, dy = particles[i].y - particles[j].y, d = Math.sqrt(dx * dx + dy * dy);
-        if (d < 120) { aiCtx.beginPath(); aiCtx.moveTo(particles[i].x, particles[i].y); aiCtx.lineTo(particles[j].x, particles[j].y); aiCtx.strokeStyle = `rgba(0,212,255,${(1 - d / 120) * 0.08})`; aiCtx.lineWidth = 0.5; aiCtx.stroke(); }
-      }
-    }
-    particles.forEach(p => {
-      p.x += p.vx; p.y += p.vy;
-      if (p.x < 0) p.x = aiCanvas.width; if (p.x > aiCanvas.width) p.x = 0;
-      if (p.y < 0) p.y = aiCanvas.height; if (p.y > aiCanvas.height) p.y = 0;
-      aiCtx.beginPath(); aiCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
-      aiCtx.fillStyle = `hsla(${p.hue},80%,60%,${p.opacity})`; aiCtx.fill();
-      aiCtx.beginPath(); aiCtx.arc(p.x, p.y, p.size * 3, 0, Math.PI * 2);
-      aiCtx.fillStyle = `hsla(${p.hue},80%,60%,${p.opacity * 0.15})`; aiCtx.fill();
-    });
-    aiAnimFrame = requestAnimationFrame(animParticles);
-  }
-
-  // -- Atmosphere ---------------------------------------------
-  const atmCanvas = document.getElementById('atmosphere');
-  if (atmCanvas) {
-    const ctx = atmCanvas.getContext('2d');
-    let ap = [];
-    function resizeA() { atmCanvas.width = window.innerWidth; atmCanvas.height = window.innerHeight; }
-    function mkA() { ap = []; for (let i = 0; i < Math.min(40, Math.floor(window.innerWidth / 30)); i++) ap.push({ x: Math.random() * atmCanvas.width, y: Math.random() * atmCanvas.height, vx: (Math.random() - 0.5) * 0.15, vy: (Math.random() - 0.5) * 0.1, size: Math.random() * 1.2 + 0.3, opacity: Math.random() * 0.15 + 0.03 }); }
-    function loopA() { ctx.clearRect(0, 0, atmCanvas.width, atmCanvas.height); ap.forEach(p => { p.x += p.vx; p.y += p.vy; if (p.x < 0) p.x = atmCanvas.width; if (p.x > atmCanvas.width) p.x = 0; if (p.y < 0) p.y = atmCanvas.height; if (p.y > atmCanvas.height) p.y = 0; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fillStyle = `rgba(0,212,255,${p.opacity})`; ctx.fill(); }); requestAnimationFrame(loopA); }
-    resizeA(); mkA(); loopA();
-    window.addEventListener('resize', () => { resizeA(); mkA(); });
-  }
   // -- Agent: New Session / Export -----------------------------
   document.getElementById('btn-new-session')?.addEventListener('click', async () => {
     try {
-      const session = await api('/agent/sessions', { method: 'POST', body: JSON.stringify({ name: '' }) });
+      const session = await api('/agent/sessions', { method: 'POST', body: JSON.stringify({ origin_kind: 'agent' }) });
       if (session?.id) {
         state.currentSessionId = session.id;
         await loadSessions();
@@ -5404,91 +6958,30 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     window.open(state.daemonUrl + '/agent/sessions/' + state.currentSessionId + '/export', '_blank');
   });
 
-  // -- AI Visual Panel ----------------------------------------
-  const aiInput = document.getElementById('ai-input');
-  const aiSendBtn = document.getElementById('ai-send-btn');
-
-  async function renderAIVisual(prompt) {
-    if (!prompt?.trim()) return;
-    // Show loading state on the canvas overlay
-    const overlay = document.querySelector('.ai-overlay');
-    let resultEl = overlay?.querySelector('.ai-result');
-    if (!resultEl) {
-      resultEl = document.createElement('div');
-      resultEl.className = 'ai-result';
-      resultEl.style.cssText = 'margin-top:20px;padding:16px 20px;background:rgba(10,14,23,0.8);backdrop-filter:blur(16px);border:1px solid var(--border);border-radius:var(--r-lg);text-align:left;max-height:200px;overflow-y:auto;';
-      overlay?.appendChild(resultEl);
-    }
-    resultEl.innerHTML = appText('<div class="thinking-indicator"><span>Rendering</span><span class="dots"><span>.</span><span>.</span><span>.</span></span></div>');
-
-    // Send to daemon chat for scene description
-    const modelId = activeModelId();
-    if (modelId) {
-      try {
-        const msgs = [{ role: 'user', content: prompt }];
-        const res = await api('/chat', {
-          method: 'POST',
-          body: JSON.stringify({ model_id: modelId, messages: msgs, options: { temperature: 0.7 } }),
-        });
-        const content = res?.message?.content || appText('No response.');
-        resultEl.innerHTML = renderMarkdown(content);
-      } catch (e) {
-        // If no model, show a local visual response
-        resultEl.innerHTML = renderMarkdown(appText`**Visual scene:** ${prompt}
-
-*Connect to the daemon to get a model response.*`);
-      }
-    } else {
-      resultEl.innerHTML = renderMarkdown(appText`**Visual scene:** ${prompt}
-
-*Select a model to get a response from the daemon.*`);
-    }
-
-    // Trigger particle burst effect
-    triggerParticleBurst();
-  }
-
-  function triggerParticleBurst() {
-    if (!particles.length || !aiCanvas) return;
-    const cx = aiCanvas.width / 2, cy = aiCanvas.height / 2;
-    particles.forEach(p => {
-      const angle = Math.random() * Math.PI * 2;
-      p.vx = Math.cos(angle) * (Math.random() * 1.5 + 0.5);
-      p.vy = Math.sin(angle) * (Math.random() * 1.5 + 0.5);
-      p.x = cx + (Math.random() - 0.5) * 50;
-      p.y = cy + (Math.random() - 0.5) * 50;
-      p.hue = Math.random() > 0.5 ? 190 : 260;
-      p.opacity = Math.random() * 0.6 + 0.2;
-    });
-    // Slowly return to ambient speeds
-    setTimeout(() => {
-      particles.forEach(p => { p.vx *= 0.15; p.vy *= 0.15; p.opacity = Math.min(p.opacity, 0.4); });
-    }, 2000);
-  }
-
-  aiSendBtn?.addEventListener('click', () => renderAIVisual(aiInput?.value));
-  aiInput?.addEventListener('keydown', (e) => { if (e.key === 'Enter') renderAIVisual(aiInput.value); });
-
-  // Example buttons -> fill input and render
-  document.querySelectorAll('.example-btn').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const prompt = btn.dataset.prompt || btn.textContent;
-      if (aiInput) aiInput.value = prompt;
-      renderAIVisual(prompt);
-    });
-  });
-
   // -- Keyboard -----------------------------------------------
   document.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'k') { e.preventDefault(); document.getElementById('model-menu')?.classList.toggle('hidden'); }
-    if (e.key === 'Escape') document.getElementById('model-menu')?.classList.add('hidden');
-    if (!e.ctrlKey && !e.metaKey && !e.altKey && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) {
-      const n = parseInt(e.key);
-      var tabs = ['chat', 'discover', 'agent', 'workflows', 'ai-interaction', 'console', 'historico', 'memoria', 'comparar', 'research', 'hardware', 'settings'];
-      if (n >= 1 && n <= 9) switchTab(tabs[n - 1]);
-      else if (n === 0) switchTab('settings');
+    if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
+    if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
+      e.preventDefault();
+      modelTrigger.focus();
+      showModelMenu(modelMenu.classList.contains('hidden'));
     }
-    if ((e.ctrlKey || e.metaKey) && e.key === '.') state.streamController?.abort();
+    if (e.key === 'Escape' && !modelMenu.classList.contains('hidden')) {
+      showModelMenu(false);
+      modelTrigger.focus();
+    }
+    if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[0-9]$/.test(e.key)
+        && !document.activeElement?.matches('input, textarea, select') && !document.activeElement?.isContentEditable) {
+      document.querySelector(`.tab-bar [aria-keyshortcuts="${e.key}"]`)?.click();
+    }
+    if ((e.ctrlKey || e.metaKey) && e.key === '.') {
+      const panel = currentPanelId();
+      const controller = panel === 'agent' ? agentStreamController : panel === 'chat' ? state.streamController : null;
+      if (controller) {
+        e.preventDefault();
+        controller.abort();
+      }
+    }
   });
 
   // -- Utilities ----------------------------------------------
@@ -5499,7 +6992,16 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function fmtBytes(b) { if (b >= 1e9) return (b / 1e9).toFixed(1) + ' GB'; if (b >= 1e6) return (b / 1e6).toFixed(1) + ' MB'; return (b / 1e3).toFixed(0) + ' KB'; }
   function fmtNum(n) { if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M'; if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K'; return String(n); }
   function fmtDuration(s) { if (s < 60) return s + 's'; if (s < 3600) return `${Math.floor(s / 60)}m ${s % 60}s`; return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`; }
-  function modelIcon(id) { const l = (id || '').toLowerCase(); if (l.includes('llama')) return 'llama'; if (l.includes('mistral')) return 'mistral'; if (l.includes('qwen')) return 'qwen'; if (l.includes('deepseek')) return 'deepseek'; if (l.includes('phi')) return 'phi'; return 'llama'; }
+  // Decorative family marks, independent of the model's actual architecture.
+  function modelIcon(name) {
+    const family = /llama|mistral|qwen|deepseek|phi|gemma/i.exec(name)?.[0].toLowerCase() || 'other';
+    return `<svg class="model-mark ${family}" viewBox="0 0 48 48" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round">
+      <path d="m5 30 19-10 19 10-19 10Z" fill="currentColor" fill-opacity=".14"/>
+      <path d="m5 23 19-10 19 10-19 10Z" fill="currentColor" fill-opacity=".28"/>
+      <path d="m5 16 19-10 19 10-19 10Z" fill="currentColor" fill-opacity=".55"/>
+      <path d="m14 16 10-5 10 5-10 5Z" stroke="none" fill="currentColor"/>
+    </svg>`;
+  }
 
   function stashHtmlToken(tokens, html) {
     const token = `\uE000${tokens.length}\uE001`;

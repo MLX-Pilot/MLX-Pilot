@@ -52,7 +52,7 @@ async function request(route, method = "GET", body, status = 200) {
     method,
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
+    signal: AbortSignal.timeout(process.platform === "win32" ? 60_000 : 15_000),
   });
   const text = await response.text();
   assert.equal(response.status, status, `${method} ${route}: ${text}`);

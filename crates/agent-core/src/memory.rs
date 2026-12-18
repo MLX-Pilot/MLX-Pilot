@@ -96,7 +96,7 @@ impl MemoryStore {
             embedder: None,
             semantic_weight: 0.6,
         };
-        store.import_legacy_if_needed_blocking()?;
+        store.import_legacy_if_needed().await?;
         Ok(store)
     }
 
@@ -117,8 +117,38 @@ impl MemoryStore {
             embedder: Some(embedder),
             semantic_weight: 0.6,
         };
-        store.import_legacy_if_needed_blocking()?;
+        store.import_legacy_if_needed().await?;
         Ok(store)
+    }
+
+    /// Never mix a new embedding space with unknown legacy vectors, even at equal dimensions.
+    pub async fn bind_embedding_index(&self, model: &str, dim: usize) -> std::io::Result<()> {
+        use std::io::{Error, ErrorKind, Write};
+
+        let path = self.root.join("embedding-index.json");
+        let identity = serde_json::to_vec(&(model, dim))?;
+        match std::fs::read(&path) {
+            Ok(saved) if saved == identity => return Ok(()),
+            Ok(_) => {
+                return Err(Error::other(
+                    "Memory index uses another embedding model or dimension",
+                ))
+            }
+            Err(error) if error.kind() != ErrorKind::NotFound => return Err(error),
+            Err(_) => {}
+        }
+        if self
+            .state
+            .load_all_memory_records()
+            .await?
+            .iter()
+            .any(|r| r.embedding.is_some())
+        {
+            return Err(Error::other(
+                "Legacy embeddings have no model identity. Preserving text search.",
+            ));
+        }
+        std::fs::File::create_new(path)?.write_all(&identity)
     }
 
     /// Set the semantic weight for hybrid search (0.0 = FTS only, 1.0 = semantic only).
@@ -357,7 +387,9 @@ impl MemoryStore {
     /// Save (insert or update) a single record, optionally generating embeddings.
     pub async fn save(&self, record: &MemoryRecord) -> std::io::Result<()> {
         let mut enriched = record.clone();
-        self.enrich_embedding(&mut enriched).await;
+        if enriched.embedding.is_none() {
+            self.enrich_embedding(&mut enriched).await;
+        }
         self.state
             .upsert_memory_records(std::slice::from_ref(&enriched))
             .await
@@ -477,12 +509,13 @@ impl MemoryStore {
         }
     }
 
-    fn import_legacy_if_needed_blocking(&self) -> std::io::Result<()> {
+    async fn import_legacy_if_needed(&self) -> std::io::Result<()> {
         if !self.root.exists() {
             std::fs::create_dir_all(&self.root)?;
         }
         let index_path = self.root.join("index.json");
-        if !index_path.exists() {
+        let imported = self.root.join("index.json.imported");
+        if !index_path.try_exists()? || imported.try_exists()? {
             return Ok(());
         }
 
@@ -492,18 +525,25 @@ impl MemoryStore {
         }
         let legacy = serde_json::from_str::<BTreeMap<String, MemoryRecord>>(&raw)
             .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))?;
-        let records = legacy.into_values().collect::<Vec<_>>();
-        if records.is_empty() {
-            return Ok(());
+        let mut records = Vec::new();
+        for record in legacy.into_values() {
+            if self.state.get_memory_record(&record.id).await?.is_none() {
+                records.push(record);
+            }
         }
-        let rt = tokio::runtime::Handle::try_current().ok();
-        if let Some(handle) = rt {
-            let _ = handle.block_on(self.state.upsert_memory_records(&records));
-        } else {
-            let runtime = tokio::runtime::Runtime::new().expect("create tokio runtime for import");
-            let _ = runtime.block_on(self.state.upsert_memory_records(&records));
+        if !records.is_empty() {
+            self.state.upsert_memory_records(&records).await?;
         }
-        Ok(())
+        // Preserve the original file without restoring deleted rows on later launches.
+        match std::fs::File::create_new(&imported) {
+            Ok(_) => Ok(()),
+            Err(error)
+                if error.kind() == std::io::ErrorKind::AlreadyExists && imported.is_file() =>
+            {
+                Ok(())
+            }
+            Err(error) => Err(error),
+        }
     }
 }
 
@@ -559,9 +599,23 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn upsert_and_search_records() {
+    async fn embedding_index_pins_model_and_dimension_across_reopen() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let store = MemoryStore::new(root.join("memory")).await.unwrap();
+        store.bind_embedding_index("one", 3).await.unwrap();
+        drop(store);
+        let store = MemoryStore::new(root.join("memory")).await.unwrap();
+        assert!(store.bind_embedding_index("two", 3).await.is_err());
+        assert!(store.bind_embedding_index("one", 4).await.is_err());
+        store.bind_embedding_index("one", 3).await.unwrap();
+        drop(store);
+    }
+
+    #[tokio::test]
+    async fn search_and_legacy_import_respect_deletions_across_reopen() {
         let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::new(dir.path().to_path_buf()).await.unwrap();
+        let store = MemoryStore::new(dir.path().join("memory")).await.unwrap();
         store
             .upsert(&[MemoryRecord {
                 id: "mem-1".to_string(),
@@ -591,6 +645,41 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].id, "mem-1");
         assert_eq!(hits[0].scope, "long_term");
+        let mut legacy = store.get("mem-1").await.unwrap().unwrap();
+        legacy.id = "old".into();
+        legacy.embedding = Some(vec![1.0, 0.0]);
+        legacy.embedding_dim = 2;
+        std::fs::write(
+            dir.path().join("memory/index.json"),
+            serde_json::to_vec(&serde_json::json!({"old": legacy})).unwrap(),
+        )
+        .unwrap();
+        drop(store);
+        let store = MemoryStore::new(dir.path().join("memory")).await.unwrap();
+        assert!(store.bind_embedding_index("other", 2).await.is_err());
+        assert_eq!(
+            store.get("old").await.unwrap().unwrap().embedding,
+            legacy.embedding
+        );
         assert!(store.get("mem-1").await.unwrap().is_some());
+        store.delete("old").await.unwrap();
+        drop(store);
+        let store = MemoryStore::new(dir.path().join("memory")).await.unwrap();
+        assert!(store.get("old").await.unwrap().is_none());
+        assert!(store.get("mem-1").await.unwrap().is_some());
+        assert!(dir.path().join("memory/index.json").is_file());
+    }
+
+    #[tokio::test]
+    async fn failed_legacy_import_does_not_mark_the_index_as_imported() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("memory");
+        std::fs::create_dir(&root).unwrap();
+        std::fs::write(root.join("index.json"), "{").unwrap();
+        assert!(MemoryStore::new(root.clone()).await.is_err());
+        assert!(!root.join("index.json.imported").exists());
+        std::fs::write(root.join("index.json"), "{}").unwrap();
+        MemoryStore::new(root.clone()).await.unwrap();
+        assert!(root.join("index.json.imported").is_file());
     }
 }

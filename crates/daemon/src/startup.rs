@@ -1,12 +1,24 @@
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use llamacpp_provider::LlamaCppProvider;
-use mlx_provider::MlxProvider;
 use ollama_provider::{OllamaProvider, OllamaRuntimeStatus, RuntimePhase};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::RwLock;
-use tracing::{info, warn};
+use tokio_util::sync::CancellationToken;
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Provider {
+    Mlx,
+    Llamacpp,
+    Ollama,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct StartupRequest {
+    pub provider: Provider,
+    #[serde(default)]
+    pub install: bool,
+}
 
 #[derive(Debug, Clone, Serialize)]
 pub struct ProviderStartupStatus {
@@ -29,6 +41,11 @@ pub struct ProviderStartupStatus {
     pub gpu_name: Option<String>,
     pub vram_bytes: Option<u64>,
     pub backend: Option<String>,
+    pub install_version: Option<String>,
+    pub install_size_bytes: Option<u64>,
+    pub install_path: Option<String>,
+    #[serde(skip)]
+    cancellation: Option<CancellationToken>,
 }
 
 impl ProviderStartupStatus {
@@ -53,7 +70,18 @@ impl ProviderStartupStatus {
             gpu_name: None,
             vram_bytes: None,
             backend: None,
+            install_version: None,
+            install_size_bytes: None,
+            install_path: None,
+            cancellation: None,
         }
+    }
+
+    fn idle(provider: &str) -> Self {
+        let mut status = Self::checking(provider, "Sob demanda");
+        status.phase = "idle".into();
+        status.step = "idle".into();
+        status
     }
 
     fn ready(provider: &str, message: &str, executable_path: Option<String>) -> Self {
@@ -97,6 +125,7 @@ pub struct StartupSnapshot {
     pub bytes_per_second: Option<u64>,
     pub can_cancel: bool,
     pub app_ready: bool,
+    pub ready: bool,
     pub degraded: bool,
     pub operation_id: Option<String>,
     pub providers: Vec<ProviderStartupStatus>,
@@ -107,177 +136,158 @@ pub struct StartupSnapshot {
 pub struct StartupCoordinator {
     mlx: Arc<RwLock<ProviderStartupStatus>>,
     llamacpp: Arc<RwLock<ProviderStartupStatus>>,
-    running: Arc<AtomicBool>,
 }
 
 impl Default for StartupCoordinator {
     fn default() -> Self {
         Self {
-            mlx: Arc::new(RwLock::new(ProviderStartupStatus::checking(
-                "mlx",
-                "Verificando o MLX",
-            ))),
-            llamacpp: Arc::new(RwLock::new(ProviderStartupStatus::checking(
-                "llamacpp",
-                "Verificando o llama.cpp",
-            ))),
-            running: Arc::new(AtomicBool::new(false)),
+            mlx: Arc::new(RwLock::new(ProviderStartupStatus::idle("mlx"))),
+            llamacpp: Arc::new(RwLock::new(ProviderStartupStatus::idle("llamacpp"))),
         }
     }
 }
 
 impl StartupCoordinator {
-    pub fn start(
-        &self,
-        mlx: Arc<MlxProvider>,
-        llamacpp: Arc<LlamaCppProvider>,
-        ollama: Arc<OllamaProvider>,
-        selected_ollama_model: Option<String>,
-    ) -> bool {
-        if self.running.swap(true, Ordering::SeqCst) {
-            return false;
+    pub(super) async fn start(&self, state: &crate::AppState, request: StartupRequest) {
+        match request.provider {
+            Provider::Ollama => state.ollama_provider.connect_runtime(request.install).await,
+            Provider::Mlx => {
+                let mlx = state.mlx_provider.clone();
+                Self::prepare(self.mlx.clone(), "mlx", async move {
+                    mlx.prepare_runtime().await
+                })
+                .await;
+            }
+            Provider::Llamacpp => {
+                let llama = state.llamacpp_provider.clone();
+                Self::prepare(self.llamacpp.clone(), "llamacpp", async move {
+                    llama.prepare_runtime().await
+                })
+                .await;
+            }
         }
-
-        let coordinator = self.clone();
-        tokio::spawn(async move {
-            coordinator.reset_generic_states().await;
-            let mlx_task = {
-                let status = coordinator.mlx.clone();
-                tokio::spawn(async move {
-                    match mlx.prepare_runtime().await {
-                        Ok(command) => {
-                            *status.write().await =
-                                ProviderStartupStatus::ready("mlx", "MLX pronto", Some(command));
-                        }
-                        Err(error) => {
-                            let applicable =
-                                cfg!(all(target_os = "macos", target_arch = "aarch64"));
-                            *status.write().await = ProviderStartupStatus::unavailable(
-                                "mlx",
-                                error.to_string(),
-                                applicable,
-                            );
-                        }
-                    }
-                })
-            };
-            let llamacpp_task = {
-                let status = coordinator.llamacpp.clone();
-                tokio::spawn(async move {
-                    match llamacpp.prepare_runtime().await {
-                        Ok(path) => {
-                            info!(executable = %path, "llama.cpp runtime ready");
-                            *status.write().await = ProviderStartupStatus::ready(
-                                "llamacpp",
-                                "llama.cpp pronto",
-                                Some(path),
-                            );
-                        }
-                        Err(error) => {
-                            warn!(%error, "llama.cpp runtime unavailable");
-                            *status.write().await = ProviderStartupStatus::unavailable(
-                                "llamacpp",
-                                error.to_string(),
-                                true,
-                            );
-                        }
-                    }
-                })
-            };
-            let ollama_task = tokio::spawn(async move {
-                if let Err(error) = ollama.prepare_runtime(selected_ollama_model).await {
-                    warn!(%error, "managed Ollama startup failed");
-                }
-            });
-
-            let _ = tokio::join!(mlx_task, llamacpp_task, ollama_task);
-            coordinator.running.store(false, Ordering::SeqCst);
-        });
-        true
     }
 
-    pub async fn snapshot(&self, ollama: &OllamaProvider) -> StartupSnapshot {
+    async fn prepare(
+        slot: Arc<RwLock<ProviderStartupStatus>>,
+        id: &'static str,
+        operation: impl std::future::Future<Output = Result<String, mlx_ollama_core::ProviderError>>
+            + Send
+            + 'static,
+    ) {
+        let cancellation = CancellationToken::new();
+        {
+            let mut status = slot.write().await;
+            if status.cancellation.is_some() {
+                return;
+            }
+            *status = ProviderStartupStatus::checking(id, "Verificando o motor");
+            status.cancellation = Some(cancellation.clone());
+        }
+        tokio::spawn(async move {
+            let next = tokio::select! {
+                biased;
+                _ = cancellation.cancelled() => {
+                    let mut stopped = ProviderStartupStatus::idle(id);
+                    stopped.phase = "cancelled".into();
+                    stopped.step = "cancelled".into();
+                    stopped.message = "Operacao cancelada".into();
+                    stopped
+                }
+                result = operation => match result {
+                    Ok(path) => ProviderStartupStatus::ready(id, "Motor pronto", Some(path)),
+                    Err(error) => ProviderStartupStatus::unavailable(id, error.to_string(),
+                        id != "mlx" || cfg!(all(target_os = "macos", target_arch = "aarch64"))),
+                }
+            };
+            *slot.write().await = next;
+        });
+    }
+
+    pub(super) async fn cancel(&self, provider: Provider, ollama: &OllamaProvider) {
+        let slot = match provider {
+            Provider::Ollama => return ollama.cancel_runtime_operation(),
+            Provider::Mlx => &self.mlx,
+            Provider::Llamacpp => &self.llamacpp,
+        };
+        if let Some(token) = &slot.read().await.cancellation {
+            token.cancel();
+        }
+    }
+
+    pub(super) async fn record_mlx_inference(&self, provider: &mlx_provider::MlxProvider) {
+        if provider.native_ready() {
+            let mut mlx = self.mlx.write().await;
+            if !mlx.ready && mlx.cancellation.is_none() {
+                *mlx = ProviderStartupStatus::ready(
+                    "mlx",
+                    "MLX pronto",
+                    Some(provider.config().command.clone()),
+                );
+            }
+        }
+    }
+
+    pub(super) async fn record_llama_binary(&self, path: String) {
+        let mut llama = self.llamacpp.write().await;
+        if !llama.ready && llama.cancellation.is_none() {
+            *llama = ProviderStartupStatus::ready("llamacpp", "llama.cpp pronto", Some(path));
+        }
+    }
+
+    pub async fn snapshot(&self, ollama: &OllamaProvider, strata_ready: bool) -> StartupSnapshot {
         let ollama_status = ollama.runtime_status().await;
         let mlx = self.mlx.read().await.clone();
         let llamacpp = self.llamacpp.read().await.clone();
         let ollama_view = ollama_provider_view(&ollama_status);
-        let providers = vec![ollama_view, llamacpp, mlx];
-        let applicable = providers
-            .iter()
-            .filter(|provider| provider.applicable)
-            .collect::<Vec<_>>();
-        let terminal = applicable.iter().all(|provider| {
+        let mut providers = vec![ollama_view, llamacpp, mlx];
+        if strata_ready {
+            providers.push(ProviderStartupStatus::ready(
+                "strata",
+                "Strata is serving on loopback",
+                None,
+            ));
+        }
+        let ready = providers.iter().any(|p| p.ready);
+        let degraded = ready
+            && providers
+                .iter()
+                .filter(|p| p.ready)
+                .all(|p| p.phase == "degraded");
+        let active = providers.iter().find(|p| {
             matches!(
-                provider.phase.as_str(),
-                "ready" | "failed" | "degraded" | "cancelled"
+                p.phase.as_str(),
+                "checking" | "downloading" | "installing" | "updating" | "starting" | "validating"
             )
         });
-        let failures = applicable
-            .iter()
-            .filter(|provider| !provider.ready)
-            .collect::<Vec<_>>();
-        let first_error = failures.first().and_then(|provider| provider.error.clone());
-        let any_ready = applicable.iter().any(|provider| provider.ready);
-        let app_ready = terminal || any_ready;
-        let degraded = any_ready
-            && (!failures.is_empty()
-                || applicable
-                    .iter()
-                    .any(|provider| provider.phase == "degraded"));
-        let failed = terminal && !any_ready;
-
-        let (phase, step, message) = if !terminal {
-            (
-                ollama_status_phase(&ollama_status),
-                ollama_status.step.clone(),
-                ollama_status.message.clone(),
-            )
-        } else if failed {
-            (
-                "failed".to_string(),
-                "failed".to_string(),
-                "Nenhum provider local esta disponivel".to_string(),
-            )
-        } else if degraded {
-            (
-                "degraded".to_string(),
-                "degraded".to_string(),
-                "Aplicacao pronta em modo degradado".to_string(),
-            )
-        } else {
-            (
-                "ready".to_string(),
-                "ready".to_string(),
-                "Pronto".to_string(),
-            )
-        };
-
+        let summary = active
+            .or_else(|| providers.iter().find(|p| p.ready && p.phase == "ready"))
+            .or_else(|| providers.iter().find(|p| p.phase != "idle"))
+            .unwrap_or(&providers[0]);
         StartupSnapshot {
-            phase,
-            step,
-            message,
+            phase: summary.phase.clone(),
+            step: summary.step.clone(),
+            message: summary.message.clone(),
             progress_percent: ollama_status.progress_percent,
             bytes_downloaded: ollama_status.bytes_downloaded,
             bytes_total: ollama_status.bytes_total,
             bytes_per_second: ollama_status.bytes_per_second,
-            can_cancel: ollama_status.can_cancel,
-            app_ready,
+            can_cancel: ollama_status.can_cancel
+                || providers.iter().any(|p| p.cancellation.is_some()),
+            app_ready: true,
+            ready,
             degraded,
             operation_id: ollama_status.operation_id,
+            error: summary.error.clone(),
             providers,
-            error: first_error,
         }
-    }
-
-    async fn reset_generic_states(&self) {
-        *self.mlx.write().await = ProviderStartupStatus::checking("mlx", "Verificando o MLX");
-        *self.llamacpp.write().await =
-            ProviderStartupStatus::checking("llamacpp", "Verificando o llama.cpp");
     }
 }
 
 fn ollama_status_phase(status: &OllamaRuntimeStatus) -> String {
     match status.phase {
+        RuntimePhase::Idle => "idle",
+        RuntimePhase::InstallRequired => "install_required",
         RuntimePhase::Checking => "checking",
         RuntimePhase::Downloading => "downloading",
         RuntimePhase::Installing => "installing",
@@ -313,6 +323,13 @@ fn ollama_provider_view(status: &OllamaRuntimeStatus) -> ProviderStartupStatus {
         gpu_name: status.gpu.name.clone(),
         vram_bytes: status.gpu.vram_bytes,
         backend: status.gpu.backend.clone(),
+        install_version: status
+            .install_path
+            .as_ref()
+            .map(|_| status.required_version.clone()),
+        install_size_bytes: status.install_size_bytes,
+        install_path: status.install_path.clone(),
+        cancellation: None,
     }
 }
 
@@ -320,6 +337,26 @@ fn ollama_provider_view(status: &OllamaRuntimeStatus) -> ProviderStartupStatus {
 mod tests {
     use super::*;
     use ollama_provider::OllamaProviderConfig;
+
+    #[tokio::test]
+    async fn only_native_mlx_success_marks_startup_and_health_ready() {
+        let startup = StartupCoordinator::default();
+        let ollama = OllamaProvider::new(OllamaProviderConfig::default());
+        let mlx = mlx_provider::MlxProvider::new(Default::default());
+        mlx.record_inference_success(true);
+        startup.record_mlx_inference(&mlx).await;
+        assert!(!startup.snapshot(&ollama, false).await.ready);
+        mlx.clone().record_inference_success(false);
+        startup.record_mlx_inference(&mlx).await;
+        let status = startup.snapshot(&ollama, false).await;
+        assert!(status.ready);
+        assert!(crate::health_body(crate::LocalProviderMode::Mlx, &status).provider_ready);
+        assert!(status
+            .providers
+            .iter()
+            .filter(|p| p.provider != "mlx")
+            .all(|p| p.phase == "idle"));
+    }
 
     #[tokio::test]
     async fn an_available_engine_opens_the_app_while_other_runtimes_prepare() {
@@ -330,21 +367,74 @@ mod tests {
             Some("llama-server".into()),
         );
         let ollama = OllamaProvider::new(OllamaProviderConfig::default());
-        let status = startup.snapshot(&ollama).await;
+        let status = startup.snapshot(&ollama, false).await;
         assert!(status.app_ready);
-        assert!(status.degraded);
+        assert!(!status.degraded);
         assert_eq!(status.providers.iter().filter(|p| p.ready).count(), 1);
-        assert_eq!(status.phase, "checking");
+        assert_eq!(status.phase, "ready");
         assert_eq!(status.providers[0].gpu_detected, None);
     }
 
     #[tokio::test]
-    async fn all_engines_pending_does_not_claim_inference_is_ready() {
+    async fn targeted_preparation_coalesces_duplicates_and_cancels_only_the_target() {
         let startup = StartupCoordinator::default();
         let ollama = OllamaProvider::new(OllamaProviderConfig::default());
-        let status = startup.snapshot(&ollama).await;
-        assert!(!status.app_ready);
+        StartupCoordinator::prepare(startup.llamacpp.clone(), "llamacpp", std::future::pending())
+            .await;
+        StartupCoordinator::prepare(startup.llamacpp.clone(), "llamacpp", async {
+            panic!("duplicate prepare")
+        })
+        .await;
+        StartupCoordinator::prepare(startup.mlx.clone(), "mlx", std::future::pending()).await;
+        startup.cancel(Provider::Llamacpp, &ollama).await;
+        tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            while startup.llamacpp.read().await.phase != "cancelled" {
+                tokio::task::yield_now().await;
+            }
+        })
+        .await
+        .unwrap();
+        assert_eq!(startup.mlx.read().await.phase, "checking");
+        assert_eq!(ollama.runtime_status().await.phase, RuntimePhase::Idle);
+        startup.cancel(Provider::Mlx, &ollama).await;
+    }
+
+    #[test]
+    fn startup_requires_a_target_and_explicit_consent() {
+        for bad in [r#"{}"#, r#"{"provider":"all"}"#, r#"{"install":true}"#] {
+            assert!(serde_json::from_str::<StartupRequest>(bad).is_err());
+        }
+        let req: StartupRequest = serde_json::from_str(r#"{"provider":"ollama"}"#).unwrap();
+        assert!(!req.install);
+    }
+
+    #[tokio::test]
+    async fn idle_app_is_ready_without_claiming_inference_is_ready() {
+        let startup = StartupCoordinator::default();
+        let ollama = OllamaProvider::new(OllamaProviderConfig::default());
+        let status = startup.snapshot(&ollama, false).await;
+        assert!(status.app_ready);
+        assert!(!status.ready);
+        assert_eq!(status.phase, "idle");
+        assert!(status.providers.iter().all(|p| p.phase == "idle"));
+        assert!(status.operation_id.is_none());
+        assert!(!status.can_cancel);
         assert!(!status.providers.iter().any(|p| p.ready));
         assert!(!status.degraded);
+    }
+
+    #[tokio::test]
+    async fn healthy_strata_does_not_inherit_optional_backend_failures() {
+        let startup = StartupCoordinator::default();
+        *startup.llamacpp.write().await =
+            ProviderStartupStatus::unavailable("llamacpp", "not installed".into(), true);
+        let ollama = OllamaProvider::new(OllamaProviderConfig::default());
+        let status = startup.snapshot(&ollama, true).await;
+        assert_eq!(status.phase, "ready");
+        assert!(!status.degraded);
+        assert!(status
+            .providers
+            .iter()
+            .any(|p| p.provider == "llamacpp" && p.phase == "failed"));
     }
 }

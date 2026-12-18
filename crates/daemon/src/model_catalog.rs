@@ -1,15 +1,13 @@
 //! Cloud model catalog and unified model listing.
 //!
-//! Provides a curated catalog of cloud models per provider, dynamic discovery
-//! (optional), and the unified `/models/all` endpoint that groups models by
+//! Provides a curated offline catalog of cloud models per provider and the unified `/models/all` endpoint that groups models by
 //! provider — Local (Ollama/MLX/llama.cpp) and Cloud (DeepSeek, OpenAI, etc.).
 
+use crate::reasoning::{Capability, ChatModel, VisionCapability};
 use crate::secrets_vault::SecretsVault;
 use http_llm_provider::HttpApiKind;
-use mlx_ollama_core::ModelDescriptor;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use tracing::debug;
 
 // ── Cloud model catalog ────────────────────────────────────────────────────
 
@@ -42,6 +40,10 @@ pub struct ModelGroupEntry {
     pub label: String, // display name
     pub provider: String, // group provider key
     pub badge: String, // "local" | "cloud"
+    #[serde(flatten)]
+    pub reasoning: Capability,
+    #[serde(flatten)]
+    pub vision: VisionCapability,
     pub context: usize,
     pub flags: Vec<String>,
 }
@@ -247,8 +249,8 @@ pub fn cloud_provider_configs() -> Vec<CloudProviderConfig> {
 // ── Unified model listing ──────────────────────────────────────────────────
 
 /// Build the unified model list: Local models + configured Cloud models.
-pub async fn build_unified_models(
-    local_models: Vec<ModelDescriptor>,
+pub fn build_unified_models(
+    local_models: Vec<ChatModel>,
     vault: Option<&SecretsVault>,
     airgap: bool,
 ) -> Vec<ModelGroup> {
@@ -258,11 +260,14 @@ pub async fn build_unified_models(
     // ── Local group ───────────────────────────────────────────────────
     let local_entries: Vec<ModelGroupEntry> = local_models
         .into_iter()
-        .map(|m| {
+        .map(|row| {
+            let m = row.model;
             let id = if m.provider == "ollama" {
                 crate::qualify_local_model_id("ollama", &m.id)
             } else if m.provider == "llamacpp" {
                 crate::qualify_local_model_id("llama", &m.id)
+            } else if m.provider == "strata" {
+                crate::qualify_local_model_id("strata", &m.id)
             } else {
                 crate::qualify_local_model_id("mlx", &m.id)
             };
@@ -271,6 +276,8 @@ pub async fn build_unified_models(
                 label: m.name,
                 provider: "local".to_string(),
                 badge: "local".to_string(),
+                reasoning: row.reasoning,
+                vision: row.vision,
                 context: 0,
                 flags: if m.agent_recommended {
                     vec!["recommended".to_string()]
@@ -304,38 +311,21 @@ pub async fn build_unified_models(
             continue; // Don't show providers without keys.
         }
 
-        let models = if let Some(curated) = catalog.get(&config.provider_key) {
-            // Try dynamic discovery first, fall back to curated.
-            match try_dynamic_discovery(config).await {
-                Ok(discovered) if !discovered.is_empty() => discovered
-                    .into_iter()
-                    .map(|m| ModelGroupEntry {
-                        id: format!("{}:{}", config.provider_key, m.id),
-                        label: m.label,
-                        provider: config.provider_key.clone(),
-                        badge: "cloud".to_string(),
-                        context: m.context,
-                        flags: m.flags,
-                    })
-                    .collect(),
-                _ => {
-                    // Use curated catalog.
-                    curated
-                        .iter()
-                        .map(|m| ModelGroupEntry {
-                            id: format!("{}:{}", config.provider_key, m.id),
-                            label: m.label.clone(),
-                            provider: config.provider_key.clone(),
-                            badge: "cloud".to_string(),
-                            context: m.context,
-                            flags: m.flags.clone(),
-                        })
-                        .collect()
-                }
-            }
-        } else {
-            Vec::new()
-        };
+        let models = catalog
+            .get(&config.provider_key)
+            .into_iter()
+            .flatten()
+            .map(|m| ModelGroupEntry {
+                id: format!("{}:{}", config.provider_key, m.id),
+                label: m.label.clone(),
+                provider: config.provider_key.clone(),
+                badge: "cloud".to_string(),
+                reasoning: Capability::default(),
+                vision: VisionCapability::default(),
+                context: m.context,
+                flags: m.flags.clone(),
+            })
+            .collect();
 
         groups.push(ModelGroup {
             provider: config.provider_key.clone(),
@@ -398,65 +388,4 @@ pub fn find_cloud_config(provider_key: &str) -> Option<CloudProviderConfig> {
     cloud_provider_configs()
         .into_iter()
         .find(|c| c.provider_key == provider_key)
-}
-
-/// Try dynamic model discovery via `GET {base_url}/models`.
-async fn try_dynamic_discovery(
-    config: &CloudProviderConfig,
-) -> Result<Vec<CloudModelEntry>, String> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(8))
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    let api_key = get_api_key(None, config).ok_or("no API key")?;
-
-    let url = if config.api_kind == HttpApiKind::Anthropic {
-        format!(
-            "{}/v1/models",
-            config.default_base_url.trim_end_matches('/')
-        )
-    } else {
-        format!("{}/models", config.default_base_url.trim_end_matches('/'))
-    };
-
-    let response = client
-        .get(&url)
-        .header("Authorization", format!("Bearer {api_key}"))
-        .send()
-        .await
-        .map_err(|e| e.to_string())?;
-
-    if !response.status().is_success() {
-        return Err(format!("HTTP {}", response.status()));
-    }
-
-    let json: serde_json::Value = response.json().await.map_err(|e| e.to_string())?;
-
-    // OpenAI-compatible format: { "data": [{ "id": "model-name", ... }] }
-    let models: Vec<CloudModelEntry> = json
-        .get("data")
-        .and_then(|v| v.as_array())
-        .map(|arr| {
-            arr.iter()
-                .filter_map(|entry| {
-                    let id = entry.get("id")?.as_str()?.to_string();
-                    Some(CloudModelEntry {
-                        id: id.clone(),
-                        label: id,
-                        family: config.provider_key.clone(),
-                        context: 0,
-                        flags: vec![],
-                    })
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-
-    debug!(
-        "dynamic discovery: {} models from {}",
-        models.len(),
-        config.provider_key
-    );
-    Ok(models)
 }

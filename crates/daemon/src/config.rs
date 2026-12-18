@@ -160,7 +160,10 @@ pub struct AgentProviderProfileConfig {
     pub api_key_ref: Option<String>,
     #[serde(default)]
     pub custom_headers: BTreeMap<String, String>,
-    #[serde(default = "default_agent_runtime_variant")]
+    #[serde(
+        default = "default_agent_runtime_variant",
+        deserialize_with = "deserialize_agent_runtime_variant"
+    )]
     pub runtime_variant: String,
 }
 
@@ -217,7 +220,10 @@ pub struct AgentUiConfig {
     pub aggressive_tool_filtering: bool,
     #[serde(default = "default_true")]
     pub enable_tool_call_fallback: bool,
-    #[serde(default = "default_agent_runtime_variant")]
+    #[serde(
+        default = "default_agent_runtime_variant",
+        deserialize_with = "deserialize_agent_runtime_variant"
+    )]
     pub runtime_variant: String,
     #[serde(default)]
     pub persist_tool_events: bool,
@@ -254,6 +260,7 @@ pub struct AgentUiConfig {
 impl Default for AgentUiConfig {
     fn default() -> Self {
         let default_tools = vec![
+            "inspect_region".to_string(),
             "read_file".to_string(),
             "write_file".to_string(),
             "edit_file".to_string(),
@@ -588,7 +595,7 @@ impl Default for AppConfig {
             mlx_airllm_python_command: default_mlx_airllm_python_command(),
             mlx_airllm_runner: default_mlx_airllm_runner(),
             mlx_airllm_backend: default_mlx_airllm_backend(),
-            llamacpp_server_binary: default_llamacpp_server_binary(),
+            llamacpp_server_binary: "llama-server".into(),
             llamacpp_base_url: "http://127.0.0.1:11439".to_string(),
             llamacpp_timeout: Duration::from_secs(900),
             llamacpp_startup_timeout: Duration::from_secs(45),
@@ -669,6 +676,11 @@ impl AppConfig {
     }
 
     pub fn save_settings_to(&self, path: &std::path::Path) -> Result<(), std::io::Error> {
+        // On Windows a second writer can race canonicalize against a pending rename.
+        #[cfg(windows)]
+        static WRITERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        #[cfg(windows)]
+        let _writer = WRITERS.lock().unwrap_or_else(|err| err.into_inner());
         // Replace the destination in one step so concurrent readers see a complete config.
         // Follow an existing symlink so users can keep their settings elsewhere.
         let destination = match fs::canonicalize(path) {
@@ -687,6 +699,18 @@ impl AppConfig {
         let content = serde_json::to_vec_pretty(&normalized)?;
         let mut pending = tempfile::NamedTempFile::new_in(parent)?;
         pending.write_all(&content)?;
+        #[cfg(windows)]
+        for _ in 0..20 {
+            // Windows can briefly deny replacement while another handle has the destination open.
+            match pending.persist(&destination) {
+                Ok(_) => return Ok(()),
+                Err(error) if matches!(error.error.raw_os_error(), Some(5 | 32)) => {
+                    pending = error.file;
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
         pending.persist(&destination)?;
         Ok(())
     }
@@ -999,10 +1023,6 @@ fn migrate_app_config_value(raw: Value) -> Value {
     if version < 2 {
         migrate_config_v1_to_v2(&mut incoming);
     }
-    if version < 3 {
-        migrate_config_v2_to_v3(&mut incoming);
-    }
-
     merge_json_value(&mut base, &incoming);
     if let Some(map) = base.as_object_mut() {
         map.insert(
@@ -1011,57 +1031,6 @@ fn migrate_app_config_value(raw: Value) -> Value {
         );
     }
     base
-}
-
-fn migrate_config_v2_to_v3(raw: &mut Value) {
-    let Some(root) = raw.as_object_mut() else {
-        return;
-    };
-    if root
-        .get("ollama_base_url")
-        .and_then(Value::as_str)
-        .map(|value| value.trim() == "http://127.0.0.1:11434")
-        .unwrap_or(true)
-    {
-        root.insert(
-            "ollama_base_url".to_string(),
-            Value::String("http://127.0.0.1:11438".to_string()),
-        );
-    }
-    if let Some(agent) = root.get_mut("agent").and_then(Value::as_object_mut) {
-        if let Some(profiles) = agent
-            .get_mut("provider_profiles")
-            .and_then(Value::as_array_mut)
-        {
-            for profile in profiles {
-                let Some(profile) = profile.as_object_mut() else {
-                    continue;
-                };
-                let is_managed_default = profile
-                    .get("id")
-                    .and_then(Value::as_str)
-                    .map(|value| value == "ollama-local")
-                    .unwrap_or(false)
-                    && profile
-                        .get("provider")
-                        .and_then(Value::as_str)
-                        .map(|value| value.eq_ignore_ascii_case("ollama"))
-                        .unwrap_or(false);
-                let uses_desktop_port = profile
-                    .get("base_url")
-                    .and_then(Value::as_str)
-                    .map(|value| value.trim() == "http://127.0.0.1:11434")
-                    .unwrap_or(false);
-                if is_managed_default && uses_desktop_port {
-                    profile.insert("base_url".to_string(), Value::String(String::new()));
-                }
-            }
-        }
-    }
-    root.insert(
-        "schema_version".to_string(),
-        Value::from(default_app_config_schema_version()),
-    );
 }
 
 fn migrate_config_v1_to_v2(raw: &mut Value) {
@@ -1383,32 +1352,6 @@ fn default_mlx_airllm_threshold_percent() -> u8 {
     70
 }
 
-fn default_llamacpp_server_binary() -> String {
-    let mut candidates = Vec::new();
-
-    if let Ok(exe_path) = std::env::current_exe() {
-        if let Some(exe_dir) = exe_path.parent() {
-            candidates.push(exe_dir.join("llama-server"));
-            candidates.push(exe_dir.join("llama-server.exe"));
-            candidates.push(exe_dir.join("bin").join("llama-server"));
-            candidates.push(exe_dir.join("bin").join("llama-server.exe"));
-            candidates.push(exe_dir.join("../Resources").join("llama-server"));
-            candidates.push(exe_dir.join("../Resources").join("llama-server.exe"));
-        }
-    }
-
-    candidates.push(PathBuf::from("bin").join("llama-server"));
-    candidates.push(PathBuf::from("bin").join("llama-server.exe"));
-
-    for candidate in candidates {
-        if candidate.exists() {
-            return candidate.display().to_string();
-        }
-    }
-
-    "llama-server".to_string()
-}
-
 fn normalize_mlx_command(cfg: &mut AppConfig) {
     let raw_command = cfg.mlx_command.trim();
 
@@ -1456,6 +1399,32 @@ fn normalize_mlx_airllm_python_command(cfg: &mut AppConfig) {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn agent_runtime_migrates_legacy_settings_and_profiles_on_read() {
+        let agent: AgentUiConfig = serde_json::from_value(json!({
+            "runtime_variant": "hermes_inspired",
+            "provider_profiles": [
+                {"id": "local", "runtime_variant": "hermes-inspired"},
+                {"id": "short", "runtime_variant": " Hermes "},
+                {"id": "planning", "runtime_variant": "ooda"},
+                {"id": "default"},
+                {"id": "future", "runtime_variant": "custom"}
+            ]
+        }))
+        .unwrap();
+        let saved = serde_json::to_value(agent).unwrap();
+        assert_eq!(saved["runtime_variant"], "internal");
+        for (index, expected) in ["internal", "internal", "ooda", "classic", "custom"]
+            .iter()
+            .enumerate()
+        {
+            assert_eq!(
+                saved["provider_profiles"][index]["runtime_variant"],
+                *expected
+            );
+        }
+    }
 
     #[test]
     fn readers_observe_complete_settings_during_concurrent_replacements() {
@@ -1578,7 +1547,7 @@ mod tests {
     }
 
     #[test]
-    fn v2_ollama_desktop_endpoint_migrates_to_managed_runtime() {
+    fn v2_ollama_desktop_endpoint_and_profile_are_preserved() {
         let dir = tempfile::tempdir().expect("tempdir");
         let path = dir.path().join("settings.json");
         let legacy = json!({
@@ -1601,8 +1570,16 @@ mod tests {
         let loaded = AppConfig::load_settings_from(&path);
 
         assert_eq!(loaded.schema_version, APP_CONFIG_SCHEMA_VERSION);
-        assert_eq!(loaded.ollama_base_url, "http://127.0.0.1:11438");
-        assert_eq!(loaded.agent.provider_profiles[0].base_url, "");
+        assert_eq!(loaded.ollama_base_url, "http://127.0.0.1:11434");
+        assert_eq!(
+            loaded.agent.provider_profiles[0].base_url,
+            loaded.ollama_base_url
+        );
+        assert_eq!(loaded.agent.model_id, "qwen3.5:9b");
+        assert_eq!(
+            serde_json::from_slice::<Value>(&fs::read(path).unwrap()).unwrap(),
+            legacy
+        );
     }
 
     #[test]
@@ -1828,7 +1805,17 @@ fn default_agent_node_manager() -> String {
 }
 
 fn default_agent_runtime_variant() -> String {
-    "classic".to_string()
+    mlx_agent_core::RuntimeVariant::default()
+        .as_str()
+        .to_owned()
+}
+
+fn deserialize_agent_runtime_variant<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<String, D::Error> {
+    let name = String::deserialize(deserializer)?;
+    Ok(mlx_agent_core::RuntimeVariant::parse(&name)
+        .map_or(name, |variant| variant.as_str().to_owned()))
 }
 
 fn default_memory_profile() -> String {

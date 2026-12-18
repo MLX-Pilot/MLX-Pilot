@@ -5,14 +5,17 @@
 //! the Vulkan loader installed) the matching prebuilt is downloaded once into a local
 //! cache and reused on every subsequent run.
 
+use std::collections::BTreeMap;
+use std::fs;
 use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use mlx_ollama_core::ProviderError;
+use sha2::{Digest, Sha256};
 use tracing::{info, warn};
 
-/// Pinned upstream release used when no override is provided.
+/// Digests and sizes from https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/b9601
 const DEFAULT_RELEASE: &str = "b9601";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -117,48 +120,113 @@ pub fn engine_cache_dir() -> PathBuf {
     std::env::temp_dir().join("mlx-pilot").join("engine")
 }
 
-/// Returns the cached server binary for a variant if it was already provisioned.
-pub fn cached_binary(variant: EngineVariant) -> Option<PathBuf> {
-    let path = engine_cache_dir()
-        .join(variant.slug())
-        .join(server_file_name());
-    if path.exists() {
-        Some(path)
-    } else {
-        None
+fn artifact(variant: EngineVariant) -> (&'static str, usize, &'static str) {
+    match variant {
+        EngineVariant::Cpu => (
+            "cpu",
+            16_721_960,
+            "33b1888cdc8e0469561a58019174bad8a2705d2717270f35e99757b342c25596",
+        ),
+        EngineVariant::Vulkan => (
+            "vulkan",
+            38_415_754,
+            "8ac86643963709946ccb9faf809b620e6c3aa5ec68c3b2059153f0d0244b57b3",
+        ),
+        EngineVariant::Cuda => (
+            "cuda-12.4",
+            260_955_478,
+            "5b3322714efb6378e2e1294e9b9facc0d2a0aa605b2bd0703d84a1db348ece74",
+        ),
     }
 }
 
-fn download_url(variant: EngineVariant) -> Result<String, ProviderError> {
-    let tag = release_tag();
-    let asset = if cfg!(target_os = "windows") {
-        match variant {
-            EngineVariant::Cpu => format!("llama-{tag}-bin-win-cpu-x64.zip"),
-            EngineVariant::Vulkan => format!("llama-{tag}-bin-win-vulkan-x64.zip"),
-            EngineVariant::Cuda => format!("llama-{tag}-bin-win-cuda-12.4-x64.zip"),
+fn integrity(details: impl Into<String>) -> ProviderError {
+    ProviderError::InvalidRequest {
+        details: details.into(),
+    }
+}
+
+fn cache_io(source: std::io::Error) -> ProviderError {
+    ProviderError::Io {
+        context: "llama.cpp engine cache".into(),
+        source,
+    }
+}
+
+// Detect changes to the launcher and all DLLs, including additional files.
+fn inventory(dir: &Path, digest: &str) -> Result<Vec<u8>, ProviderError> {
+    let mut files = BTreeMap::new();
+    for entry in fs::read_dir(dir).map_err(cache_io)? {
+        let entry = entry.map_err(cache_io)?;
+        if !entry.file_type().map_err(cache_io)?.is_file() {
+            return Err(integrity("Unexpected llama.cpp cache entry"));
         }
-    } else {
-        return Err(ProviderError::Unavailable {
-            details: "auto-provisionamento do llama.cpp esta disponivel apenas no Windows x64; \
-                 configure APP_LLAMACPP_SERVER_BINARY com um binario existente"
-                .to_string(),
-        });
-    };
-
-    Ok(format!(
-        "https://github.com/ggml-org/llama.cpp/releases/download/{tag}/{asset}"
-    ))
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| integrity("Invalid filename"))?;
+        if name != "verified.json" {
+            let mut hasher = Sha256::new();
+            std::io::copy(
+                &mut fs::File::open(entry.path()).map_err(cache_io)?,
+                &mut hasher,
+            )
+            .map_err(cache_io)?;
+            files.insert(name, format!("{:x}", hasher.finalize()));
+        }
+    }
+    serde_json::to_vec(&(digest, files)).map_err(|_| integrity("Invalid llama.cpp inventory"))
 }
 
-/// Download and extract the requested engine variant, returning the server binary path.
-/// No-op (returns the cached path) when the variant was already provisioned.
-pub async fn provision_variant(variant: EngineVariant) -> Result<PathBuf, ProviderError> {
-    if let Some(existing) = cached_binary(variant) {
-        return Ok(existing);
-    }
+pub fn verified_binary(cache: &Path, variant: EngineVariant) -> Option<PathBuf> {
+    let dir = cache.join(variant.slug()).join(DEFAULT_RELEASE);
+    let binary = dir.join(server_file_name());
+    (binary.is_file()
+        && fs::read(dir.join("verified.json")).ok()?
+            == inventory(&dir, artifact(variant).2).ok()?)
+    .then_some(binary)
+}
 
-    let url = download_url(variant)?;
+fn stage_package(
+    bytes: &[u8],
+    dest: &Path,
+    size: usize,
+    digest: &str,
+) -> Result<tempfile::TempDir, ProviderError> {
+    if bytes.len() != size || format!("{:x}", Sha256::digest(bytes)) != digest {
+        return Err(integrity("llama.cpp ZIP size or SHA-256 mismatch"));
+    }
+    fs::create_dir_all(dest).map_err(cache_io)?;
+    let stage = tempfile::tempdir_in(dest).map_err(cache_io)?;
+    extract_engine_zip(bytes, stage.path())?;
+    fs::write(
+        stage.path().join("verified.json"),
+        inventory(stage.path(), digest)?,
+    )
+    .map_err(cache_io)?;
+    Ok(stage)
+}
+
+pub async fn provision_variant(variant: EngineVariant) -> Result<PathBuf, ProviderError> {
+    if !cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        return Err(ProviderError::Unavailable {
+            details: "llama.cpp prebuilt packages require Windows x64".into(),
+        });
+    }
+    if release_tag() != DEFAULT_RELEASE {
+        return Err(integrity(
+            "Unverified APP_LLAMACPP_RELEASE. Set APP_LLAMACPP_SERVER_BINARY for a custom build.",
+        ));
+    }
     let dest = engine_cache_dir().join(variant.slug());
+    // The discovery pass has already tried any verified package.
+    if dest.join(DEFAULT_RELEASE).exists() {
+        return Err(integrity(
+            "Existing llama.cpp package is invalid or failed to start",
+        ));
+    }
+    let (suffix, size, digest) = artifact(variant);
+    let url = format!("https://github.com/ggml-org/llama.cpp/releases/download/{DEFAULT_RELEASE}/llama-{DEFAULT_RELEASE}-bin-win-{suffix}-x64.zip");
     info!(
         "provisioning llama.cpp engine variant '{}' from {}",
         variant.slug(),
@@ -172,13 +240,14 @@ pub async fn provision_variant(variant: EngineVariant) -> Result<PathBuf, Provid
             details: format!("falha criando cliente HTTP para download do engine: {source}"),
         })?;
 
-    let response = client
-        .get(&url)
-        .send()
-        .await
-        .map_err(|source| ProviderError::Unavailable {
-            details: format!("falha baixando engine de {url}: {source}"),
-        })?;
+    let mut response =
+        client
+            .get(&url)
+            .send()
+            .await
+            .map_err(|source| ProviderError::Unavailable {
+                details: format!("falha baixando engine de {url}: {source}"),
+            })?;
 
     if !response.status().is_success() {
         return Err(ProviderError::Unavailable {
@@ -189,28 +258,28 @@ pub async fn provision_variant(variant: EngineVariant) -> Result<PathBuf, Provid
         });
     }
 
-    let bytes = response
-        .bytes()
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
         .await
         .map_err(|source| ProviderError::Unavailable {
             details: format!("falha lendo corpo do download do engine: {source}"),
-        })?;
-
-    let dest_for_blocking = dest.clone();
-    let payload = bytes.to_vec();
-    tokio::task::spawn_blocking(move || extract_engine_zip(&payload, &dest_for_blocking))
+        })?
+    {
+        if chunk.len() > size - bytes.len() {
+            return Err(integrity("llama.cpp ZIP exceeds the pinned size"));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let final_dir = dest.join(DEFAULT_RELEASE);
+    let stage = tokio::task::spawn_blocking(move || stage_package(&bytes, &dest, size, digest))
         .await
         .map_err(|source| ProviderError::Unavailable {
             details: format!("falha aguardando extracao do engine: {source}"),
         })??;
-
-    cached_binary(variant).ok_or_else(|| ProviderError::Unavailable {
-        details: format!(
-            "extracao do engine '{}' concluiu sem o binario {}",
-            variant.slug(),
-            server_file_name()
-        ),
-    })
+    // Cancellation during extraction drops the staging directory without activating it.
+    fs::rename(stage.path(), &final_dir).map_err(cache_io)?;
+    Ok(final_dir.join(server_file_name()))
 }
 
 /// Extract the server launcher plus every shared library from a llama.cpp release zip.
@@ -226,7 +295,7 @@ fn extract_engine_zip(bytes: &[u8], dest: &Path) -> Result<(), ProviderError> {
         })?;
 
     let server_name = server_file_name();
-    let mut extracted = 0usize;
+    let mut libraries = 0usize;
 
     for index in 0..archive.len() {
         let mut entry = archive
@@ -235,20 +304,18 @@ fn extract_engine_zip(bytes: &[u8], dest: &Path) -> Result<(), ProviderError> {
                 details: format!("falha lendo entrada {index} do zip: {source}"),
             })?;
 
-        if entry.is_dir() {
+        if !entry.is_file() {
             continue;
         }
 
-        let normalized = entry.name().replace('\\', "/");
-        let file_name = normalized
-            .rsplit('/')
-            .next()
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        if file_name.is_empty() {
+        let path = entry
+            .enclosed_name()
+            .ok_or_else(|| ProviderError::Unavailable {
+                details: format!("caminho inseguro na entrada {index} do zip do engine"),
+            })?;
+        let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
             continue;
-        }
+        };
 
         // Keep every shared library plus the server launcher; the other CLI exes are unused.
         let lower = file_name.to_ascii_lowercase();
@@ -257,9 +324,9 @@ fn extract_engine_zip(bytes: &[u8], dest: &Path) -> Result<(), ProviderError> {
             continue;
         }
 
-        let out_path = dest.join(&file_name);
+        let out_path = dest.join(file_name);
         let mut out_file =
-            std::fs::File::create(&out_path).map_err(|source| ProviderError::Io {
+            std::fs::File::create_new(&out_path).map_err(|source| ProviderError::Io {
                 context: format!("criando {}", out_path.display()),
                 source,
             })?;
@@ -267,14 +334,49 @@ fn extract_engine_zip(bytes: &[u8], dest: &Path) -> Result<(), ProviderError> {
             context: format!("escrevendo {}", out_path.display()),
             source,
         })?;
-        extracted += 1;
+        if file_name != server_name {
+            libraries += 1;
+        }
     }
 
-    if extracted == 0 {
+    if libraries == 0 || !dest.join(server_name).is_file() {
         return Err(ProviderError::Unavailable {
             details: "zip do engine nao continha binarios utilizaveis".to_string(),
         });
     }
 
     Ok(())
+}
+
+#[test]
+fn engine_zip_rejects_tampering_and_activates_only_the_server_and_libraries() {
+    use std::io::Write;
+
+    let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let options = zip::write::SimpleFileOptions::default();
+    for name in [server_file_name(), "ggml.dll", "llama-cli.exe"] {
+        writer.start_file(format!("bin/{name}"), options).unwrap();
+        writer.write_all(b"test").unwrap();
+    }
+    let data = writer.finish().unwrap().into_inner();
+    let parent = tempfile::tempdir().unwrap();
+    let dest = parent.path().join("cpu");
+    let sha = format!("{:x}", Sha256::digest(&data));
+    let mut bad = data.clone();
+    bad[0] ^= 1;
+    assert!(stage_package(&bad, &dest, data.len(), &sha).is_err());
+    assert!(!dest.exists());
+    let stage = stage_package(&data, &dest, data.len(), &sha).unwrap();
+    let active = dest.join(DEFAULT_RELEASE);
+    assert!(!active.exists());
+    fs::rename(stage.path(), &active).unwrap();
+    let dir = active.as_path();
+    assert!(dir.join(server_file_name()).is_file());
+    assert!(dir.join("ggml.dll").is_file());
+    assert!(!dir.join("llama-cli.exe").exists());
+    let expected = inventory(dir, &sha).unwrap();
+    assert_eq!(fs::read(dir.join("verified.json")).unwrap(), expected);
+    fs::write(dir.join("ggml.dll"), b"changed").unwrap();
+    assert_ne!(inventory(dir, &sha).unwrap(), expected);
+    assert!(verified_binary(parent.path(), EngineVariant::Cpu).is_none());
 }

@@ -6,6 +6,8 @@ import { JSDOM, VirtualConsole } from "jsdom";
 
 const indexHtml = await readFile(new URL("../ui/index.html", import.meta.url), "utf8");
 const appJs = await readFile(new URL("../ui/app.js", import.meta.url), "utf8");
+const imageInspectorJs = await readFile(new URL("../ui/image-inspector.js", import.meta.url), "utf8");
+const filenameReviewJs = await readFile(new URL("../ui/filename-review.js", import.meta.url), "utf8");
 const stylesCss = await readFile(new URL("../ui/styles.css", import.meta.url), "utf8");
 const localeCatalogJs = await readFile(new URL("../ui/locale-catalog.js", import.meta.url), "utf8");
 const localeJs = await readFile(new URL("../ui/locale.js", import.meta.url), "utf8");
@@ -57,6 +59,7 @@ async function flush(count = 4) {
 }
 
 function createFixture({
+  daemonUrl = "http://127.0.0.1:11436",
   modelsResponse,
   cachedModels,
   cachedCurrentModel,
@@ -68,6 +71,14 @@ function createFixture({
   mcpServersResponse,
   initialDownloads,
   startupResponse,
+  defaultAgentConfig = false,
+  strataHandler,
+  beforeChatStream,
+  truncateChatStream = false,
+  chatStreamMetrics = [],
+  agentStreamMetrics = { total_tokens: 128, latency_ms: 900 },
+  agentStreamHandler,
+  agentApprovalHandler,
   unavailableHealthChecks = 0,
   healthResponse = () => jsonResponse(healthOk),
   language,
@@ -79,7 +90,9 @@ function createFixture({
     { id: "sess-2", name: "Channels", message_count: 1 },
   ];
   let nextSession = 3;
+  const transcripts = new Map();
   const fetchCalls = [];
+  const uploads = new Map();
   const nativeWarnings = [];
   const virtualConsole = new VirtualConsole().on("warn", (...args) => nativeWarnings.push(args));
   const hiddenEnvironment = environmentResponseHidden ?? { variables: [] };
@@ -100,7 +113,7 @@ function createFixture({
   window.TextEncoder = TextEncoder;
   window.TextDecoder = TextDecoder;
 
-  window.__MLX_PILOT_DAEMON_URL__ = "http://127.0.0.1:11436";
+  window.__MLX_PILOT_DAEMON_URL__ = daemonUrl;
   window.localStorage.setItem("mlxPilotDaemonUrl", "http://127.0.0.1:11435");
   if (cachedModels) {
     window.localStorage.setItem("mlxPilotModelCache", JSON.stringify(cachedModels));
@@ -181,9 +194,28 @@ function createFixture({
     const requestUrl = new URL(url, "http://localhost/");
     const path = `${requestUrl.pathname}${requestUrl.search}`;
     const method = options.method || "GET";
-    const body = options.body ? JSON.parse(options.body) : null;
+    const body = options.body instanceof window.FormData ? options.body : options.body ? JSON.parse(options.body) : null;
 
     fetchCalls.push({ method, path, body, url: requestUrl.toString() });
+
+    if (requestUrl.pathname === '/api/uploads' && method === 'POST') {
+      assert.ok(body.get('scope'));
+      assert.equal(new Headers(options.headers).get('Content-Type'), null);
+      const blob = body.get('file');
+      const meta = { id: 'upload-' + (uploads.size + 1), name: blob.name, mime: blob.type, size: blob.size };
+      uploads.set(meta.id, { meta, blob, scope: body.get('scope') });
+      return jsonResponse(meta);
+    }
+    const upload = /^\/api\/uploads\/([^/]+)(\/raw)?$/.exec(requestUrl.pathname);
+    if (upload) {
+      const record = uploads.get(upload[1]);
+      if (!record || requestUrl.searchParams.get('scope') !== record.scope) return jsonResponse({}, 404);
+      return upload[2] ? { ok: true, blob: async () => record.blob } : jsonResponse(record.meta);
+    }
+
+    if (strataHandler && (/^\/runtime\/strata(?:\/|$)/.test(path) || requestUrl.pathname === '/models/backend')) {
+      return strataHandler({ method, requestUrl, body });
+    }
 
     if (path === "/health") {
       if (unavailableHealthChecks-- > 0) throw new Error("The embedded daemon is starting");
@@ -215,6 +247,7 @@ function createFixture({
     if (path === "/config") {
       return jsonResponse({
         models_dir: "G:/models",
+        default_agent_config: defaultAgentConfig,
       });
     }
 
@@ -316,6 +349,8 @@ function createFixture({
     }
 
     if (path.startsWith("/agent/sessions/") && method === "GET") {
+      const id = path.split("/").at(-1);
+      if (transcripts.has(id)) return jsonResponse(transcripts.get(id));
       if (path.endsWith("/sess-2")) return jsonResponse([
         { role: "user", content: "Qual é o próximo passo?" },
         { role: "assistant", content: "Revise **a conversa**." },
@@ -326,12 +361,29 @@ function createFixture({
     if (path === "/agent/sessions" && method === "POST") {
       const created = {
         id: `sess-${nextSession}`,
+        origin_kind: body?.origin_kind,
         name: body?.name || `Sessao ${nextSession}`,
         message_count: 0,
       };
       nextSession += 1;
       sessions = [created, ...sessions];
       return jsonResponse(created);
+    }
+
+    if (/^\/agent\/sessions\/[^/]+$/.test(path) && ["PATCH", "DELETE"].includes(method)) {
+      const id = path.split("/").at(-1);
+      if (method === "PATCH") sessions.find(s => s.id === id).name = body.name;
+      else sessions = sessions.filter(s => s.id !== id);
+      return jsonResponse({ success: true });
+    }
+
+    if (path.startsWith("/agent/sessions/") && path.endsWith("/messages") && method === "POST") {
+      const id = path.split("/")[3];
+      const rows = transcripts.get(id) || [];
+      rows.push({ role: body.role, content: body.content, metadata_json: { chat_metrics: body.metrics, chat_interrupted: body.interrupted } });
+      transcripts.set(id, rows);
+      sessions.find(session => session.id === id).message_count = rows.length;
+      return jsonResponse({ ok: true });
     }
 
     if (path === "/agent/plugins") {
@@ -644,11 +696,14 @@ function createFixture({
     }
 
     if (path === "/chat/stream" && method === "POST") {
+      const index = fetchCalls.filter(call => call.path === path).length - 1;
+      await beforeChatStream?.(body);
       return streamingResponse([
         JSON.stringify({ event: "status", status: "thinking" }),
         JSON.stringify({ event: "thinking_delta", delta: "Mapeando estado inicial..." }),
         JSON.stringify({ event: "answer_delta", delta: "<think>Consolidando contexto interno.</think>\n## Diagnostico\n- Runtime conectado\n- Cache aquecido\n\n```js\nconsole.log('ok');\n```\n\n[Leitura](https://example.org/busca?q=\"livros\"&edicao=2) · [Anexo](file:///material) · <nota>" }),
-        JSON.stringify({ event: "done", status: "completed", total_tokens: 64, latency_ms: 320 }),
+        JSON.stringify({ event: "metrics", ...chatStreamMetrics[index] }),
+        ...(truncateChatStream ? [] : [JSON.stringify({ event: "done", status: "completed", total_tokens: 64, latency_ms: 320 })]),
       ]);
     }
 
@@ -667,16 +722,20 @@ function createFixture({
     }
 
     if (path === "/agent/stream" && method === "POST") {
+      if (agentStreamHandler) return agentStreamHandler(body, options);
       return streamingResponse([
         JSON.stringify({ event: "status", status: "thinking", session_id: body?.session_id || "sess-1" }),
         JSON.stringify({ event: "thinking_delta", delta: "Planejando...", session_id: body?.session_id || "sess-1" }),
         JSON.stringify({ event: "tool_call_started", tool: "read_file", session_id: body?.session_id || "sess-1" }),
         JSON.stringify({ event: "tool_call_completed", tool: "read_file", message: "ok", session_id: body?.session_id || "sess-1" }),
         JSON.stringify({ event: "answer_delta", delta: "<think>Validando politica final.</think>\n## Resposta do agent\n- Ajuste aplicado", session_id: body?.session_id || "sess-1" }),
-        JSON.stringify({ event: "done", status: "completed", session_id: body?.session_id || "sess-1", total_tokens: 128, latency_ms: 900 }),
+        JSON.stringify({ event: "done", status: "completed", session_id: body?.session_id || "sess-1", ...agentStreamMetrics }),
       ]);
     }
 
+    if (path === "/agent/approve" && method === "POST" && agentApprovalHandler) {
+      return agentApprovalHandler(body);
+    }
     if (path === "/agent/run" && method === "POST") {
       return jsonResponse({
         session_id: body?.session_id || "sess-1",
@@ -694,6 +753,8 @@ function createFixture({
     window.eval(localeCatalogJs);
     window.eval(localeJs);
   }
+  window.eval(imageInspectorJs);
+  window.eval(filenameReviewJs);
   window.eval(appJs);
 
   return {
@@ -707,6 +768,30 @@ function createFixture({
     },
   };
 }
+
+test("chat session actions rename, confirm deletion and keep agent history separate", async t => {
+  const fixture = createFixture();
+  t.after(fixture.cleanup);
+  const { document, window } = fixture;
+  await flush();
+  document.getElementById("chat-input").value = "Hello";
+  document.getElementById("send-btn").click();
+  await flush(12);
+  assert.equal(document.querySelectorAll("#chat-history .history-item").length, 3);
+  assert.equal(document.querySelectorAll("#agent-session-list .agent-session-item").length, 2);
+  window.prompt = () => "Meeting notes";
+  document.querySelector('#chat-history [data-session-action="rename"]').click();
+  await flush();
+  assert.match(document.querySelector("#chat-history .history-item").textContent, /Meeting notes/);
+  window.confirm = () => false;
+  document.querySelector('#chat-history [data-session-action="delete"]').click();
+  await flush();
+  assert.equal(document.querySelectorAll("#chat-history .history-item").length, 3);
+  window.confirm = () => true;
+  document.querySelector('#chat-history [data-session-action="delete"]').click();
+  await flush();
+  assert.equal(document.querySelectorAll("#chat-history .history-item").length, 2);
+});
 
 function webviewConnectionEndpoints(fixture) {
   return fixture.nativeCalls
@@ -782,6 +867,23 @@ for (const [name, options] of [
     assert.ok(!fixture.fetchCalls.some(({ path }) => path === "/runtime/startup"));
   });
 }
+
+test("offline startup replaces the loading state and retry restores sessions", async (t) => {
+  let online = false;
+  const fixture = createFixture({ healthResponse: () => jsonResponse(healthOk, online ? 200 : 503) });
+  t.after(() => fixture.cleanup());
+  const { document } = fixture;
+  await flush(10);
+  assert.match(document.getElementById("chat-history").textContent, /offline/);
+  const retry = document.getElementById("runtime-retry");
+  assert.equal(retry.hidden, false);
+  online = true;
+  retry.click();
+  await flush(10);
+  assert.equal(document.getElementById("runtime-notice").hidden, true);
+  assert.equal(document.querySelectorAll("#chat-history button.history-item").length, 2);
+  assert.equal(document.querySelectorAll("#chat-history button.session-action").length, 4);
+});
 
 test("desktop health requests bypass caches and reject redirects", async (t) => {
   let healthRequest;
@@ -992,7 +1094,7 @@ test("agent workspace shortcuts render deterministic diagnostics", async () => {
 });
 
 test("agent workspace freeform submits runs and creates sessions", async () => {
-  const fixture = createFixture();
+  const fixture = createFixture({ agentStreamMetrics: { generation_tps: 22.4 } });
 
   try {
     await flush();
@@ -1015,6 +1117,10 @@ test("agent workspace freeform submits runs and creates sessions", async () => {
     const agentAssistantHtml = fixture.document.querySelector("#agent-chat-messages .assistant-message .msg-content")?.innerHTML || "";
     assert.match(agentAssistantHtml, /<h2>Resposta do agent<\/h2>/);
     assert.match(agentAssistantHtml, /<li>Ajuste aplicado<\/li>/);
+    assert.equal(fixture.document.querySelector("#agent-chat-messages .assistant-message .msg-metrics")?.textContent.trim(), "Decode 22.4 tokens/s");
+    assert.ok(fixture.document.querySelector("#agent-chat-messages .assistant-message .answer-copy"));
+    assert.match(fixture.document.querySelector("#agent-chat-messages .agent-activity").textContent, /read_file/);
+    assert.doesNotMatch(fixture.document.querySelector("#agent-chat-messages .thinking-content").textContent, /read_file/);
 
     fixture.document.getElementById("btn-new-session")?.click();
     await flush();
@@ -1026,14 +1132,138 @@ test("agent workspace freeform submits runs and creates sessions", async () => {
   }
 });
 
+test("chat composer whitespace focuses the editor while controls keep their own clicks", async (t) => {
+  const { window, document, fetchCalls, cleanup } = createFixture();
+  t.after(cleanup);
+  await flush();
+
+  const input = document.getElementById("chat-input");
+  for (const selector of [".chat-input-wrapper", ".chat-input-actions", ".input-toggles"]) {
+    input.blur();
+    document.querySelector(selector).click();
+    assert.equal(document.activeElement, input, selector);
+  }
+
+  const webSearch = document.getElementById("web-search-toggle");
+  assert.equal(webSearch.getAttribute("aria-pressed"), "false");
+  webSearch.focus();
+  webSearch.click();
+  assert.equal(document.activeElement, webSearch);
+  assert.equal(webSearch.classList.contains("active"), true);
+  webSearch.click();
+  assert.equal(webSearch.getAttribute("aria-pressed"), "false");
+
+  input.value = "Keep my keyboard shortcut";
+  const keydown = (shiftKey) => new window.KeyboardEvent("keydown", {
+    key: "Enter", shiftKey, bubbles: true, cancelable: true,
+  });
+  assert.equal(input.dispatchEvent(keydown(true)), true);
+  assert.equal(fetchCalls.some(({ path }) => path === "/chat/stream"), false);
+  assert.equal(input.dispatchEvent(keydown(false)), false);
+  await flush(6);
+  assert.equal(fetchCalls.filter(({ path }) => path === "/chat/stream").length, 1);
+});
+
+test("chat only sends supported, per-model reasoning levels captured at send time", async (t) => {
+  const models = [
+    { id: "strata::qwen4", provider: "strata", reasoning_levels: ["off", "low", "high", "xhigh"], reasoning_default: "high" },
+    { id: "llama::hybrid.gguf", provider: "llamacpp", reasoning_levels: ["off", "on"] },
+    { id: "ollama::plain", provider: "ollama" },
+  ];
+  const fixture = createFixture({
+    modelsResponse: models.map(model => ({ ...model, name: model.id, is_available: true })),
+    cachedCurrentModel: models[0].id, language: "pt-BR",
+  });
+  t.after(() => fixture.cleanup());
+  await flush(10);
+  const { document, window, fetchCalls } = fixture;
+  const select = document.getElementById("reasoning-effort");
+  const picker = document.getElementById("reasoning-picker");
+  const switchTo = index => document.querySelector(`#model-menu [data-model="${models[index].id}"]`).click();
+  const choose = value => {
+    select.value = value;
+    select.dispatchEvent(new window.Event("change", { bubbles: true }));
+  };
+  const send = () => {
+    document.getElementById("chat-input").value = "Hello";
+    document.getElementById("send-btn").click();
+    assert.ok(select.disabled);
+  };
+  assert.equal(picker.hidden, false);
+  assert.equal(select.getAttribute("aria-label"), "Nível de raciocínio");
+  assert.deepEqual([...select.options].map(o => o.value), ["", "off", "low", "high", "xhigh"]);
+  assert.equal(document.getElementById("reasoning-label").textContent, "Padrão (Alto)");
+  select.focus();
+  select.click();
+  assert.equal(document.activeElement, select);
+  choose("xhigh");
+  send();
+  switchTo(1);
+  await flush(8);
+  assert.equal(select.disabled, false);
+  assert.deepEqual([...select.options].map(o => o.value), ["", "off", "on"]);
+  assert.equal(select.value, "");
+  choose("off");
+  send();
+  await flush(8);
+  switchTo(2);
+  assert.ok(picker.hidden);
+  send();
+  await flush(8);
+  switchTo(0);
+  assert.equal(select.value, "xhigh");
+  choose("");
+  send();
+  await flush(8);
+  switchTo(1);
+  assert.equal(select.value, "off");
+  const requests = fetchCalls.filter(call => call.path === "/chat/stream").map(call => call.body);
+  assert.deepEqual(requests.map(r => r.model_id), [models[0].id, models[1].id, models[2].id, models[0].id]);
+  assert.deepEqual(requests.map(r => r.options.reasoning_effort), ["xhigh", "off", undefined, undefined]);
+});
+
+test("forcing AirLLM suspends the MLX effort without changing an in-flight request", async (t) => {
+  const model = { id: "mlx::hybrid", name: "Hybrid", provider: "mlx", is_available: true, reasoning_levels: ["off", "on"] };
+  const fixture = createFixture({
+    modelsResponse: [model], cachedCurrentModel: model.id,
+    startupResponse: { phase: "ready", app_ready: true, providers: [{ provider: "mlx", ready: true, phase: "ready" }] },
+  });
+  t.after(() => fixture.cleanup());
+  await flush(10);
+  const { document, window, fetchCalls } = fixture;
+  const select = document.getElementById("reasoning-effort");
+  const toggle = document.getElementById("airllm-toggle");
+  select.value = "on";
+  select.dispatchEvent(new window.Event("change"));
+  for (const message of ["MLX", "AirLLM"]) {
+    document.getElementById("chat-input").value = message;
+    document.getElementById("send-btn").click();
+    toggle.click();
+    assert.equal(document.getElementById("reasoning-picker").hidden, message === "MLX");
+    await flush(8);
+  }
+  assert.equal(select.value, "on");
+  const requests = fetchCalls.filter(call => call.path === "/chat/stream").map(call => call.body.options);
+  assert.deepEqual(requests.map(o => [o.airllm_enabled, o.reasoning_effort]), [[false, "on"], [true, undefined]]);
+});
+
 test("chat stream shows thinking and renders markdown output", async () => {
-  const fixture = createFixture();
+  const fixture = createFixture({ chatStreamMetrics: [
+    { generation_tps: 24.56, reasoning_tokens: 3, model_load_duration_ms: 0,
+      time_to_first_token_ms: 120, time_to_first_answer_ms: 131, prefill_duration_ms: 95, decode_duration_ms: 163,
+      prompt_tps: 549.4, end_to_end_tps: 12.5 },
+    { end_to_end_tps: 10.4 },
+  ] });
 
   try {
     await flush();
 
+    const changes = [];
+    const observer = new fixture.window.MutationObserver(records => changes.push(...records));
+    observer.observe(fixture.document.getElementById("chat-messages"), { childList: true, subtree: true });
     const input = fixture.document.getElementById("chat-input");
     input.value = "Diagnostique o runtime atual";
+    fixture.document.getElementById("web-search-toggle").click();
     fixture.document.getElementById("send-btn")?.click();
     await flush(6);
 
@@ -1059,6 +1289,268 @@ test("chat stream shows thinking and renders markdown output", async () => {
     assert.equal(attachment.getAttribute("href"), "#");
     assert.equal(answer.querySelector("nota"), null);
     assert.ok(answer.textContent.includes("<nota>"));
+    observer.disconnect();
+    assert.equal(changes.filter(record => record.target === answer && [...record.addedNodes].some(node => node.tagName === "H2")).length, 1);
+    const thinking = answer.closest(".msg-body").querySelector(".thinking-content");
+    assert.equal(changes.filter(record => record.target === thinking).length, 2);
+    const firstFooter = answer.closest(".msg-body").querySelector(".msg-metrics");
+    const copy = firstFooter.querySelector('button.answer-copy[aria-label="Copy answer"]');
+    assert.ok(copy);
+    assert.ok(firstFooter.querySelector('.msg-timing-details').compareDocumentPosition(copy) & fixture.window.Node.DOCUMENT_POSITION_FOLLOWING);
+    assert.ok(copy.querySelector('svg[aria-hidden="true"]'));
+    assert.equal(copy.textContent.trim(), "");
+    copy.focus();
+    assert.equal(fixture.document.activeElement, copy);
+    let clipboard;
+    fixture.window.navigator.clipboard.writeText = async text => { clipboard = text; };
+    copy.click();
+    await flush();
+    assert.match(clipboard, /^## Diagnostico/);
+    assert.match(clipboard, /console.log\('ok'\)/);
+    assert.doesNotMatch(clipboard, /Mapeando|Consolidando|Decode|<think>/);
+    assert.equal(copy.hasAttribute('data-result'), false);
+    assert.match(firstFooter?.textContent || "", /Decode 24\.6 tokens\/s/);
+    const details = firstFooter.querySelector("details");
+    assert.equal(details.open, false);
+    const timings = Object.fromEntries([...details.querySelectorAll("dt")].map(term => [term.textContent, term.nextElementSibling.textContent]));
+    assert.deepEqual(timings, {
+      "Reasoning tokens": "3", "Model load": "0 ms", "Time to first token": "120 ms",
+      "Time to first answer": "131 ms", "Prefill time": "95 ms", "Prefill speed": "549.4 tokens/s", "Decode time": "163 ms",
+      "End-to-end speed": "12.5 tokens/s",
+    });
+
+    input.value = "Mostre outra resposta.";
+    fixture.document.getElementById("send-btn")?.click();
+    await flush(6);
+    const footers = fixture.document.querySelectorAll("#chat-messages .assistant-message .msg-metrics");
+    assert.equal(footers.length, 2);
+    assert.match(footers[0].textContent, /24\.6 tokens\/s/);
+    assert.doesNotMatch(footers[1].textContent, /Decode|Prefill|Time to first token|Reasoning/);
+    assert.equal(footers[1].querySelector("dd")?.textContent, "10.4 tokens/s");
+  } finally {
+    fixture.cleanup();
+  }
+});
+
+test("chat reopens the saved transcript with its decode rate and keeps new chats separate", async () => {
+  let finish;
+  const delayedAnswer = new Promise(resolve => { finish = resolve; });
+  const fixture = createFixture({
+    chatStreamMetrics: [{ generation_tps: 24.56 }],
+    beforeChatStream: body => body.messages.at(-1).content.startsWith("Continue") ? delayedAnswer : undefined,
+  });
+  const { document } = fixture;
+  const send = async (text) => {
+    document.getElementById("chat-input").value = text;
+    document.getElementById("send-btn").click();
+    await flush(10);
+  };
+  try {
+    await flush();
+    await send("Pergunta da primeira conversa");
+    assert.ok(!fixture.fetchCalls.some(call => call.path === "/web/brave/search"));
+    document.getElementById("btn-new-chat").click();
+    await send("Pergunta da segunda conversa");
+
+    const first = [...document.querySelectorAll("#chat-history .history-item")]
+      .find(item => item.textContent.includes("Sessao 3"));
+    assert.ok(first);
+    first.click();
+    await flush();
+    const thread = document.getElementById("chat-messages").textContent;
+    assert.match(thread, /Pergunta da primeira conversa/);
+    assert.match(thread, /Runtime conectado/);
+    assert.match(thread, /24\.6 tokens\/s/);
+    assert.doesNotMatch(thread, /Pergunta da segunda conversa/);
+
+    await send("Continue a primeira conversa");
+    const latest = fixture.fetchCalls.filter(call => call.path === "/chat/stream").at(-1);
+    assert.deepEqual(latest.body.messages.map(message => message.role), ["user", "assistant", "user"]);
+    assert.equal(latest.body.messages[0].content, "Pergunta da primeira conversa");
+    const second = [...document.querySelectorAll("#chat-history .history-item")]
+      .find(item => item.textContent.includes("Sessao 4"));
+    second.click();
+    await flush();
+    finish();
+    await flush(10);
+    assert.doesNotMatch(document.getElementById("chat-messages").textContent, /Continue a primeira conversa/);
+    assert.equal(fixture.fetchCalls.filter(call => call.path === "/agent/sessions/sess-3/messages").length, 4);
+    assert.equal(fixture.fetchCalls.filter(call => call.path === "/agent/sessions/sess-4/messages").length, 2);
+  } finally {
+    finish();
+    fixture.cleanup();
+  }
+});
+
+test("stop cancels a pending stream before the first token, leaves no spinner and accepts the next prompt", async () => {
+  const { document, window, cleanup } = createFixture({ useRealTimers: true });
+  try {
+    await flush();
+    const original = window.fetch;
+    let pending;
+    window.fetch = (url, options) => {
+      if (!url.endsWith('/chat/stream')) return original(url, options);
+      pending = options.signal;
+      const read = () => new Promise((resolve, reject) => {
+        pending.addEventListener('abort', () => reject(new window.DOMException('cancelled', 'AbortError')));
+      });
+      return { ok: true, status: 200, body: { getReader: () => ({ read }) } };
+    };
+    const input = document.getElementById('chat-input');
+    const send = document.getElementById('send-btn');
+    const stop = document.getElementById('stop-chat');
+    input.value = "First question";
+    send.click();
+    await flush(8);
+    assert.equal(stop.hidden, false);
+    assert.equal(send.hidden, true);
+    assert.equal(pending.aborted, false);
+    stop.click();
+    await flush(8);
+    assert.equal(pending.aborted, true);
+    assert.equal(stop.hidden, true);
+    assert.equal(document.querySelector('#chat-messages .thinking-indicator'), null);
+    assert.equal(document.querySelector('#chat-messages .assistant-message'), null);
+    input.value = "Draft ";
+    document.querySelector('#chat-messages .user-message .message-action').click();
+    assert.equal(input.value, "Draft First question");
+    window.fetch = original;
+    send.click();
+    await flush(10);
+    assert.equal(document.querySelectorAll('#chat-messages .assistant-message').length, 1);
+    assert.ok(document.querySelector('#chat-messages .msg-metrics'));
+  } finally { cleanup(); }
+});
+
+test("Ctrl+. aborts the original request and keeps exactly one copyable partial response", async t => {
+  const fixture = createFixture({ useRealTimers: true, language: 'pt-BR' });
+  t.after(() => fixture.cleanup());
+  const { document, window, fetchCalls } = fixture;
+  await flush();
+  const original = window.fetch;
+  let signal;
+  window.fetch = (url, options) => {
+    if (!url.endsWith('/chat/stream')) return original(url, options);
+    signal = options.signal;
+    const stream = streamingResponse([JSON.stringify({ event: 'answer_delta', delta: '**parcial**' })]);
+    const reader = stream.body.getReader();
+    const first = reader.read();
+    stream.body.getReader = () => ({ read() {
+      this.read = () => new Promise((resolve, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+      return first;
+    } });
+    return stream;
+  };
+  document.getElementById('chat-input').value = 'Olá';
+  document.getElementById('send-btn').click();
+  await flush(8);
+  assert.equal(document.querySelector('#chat-messages .assistant-message strong').textContent, 'parcial');
+  assert.equal(document.querySelector('#chat-messages .answer-copy'), null);
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { key: '.', ctrlKey: true }));
+  await flush(8);
+  assert.equal(signal.aborted, true);
+  const writes = fetchCalls.filter(call => call.path === '/agent/sessions/sess-3/messages' && call.body.role === 'assistant');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].body.content, '**parcial**');
+  assert.equal(writes[0].body.interrupted, true);
+  assert.equal(fetchCalls.some(call => call.path === '/chat'), false);
+  const copy = document.querySelector('#chat-messages .msg-actions .answer-copy');
+  assert.equal(copy.getAttribute('aria-label'), 'Copiar resposta');
+  const feedback = copy.parentNode.querySelector('[role="status"]');
+  let markdown;
+  window.navigator.clipboard.writeText = async value => { markdown = value; };
+  copy.click();
+  await flush();
+  assert.equal(markdown, '**parcial**');
+  assert.equal(copy.dataset.result, 'success');
+  assert.equal(feedback.textContent, 'Copiado');
+  window.navigator.clipboard.writeText = async () => { throw new Error('Denied'); };
+  copy.click();
+  await flush();
+  assert.equal(copy.dataset.result, 'error');
+  assert.equal(feedback.textContent, 'Falha ao copiar');
+});
+
+test("HTTP errors retain the body and never replay a chat, including a missing model", async t => {
+  const fixture = createFixture();
+  t.after(() => fixture.cleanup());
+  const { document, window } = fixture;
+  await flush();
+  const original = window.fetch;
+  const requests = [];
+  const statuses = [404, 405, 503];
+  window.fetch = (url, options) => {
+    if (!url.includes('/chat')) return original(url, options);
+    requests.push(url);
+    return jsonResponse({ error: 'runtime failed' }, statuses[requests.length - 1]);
+  };
+  for (const status of statuses) {
+    document.getElementById('chat-input').value = 'Question';
+    document.getElementById('send-btn').click();
+    await flush(8);
+    assert.match(document.getElementById('chat-messages').textContent, new RegExp(`HTTP ${status}.*runtime failed`));
+  }
+  assert.equal(requests.length, statuses.length);
+  assert.ok(requests.every(url => url.endsWith('/chat/stream')));
+  assert.equal(document.querySelector('#chat-messages .assistant-message'), null);
+});
+
+test("an in-stream error is terminal after a partial answer, even if a done frame follows", async t => {
+  const fixture = createFixture();
+  t.after(() => fixture.cleanup());
+  const { document, window, fetchCalls } = fixture;
+  await flush();
+  const original = window.fetch;
+  let requests = 0;
+  let cancelled = false;
+  window.fetch = (url, options) => {
+    if (!url.includes('/chat')) return original(url, options);
+    requests += 1;
+    const stream = streamingResponse([
+      JSON.stringify({ event: 'answer_delta', delta: 'partial text' }),
+      JSON.stringify({ event: 'error', message: 'HTTP 503 runner failed' }),
+      JSON.stringify({ event: 'done', status: 'completed', total_tokens: 5 }),
+    ]);
+    const reader = stream.body.getReader();
+    reader.cancel = async () => { cancelled = true; };
+    stream.body.getReader = () => reader;
+    return stream;
+  };
+  document.getElementById('chat-input').value = 'Question';
+  document.getElementById('send-btn').click();
+  await flush(8);
+  assert.equal(requests, 1);
+  assert.equal(cancelled, true);
+  assert.match(document.getElementById('chat-messages').textContent, /HTTP 503 runner failed/);
+  const writes = fetchCalls.filter(call => call.path === '/agent/sessions/sess-3/messages' && call.body.role === 'assistant');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].body.interrupted, true);
+  assert.equal(writes[0].body.content, 'partial text');
+  assert.equal(document.querySelector('#chat-messages .msg-metrics'), null);
+});
+
+test("chat saves the text already received when the stream ends early", async () => {
+  const fixture = createFixture({ truncateChatStream: true, chatStreamMetrics: [{ generation_tps: 22 }] });
+  const { document } = fixture;
+  try {
+    await flush();
+    document.getElementById("chat-input").value = "Responda antes da interrupção";
+    document.getElementById("send-btn").click();
+    await flush(10);
+    const writes = fixture.fetchCalls.filter(call => call.path === "/agent/sessions/sess-3/messages");
+    assert.equal(writes.length, 2);
+    assert.match(writes[1].body.content, /Runtime conectado/);
+    assert.equal(writes[1].body.interrupted, true);
+    assert.deepEqual(writes[1].body.metrics, {});
+    document.getElementById("btn-new-chat").click();
+    document.querySelector("#chat-history .history-item").click();
+    await flush();
+    const response = document.querySelector("#chat-messages .assistant-message");
+    assert.match(response.textContent, /Runtime conectado/);
+    assert.match(response.textContent, /Incomplete response/);
+    assert.ok(response.querySelector(".msg-actions .answer-copy"));
+    assert.equal(response.querySelector(".msg-metrics"), null);
+    assert.doesNotMatch(response.textContent, /tokens\/s/);
   } finally {
     fixture.cleanup();
   }
@@ -1086,6 +1578,96 @@ test("workspace preserves cached model shell when no installed model is returned
   } finally {
     fixture.cleanup();
   }
+});
+
+test("library keeps downloaded metadata inert, sorts unknown sizes last, and supports keyboard filtering", async () => {
+  const f = createFixture({
+    language: 'pt-BR',
+    modelsResponse: [
+      { id: 'ollama::qwen', name: 'Qwen', provider: 'ollama', is_available: true, agent_tool_mode: 'tool_ready' },
+      { id: 'mlx::llama', name: 'Llama', provider: 'mlx', is_available: true, agent_tool_mode: 'chat_only' },
+    ],
+    catalogModelsResponse: [
+      { model_id: 'acme/unknown', name: 'Unknown', downloads: 4 },
+      { model_id: 'acme/small', name: '<svg onload=alert(1)>', downloads: 2, size_bytes: 1024, tags: ['<script>'], summary: '<img src=x>' },
+    ],
+  });
+  try {
+    await flush(8);
+    const { window, document } = f;
+    const byId = id => document.getElementById(id);
+    document.querySelector('[data-panel="discover"]').click();
+    await flush();
+    const sort = byId('catalog-sort');
+    assert.equal(document.querySelector('.download-btn').dataset.mid, 'acme/unknown');
+    sort.value = 'size_bytes';
+    sort.dispatchEvent(new window.Event('change'));
+    assert.equal(document.querySelector('.download-btn').dataset.mid, 'acme/small');
+    assert.equal(document.querySelector('#catalog-results :is(img,script,[onload])'), null);
+    assert.match(document.querySelector('.catalog-specs').textContent, /Detalhes do modelo/);
+    byId('library-density').click();
+    assert.equal(window.localStorage.getItem('mlxPilotCompactLibrary'), 'true');
+    assert.ok(byId('panel-discover').classList.contains('library-compact'));
+
+    byId('tab-catalog').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    assert.equal(document.activeElement.id, 'tab-installed');
+    assert.equal(byId('dtab-catalog').hidden, true);
+    byId('installed-filter').value = 'tools';
+    byId('installed-filter').dispatchEvent(new window.Event('change'));
+    assert.deepEqual([...document.querySelectorAll('.installed-name')].map(el => el.textContent), ['Qwen']);
+    byId('installed-search').value = 'llama';
+    byId('installed-search').dispatchEvent(new window.Event('input'));
+    assert.equal(document.querySelectorAll('.installed-item').length, 0);
+    document.querySelector('.library-empty button').click();
+    assert.ok(document.querySelectorAll('.installed-item').length >= 2);
+  } finally { f.cleanup(); }
+});
+
+test("library does not invent progress and keeps active downloads cancellable past the recent history limit", async () => {
+  const pending = { id: 'job', model_id: 'demo/pending', status: 'queued', can_cancel: true, progress_percent: 0 };
+  const f = createFixture({
+    useRealTimers: true,
+    initialDownloads: [
+      ...Array.from({ length: 7 }, (_, i) => ({ id: String(i), model_id: 'demo/' + i, status: 'completed', progress_percent: 100 })),
+      pending,
+    ],
+  });
+  try {
+    await flush(8);
+    f.document.querySelector('[data-panel="discover"]').click();
+    await flush();
+    const row = f.document.querySelector('[data-job="job"]');
+    assert.equal(row.querySelector('[role="progressbar"]').hasAttribute('aria-valuenow'), false);
+    assert.doesNotMatch(row.textContent, /%/);
+    row.querySelector('[data-download-cancel]').click();
+    await flush();
+    assert.ok(f.fetchCalls.some(call => call.path === '/catalog/downloads/job/cancel' && call.method === 'POST'));
+    assert.equal(f.document.querySelector('[data-download-cancel]'), null);
+  } finally { f.cleanup(); }
+});
+
+test("engines expose only reported runtime facts and link to available models", async () => {
+  const f = createFixture({
+    language: 'pt-BR',
+    startupResponse: { phase: 'ready', app_ready: true, providers: [
+      { provider: 'ollama', phase: 'ready', ready: true, version: 'v-test', backend: 'Vulkan', gpu_name: 'Test GPU', vram_bytes: 8e9 },
+    ] },
+    modelsResponse: [{ id: 'ollama::family', name: 'Family', provider: 'ollama', is_available: true }],
+    strataHandler: () => jsonResponse({ phase: 'not_installed', version: 'unknown' }),
+  });
+  try {
+    await flush(8);
+    const { document } = f;
+    document.querySelector('[data-panel="discover"]').click();
+    document.getElementById('tab-engines').click();
+    await flush(8);
+    const engine = document.querySelector('.engine-row[data-ready="true"]');
+    assert.match(engine.textContent, /v-test · Vulkan · Test GPU · 8.0 GB VRAM/);
+    assert.match(document.getElementById('engine-list').textContent, /Não instalado/);
+    engine.querySelector('button').click();
+    assert.equal(document.getElementById('dtab-installed').hidden, false);
+    assert.equal(document.querySelector('.installed-name').textContent, 'Family');
+  } finally { f.cleanup(); }
 });
 
 test("catalog shows download percentage and supports cancellation", async () => {
@@ -1131,6 +1713,135 @@ test("catalog shows download percentage and supports cancellation", async () => 
   }
 });
 
+test("desktop installs and controls Strata and saves an installed model's engine", async () => {
+  const modelId = 'llama::owner/Qwen-GGUF';
+  let selected = 'auto';
+  let runtime = { phase: 'not_installed', version: 'v-test', message: 'Installation required' };
+  const choices = [
+    { backend: 'llamacpp', state: 'Compatible' },
+    { backend: 'mlx', state: 'RequiresConversion', reason: 'MLX weights required' },
+    { backend: 'strata', state: 'CompatibleWithWarnings', reason: 'Vision projector absent' },
+  ];
+  const fixture = createFixture({
+    modelsResponse: [{ id: modelId, name: 'Qwen GGUF', provider: 'llamacpp', is_available: true }],
+    strataHandler({ method, requestUrl, body }) {
+      switch (requestUrl.pathname) {
+        case '/runtime/strata': return jsonResponse(runtime);
+        case '/runtime/strata/metrics': return jsonResponse({
+          schema_version: 1,
+          rates: { answer_tok_s: 17.3, prefill_tok_s: null },
+          model: { context: 8192 },
+          ram: { used: 8e9, total: 32e9 },
+          work: { active: 0, queued: 0 },
+          devices: [{ name: 'Test GPU', mem_used: 5e9, mem_total: 12e9, util: 43 }],
+          recent: [{ first_engine_token_s: 0.14 }],
+        });
+        case '/runtime/strata/install':
+        case '/runtime/strata/stop':
+          runtime = { ...runtime, phase: 'stopped', message: 'Strata stopped' };
+          return jsonResponse(runtime);
+        case '/runtime/strata/start':
+          assert.equal(body.model_id, modelId);
+          runtime = { ...runtime, phase: 'ready', message: 'Model ready' };
+          return jsonResponse(runtime);
+        case '/models/backend':
+          if (method === 'POST') {
+            assert.equal(body.model_id, modelId);
+            selected = body.backend;
+          } else {
+            assert.equal(requestUrl.searchParams.get('model_id'), modelId);
+          }
+          return jsonResponse({ selected, choices });
+        default: assert.fail(`unexpected Strata request ${requestUrl.pathname}`);
+      }
+    },
+  });
+
+  try {
+    await flush(12);
+    const { document, window, fetchCalls } = fixture;
+    const action = name => document.querySelector(`[data-strata-action="${name}"]`);
+    const settings = document.querySelector('[data-panel="settings"]');
+    settings.click();
+    await flush(4);
+    assert.match(document.getElementById('strata-runtime-status').textContent, /Not installed/);
+    assert.equal(action('start').disabled, true);
+    action('install').click();
+    await flush(4);
+    assert.match(document.getElementById('strata-runtime-status').textContent, /Stopped/);
+    assert.ok(fetchCalls.some(call => call.path === '/runtime/strata/install' && call.method === 'POST'));
+
+    document.querySelector('.tab[data-panel="discover"]').click();
+    document.querySelector('[data-dtab="installed"]').click();
+    const modelRow = document.querySelector(`[data-act="chat"][data-id="${modelId}"]`).closest('.installed-item');
+    const details = modelRow.querySelector('details');
+    assert.ok(!fetchCalls.some(call => call.path.startsWith('/models/backend')));
+    details.open = true;
+    details.dispatchEvent(new window.Event('toggle'));
+    await flush(4);
+    const selector = details.querySelector('select');
+    assert.equal(selector.value, 'auto');
+    assert.ok(selector.querySelector('[value="mlx"]').disabled);
+    assert.match(details.textContent, /Requires conversion · MLX weights required/);
+    assert.match(details.textContent, /Compatible with warnings · Vision projector absent/);
+    selector.value = 'strata';
+    selector.dispatchEvent(new window.Event('change'));
+    await flush(4);
+    assert.equal(details.querySelector('select').value, 'strata');
+    assert.match(details.querySelector('summary').textContent, /Strata/);
+    assert.equal(selected, 'strata');
+    details.querySelector('button').click();
+    await flush(4);
+    assert.match(details.querySelector('[role="status"]').textContent, /Model ready/);
+    assert.deepEqual(fetchCalls.find(call => call.path === '/runtime/strata/start').body, { model_id: modelId });
+
+    modelRow.querySelector('[data-act="chat"]').click();
+    document.getElementById('chat-input').value = 'Say hello.';
+    document.getElementById('send-btn').click();
+    await flush(4);
+    assert.equal(fetchCalls.find(call => call.path === '/chat/stream')?.body.model_id, modelId);
+
+    document.querySelector('.tab[data-panel="agent"]').click();
+    document.querySelector(`[data-model="${modelId}"]`).click();
+    await flush(4);
+    document.getElementById('agent-command-input').value = 'Say hello.';
+    document.getElementById('agent-send-btn').click();
+    await flush(4);
+    assert.equal(fetchCalls.find(call => call.path === '/agent/stream')?.body.model_id, modelId);
+
+    settings.click();
+    await flush(4);
+    assert.match(document.getElementById('strata-runtime-status').textContent, /Ready/);
+    const telemetry = document.getElementById('strata-telemetry');
+    assert.equal(telemetry.hidden, false);
+    assert.match(telemetry.textContent, /Answer speed · 17.3 tok\/s/);
+    assert.match(telemetry.textContent, /Active requests · 0/);
+    assert.match(telemetry.textContent, /Test GPU VRAM · 5.0 GB \/ 12.0 GB/);
+    assert.match(telemetry.textContent, /First engine token \(last request\) · 0.14 s/);
+    assert.doesNotMatch(telemetry.textContent, /Prefill speed/);
+    action('stop').click();
+    await flush(4);
+    assert.match(document.getElementById('strata-runtime-status').textContent, /Stopped/);
+    assert.equal(telemetry.hidden, true);
+    assert.ok(fetchCalls.some(call => call.path === '/runtime/strata/stop' && call.method === 'POST'));
+
+    const contextSize = document.getElementById('strata-context-size');
+    contextSize.value = '4096.5';
+    action('start').click();
+    await flush(4);
+    assert.match(document.getElementById('strata-runtime-status').textContent, /whole-number context size/);
+    assert.equal(fetchCalls.filter(call => call.path === '/runtime/strata/start').length, 1);
+    contextSize.value = '16384';
+    action('start').click();
+    await flush(4);
+    assert.deepEqual(fetchCalls.filter(call => call.path === '/runtime/strata/start').at(-1).body, {
+      model_id: modelId, context_size: 16384,
+    });
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("agent mantem modelo local chat-only visivel e selecionado", async () => {
   const fixture = createFixture({
     agentConfigResponse: {
@@ -1148,7 +1859,8 @@ test("agent mantem modelo local chat-only visivel e selecionado", async () => {
     await flush(4);
 
     const menu = fixture.document.getElementById("model-menu");
-    fixture.document.getElementById("model-picker-btn")?.click();
+    fixture.document.getElementById("model-trigger").click();
+    assert.equal(menu.classList.contains("hidden"), false);
     await flush(2);
 
     assert.match(fixture.document.getElementById("current-model")?.textContent || "", /deepseek-r1:8b/i);
@@ -1167,6 +1879,7 @@ test("agent mantem modelo local chat-only visivel e selecionado", async () => {
 
 test("agent provider selector agrupa local como MLX-Pilot e mostra cloud apenas com secret configurado", async () => {
   const fixture = createFixture({
+    beforeAgentConfigSave: body => { if (body.provider === "openai") body.provider_profile_id = "ollama-local"; },
     agentConfigResponse: {
       provider: "ollama",
       model_id: "qwen3.5:9b",
@@ -1246,6 +1959,7 @@ test("agent provider selector agrupa local como MLX-Pilot e mostra cloud apenas 
     );
     assert.ok(saveCall);
     assert.equal(saveCall.body.model_id, "gpt-4o-mini");
+    assert.equal(providerSelect.value, "cloud:openai");
     assert.match(fixture.document.getElementById("agent-provider-pill")?.textContent || "", /OpenAI/);
   } finally {
     fixture.cleanup();
@@ -1298,7 +2012,8 @@ test("agent provider profiles podem ser editados e salvos pela aba do agent", as
     modelInput.dispatchEvent(new fixture.window.Event("input", { bubbles: true }));
     secretRefInput.value = "OPENAI_API_KEY";
     secretRefInput.dispatchEvent(new fixture.window.Event("input", { bubbles: true }));
-    runtimeSelect.value = "hermes_inspired";
+    runtimeSelect.value = "internal";
+    assert.equal(runtimeSelect.selectedOptions[0].textContent, "MLX-Pilot Agent");
     runtimeSelect.dispatchEvent(new fixture.window.Event("change", { bubbles: true }));
 
     fixture.document.getElementById("agent-save-provider-profiles")?.click();
@@ -1314,13 +2029,54 @@ test("agent provider profiles podem ser editados e salvos pela aba do agent", as
 
     const savedProfile = saveCall.body.provider_profiles.find((profile) => profile.id === "openai-prod");
     assert.equal(savedProfile.api_key_ref, "OPENAI_API_KEY");
-    assert.equal(savedProfile.runtime_variant, "hermes_inspired");
+    assert.equal(savedProfile.runtime_variant, "internal");
+    assert.equal(fixture.document.querySelector('[data-profile-id="openai-prod"] [data-field="runtime_variant"]').value, "internal");
 
     const providerOptions = Array.from(fixture.document.getElementById("agent-provider-select")?.options || []).map((option) => option.textContent);
     assert.ok(providerOptions.includes("OpenAI (gpt-4.1-mini)"));
   } finally {
     fixture.cleanup();
   }
+});
+
+test("Agent saves and activates staged planning on a local Strata profile", async t => {
+  const id = "strata::qwen4-35b-a3b-compact";
+  const profile = { id: "strata-local", provider: "strata", model_id: "qwen4-35b-a3b-compact", runtime_variant: "classic" };
+  const fixture = createFixture({
+    language: "pt-BR", cachedCurrentModel: id,
+    modelsResponse: [{ id, provider: "strata", name: "Qwen4", is_available: true, agent_tool_mode: "tool_ready" }],
+    agentConfigResponse: { ...profile, provider_profiles: [profile], execution_mode: "read_only", approval_mode: "ask" },
+  });
+  t.after(fixture.cleanup);
+  await flush(12);
+  const { document, window, fetchCalls } = fixture;
+  document.querySelector('.tab[data-panel="agent"]').click();
+  document.querySelector('.agent-view-tab[data-agent-view="config"]').click();
+  await flush();
+  const picker = () => document.querySelector('[data-profile-id="strata-local"] [data-field="runtime_variant"]');
+  assert.equal(picker().value, "classic");
+  assert.equal(document.querySelector('[data-profile-id="strata-local"] [data-action="use"]').textContent, "Usar no Agent");
+  assert.equal(picker().querySelector('option[value="internal"]').textContent, "Agente do MLX-Pilot");
+  assert.match(document.querySelector(".settings-note").textContent, /O agente faz parte do MLX-Pilot/);
+  picker().value = "ooda";
+  picker().dispatchEvent(new window.Event("change", { bubbles: true }));
+  assert.equal(picker().selectedOptions[0].textContent, "Planejamento por etapas (OODA)");
+  document.getElementById("agent-save-provider-profiles").click();
+  await flush();
+  assert.equal(picker().value, "ooda");
+  document.querySelector('[data-profile-id="strata-local"] [data-action="use"]').click();
+  await flush();
+  const config = fetchCalls.findLast(r => r.path === "/agent/config" && r.method === "POST").body;
+  assert.equal(config.provider_profile_id, profile.id);
+  assert.equal(config.runtime_variant, "ooda");
+  assert.equal(config.provider_profiles[0].runtime_variant, "ooda");
+  document.getElementById("agent-command-input").value = "Inspect the two files.";
+  document.getElementById("agent-send-btn").click();
+  await flush(8);
+  const request = fetchCalls.find(r => r.path === "/agent/stream").body;
+  assert.equal(request.model_id, id);
+  assert.equal(request.provider, "strata");
+  assert.equal(request.runtime_variant ?? config.runtime_variant, "ooda");
 });
 
 test("agent provider profile pode ser ativado direto na configuracao", async () => {
@@ -1847,6 +2603,27 @@ test("console mostra diagnostico nativo e permite limpar logs", async () => {
   }
 });
 
+test("single-provider models replace cached aliases without duplicating the model picker", async () => {
+  const id = "qwen3.5:9b";
+  const fixture = createFixture({
+    modelsResponse: [{ id, name: id, provider: "ollama", is_available: true }],
+    cachedCurrentModel: "ollama::" + id,
+  });
+  try {
+    await flush(8);
+    const { document } = fixture;
+    const options = document.querySelectorAll("#model-menu [data-model]");
+    assert.deepEqual([...options].map(option => option.dataset.model), [id]);
+    assert.equal(options[0].getAttribute("aria-current"), "true");
+    document.getElementById("chat-input").value = "Hello";
+    document.getElementById("send-btn").click();
+    await flush(6);
+    assert.equal(fixture.fetchCalls.find(call => call.path === "/chat/stream").body.model_id, id);
+  } finally {
+    fixture.cleanup();
+  }
+});
+
 test("chat canoniza modelos legados decorados antes de chamar o backend", async () => {
   const fixture = createFixture({
     modelsResponse: [
@@ -1876,12 +2653,101 @@ test("chat canoniza modelos legados decorados antes de chamar o backend", async 
   }
 });
 
+test("a fresh profile can send a local GGUF immediately, without starting Ollama or changing the agent", async t => {
+  const providers = ['llamacpp', 'ollama'].map(provider => ({ provider, phase: 'idle', ready: false }));
+  const fixture = createFixture({
+    defaultAgentConfig: true,
+    healthResponse: () => jsonResponse({ ...healthOk, status: 'idle', provider_ready: false }),
+    startupResponse: { phase: 'idle', app_ready: true, providers },
+    modelsResponse: [{ id: 'llama::qwen.gguf', name: 'Qwen GGUF', provider: 'llamacpp', is_available: true }],
+  });
+  t.after(() => fixture.cleanup());
+  const { document, fetchCalls } = fixture;
+  await flush(8);
+  assert.equal(document.getElementById('splash').hidden, true);
+  assert.equal(document.getElementById('agent-daemon-status').textContent, 'Online');
+  assert.equal(document.getElementById('selected-runtime-status').textContent, 'llama.cpp · On demand');
+  assert.equal(document.getElementById('runtime-notice').hidden, true);
+  assert.equal(document.getElementById('current-model').textContent, 'Qwen GGUF');
+  assert.equal(fetchCalls.filter(call => call.path === '/runtime/startup').length, 1);
+  assert.equal(fetchCalls.some(call => call.path.startsWith('/runtime/startup/') ||
+    call.path === '/chat/stream' || (call.path === '/agent/config' && call.method === 'POST')), false);
+  document.getElementById('chat-input').value = 'Hello';
+  document.getElementById('send-btn').click();
+  providers[0].phase = 'ready';
+  providers[0].ready = true;
+  await flush(10);
+  assert.deepEqual(fetchCalls.filter(call => call.path.startsWith('/chat')).map(call => call.body.model_id), ['llama::qwen.gguf']);
+  assert.equal(document.getElementById('selected-runtime-status').textContent, 'llama.cpp · Ready');
+  document.querySelector('.tab[data-panel="agent"]').click();
+  document.getElementById('agent-command-input').value = 'Hello';
+  document.getElementById('agent-send-btn').click();
+  await flush(8);
+  assert.equal(fetchCalls.find(call => call.path === '/agent/stream')?.body.provider, 'ollama');
+});
+
+test("an explicit Ollama profile cannot resolve to an identically named GGUF", async t => {
+  const fixture = createFixture({
+    agentConfigResponse: { provider: 'ollama', model_id: 'qwen' },
+    startupResponse: { phase: 'idle', app_ready: true, providers: [
+      { provider: 'ollama', phase: 'idle', ready: false },
+      { provider: 'llamacpp', phase: 'idle', ready: false },
+    ] },
+    modelsResponse: [
+      { id: 'llama::qwen', name: 'qwen', provider: 'llamacpp', is_available: true },
+      { id: 'other.gguf', name: 'Other GGUF', provider: 'llamacpp', is_available: true },
+    ],
+  });
+  t.after(() => fixture.cleanup());
+  const { document, fetchCalls } = fixture;
+  await flush(8);
+  document.getElementById('chat-input').value = 'Hello';
+  document.getElementById('send-btn').click();
+  await flush(8);
+  assert.equal(fetchCalls.find(call => call.path === '/chat/stream').body.model_id, 'ollama::qwen');
+  document.querySelector('[data-model="other.gguf"]').click();
+  assert.equal(document.getElementById('selected-runtime-status').textContent, 'llama.cpp · On demand');
+  assert.equal(fetchCalls.some(call => call.path.startsWith('/runtime/startup/')), false);
+});
+
+test("connecting Ollama only installs after explicit consent to the reported version, size and destination", async t => {
+  const engine = { provider: 'ollama', phase: 'idle', ready: false };
+  const startupResponse = { phase: 'idle', app_ready: true, providers: [engine] };
+  const fixture = createFixture({ language: 'pt-BR', startupResponse });
+  t.after(() => fixture.cleanup());
+  const { window, document, fetchCalls } = fixture;
+  await flush(8);
+  document.querySelector('[data-panel="discover"]').click();
+  document.getElementById('tab-engines').click();
+  await flush(8);
+  const button = action => document.querySelector(`#engine-list [data-provider="ollama"] [data-runtime-action="${action}"]`);
+  const requests = () => fetchCalls.filter(call => call.path === '/runtime/startup/retry').map(call => call.body);
+  assert.deepEqual(requests(), []);
+  assert.equal(button('retry').textContent, 'Conectar Ollama');
+  startupResponse.phase = 'install_required';
+  Object.assign(engine, { phase: 'install_required', install_version: 'v42', install_size_bytes: 200000000, install_path: 'D:/test/install' });
+  button('retry').click();
+  await flush(10);
+  assert.deepEqual(requests(), [{ provider: 'ollama' }]);
+  assert.equal(document.getElementById('agent-daemon-status').textContent, 'Online');
+  let question;
+  window.confirm = message => { question = message; return false; };
+  button('install').click();
+  await flush();
+  assert.match(question, /Instalar Ollama\?[\s\S]*v42[\s\S]*200.0 MB[\s\S]*D:\/test\/install/);
+  assert.equal(requests().length, 1);
+  window.confirm = () => true;
+  button('install').click();
+  await flush(8);
+  assert.deepEqual(requests(), [{ provider: 'ollama' }, { provider: 'ollama', install: true }]);
+});
+
 test("startup renders real download telemetry and cancellation", async () => {
   const fixture = createFixture({
     startupResponse: {
-      phase: "cancelled",
-      step: "cancelled",
-      message: "Operacao cancelada com seguranca",
+      phase: "downloading",
+      step: "downloading",
+      message: "Baixando Ollama",
       progress_percent: 42,
       bytes_downloaded: 420,
       bytes_total: 1000,
@@ -1893,10 +2759,10 @@ test("startup renders real download telemetry and cancellation", async () => {
       providers: [
         {
           provider: "ollama",
-          phase: "cancelled",
+          phase: "downloading",
           ready: false,
           applicable: true,
-          message: "Cancelado",
+          message: "Baixando Ollama",
         },
         {
           provider: "llamacpp",
@@ -1906,7 +2772,7 @@ test("startup renders real download telemetry and cancellation", async () => {
           message: "llama.cpp pronto",
         },
       ],
-      error: "operacao cancelada pelo usuario",
+      error: null,
     },
   });
 
@@ -1917,18 +2783,22 @@ test("startup renders real download telemetry and cancellation", async () => {
     fixture.document.getElementById("startup-cancel")?.click();
     await flush(3);
     assert.ok(fixture.fetchCalls.some((entry) =>
-      entry.path === "/runtime/startup/cancel" && entry.method === "POST"
+      entry.path === "/runtime/startup/cancel" && entry.method === "POST" && entry.body.provider === "ollama"
     ));
   } finally {
     fixture.cleanup();
   }
 });
 
-test("degraded Ollama blocks only models routed to Ollama", async () => {
+test("the daemon stays Online when only the selected backend is unavailable", async () => {
   const fixture = createFixture({
+    modelsResponse: [
+      { id: "ollama::qwen3.5:9b", name: "Qwen", provider: "ollama", is_available: true },
+      { id: "llama::ready.gguf", name: "Ready GGUF", provider: "llamacpp", is_available: true },
+    ],
     startupResponse: {
-      phase: "degraded",
-      step: "degraded",
+      phase: "ready",
+      step: "ready",
       message: "Aplicacao pronta em modo degradado",
       progress_percent: null,
       bytes_downloaded: 0,
@@ -1974,10 +2844,69 @@ test("degraded Ollama blocks only models routed to Ollama", async () => {
     await flush(3);
     assert.ok(!fixture.fetchCalls.some((entry) => entry.path === "/chat/stream"));
     assert.match(fixture.document.getElementById("chat-messages")?.textContent || "", /Ollama is not ready/);
-    assert.equal(fixture.document.getElementById("agent-daemon-status")?.textContent, "Degraded");
+    assert.equal(fixture.document.getElementById("agent-daemon-status")?.textContent, "Online");
+    assert.equal(fixture.document.getElementById("selected-runtime-status")?.textContent, "Ollama · Not ready");
+    assert.match(fixture.document.getElementById("runtime-notice-text")?.textContent || "", /Ollama iniciou somente em CPU/);
+    fixture.document.querySelector('[data-model="llama::ready.gguf"]').click();
+    assert.equal(fixture.document.getElementById("selected-runtime-status")?.textContent, "llama.cpp · Ready");
+    assert.equal(fixture.document.getElementById("runtime-notice").hidden, true);
+    input.value = "Ola";
+    fixture.document.getElementById("send-btn").click();
+    await flush(3);
+    assert.equal(fixture.fetchCalls.find(entry => entry.path === "/chat/stream")?.body.model_id, "llama::ready.gguf");
   } finally {
     fixture.cleanup();
   }
+});
+
+test("the model picker supports keyboard selection and restores focus", async (t) => {
+  const fixture = createFixture();
+  t.after(() => fixture.cleanup());
+  await flush(10);
+  const { window, document } = fixture;
+  const trigger = document.getElementById("model-trigger");
+  const key = (key, ctrlKey = false) => document.activeElement.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key, ctrlKey, bubbles: true })
+  );
+  key("k", true);
+  assert.equal(trigger.getAttribute("aria-expanded"), "true");
+  key("ArrowDown");
+  assert.equal(document.activeElement, document.querySelector("#model-menu button"));
+  key("Escape");
+  assert.equal(document.activeElement, trigger);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  key("ArrowUp");
+  const model = document.activeElement.dataset.model;
+  assert.ok(model);
+  document.activeElement.click();
+  assert.equal(document.querySelector('#model-menu [aria-current="true"]').dataset.model, model);
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  assert.equal(document.activeElement, trigger);
+});
+
+test("shortcuts activate tab listeners and research opens its own chat session", async (t) => {
+  const fixture = createFixture({ language: "pt-BR" });
+  t.after(() => fixture.cleanup());
+  await flush(10);
+  const { window, document } = fixture;
+  let clicks = 0;
+  document.querySelector('[data-panel="historico"]').addEventListener("click", () => clicks++);
+  const historyKey = () => document.activeElement.dispatchEvent(
+    new window.KeyboardEvent("keydown", { key: "7", bubbles: true })
+  );
+  document.getElementById("desktop-language").focus();
+  historyKey();
+  assert.equal(clicks, 0);
+  document.getElementById("topbar-brand").focus();
+  historyKey();
+  assert.equal(clicks, 1);
+  document.dispatchEvent(new window.CustomEvent("mlx:open-chat-session", { detail: "sess-2" }));
+  await flush(10);
+  assert.equal(document.querySelector(".panel.active").id, "panel-chat");
+  assert.match(document.getElementById("chat-messages").textContent, /Qual é o próximo passo/);
+  document.getElementById("btn-new-chat").click();
+  assert.equal(document.querySelector(".welcome-message h1").textContent, "Como posso ajudar hoje?");
+  assert.equal(document.activeElement.id, "chat-input");
 });
 
 test("global navigation exposes every section and restores keyboard focus after a secondary choice", async () => {
@@ -1989,7 +2918,12 @@ test("global navigation exposes every section and restores keyboard focus after 
     const toggle = document.getElementById("sections-toggle");
     const key = (target, value) => target.dispatchEvent(new window.KeyboardEvent("keydown", { key: value, bubbles: true }));
     assert.equal(document.querySelectorAll(".tab-bar > [data-panel]").length, 4);
-    assert.equal(menu.querySelectorAll("[data-panel]").length, 10);
+    assert.equal(menu.querySelectorAll("[data-panel]").length, 11);
+    for (const id of ["monitor", "notes-tasks"]) {
+      assert.ok(menu.querySelector(`[data-panel="${id}"]`));
+      assert.ok(document.getElementById("panel-" + id));
+    }
+    assert.equal(document.querySelector('[data-panel="ai-interaction"], #panel-ai-interaction, #ai-canvas, #ai-input, #ai-send-btn'), null);
     assert.equal(menu.hidden, true);
 
     toggle.focus();
@@ -1997,7 +2931,7 @@ test("global navigation exposes every section and restores keyboard focus after 
     assert.equal(toggle.getAttribute("aria-expanded"), "true");
     assert.equal(document.activeElement.dataset.panel, "settings");
     key(document.activeElement, "ArrowDown");
-    assert.equal(document.activeElement.dataset.panel, "ai-interaction");
+    assert.equal(document.activeElement.dataset.panel, "console");
     key(document.activeElement, "Escape");
     assert.equal(menu.hidden, true);
     assert.equal(document.activeElement, toggle);
@@ -2024,6 +2958,23 @@ test("global navigation exposes every section and restores keyboard focus after 
   } finally {
     fixture.cleanup();
   }
+});
+
+test("number shortcuts preserve section bindings and leave 5 unassigned", async (t) => {
+  const fixture = createFixture();
+  t.after(() => fixture.cleanup());
+  await flush();
+  const { document, window } = fixture;
+  const shortcuts = ["settings", "chat", "discover", "agent", "workflows", null, "console", "historico", "memoria", "comparar"];
+  for (const [number, panel] of shortcuts.entries()) {
+    const button = document.querySelector(`.tab-bar [aria-keyshortcuts="${number}"]`);
+    assert.equal(button?.dataset.panel ?? null, panel);
+    document.getElementById("topbar-brand").focus();
+    const current = document.querySelector(".panel.active").id;
+    document.activeElement.dispatchEvent(new window.KeyboardEvent("keydown", { key: String(number), bubbles: true }));
+    assert.equal(document.querySelector(".panel.active").id, panel ? `panel-${panel}` : current);
+  }
+  await flush();
 });
 
 test("an available engine leaves the desktop usable while Ollama downloads", async () => {
@@ -2086,6 +3037,344 @@ test("a failed background runtime exposes retry after the splash is dismissed", 
     assert.match(fixture.document.getElementById("runtime-notice-text").textContent, /bytes foram preservados/);
     retry.click();
     await flush(5);
-    assert.equal(fixture.fetchCalls.filter(r => r.path === "/runtime/startup/retry" && r.method === "POST").length, 1);
+    assert.deepEqual(fixture.fetchCalls.filter(r => r.path === "/runtime/startup/retry" && r.method === "POST").map(r => r.body), [{ provider: "ollama" }]);
   } finally { fixture.cleanup(); }
+});
+
+for (const panel of ['chat', 'agent']) {
+  for (const [daemonUrl, local] of [
+    ['http://127.0.0.1:11436', true],
+    [panel === 'chat' ? 'http://localhost:11436' : 'https://[::1]:11436', true],
+    [panel === 'chat' ? 'https://example.invalid' : 'https://127.0.0.1.example.invalid', false],
+  ]) test(`${panel} keeps a 4K source private with ${daemonUrl}`, async t => {
+    const id = 'ollama::vision';
+    const fixture = createFixture({
+      daemonUrl,
+      modelsResponse: [{ id, name: 'Vision', provider: 'ollama', is_available: true, vision_status: 'ready', vision_tools: true }],
+      cachedCurrentModel: id,
+      agentConfigResponse: { provider: 'ollama', model_id: 'vision', execution_mode: 'full', approval_mode: 'ask' },
+      language: 'pt-BR',
+    });
+    t.after(fixture.cleanup);
+    await flush(12);
+    const { window, document, fetchCalls } = fixture;
+    const source = new window.File(['4K'], 'screen.png', { type: panel === 'chat' ? '' : 'image/png' });
+    const urls = new Map();
+    window.URL.createObjectURL = blob => {
+      const url = 'blob:' + window.crypto.randomUUID();
+      urls.set(url, blob);
+      return url;
+    };
+    window.URL.revokeObjectURL = url => urls.delete(url);
+    window.HTMLImageElement.prototype.decode = async function () {
+      const full = urls.get(this.src).size === source.size;
+      Object.defineProperties(this, {
+        naturalWidth: { value: full ? 3840 : 1921 }, naturalHeight: { value: full ? 2160 : 1080 },
+      });
+    };
+    window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    window.HTMLDialogElement.prototype.close = function () { this.dispatchEvent(new window.Event('close')); };
+    window.HTMLElement.prototype.scrollIntoView = () => {};
+    const crops = [];
+    window.HTMLCanvasElement.prototype.getContext = () => ({ drawImage: (_, ...coords) => crops.push(coords) });
+    window.HTMLCanvasElement.prototype.toBlob = callback => callback(new window.Blob(['region'], { type: 'image/png' }));
+    const fetch = window.fetch;
+    const ocr = [];
+    window.fetch = async (url, options) => {
+      if (!url.endsWith('/vision/ocr')) return fetch(url, options);
+      ocr.push(options);
+      return jsonResponse({ text: 'file01.txt', neural_available: true });
+    };
+    document.querySelector(`.tab[data-panel="${panel}"]`).click();
+    await flush();
+    const section = document.getElementById('panel-' + panel);
+    const paste = new window.Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [source], getData: () => '' } });
+    section.querySelector('.composer-editor textarea').dispatchEvent(paste);
+    const send = document.getElementById(panel === 'agent' ? 'agent-send-btn' : 'send-btn');
+    send.click();
+    await flush(8);
+    const uploads = () => fetchCalls.filter(call => call.path === '/api/uploads');
+    assert.equal(uploads().length, 0);
+    const preview = () => section.querySelector('.composer-attachments .attachment-preview');
+    const action = name => document.querySelector(`[data-image-action="${name}"]`);
+    for (let i = 0; i < 2; i++) {
+      preview().click();
+      await flush();
+      assert.equal(action('ocr').disabled, true);
+      assert.equal(action('apply').textContent, 'Usar recorte');
+      action('select').click();
+      const stage = document.querySelector('.image-stage');
+      for (const [key, shiftKey] of [['ArrowDown', false], ['ArrowRight', true]]) {
+        stage.dispatchEvent(new window.KeyboardEvent('keydown', { key, shiftKey }));
+      }
+      action('ocr').click();
+      await flush();
+      if (!local) {
+        assert.equal(ocr.length, 0);
+        assert.equal(uploads().length, 0);
+        assert.match(document.querySelector('.image-feedback').textContent, /daemon local.*não foi enviada/);
+        return;
+      }
+      assert.equal(ocr[i].redirect, 'error');
+      assert.equal(ocr[i].headers['Content-Type'], 'image/png');
+      assert.notEqual(ocr[i].body, source);
+      assert.equal(document.querySelector('.image-ocr-text').value, 'file01.txt');
+      action('apply').click();
+      await flush();
+      assert.deepEqual(crops.at(-1), [960, 541, 1921, 1080, 0, 0, 1921, 1080]);
+      assert.equal(document.activeElement, preview());
+      if (!i) {
+        preview().click();
+        await flush();
+        action('restore').click();
+        await flush();
+      }
+    }
+    send.click();
+    await flush(8);
+    assert.equal(uploads().length, 1);
+    assert.equal(uploads()[0].body.get('file').name, 'screen-crop.png');
+    assert.equal(uploads()[0].body.get('file').type, 'image/png');
+  });
+
+  test(`${panel} pastes an image-only message and sends the chosen reasoning level`, async t => {
+    const id = 'ollama::vision';
+    const fixture = createFixture({
+      modelsResponse: [{ id, name: 'Vision', provider: 'ollama', is_available: true,
+        vision_status: 'ready', vision_tools: true, reasoning_levels: ['off', 'high'], reasoning_default: 'high' }],
+      cachedCurrentModel: id,
+      agentConfigResponse: { provider: 'ollama', model_id: 'vision', execution_mode: 'full', approval_mode: 'ask' },
+    });
+    t.after(fixture.cleanup);
+    await flush(12);
+    const { window, document, fetchCalls } = fixture;
+    document.querySelector(`.tab[data-panel="${panel}"]`).click();
+    await flush();
+    const section = document.getElementById('panel-' + panel);
+    const input = section.querySelector('.composer-editor textarea');
+    assert.equal(section.querySelector('.composer-attach').hidden, false);
+    const select = document.getElementById(panel === 'agent' ? 'agent-reasoning-effort' : 'reasoning-effort');
+    select.value = 'off';
+    select.dispatchEvent(new window.Event('change'));
+    const paste = new window.Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(paste, 'clipboardData', { value: {
+      files: [new window.File(['image'], 'capture.png', { type: 'image/png' })], getData: () => '',
+    } });
+    assert.equal(input.dispatchEvent(paste), false);
+    assert.match(section.querySelector('.composer-attachments').textContent, /capture.png/);
+    assert.equal(fetchCalls.filter(call => call.path === '/api/uploads').length, 0);
+    document.getElementById(panel === 'agent' ? 'agent-send-btn' : 'send-btn').click();
+    await flush(8);
+    const upload = fetchCalls.find(call => call.path === '/api/uploads');
+    const run = fetchCalls.find(call => call.path === '/' + panel + '/stream');
+    assert.ok(upload);
+    assert.ok(run);
+    assert.equal(run.body.attachment_scope, upload.body.get('scope'));
+    const message = panel === 'chat' ? run.body.messages.at(-1) : run.body;
+    assert.deepEqual(message.attachments, ['upload-1']);
+    assert.equal(panel === 'chat' ? message.content : message.message, '');
+    assert.equal(panel === 'chat' ? run.body.options.reasoning_effort : run.body.reasoning_effort, 'off');
+    assert.equal(section.querySelector('.composer-attachments').hidden, true);
+    assert.match(section.querySelector('.user-message .message-attachments').textContent, /capture.png/);
+  });
+}
+
+test('Agent aborts the current stream and preserves a copyable partial answer', async t => {
+  let capturedSignal;
+  const fixture = createFixture({ agentStreamHandler: (body, options) => {
+    capturedSignal = options.signal;
+    const encoder = new TextEncoder();
+    let pending = false;
+    return {
+      ok: true,
+      body: { getReader: () => ({
+        read() {
+          if (!pending) {
+            pending = true;
+            return Promise.resolve({ value: encoder.encode(JSON.stringify({
+              event: 'answer_delta', delta: 'A partial answer.', session_id: body.session_id, run_id: 'active',
+            }) + '\n') });
+          }
+          return new Promise((resolve, reject) => capturedSignal.addEventListener('abort', () => reject(capturedSignal.reason), { once: true }));
+        },
+        cancel() { return Promise.resolve(); },
+      }) },
+    };
+  } });
+  t.after(fixture.cleanup);
+  await flush(12);
+  const { window, document, fetchCalls } = fixture;
+  document.querySelector('.tab[data-panel="agent"]').click();
+  await flush();
+  document.getElementById('agent-command-input').value = 'Interrupt this.';
+  document.getElementById('agent-send-btn').click();
+  await flush(8);
+  assert.ok(capturedSignal);
+  document.dispatchEvent(new window.KeyboardEvent('keydown', { ctrlKey: true, key: '.', bubbles: true }));
+  await flush(8);
+  assert.equal(capturedSignal.aborted, true);
+  assert.equal(fetchCalls.filter(call => call.path === '/agent/run').length, 0);
+  assert.equal(document.getElementById('stop-agent').hidden, true);
+  const assistant = document.querySelector('#agent-chat-messages .assistant-message');
+  assert.match(assistant.textContent, /A partial answer/);
+  assert.match(assistant.querySelector('.msg-time').textContent, /Incomplete response/);
+  assert.ok(assistant.querySelector('.answer-copy'));
+});
+
+test('Agent never repeats a request when an accepted stream has no reader', async t => {
+  const fixture = createFixture({ agentStreamHandler: () => ({ ok: true, status: 200, body: null }) });
+  t.after(fixture.cleanup);
+  await flush(12);
+  const { document, fetchCalls } = fixture;
+  document.querySelector('.tab[data-panel="agent"]').click();
+  await flush();
+  document.getElementById('agent-command-input').value = 'Run once.';
+  document.getElementById('agent-send-btn').click();
+  await flush(8);
+  assert.equal(fetchCalls.filter(call => call.path === '/agent/stream').length, 1);
+  assert.equal(fetchCalls.filter(call => call.path === '/agent/run').length, 0);
+  assert.match(document.getElementById('agent-chat-messages').textContent, /stream ended early/);
+});
+
+test('Agent edits and validates the whole OCR batch without approving tools or replacing a draft', async t => {
+  const id = 'strata::vision';
+  const review = { key: 'session-image-review', plural: true, suggestions: [
+    { name: 'lima10.txt', alternate: '<img src=x>', reason: 'ambiguous', image: 0 },
+    { name: 'segundo.md', reason: 'small', image: 0 },
+  ] };
+  const fixture = createFixture({
+    language: 'pt-BR',
+    modelsResponse: [{ id, name: 'Vision', provider: 'strata', is_available: true, vision_status: 'ready', vision_tools: true }],
+    cachedCurrentModel: id,
+    agentConfigResponse: { provider: 'strata', model_id: 'vision', execution_mode: 'full', approval_mode: 'ask' },
+    agentStreamHandler: body => streamingResponse([
+      ...(body.attachments ? [JSON.stringify({ event: 'filename_review', message: JSON.stringify(review) })] : []),
+      JSON.stringify({ event: 'answer_delta', delta: 'Confira os nomes.' }),
+      JSON.stringify({ event: 'done', status: 'completed', session_id: 'sess-1' }),
+    ]),
+  });
+  t.after(fixture.cleanup);
+  const { document, window, fetchCalls } = fixture;
+  await flush(12);
+  document.querySelector('.tab[data-panel="agent"]').click();
+  await flush();
+  const input = document.getElementById('agent-command-input');
+  input.value = 'Leia os arquivos da foto.';
+  const paste = new window.Event('paste', { bubbles: true, cancelable: true });
+  Object.defineProperty(paste, 'clipboardData', { value: {
+    files: [new window.File(['image'], 'foto.png', { type: 'image/png' })], getData: () => '',
+  } });
+  input.dispatchEvent(paste);
+  document.getElementById('agent-send-btn').click();
+  await flush(8);
+  const card = document.querySelector('.filename-review');
+  assert.ok(card);
+  assert.match(card.textContent, /Confira os nomes antes da leitura/);
+  assert.match(card.textContent, /<img src=x>/);
+  assert.equal(card.querySelector('img'), null);
+  const zoom = [...card.querySelectorAll('button')].find(b => b.textContent === 'Ampliar');
+  let inspected;
+  window.MLXPilotImageInspector.open = options => { inspected = options; };
+  zoom.click();
+  await flush();
+  assert.equal(inspected.name, 'foto.png');
+  assert.equal(inspected.replace, undefined);
+  const runs = () => fetchCalls.filter(call => call.path === '/agent/stream');
+  const first = card.querySelector('input');
+  const confirm = card.querySelector('button[type=submit]');
+  for (const invalid of ['../file.txt', 'SEGUNDO.md', 'secret.exe', 'a.txt"; run']) {
+    first.value = invalid;
+    confirm.click();
+    assert.match(card.querySelector('[role=status]').textContent, /sem repetição/);
+  }
+  first.value = 'lima1O.txt';
+  input.value = 'Continue este rascunho';
+  confirm.click();
+  assert.match(card.querySelector('[role=status]').textContent, /rascunho alterado/);
+  assert.equal(input.value, 'Continue este rascunho');
+  assert.equal(runs().length, 1);
+  input.value = '';
+  confirm.click();
+  await flush(8);
+  assert.equal(runs().length, 2);
+  assert.equal(runs()[1].body.filename_review, 'session-image-review');
+  assert.equal(runs()[1].body.message, 'Leia "lima1O.txt", "segundo.md" com read_file.');
+  assert.equal(runs()[1].body.attachments, undefined);
+  assert.equal(runs()[1].body.session_id, 'sess-1');
+  assert.equal(card.isConnected, false);
+  assert.equal(fetchCalls.some(call => call.path === '/agent/approve'), false);
+});
+
+test('Filename review limits additions, allows removal and never submits on cancel', async t => {
+  const fixture = createFixture();
+  t.after(fixture.cleanup);
+  await flush(12);
+  const { window, document } = fixture;
+  const suggestions = Array.from({ length: 24 }, (_, i) => ({ name: 'file' + i + '.md', image: 0 }));
+  let submissions = 0;
+  window.mountFilenameReview(document.body, { suggestions, plural: true }, [], null, () => { submissions++; }, s => s);
+  const card = document.querySelector('.filename-review');
+  const button = text => [...card.querySelectorAll('button')].find(b => b.textContent === text);
+  assert.equal(button('Add filename').disabled, true);
+  button('Remove').click();
+  assert.equal(button('Add filename').disabled, false);
+  button('Add filename').click();
+  assert.equal(button('Add filename').disabled, true);
+  assert.equal(card.querySelectorAll('input').length, 24);
+  button('Cancel').click();
+  assert.equal(card.isConnected, false);
+  assert.equal(submissions, 0);
+});
+
+test('Agent tool approval waits for an explicit action and sends the scoped decision once', async t => {
+  let finish;
+  const resolution = new Promise(resolve => { finish = resolve; });
+  const fixture = createFixture({
+    agentStreamHandler: () => ({
+      ok: true,
+      body: { getReader: () => {
+        let pending = false;
+        const frame = payload => ({ value: new TextEncoder().encode(JSON.stringify({ run_id: 'approval-run', ...payload }) + '\n') });
+        return {
+          async read() {
+            if (pending) {
+              await resolution;
+              return frame({ event: 'done', status: 'completed' });
+            }
+            pending = true;
+            return frame({
+              event: 'approval_required',
+              approval: { id: 'permission-1', tool_name: 'read_file', description: 'Read fixture', params_summary: '<file>', risk: 'low' },
+            });
+          },
+          cancel: async () => {},
+        };
+      } },
+    }),
+    agentApprovalHandler: body => {
+      assert.deepEqual(body, { id: 'permission-1', decision: 'allow_once' });
+      finish();
+      return jsonResponse({ message: 'ok' });
+    },
+  });
+  t.after(fixture.cleanup);
+  const { document, fetchCalls } = fixture;
+  await flush(12);
+  document.querySelector('.tab[data-panel="agent"]').click();
+  document.getElementById('agent-command-input').value = 'Please read the fixture.';
+  await flush(4);
+  document.getElementById('agent-send-btn').click();
+  await flush(6);
+  const card = document.querySelector('.agent-approval');
+  assert.ok(card);
+  assert.match(card.textContent, /Read fixture · <file>/);
+  assert.equal(card.querySelector('file'), null);
+  assert.equal(fetchCalls.filter(call => call.path === '/agent/approve').length, 0);
+  const allow = [...card.querySelectorAll('button')].find(button => button.textContent === 'Allow once');
+  allow.click();
+  allow.click();
+  await flush(6);
+  assert.equal(fetchCalls.filter(call => call.path === '/agent/approve').length, 1);
+  assert.ok([...card.querySelectorAll('button')].every(button => button.disabled));
 });

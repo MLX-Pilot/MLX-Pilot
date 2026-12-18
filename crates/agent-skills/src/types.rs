@@ -177,7 +177,8 @@ pub enum SkillFormat {
     Native,
     Claude,
     Codex,
-    HermesCompatible,
+    #[serde(alias = "hermes_compatible")]
+    Legacy,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -364,7 +365,7 @@ mod tests {
 
     #[test]
     fn legacy_network_scope_string_maps_to_network_capability() {
-        let caps: SkillCapabilities = serde_yaml::from_str(
+        let caps: SkillCapabilities = serde_saphyr::from_str(
             r#"
 network: readwrite
 "#,
@@ -372,7 +373,7 @@ network: readwrite
         .unwrap();
         assert!(caps.allows_network());
 
-        let none_caps: SkillCapabilities = serde_yaml::from_str(
+        let none_caps: SkillCapabilities = serde_saphyr::from_str(
             r#"
 network: none
 "#,

@@ -1,14 +1,10 @@
-# Agent Architecture (MLX-Pilot v0.1.0 preview)
+# Arquitetura do agente do MLX-Pilot
 
 [English](agent_architecture.md) · Português (Brasil)
 
 ## 1. Objetivo
 
-O Agent do MLX-Pilot foi desenhado para executar raciocinio com tool-calling de forma:
-- local-first
-- multi-provider
-- segura por padrao
-- integrada na UI desktop
+O agente do MLX-Pilot roda no daemon em Rust. Ele usa o provedor de inferência selecionado para raciocinar e aplica as políticas locais às chamadas de ferramentas.
 
 ## 2. Crates e responsabilidades
 
@@ -23,7 +19,7 @@ O Agent do MLX-Pilot foi desenhado para executar raciocinio com tool-calling de 
 
 ## 3. Fluxo de execucao
 
-1. UI envia `POST /agent/run` com mensagem + configuracao efetiva.
+1. A interface envia a mensagem e a configuração para `POST /agent/stream` para receber eventos em NDJSON ou para `POST /agent/run` para receber uma única resposta.
 2. Daemon resolve provider/modelo e constroi `PolicyConfig`.
 3. Agent runtime carrega skills do workspace e aplica checks de integridade/pin.
 4. `AgentLoop` monta prompt otimizado (identidade, regras, skills compactadas, tools ativas, janela de conversa).
@@ -36,6 +32,12 @@ O Agent do MLX-Pilot foi desenhado para executar raciocinio com tool-calling de 
 - execucao via `ToolRegistry`
 - auditoria JSONL
 7. Resultado da tool retorna para o loop ate resposta final ou limite de iteracoes.
+
+### Leitura de arquivos com Strata e reasoning Off
+
+Nos pedidos diretos reconhecidos em português ou inglês, o Agent compara cada lote de chamadas a `read_file` com os caminhos solicitados. Ele só libera a resposta depois de ler com sucesso todos os arquivos distintos. Continuam valendo a política de aprovação, os limites do workspace e o máximo de iterações. Use aspas em caminhos com espaços. Se houver dúvida, responda com o caminho exato ou repita a instrução listando os caminhos.
+
+Quando o usuário pede a leitura dos arquivos nomeados numa imagem, o Windows reconhece o texto localmente nas imagens do turno. Cada linha deve conter um nome simples na raiz do workspace com extensão `.txt`, `.md`, `.csv` ou `.log`. Para distinguir `l` de `1`, ele confere o formato dos caracteres separados na imagem. Se a forma for inconclusiva, os dois nomes existirem, faltar correspondência exata ou o OCR estiver indisponível, pede os caminhos digitados. Pedidos de transcrição podem usar o OCR sem consultar arquivos. Quando o pedido combina uma leitura de arquivo e dígitos na imagem, o modelo recebe uma orientação para manter os dígitos juntos, respeitando o formato pedido pelo usuário. Uma consulta visual separada, sem ferramentas, pode fornecer os dígitos e a cor para montar um nome no formato especificado, como `dígitos_cor.txt`. O reconhecimento visual pode confundir caracteres. Para dados sensíveis, digite os caminhos diretamente.
 
 ## 4. Camada de Prompt Engineering
 
@@ -53,6 +55,8 @@ Profiles por modelo controlam:
 - temperatura default
 
 ## 5. Skill System e Capabilities
+
+Salve a skill em `skills/<nome>/SKILL.md` ou `.mlx-pilot/skills/<nome>/SKILL.md` no workspace. Use `metadata.mlx_pilot` no cabeçalho para os metadados específicos do agente.
 
 Cada skill pode declarar capacidades explicitas:
 - `fs_read`
@@ -139,7 +143,7 @@ O runtime agora assume que execucao de tool mutavel precisa de controle operacio
 ## 7. Multi-provider
 
 Providers suportados:
-- locais: MLX, llama.cpp, Ollama
+- locais: MLX, llama.cpp, Strata, Ollama
 - remotos: OpenAI-compatible (OpenRouter/Groq/custom), Anthropic, DeepSeek
 
 Recursos:
@@ -185,42 +189,36 @@ Para manter um historico rico e local da atividade do agente:
 - As mensagens, tool calls, tool results e snapshots relevantes originados de chamadas `/agent/run` podem ser anexados a sessao fornecida (`session_id`).
 - Opcao nativa de exportacao via `GET /agent/sessions/:id/export` para revisar as traces completas em JSON normalizado.
 
-## 11. Hermes-Inspired Runtime
+## 11. Modos do agente
 
-O backend agora suporta dois modos:
+Defina `agent.runtime_variant` na configuração ou envie `runtime_variant` em uma requisição.
 
-- `classic`: caminho legado, mantendo o `AgentLoop` atual.
-- `hermes_inspired`: runtime opt-in com:
-  - hidratacao de memoria local antes do turno
-  - snapshots e resumos persistidos por sessao
-  - busca em sessoes anteriores (`session_search`)
-  - persistencia estruturada de `tool_call` / `tool_result`
-  - escrita explicita de memoria duravel (`memory_write`)
-  - delegacao sincronizada de sessao filha (`delegate_session`)
-  - toolsets nomeados para restringir o subconjunto de tools por request
-  - provider profiles para separar configuracao global de provider/modelo da selecao por sessao
-  - contexto local de gateway (`source_channel`, `thread_id`, `sender_id`, `correlation_id`)
+- `classic` executa o ciclo reativo do `AgentLoop`.
+- `internal` carrega a memória local antes de cada turno. O agente pode consultar registros com `memory_search` e `memory_get`, salvar um registro com `memory_write` ou buscar sessões anteriores com `session_search`. Ao usar `delegate_session`, aguarda o resultado da sessão filha.
+- [`ooda`](ooda-runtime.md) planeja e acompanha as etapas de tarefas longas.
 
-Configuracao:
+Com o provedor e o modelo já configurados, envie este JSON para `POST /agent/run` ou `POST /agent/stream`.
 
-- `agent.runtime_variant`
-- `agent.persist_tool_events`
-- `agent.memory_profile`
-- `agent.memory_snapshot_mode`
-- `agent.session_search_enabled`
-- `agent.default_toolset_id`
-- `agent.provider_profile_id`
-- `agent.provider_profiles`
-- `agent.gateway_mode`
+```json
+{
+  "message": "Use session_search para resumir nossa última sessão.",
+  "runtime_variant": "internal",
+  "session_search_enabled": true,
+  "persist_tool_events": true,
+  "memory_profile": "balanced",
+  "memory_snapshot_mode": "session",
+  "toolset_id": "safe_readonly"
+}
+```
 
-Endpoints operacionais novos:
+Na configuração de `agent`, `memory_profile` controla a quantidade de registros recuperados (`minimal`, `balanced`, `full`). Use `session` em `memory_snapshot_mode` para salvar o contexto por sessão ou `off` para desativar essa gravação. `session_search_enabled` controla a busca de contexto em sessões anteriores. `persist_tool_events` salva os eventos estruturados `tool_call` e `tool_result`.
 
-- `GET /agent/toolsets`
-- `GET /agent/provider-profiles`
+- `GET /agent/toolsets` lista os conjuntos `general`, `messaging`, `full` e `safe_readonly`. Cada requisição pode usar `toolset_id` para substituir `agent.default_toolset_id`. As políticas e aprovações continuam valendo.
+- `GET /agent/provider-profiles` lista os perfis de `agent.provider_profiles`. Envie `provider_profile_id` para substituir `agent.provider_profile_id` em uma requisição.
+- Com o gateway local (`agent.gateway_mode`), `gateway_context` pode incluir `source_channel`, `thread_id`, `sender_id` e `correlation_id`.
 
 ## 12. Limites atuais (preview)
 
-- `POST /agent/stream` ainda em modo stub para stream full de eventos.
 - coverage de ferramentas e policy deve continuar evoluindo para cenario production-grade.
 - ainda nao existe um registry unificado de modelos locais com metadata rica de GGUF/MLX/Ollama.
 - a fila de execucao hoje cobre de forma concreta o dominio `system`; os outros dominios estao preparados no scheduler, mas ainda nao foram conectados a todos os fluxos do runtime.

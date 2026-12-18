@@ -21,7 +21,7 @@ Sprint focada em consolidar o prototipo inicial do MLX-Pilot: workspace Rust, pr
 
 - Abriu a base do repositorio com `.gitignore` e `README`, deixando a estrutura minima pronta para desenvolvimento e onboarding.
 - Entrou depois no shell Tauri para transformar a UI em um desktop app executavel, definindo bootstrap, capabilities e o contorno da aplicacao local.
-- Tambem ficou associado a blocos de observabilidade operacional no OpenClaw e de consolidacao de configuracao/local provider, que aparecem mais a frente na evolucao da `main`.
+- Tambem ficou associado a blocos de observabilidade operacional no agente externo e de consolidacao de configuracao/local provider, que aparecem mais a frente na evolucao da `main`.
 - Essas entregas importaram porque deram o ponto de partida do projeto e a primeira casca de produto em cima do backend.
 
 ### MarcellinhoHM
@@ -34,9 +34,9 @@ Sprint focada em consolidar o prototipo inicial do MLX-Pilot: workspace Rust, pr
 ### gabriellima-4
 
 - Definiu a camada de dominio em `crates/core`, com tipos de chat, contratos e trait de provider.
-- Implementou a integracao inicial do runtime OpenClaw no daemon, incluindo a ponte de execucao e status.
+- Implementou a integração inicial do agente externo no daemon, incluindo a ponte de execucao e status.
 - Entrou tambem na parte de schemas e assets do Tauri para estabilizar empacotamento e execucao do desktop.
-- No estado final da `main`, continua concentrando blocos de runtime OpenClaw/providers, acabamento do desktop e parte da trilha de seguranca do agent.
+- No estado final da `main`, continua concentrando blocos de integração do agente externo com provedores, acabamento do desktop e parte da trilha de seguranca do agent.
 - Esse conjunto foi importante porque criou os contratos tecnicos centrais e conectou o runtime externo ao plano de controle do app.
 
 ### RamLi06
@@ -56,7 +56,7 @@ Sprint focada em consolidar o prototipo inicial do MLX-Pilot: workspace Rust, pr
 ### Kaike-Vitorino
 
 - Implementou o provider MLX, a configuracao do daemon por ambiente, o roteamento HTTP principal e a base da UI desktop.
-- Costurou o fluxo inteiro entre listagem de modelos, chat, catalogo, OpenClaw e execucao local do app.
+- Costurou o fluxo inteiro entre listagem de modelos, chat, catálogo, agente externo e execução local do app.
 - Na `main` atual, ficou com a maior parte dos commits de integracao e fechamento, especialmente nos pontos em que varias frentes precisaram ser consolidadas num fluxo unico de produto.
 - Essas entregas foram importantes porque deram a primeira versao funcional de ponta a ponta sobre a qual a Sprint 2 passou a iterar.
 
@@ -64,19 +64,19 @@ Sprint focada em consolidar o prototipo inicial do MLX-Pilot: workspace Rust, pr
 
 ### Contexto
 
-Sprint focada em transformar o prototipo em uma entrega mais completa: OpenClaw com runtime mais robusto, multi-provider local, busca web, historico de conversas, hub de configuracoes, diagnosticos, onboarding de providers, gerenciamento de modelos instalados e refinamento forte da UX desktop.
+A sprint expandiu o protótipo com melhorias no agente externo, multi-provider local, busca web, historico de conversas, hub de configuracoes, diagnosticos, onboarding de providers, gerenciamento de modelos instalados e refinamento forte da UX desktop.
 
 ### PETROMYZONMONSTER
 
 - Puxou infraestrutura e operacao em blocos que sustentam a Sprint 2, como configuracao por ambiente, bootstrap do llama.cpp e documentacao de arquitetura multi-provider.
-- Trabalhou em operacao e UX tecnica de OpenClaw/NanoBot, incluindo flags de install-state, seletor cloud/local e editor de ambiente/secrets.
+- Trabalhou em operação e interface dos dois agentes externos, incluindo flags de install-state, seletor cloud/local e editor de ambiente/secrets.
 - Na trilha agent, implementou a camada de `agent-tools` com sandbox e validacao de schema, deixando a execucao de ferramentas mais segura e auditavel.
 - Na `main` final, os commits atribuidos a ele se concentram em fundacao de repositorio, shell desktop, operacao de providers locais e parte do acabamento de configuracao/instalacao.
 - Isso foi importante porque garantiu sustentacao tecnica para as features novas da sprint sem degradar a operacao local.
 
 ### MarcellinhoHM
 
-- Expandiu o backend local com provider MLX mais completo, catalogo remoto, integracao de llama.cpp e consolidacao do runtime NanoBot.
+- Expandiu o backend local com provider MLX mais completo, catalogo remoto, integracao de llama.cpp e consolidação do segundo agente externo.
 - Cuidou de partes de UI e configuracao que fizeram a branch sair de um prototipo simples para uma experiencia mais navegavel, incluindo diagnosticos e a virada para uma pagina de configuracao robusta.
 - Tambem entrou no arranque da trilha agent, com scaffold dos crates e sessoes locais do chat do agent no desktop.
 - Na `main` consolidada, os commits dele ficam especialmente associados a provider/local runtime, catalogo, daemon principal e parte da subida de features agent/UI.
@@ -84,15 +84,15 @@ Sprint focada em transformar o prototipo em uma entrega mais completa: OpenClaw 
 
 ### gabriellima-4
 
-- Seguiu forte no eixo OpenClaw/providers com runtime bridge, auto route entre MLX e Ollama e correcoes de bootstrap e tolerancia a falhas.
+- Trabalhou na integração do primeiro agente externo com os provedores, incluindo a ponte de execução, auto route entre MLX e Ollama e correcoes de bootstrap e tolerancia a falhas.
 - Refinou a experiencia do desktop com shell Tauri, assets, motor de particulas, layout mais profissional e endurecimento da interacao desktop-native.
 - Tambem levou a camada de seguranca do agent com o modo enterprise/paranoid, integridade de skills e vault.
-- Na `main` atual, os commits associados a ele ajudam a puxar a espinha dorsal de OpenClaw e a estabilizacao do app como produto desktop.
+- Esses commits ajudaram a consolidar a integração do primeiro agente externo e a estabilizar o aplicativo desktop.
 - Isso foi importante porque deu robustez ao runtime local e qualidade de produto a uma interface que ja nao era mais apenas experimental.
 
 ### RamLi06
 
-- Carregou a experiencia conversacional principal da Sprint 2: streaming, WebSearch, historico de conversas, AI interaction e parte do onboarding/status no NanoBot.
+- Carregou a experiencia conversacional principal da Sprint 2: streaming, WebSearch, historico de conversas, AI interaction e parte da configuração inicial e do status do segundo agente externo.
 - Ficou com a base da UI desktop e com os fluxos que o usuario mais toca no dia a dia, incluindo Chat, Discover, branding visual e o gerenciador inicial de modelos instalados.
 - Participou tambem da vertical agent com `AgentLoop` e um dos commits de `agent/run`, ajudando a encaixar tool-calling no backend.
 - Na `main` final, os commits dele aparecem muito ligados aos blocos de chat, discover, UI e usabilidade de modelos instalados.
@@ -101,7 +101,7 @@ Sprint focada em transformar o prototipo em uma entrega mais completa: OpenClaw 
 ### GabrielSalustiano
 
 - Trabalhou em estabilidade de runtime com preflight de stream MLX, readiness do daemon e atualizacao de sintaxe/compatibilidade do backend.
-- Ficou com blocos centrais de OpenClaw/NanoBot na Sprint 2, como runtime controls com provider Ollama, diagnosticos da UI e sincronizacao de env/secrets.
+- Ficou com blocos centrais dos dois agentes externos na Sprint 2, como runtime controls com provider Ollama, diagnosticos da UI e sincronizacao de env/secrets.
 - Na trilha agent, assumiu loader de skills, prompt engineering adaptativo, limpeza de artefatos do repo e o snapshot de release da linha agent.
 - Na `main` consolidada, isso o deixa associado principalmente aos pontos de configuracao, release e estabilidade operacional do produto.
 - Isso foi importante porque varias features da Sprint 2 dependiam de estabilidade operacional e de um caminho de configuracao previsivel para funcionar bem no desktop local.
@@ -109,7 +109,7 @@ Sprint focada em transformar o prototipo em uma entrega mais completa: OpenClaw 
 ### Kaike-Vitorino
 
 - Costurou os blocos mais transversais da sprint, ligando UI, daemon e comportamento final do app.
-- Refinou OpenClaw e daemon em pontos de compatibilidade, defaults, catalogo compartilhado, install-state e integracao com NanoBot.
+- Refinou a compatibilidade do primeiro agente externo com o daemon, os padrões, o catálogo compartilhado, o estado da instalação e a integração com o segundo agente.
 - Fechou a experiencia da aba de AI interaction com cenas visuais, stream card, think fallback e encaixe dinamico do painel.
 - Consolidou a trilha agent dentro desta branch, incluindo `agent/run`, camada multi-provider mais ampla, observabilidade e alinhamento entre MLX Server e Pilot.
 - Fechou o bloco de modelos instalados com refinamento da UX de subaba, correcoes de rename/delete e inclusao dos changelogs da sprint.
@@ -169,7 +169,7 @@ Sprint focada em consolidar a base de agente local: agent core, ferramentas sand
 
 ### MarcellinhoHM
 
-- Ficou com a documentacao tecnica de runtime, pesquisa Hermes, hardening, runtime doctor e revisao local do ecossistema.
+- Incluiu documentação técnica sobre o runtime, a arquitetura do agente, segurança, diagnóstico e revisão local do ecossistema.
 - Tambem ficou associado ao adaptador TypeScript unificado de providers, alinhado ao papel que ja tinha na `main` em provider/local runtime.
 - Essa entrega foi importante para registrar a arquitetura da Sprint 4 e explicar como o agente local passou a se apoiar em providers e runtime mais extensiveis.
 
