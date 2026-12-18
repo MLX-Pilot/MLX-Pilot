@@ -25,7 +25,7 @@ async function inspect(page, lang) {
   assert.equal(await page.locator('html').getAttribute('lang'), lang);
   const routes = await page.locator('.tab-bar [data-panel]').evaluateAll(tabs => tabs.map(t => t.dataset.panel));
   assert.deepEqual(routes, ['chat', 'discover', 'agent', 'workflows', 'console', 'historico', 'memoria',
-    'comparar', 'research', 'hardware', 'plugins', 'presentations', 'settings']);
+    'comparar', 'monitor', 'notes-tasks', 'research', 'hardware', 'plugins', 'presentations', 'settings']);
   assert.equal(await page.locator('#panel-ai-interaction, #ai-canvas, #ai-input, #ai-send-btn').count(), 0);
   const select = async name => {
     const button = page.locator('[data-panel="' + name + '"]');
