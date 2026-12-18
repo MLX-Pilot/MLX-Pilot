@@ -613,21 +613,37 @@ impl Scheduler {
         })
     }
 
-    /// Mark any `task_runs` still in `"running"` status as errored (daemon
-    /// restart).
+    /// Retry unstarted reminders, but never replay an action that already started.
     async fn recover_stale_runs(&self) -> Result<(), String> {
         let db_path = self.db_path.clone();
         let now = self.clock.now();
         let affected = tokio::task::spawn_blocking(move || -> Result<usize, io::Error> {
-            let conn = open_sqlite(&db_path)?;
+            let mut conn = open_sqlite(&db_path)?;
+            let tx = conn
+                .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+                .map_err(sql_error)?;
+            tx.execute(
+                "UPDATE scheduled_tasks SET enabled = 1, last_run_at = NULL
+                 WHERE schedule_kind = 'once' AND id IN
+                   (SELECT task_id FROM task_runs WHERE status = 'queued' AND job_id IS NULL)",
+                [],
+            )
+            .map_err(sql_error)?;
+            tx.execute(
+                "DELETE FROM task_runs WHERE status = 'queued' AND job_id IS NULL
+                 AND task_id IN (SELECT id FROM scheduled_tasks WHERE schedule_kind = 'once')",
+                [],
+            )
+            .map_err(sql_error)?;
             let now_str = now.to_rfc3339();
-            let n = conn
+            let n = tx
                 .execute(
                     "UPDATE task_runs SET status = 'error', error = 'daemon restarted',
                      finished_at = ?1 WHERE status = 'running'",
                     params![now_str],
                 )
                 .map_err(sql_error)?;
+            tx.commit().map_err(sql_error)?;
             Ok(n)
         })
         .await
@@ -653,12 +669,13 @@ impl Scheduler {
         let tasks = claim_due_tasks(&self.db_path, self.clock.now())
             .await
             .map_err(|e| e.to_string())?;
-        for task in tasks {
+        for (task, queued_run) in tasks {
             spawn_task(
                 &self.registry,
                 self.dispatcher.clone(),
                 self.db_path.clone(),
                 task,
+                queued_run,
                 self.clock.clone(),
             )
             .await;
@@ -672,12 +689,13 @@ pub(super) async fn spawn_task(
     dispatcher: Arc<ActionDispatcher>,
     db_path: PathBuf,
     task: ScheduledTask,
+    queued_run: Option<i64>,
     clock: Arc<dyn Clock>,
 ) -> JobId {
     let kind = task.job_kind.clone();
     registry
         .spawn(&kind, move |ctx| async move {
-            let run_id = record_run_start(&db_path, &task.id, &ctx.job_id, clock.now())
+            let run_id = record_run_start(&db_path, &task.id, &ctx.job_id, clock.now(), queued_run)
                 .await
                 .map_err(|e| e.to_string())?;
             let payload = task
@@ -879,7 +897,10 @@ fn valid_schedule(task: &ScheduledTask) -> bool {
     }
 }
 
-async fn claim_due_tasks(db_path: &Path, now: DateTime<Utc>) -> io::Result<Vec<ScheduledTask>> {
+async fn claim_due_tasks(
+    db_path: &Path,
+    now: DateTime<Utc>,
+) -> io::Result<Vec<(ScheduledTask, Option<i64>)>> {
     let db_path = db_path.to_path_buf();
     tokio::task::spawn_blocking(move || {
         let mut conn = open_sqlite(&db_path)?;
@@ -902,11 +923,19 @@ async fn claim_due_tasks(db_path: &Path, now: DateTime<Utc>) -> io::Result<Vec<S
             for row in rows {
                 let task = row.map_err(sql_error)?;
                 if is_task_due(&task, now) {
-                    due.push(task);
+                    due.push((task, None));
                 }
             }
         }
-        for task in &due {
+        for (task, queued_run) in &mut due {
+            if task.schedule_kind == "once" {
+                tx.execute(
+                    "INSERT INTO task_runs (task_id, status, started_at) VALUES (?1, 'queued', ?2)",
+                    params![task.id, now.to_rfc3339()],
+                )
+                .map_err(sql_error)?;
+                *queued_run = Some(tx.last_insert_rowid());
+            }
             tx.execute(
                 "UPDATE scheduled_tasks SET last_run_at = ?1,
                         enabled = (schedule_kind != 'once') WHERE id = ?2",
@@ -926,12 +955,23 @@ async fn record_run_start(
     task_id: &str,
     job_id: &str,
     now: DateTime<Utc>,
+    queued_run: Option<i64>,
 ) -> io::Result<i64> {
     let db_path = db_path.to_path_buf();
     let task_id = task_id.to_string();
     let job_id = job_id.to_string();
     tokio::task::spawn_blocking(move || {
         let conn = open_sqlite(&db_path)?;
+        if let Some(id) = queued_run {
+            return conn
+                .query_row(
+                    "UPDATE task_runs SET status = 'running', job_id = ?1, started_at = ?2
+                 WHERE id = ?3 AND status = 'queued' RETURNING id",
+                    params![job_id, now.to_rfc3339(), id],
+                    |row| row.get(0),
+                )
+                .map_err(sql_error);
+        }
         conn.execute(
             "INSERT INTO task_runs (task_id, job_id, status, started_at)
              VALUES (?1, ?2, 'running', ?3)",
@@ -1707,6 +1747,26 @@ mod tests {
         assert!(t.last_run_at.is_some(), "last_run_at must be updated");
         let diff = (t.last_run_at.unwrap() - t0).num_seconds().abs();
         assert!(diff < 5, "last_run_at should be within 5s of start");
+    }
+
+    #[tokio::test]
+    async fn restart_retries_only_unstarted_once_tasks() {
+        let now = Utc::now();
+        let h = setup_harness(now).await;
+        let task = ScheduledTask {
+            schedule_kind: "once".into(),
+            run_at: Some(now),
+            ..default_task("queued", "Reminder")
+        };
+        upsert_scheduled_task(&h.db_path, &task).await.unwrap();
+        assert_eq!(claim_due_tasks(&h.db_path, now).await.unwrap().len(), 1);
+        h.scheduler.recover_stale_runs().await.unwrap();
+        tick_and_wait(&h).await;
+        h.scheduler.recover_stale_runs().await.unwrap();
+        tick_and_wait(&h).await;
+        let runs = list_task_runs(&h.db_path, &task.id, 10).await.unwrap();
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].status, "success");
     }
 
     #[tokio::test]

@@ -76,18 +76,33 @@ pub struct ToastEvent {
     pub timestamp: String,
 }
 
-/// Global toast broadcast channel so any part of the daemon can push a toast
-/// and the SSE endpoint fans it out to the UI.
-static TOAST_TX: std::sync::OnceLock<tokio::sync::broadcast::Sender<ToastEvent>> =
-    std::sync::OnceLock::new();
+struct ToastChannel {
+    tx: broadcast::Sender<ToastEvent>,
+    first: std::sync::Mutex<Option<broadcast::Receiver<ToastEvent>>>,
+}
 
-fn toast_channel() -> broadcast::Sender<ToastEvent> {
-    TOAST_TX
-        .get_or_init(|| {
-            let (tx, _) = broadcast::channel(64);
-            tx
-        })
-        .clone()
+impl ToastChannel {
+    fn new() -> Self {
+        // Keep startup reminders in the bounded channel until the UI opens its first SSE stream.
+        let (tx, rx) = broadcast::channel(64);
+        Self {
+            tx,
+            first: std::sync::Mutex::new(Some(rx)),
+        }
+    }
+
+    fn subscribe(&self) -> broadcast::Receiver<ToastEvent> {
+        self.first
+            .lock()
+            .unwrap()
+            .take()
+            .unwrap_or_else(|| self.tx.subscribe())
+    }
+}
+
+fn toast_channel() -> &'static ToastChannel {
+    static CHANNEL: std::sync::OnceLock<ToastChannel> = std::sync::OnceLock::new();
+    CHANNEL.get_or_init(ToastChannel::new)
 }
 
 /// Push a toast event onto the broadcast channel (fire-and-forget).
@@ -99,7 +114,7 @@ pub fn push_toast(task_id: Option<String>, title: &str, message: &str, kind: &st
         kind: kind.to_string(),
         timestamp: Utc::now().to_rfc3339(),
     };
-    let _ = toast_channel().send(event);
+    let _ = toast_channel().tx.send(event);
 }
 
 fn row_to_note(row: &rusqlite::Row) -> rusqlite::Result<NoteRecord> {
@@ -351,6 +366,7 @@ pub async fn task_run_now(
         state.task_dispatcher.clone(),
         state.state_db_path.clone(),
         task,
+        None,
         Arc::new(jobs::RealClock),
     )
     .await;
@@ -493,6 +509,26 @@ mod tests {
                 .unwrap_err(),
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[test]
+    fn startup_reminder_reaches_only_the_first_subscriber() {
+        let channel = ToastChannel::new();
+        channel
+            .tx
+            .send(ToastEvent {
+                task_id: None,
+                title: "Reminder".into(),
+                message: "Due".into(),
+                kind: "success".into(),
+                timestamp: Utc::now().to_rfc3339(),
+            })
+            .unwrap();
+        assert_eq!(channel.subscribe().try_recv().unwrap().message, "Due");
+        assert!(matches!(
+            channel.subscribe().try_recv(),
+            Err(broadcast::error::TryRecvError::Empty)
+        ));
     }
 
     #[tokio::test]
