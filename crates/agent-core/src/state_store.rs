@@ -186,6 +186,20 @@ impl StateStore {
                 "#,
             );
             run_migrations(&conn)?;
+            ensure_column(
+                &conn,
+                "scheduled_tasks",
+                "action_type",
+                "TEXT NOT NULL DEFAULT 'builtin'",
+            )?;
+            ensure_column(&conn, "scheduled_tasks", "action_config", "TEXT")?;
+            ensure_column(
+                &conn,
+                "scheduled_tasks",
+                "paused",
+                "INTEGER NOT NULL DEFAULT 0",
+            )?;
+            ensure_column(&conn, "task_runs", "output", "TEXT")?;
             Ok(())
         })
         .await
@@ -1545,6 +1559,81 @@ const MIGRATIONS: &[Migration] = &[
             );
             CREATE INDEX IF NOT EXISTS idx_comparisons_created
             ON comparisons(created_at DESC);
+        "#,
+    },
+    Migration {
+        id: 3,
+        name: "wave2_scheduler",
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS scheduled_tasks (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                schedule_kind TEXT NOT NULL DEFAULT 'once',
+                cron_expr TEXT,
+                interval_secs INTEGER,
+                run_at TEXT,
+                job_kind TEXT NOT NULL DEFAULT 'generic',
+                payload_json TEXT,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                created_at TEXT NOT NULL,
+                last_run_at TEXT
+            );
+
+            CREATE TABLE IF NOT EXISTS task_runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id TEXT NOT NULL,
+                job_id TEXT,
+                status TEXT NOT NULL DEFAULT 'queued',
+                started_at TEXT NOT NULL,
+                finished_at TEXT,
+                error TEXT,
+                FOREIGN KEY(task_id) REFERENCES scheduled_tasks(id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_task_runs_task_id ON task_runs(task_id);
+        "#,
+    },
+    Migration {
+        id: 4,
+        name: "monitor_orchestration_runs",
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS orchestration_runs (
+                run_id TEXT PRIMARY KEY,
+                root_session_id TEXT NOT NULL,
+                label TEXT NOT NULL DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'completed',
+                started_at TEXT NOT NULL,
+                ended_at TEXT,
+                total_tokens INTEGER NOT NULL DEFAULT 0,
+                tool_calls INTEGER NOT NULL DEFAULT 0,
+                agents INTEGER NOT NULL DEFAULT 0,
+                snapshot_json TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_orchestration_runs_started
+            ON orchestration_runs(started_at DESC);
+        "#,
+    },
+    Migration {
+        id: 5,
+        name: "wave6_notes_tasks",
+        sql: r#"
+            CREATE TABLE IF NOT EXISTS notes (
+                id TEXT PRIMARY KEY,
+                title TEXT NOT NULL DEFAULT '',
+                content TEXT NOT NULL DEFAULT '',
+                color TEXT,
+                pinned INTEGER NOT NULL DEFAULT 0,
+                due_date TEXT,
+                checklist_json TEXT NOT NULL DEFAULT '[]',
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_notes_pinned ON notes(pinned DESC);
+            CREATE INDEX IF NOT EXISTS idx_notes_due_date ON notes(due_date);
+            CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes(updated_at DESC);
         "#,
     },
 ];

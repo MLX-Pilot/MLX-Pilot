@@ -309,6 +309,13 @@ code { font-family: var(--font-mono); }
   font-size: 13px;
   color: var(--text-tertiary);
 }
+.session-row { display: flex; align-items: center; min-width: 0; }
+.session-row > :first-child { flex: 1; min-width: 0; }
+.session-action { display: grid; place-items: center; width: 28px; height: 32px; color: var(--text-secondary); border-radius: var(--r-sm); }
+.session-action:hover, .session-action:focus-visible { background: var(--bg-elevated); color: var(--text-primary); }
+@media (hover: hover) {
+  .session-row:not(:hover):not(:focus-within) .session-action { position: absolute; opacity: 0; pointer-events: none; }
+}
 .history-item {
   text-align: left;
   line-height: 1.5;

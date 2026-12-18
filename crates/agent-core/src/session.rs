@@ -247,7 +247,7 @@ impl SessionStore {
         let merged = if let Some(existing) = existing {
             SessionMeta {
                 id: existing.id,
-                name: if meta.name.trim().is_empty() {
+                name: if meta.name.trim().is_empty() || meta.name == "Nova conversa" {
                     existing.name
                 } else {
                     meta.name
@@ -269,7 +269,7 @@ impl SessionStore {
                 } else {
                     meta.workspace_root
                 },
-                origin_kind: if meta.origin_kind.trim().is_empty() {
+                origin_kind: if meta.origin_kind.trim().is_empty() || meta.origin_kind == "local" {
                     existing.origin_kind
                 } else {
                     meta.origin_kind
@@ -759,6 +759,26 @@ mod tests {
         let id = SessionStore::new_session_id();
         assert_eq!(id.len(), 36);
         assert!(uuid::Uuid::parse_str(&id).is_ok());
+    }
+
+    #[tokio::test]
+    async fn runtime_defaults_preserve_session_title_and_origin() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = SessionStore::new(dir.path().join("sessions"))
+            .await
+            .unwrap();
+        let id = SessionStore::new_session_id();
+        let mut meta = SessionMeta::basic(id.clone(), "Title".into());
+        meta.origin_kind = "agent".into();
+        store.ensure_session_with_meta(meta).await.unwrap();
+        store.rename(&id, "My session").await.unwrap();
+        store
+            .ensure_session_with_meta(SessionMeta::basic(id.clone(), "Nova conversa".into()))
+            .await
+            .unwrap();
+        let stored = store.get_meta(&id).await.unwrap().unwrap();
+        assert_eq!(stored.name, "My session");
+        assert_eq!(stored.origin_kind, "agent");
     }
 
     #[tokio::test]

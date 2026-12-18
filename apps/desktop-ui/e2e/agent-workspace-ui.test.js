@@ -361,12 +361,20 @@ function createFixture({
     if (path === "/agent/sessions" && method === "POST") {
       const created = {
         id: `sess-${nextSession}`,
+        origin_kind: body?.origin_kind,
         name: body?.name || `Sessao ${nextSession}`,
         message_count: 0,
       };
       nextSession += 1;
       sessions = [created, ...sessions];
       return jsonResponse(created);
+    }
+
+    if (/^\/agent\/sessions\/[^/]+$/.test(path) && ["PATCH", "DELETE"].includes(method)) {
+      const id = path.split("/").at(-1);
+      if (method === "PATCH") sessions.find(s => s.id === id).name = body.name;
+      else sessions = sessions.filter(s => s.id !== id);
+      return jsonResponse({ success: true });
     }
 
     if (path.startsWith("/agent/sessions/") && path.endsWith("/messages") && method === "POST") {
@@ -761,6 +769,30 @@ function createFixture({
   };
 }
 
+test("chat session actions rename, confirm deletion and keep agent history separate", async t => {
+  const fixture = createFixture();
+  t.after(fixture.cleanup);
+  const { document, window } = fixture;
+  await flush();
+  document.getElementById("chat-input").value = "Hello";
+  document.getElementById("send-btn").click();
+  await flush(12);
+  assert.equal(document.querySelectorAll("#chat-history .history-item").length, 3);
+  assert.equal(document.querySelectorAll("#agent-session-list .agent-session-item").length, 2);
+  window.prompt = () => "Meeting notes";
+  document.querySelector('#chat-history [data-session-action="rename"]').click();
+  await flush();
+  assert.match(document.querySelector("#chat-history .history-item").textContent, /Meeting notes/);
+  window.confirm = () => false;
+  document.querySelector('#chat-history [data-session-action="delete"]').click();
+  await flush();
+  assert.equal(document.querySelectorAll("#chat-history .history-item").length, 3);
+  window.confirm = () => true;
+  document.querySelector('#chat-history [data-session-action="delete"]').click();
+  await flush();
+  assert.equal(document.querySelectorAll("#chat-history .history-item").length, 2);
+});
+
 function webviewConnectionEndpoints(fixture) {
   return fixture.nativeCalls
     .filter(({ command }) => command === "desktop_webview_daemon_connected")
@@ -849,7 +881,8 @@ test("offline startup replaces the loading state and retry restores sessions", a
   retry.click();
   await flush(10);
   assert.equal(document.getElementById("runtime-notice").hidden, true);
-  assert.equal(document.querySelectorAll("#chat-history button").length, 2);
+  assert.equal(document.querySelectorAll("#chat-history button.history-item").length, 2);
+  assert.equal(document.querySelectorAll("#chat-history button.session-action").length, 4);
 });
 
 test("desktop health requests bypass caches and reject redirects", async (t) => {
@@ -1846,6 +1879,7 @@ test("agent mantem modelo local chat-only visivel e selecionado", async () => {
 
 test("agent provider selector agrupa local como MLX-Pilot e mostra cloud apenas com secret configurado", async () => {
   const fixture = createFixture({
+    beforeAgentConfigSave: body => { if (body.provider === "openai") body.provider_profile_id = "ollama-local"; },
     agentConfigResponse: {
       provider: "ollama",
       model_id: "qwen3.5:9b",
@@ -1925,6 +1959,7 @@ test("agent provider selector agrupa local como MLX-Pilot e mostra cloud apenas 
     );
     assert.ok(saveCall);
     assert.equal(saveCall.body.model_id, "gpt-4o-mini");
+    assert.equal(providerSelect.value, "cloud:openai");
     assert.match(fixture.document.getElementById("agent-provider-pill")?.textContent || "", /OpenAI/);
   } finally {
     fixture.cleanup();
@@ -2883,7 +2918,11 @@ test("global navigation exposes every section and restores keyboard focus after 
     const toggle = document.getElementById("sections-toggle");
     const key = (target, value) => target.dispatchEvent(new window.KeyboardEvent("keydown", { key: value, bubbles: true }));
     assert.equal(document.querySelectorAll(".tab-bar > [data-panel]").length, 4);
-    assert.equal(menu.querySelectorAll("[data-panel]").length, 9);
+    assert.equal(menu.querySelectorAll("[data-panel]").length, 11);
+    for (const id of ["monitor", "notes-tasks"]) {
+      assert.ok(menu.querySelector(`[data-panel="${id}"]`));
+      assert.ok(document.getElementById("panel-" + id));
+    }
     assert.equal(document.querySelector('[data-panel="ai-interaction"], #panel-ai-interaction, #ai-canvas, #ai-input, #ai-send-btn'), null);
     assert.equal(menu.hidden, true);
 

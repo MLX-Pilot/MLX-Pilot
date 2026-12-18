@@ -1226,22 +1226,22 @@ fn resolve_provider_profile<'a>(
     agent_cfg: &'a super::config::AgentUiConfig,
     request: &AgentRunRequest,
 ) -> Option<&'a super::config::AgentProviderProfileConfig> {
-    let selected = request
+    let explicit = request
         .provider_profile_id
         .as_deref()
-        .filter(|value| !value.trim().is_empty())
-        .or_else(|| {
-            if agent_cfg.provider_profile_id.trim().is_empty() {
-                None
-            } else {
-                Some(agent_cfg.provider_profile_id.as_str())
-            }
-        })?;
+        .filter(|value| !value.trim().is_empty());
+    let selected = explicit.unwrap_or(&agent_cfg.provider_profile_id);
+    let provider = request
+        .provider
+        .as_deref()
+        .filter(|id| !id.trim().is_empty())
+        .or_else(|| explicit.is_none().then_some(agent_cfg.provider.as_str()));
 
-    agent_cfg
-        .provider_profiles
-        .iter()
-        .find(|profile| profile.id.eq_ignore_ascii_case(selected))
+    agent_cfg.provider_profiles.iter().find(|profile| {
+        !selected.is_empty()
+            && profile.id.eq_ignore_ascii_case(selected)
+            && provider.is_none_or(|id| profile.provider.eq_ignore_ascii_case(id))
+    })
 }
 
 fn merged_session_context(
@@ -3924,7 +3924,7 @@ async fn run_agent_once(
                 .as_ref()
                 .map(|context| context.origin_kind.clone())
                 .filter(|value| !value.trim().is_empty())
-                .unwrap_or_else(|| "local".to_string()),
+                .unwrap_or_else(|| "agent".to_string()),
             parent_session_id: session_context
                 .as_ref()
                 .and_then(|context| context.parent_session_id.clone()),
@@ -4064,6 +4064,7 @@ async fn run_agent_once(
         let mut budget = state.agent_state.budget_tracker.write().await;
         budget.insert(session_id.clone(), response.budget.clone());
     }
+    state.orchestration.budget_updated();
 
     let records = response
         .summary_artifacts
@@ -4640,6 +4641,7 @@ pub async fn agent_stream(
             return;
         }
 
+        let cancel = state.orchestration.watch_stream(&session_id, &run_id).await;
         let result = {
             // Dropping this future closes the provider request even during prefill.
             let run = execute_agent_request_with_events(&state, request, bus);
@@ -4648,6 +4650,7 @@ pub async fn agent_stream(
                 tokio::select! {
                     biased;
                     _ = tx.closed() => break None,
+                    _ = cancel.cancelled() => break None,
                     event = events.recv() => {
                         let Ok(event) = event else { continue; };
                         let frame = match event {
@@ -4712,6 +4715,10 @@ pub async fn agent_stream(
             }
         };
 
+        state
+            .orchestration
+            .finish_stream(&session_id, &run_id, result.as_ref().map(Result::is_ok))
+            .await;
         match result {
             Some(Ok(response)) => {
                 let final_model = if response.model_id.trim().is_empty() {
@@ -5037,7 +5044,9 @@ pub async fn agent_update_config(
     if merged.provider_profiles.is_empty() {
         merged.provider_profiles = cfg.agent.provider_profiles.clone();
     }
-    if merged.provider_profile_id.trim().is_empty() {
+    if merged.provider_profile_id.trim().is_empty()
+        && merged.provider.eq_ignore_ascii_case(&cfg.agent.provider)
+    {
         merged.provider_profile_id = cfg.agent.provider_profile_id.clone();
     }
     if merged.default_toolset_id.trim().is_empty() {
@@ -5908,6 +5917,7 @@ pub async fn agent_audit_export(
 #[derive(Debug, Deserialize)]
 pub struct CreateSessionRequest {
     pub name: Option<String>,
+    pub origin_kind: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -5933,9 +5943,21 @@ pub async fn agent_create_session(
     Json(req): Json<CreateSessionRequest>,
 ) -> Result<Json<mlx_agent_core::session::SessionMeta>, AgentApiError> {
     let session_id = mlx_agent_core::SessionStore::new_session_id();
+    let mut meta = mlx_agent_core::session::SessionMeta::basic(
+        session_id,
+        req.name
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| "Nova conversa".into()),
+    );
+    if let Some(kind) = req.origin_kind {
+        if !matches!(kind.as_str(), "chat" | "agent") {
+            return Err(AgentApiError::bad_request("Invalid session origin"));
+        }
+        meta.origin_kind = kind;
+    }
     state
         .session_store
-        .ensure_session(&session_id, req.name)
+        .ensure_session_with_meta(meta.clone())
         .await
         .map_err(|e| {
             AgentApiError::new(
@@ -5944,19 +5966,6 @@ pub async fn agent_create_session(
                 Some(format!("Failed to create session: {e}")),
             )
         })?;
-
-    // Fetch the newly created meta
-    let sessions = state
-        .session_store
-        .list_sessions()
-        .await
-        .unwrap_or_default();
-    let meta = sessions
-        .into_iter()
-        .find(|s| s.id == session_id)
-        .unwrap_or_else(|| {
-            mlx_agent_core::session::SessionMeta::basic(session_id, "Nova conversa".to_string())
-        });
 
     Ok(Json(meta))
 }
@@ -6560,6 +6569,8 @@ mod tests {
         };
         let default_profile = resolve_provider_profile(&cfg, &default_request).unwrap();
         assert_eq!(default_profile.id, "ollama-local");
+        cfg.provider = "deepseek".into();
+        assert!(resolve_provider_profile(&cfg, &default_request).is_none());
 
         let explicit_request = AgentRunRequest {
             attachments: Vec::new(),

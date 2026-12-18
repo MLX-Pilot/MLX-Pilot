@@ -692,7 +692,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const providerId = normalizeProviderId(state.agentConfig?.provider);
     const selectedProfileId = String(state.agentConfig?.provider_profile_id || '').trim();
     const matched =
-      options.find((option) => option.profileId && option.profileId === selectedProfileId)
+      options.find((option) => option.provider === providerId && option.profileId && option.profileId === selectedProfileId)
       || options.find((option) => option.provider === providerId);
     return matched?.value || AGENT_LOCAL_PROVIDER_CHOICE;
   }
@@ -1810,6 +1810,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       }
 
       state.daemonUrl = candidate;
+      window.listenTaskReminders?.(candidate);
       state.healthOk = ['ok', 'idle'].includes(health?.status);
       state.provider = health?.provider || 'auto';
       state.healthBackends = Array.isArray(health?.backends) ? health.backends : [];
@@ -2034,7 +2035,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const modelLabel = currentAgentModelLabel();
     const providerLabel = currentProviderLabel();
 
-    setText('agent-session-count', String(state.agentSessions.length));
+    setText('agent-session-count', String(state.agentSessions.filter(s => s.origin_kind !== 'chat').length));
     setText('agent-provider-pill', providerLabel);
     setText('agent-model-pill', humanizeModelLabel(modelLabel).replace(/^mlx-community\//, '') || appText('Select a model'));
     setText('agent-current-session', currentSession?.name?.trim() || appText('New conversation'));
@@ -3308,7 +3309,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       signal.throwIfAborted();
       if (files.length) Object.assign(userMessage, { attachments: files.map(file => file.id), attachment_scope: draft.scope });
       if (!sessionId) {
-        const session = await api('/agent/sessions', { method: 'POST', body: '{}', signal });
+        const session = await api('/agent/sessions', { method: 'POST', body: JSON.stringify({ origin_kind: 'chat' }), signal });
         if (!session?.id) throw new Error(appText('Could not create the conversation.'));
         sessionId = session.id;
         if (state.messages === messages) {
@@ -3649,6 +3650,11 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const parsed = splitThinkingBlocks(rawAnswer);
     const combinedThinking = joinThinkingSections(streamedThinking, parsed.thinking);
     if (combinedThinking) updateThinking(el, combinedThinking);
+    if (finalize) {
+      const label = el?.querySelector('.thinking-label');
+      if (label) label.textContent = appText('Reasoning');
+      el?.querySelector('.thinking-indicator')?.remove();
+    }
 
     const answerText = parsed.answer;
     const hasThinkMarkup = /<\/?think>/i.test(rawAnswer);
@@ -3916,8 +3922,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     try {
       const sessions = await api('/agent/sessions');
       state.agentSessions = Array.isArray(sessions) ? sessions : [];
-      if (state.currentSessionId && !state.agentSessions.some(session => session.id === state.currentSessionId)) state.currentSessionId = null;
-      if (!state.currentSessionId && state.agentSessions[0]?.id) state.currentSessionId = state.agentSessions[0].id;
+      const agents = state.agentSessions.filter(s => s.origin_kind !== 'chat');
+      if (!agents.some(session => session.id === state.currentSessionId)) state.currentSessionId = agents[0]?.id || null;
       if (state.activePanel === 'agent' && state.currentSessionId && renderedAgentSession !== state.currentSessionId) void loadAgentConversation(state.currentSessionId);
       renderSidebarHistory();
     } catch {
@@ -3936,13 +3942,17 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function renderSessionCollection(container, variant) {
     if (!container) return;
     container.innerHTML = '';
-    if (state.agentSessions.length === 0) {
+    // Older local sessions have no surface marker and remain accessible in both lists.
+    const sessions = state.agentSessions.filter(s => variant === 'agent'
+      ? s.origin_kind !== 'chat'
+      : !s.origin_kind || ['chat', 'local'].includes(s.origin_kind));
+    if (sessions.length === 0) {
       container.innerHTML = variant === 'agent'
         ? appText('<p class="agent-rail-empty">No saved conversations.</p>')
         : appText('<div style="padding:8px 12px;font-size:12px;color:var(--text-tertiary)">No sessions yet</div>');
       return;
     }
-    state.agentSessions.forEach(s => {
+    sessions.forEach(s => {
       const item = document.createElement('button');
       item.type = 'button';
       const name = s.name || appText`Session ${s.id?.substring(0, 6) || '?'}`;
@@ -3972,7 +3982,40 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         renderSidebarHistory();
         if (event.detail === 0) container.querySelector('button.active')?.focus();
       });
-      container.appendChild(item);
+      const row = document.createElement('div');
+      row.className = 'session-row';
+      row.append(item);
+      for (const [action, label, icon] of [
+        ['rename', appText('Rename conversation'), 'M3 13 13 3l4 4L7 17H3zM11 5l4 4'],
+        ['delete', appText('Delete conversation'), 'M3 5h14M7 5V2h6v3M5 5l1 13h8l1-13M8 8v7m4-7v7'],
+      ]) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'session-action';
+        button.dataset.sessionAction = action;
+        button.title = label;
+        button.setAttribute('aria-label', label + ' · ' + name);
+        button.innerHTML = `<svg aria-hidden="true" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5"><path d="${icon}"/></svg>`;
+        button.addEventListener('click', async () => {
+          if (state.isStreaming || agentStreamController) return alert(appText('Wait for the response to finish.'));
+          const rename = action === 'rename';
+          const next = rename ? prompt(label, name)?.trim() : null;
+          if (rename ? !next || next === name : !confirm(label + ' · ' + name + '?')) return;
+          try {
+            await api(`/agent/sessions/${encodeURIComponent(s.id)}`, rename
+              ? { method: 'PATCH', body: JSON.stringify({ name: next }) }
+              : { method: 'DELETE' });
+            if (!rename && chatSessionId === s.id) document.getElementById('btn-new-chat').click();
+            if (!rename && state.currentSessionId === s.id) {
+              state.currentSessionId = null;
+              renderAgentChatEmptyState();
+            }
+            await loadSessions();
+          } catch (error) { alert(appText('Error: ') + error.message); }
+        });
+        row.append(button);
+      }
+      container.appendChild(row);
     });
   }
 
@@ -6163,6 +6206,9 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       updateAgentWorkspaceSummary();
     }
     if (target === 'workflows') void initFlowsPanel();
+    if (target === 'monitor') window.openMonitor?.(api, state.daemonUrl);
+    else window.closeMonitor?.();
+    if (target === 'notes-tasks') window.openNotesTasks(document.getElementById('notes-tasks-root'), api, state.daemonUrl);
     if (target === 'console') void loadConsoleSnapshot();
     if (target === 'settings') void loadStrataRuntime();
   }
@@ -6895,7 +6941,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   // -- Agent: New Session / Export -----------------------------
   document.getElementById('btn-new-session')?.addEventListener('click', async () => {
     try {
-      const session = await api('/agent/sessions', { method: 'POST', body: JSON.stringify({ name: '' }) });
+      const session = await api('/agent/sessions', { method: 'POST', body: JSON.stringify({ origin_kind: 'agent' }) });
       if (session?.id) {
         state.currentSessionId = session.id;
         await loadSessions();

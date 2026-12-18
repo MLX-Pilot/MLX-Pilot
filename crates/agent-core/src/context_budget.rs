@@ -160,6 +160,10 @@ impl ContextBudgetManager {
         }
 
         force_fit_candidate(&mut final_candidate, max_tokens, active.len(), visual);
+        if repair_tool_pairs(&mut final_candidate.messages) {
+            final_candidate.estimated_prompt_tokens =
+                estimate_prompt_tokens(&final_candidate.messages, &final_candidate.tools);
+        }
 
         let critical = final_candidate.estimated_prompt_tokens
             >= max_tokens.saturating_sub(critical_headroom(input.profile.kind));
@@ -339,6 +343,43 @@ fn force_fit_candidate(
 }
 
 const CHARS_PER_TOKEN_APPROX: usize = 4;
+
+// Strict providers reject calls and results separated by a context cut.
+fn repair_tool_pairs(messages: &mut Vec<ChatMessage>) -> bool {
+    let mut changed = false;
+    let mut pending = std::collections::HashSet::new();
+    for i in 0..messages.len() {
+        let (message, rest) = messages[i..].split_first_mut().unwrap();
+        if message.role != MessageRole::Assistant || message.tool_calls.is_empty() {
+            continue;
+        }
+        let count = message.tool_calls.len();
+        message.tool_calls.retain(|call| {
+            rest.iter()
+                .take_while(|reply| reply.role == MessageRole::Tool)
+                .any(|reply| reply.tool_call_id.as_ref() == Some(&call.id))
+        });
+        changed |= message.tool_calls.len() != count;
+    }
+    let len = messages.len();
+    messages.retain(|message| {
+        if message.role == MessageRole::Tool {
+            return message
+                .tool_call_id
+                .as_ref()
+                .is_some_and(|id| pending.remove(id));
+        }
+        pending.clear();
+        if message.role == MessageRole::Assistant {
+            pending.extend(message.tool_calls.iter().map(|call| call.id.clone()));
+            return !pending.is_empty()
+                || !message.content.trim().is_empty()
+                || !message.images.is_empty();
+        }
+        true
+    });
+    changed || messages.len() != len
+}
 
 fn compress_oldest_history_chunk(
     history: &mut Vec<ChatMessage>,
@@ -540,6 +581,29 @@ mod tests {
 
     fn mk_message(role: MessageRole, content: &str) -> ChatMessage {
         ChatMessage::text(role, content.to_string())
+    }
+
+    #[test]
+    fn drops_only_unpaired_calls_after_history_trimming() {
+        let mut call = mk_message(MessageRole::Assistant, "Checking");
+        for id in ["lost", "kept"] {
+            call.tool_calls.push(mlx_ollama_core::ToolCallRequest {
+                id: id.into(),
+                name: "list_dir".into(),
+                arguments: "{}".into(),
+            });
+        }
+        let mut messages = vec![
+            ChatMessage::tool_result("orphan", "old"),
+            call,
+            ChatMessage::tool_result("kept", "result"),
+            ChatMessage::tool_result("kept", "duplicate"),
+        ];
+        assert!(repair_tool_pairs(&mut messages));
+        assert_eq!(messages.len(), 2);
+        assert_eq!(messages[0].tool_calls.len(), 1);
+        assert_eq!(messages[0].tool_calls[0].id, "kept");
+        assert!(!repair_tool_pairs(&mut messages));
     }
 
     fn mk_tool(name: &str) -> FunctionDef {

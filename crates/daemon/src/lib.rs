@@ -10,7 +10,9 @@ mod hwfit_routes;
 mod jobs;
 mod mcp_servers;
 mod model_catalog;
+mod notes_tasks;
 mod openai_stream;
+mod orchestration;
 mod plugins;
 mod presentations;
 mod provider_embedder;
@@ -88,6 +90,8 @@ struct AppState {
     pub presets: Arc<mlx_agent_core::PresetStore>,
     pub compare: Arc<mlx_agent_core::CompareStore>,
     pub jobs: Arc<jobs::JobRegistry>,
+    pub orchestration: Arc<orchestration::OrchestrationRegistry>,
+    pub task_dispatcher: Arc<jobs::ActionDispatcher>,
     /// Motor de workflows nativo e o repositorio de fluxos em disco.
     pub flows: flows::FlowService,
     pub state_db_path: FsPathBuf,
@@ -470,6 +474,9 @@ pub async fn run() -> anyhow::Result<()> {
     })?);
 
     let state_db_path = resolve_state_db_path();
+    let budget_tracker = Arc::new(tokio::sync::RwLock::new(BTreeMap::new()));
+    let orchestration =
+        orchestration::OrchestrationRegistry::new(budget_tracker.clone(), state_db_path.clone());
     let strata_provider = Arc::new(strata::StrataProvider::new(
         AppConfig::get_settings_path().with_file_name("strata"),
         cfg.models_dir.clone(),
@@ -540,12 +547,12 @@ pub async fn run() -> anyhow::Result<()> {
         agent_state: agent_api::AgentState {
             default_workspace: resolve_default_agent_workspace(),
             approval: Arc::new(mlx_agent_core::approval::DefaultApprovalService::new()),
-            event_bus: Arc::new(mlx_agent_core::EventBus::default()),
+            event_bus: Arc::new(mlx_agent_core::EventBus::new(2048)),
             audit: Arc::new(mlx_agent_core::AuditLog::new(
                 std::env::temp_dir().join("mlx-pilot-audit"),
             )),
             memory: memory.clone(),
-            budget_tracker: Arc::new(tokio::sync::RwLock::new(BTreeMap::new())),
+            budget_tracker,
         },
         session_store: Arc::new(
             mlx_agent_core::SessionStore::new(
@@ -586,6 +593,8 @@ pub async fn run() -> anyhow::Result<()> {
             .expect("Failed to initialize compare store"),
         ),
         jobs: Arc::new(jobs::JobRegistry::new(4)),
+        orchestration,
+        task_dispatcher: Arc::new(jobs::ActionDispatcher::new()),
         flows: flows::FlowService::new(
             AppConfig::get_settings_path()
                 .parent()
@@ -600,12 +609,16 @@ pub async fn run() -> anyhow::Result<()> {
         startup,
     };
 
-    // Initialize scheduler tables and start the background scheduler.
     uploads::schedule_cleanup(state.state_db_path.clone());
-    jobs::ensure_scheduler_tables(&state.state_db_path)
-        .await
-        .expect("Failed to create scheduler tables");
-    let scheduler = jobs::Scheduler::new(state.state_db_path.clone(), state.jobs.clone());
+    state
+        .orchestration
+        .start_consumer(&state.agent_state.event_bus);
+    let scheduler = jobs::Scheduler::new(
+        state.state_db_path.clone(),
+        state.jobs.clone(),
+        state.task_dispatcher.clone(),
+        Arc::new(jobs::RealClock),
+    );
     let scheduler_shutdown = tokio_util::sync::CancellationToken::new();
     scheduler.start(scheduler_shutdown);
 
@@ -889,6 +902,48 @@ pub async fn run() -> anyhow::Result<()> {
         )
         .route("/compare/{id}/vote", post(wave1::compare_vote))
         .route("/compare/{id}/synthesize", post(wave1::compare_synthesize))
+        .route(
+            "/agent/orchestration",
+            get(orchestration::orchestration_list),
+        )
+        .route(
+            "/agent/orchestration/metrics",
+            get(orchestration::orchestration_metrics),
+        )
+        .route(
+            "/agent/orchestration/{run_id}",
+            get(orchestration::orchestration_snapshot),
+        )
+        .route(
+            "/agent/orchestration/{run_id}/stream",
+            get(orchestration::orchestration_stream),
+        )
+        .route(
+            "/agent/orchestration/{run_id}/cancel",
+            post(orchestration::orchestration_cancel),
+        )
+        .route(
+            "/api/notes",
+            get(notes_tasks::notes_list).post(notes_tasks::notes_create),
+        )
+        .route(
+            "/api/notes/{note_id}",
+            axum::routing::put(notes_tasks::notes_update).delete(notes_tasks::notes_delete),
+        )
+        .route("/api/tasks/{task_id}/pause", post(notes_tasks::task_pause))
+        .route(
+            "/api/tasks/{task_id}/resume",
+            post(notes_tasks::task_resume),
+        )
+        .route(
+            "/api/tasks/{task_id}/run-now",
+            post(notes_tasks::task_run_now),
+        )
+        .route(
+            "/api/tasks/{task_id}/history",
+            get(notes_tasks::task_history),
+        )
+        .route("/api/toast/stream", get(notes_tasks::toast_stream))
         // ── Jobs / Scheduler ──
         .route("/jobs", get(jobs::job_list))
         .route("/jobs/test", post(jobs::job_test))
