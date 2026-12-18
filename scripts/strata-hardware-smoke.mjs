@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const defaultPrompt = "In one short paragraph, explain why local inference tools measure prompt processing and answer generation separately.";
-const metricsKeys = ["prompt_tokens", "completion_tokens", "total_tokens", "prompt_tps", "generation_tps", "peak_memory_gb", "latency_ms", "decode_duration_ms", "prefill_duration_ms", "draft_tokens", "accepted_draft_tokens"];
+const metricsKeys = ["prompt_tokens", "cached_prompt_tokens", "completion_tokens", "total_tokens", "prompt_tps", "generation_tps", "peak_memory_gb", "latency_ms", "decode_duration_ms", "prefill_duration_ms", "draft_tokens", "accepted_draft_tokens"];
 
 function positiveInteger(value, name) {
   const number = Number(value);

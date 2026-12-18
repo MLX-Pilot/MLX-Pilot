@@ -20,8 +20,25 @@ class HeadlessPopen(OriginalPopen):
         OriginalPopen.__init__(*bound.args, **bound.kwargs)
 
 
-subprocess.Popen = HeadlessPopen
+if sys.platform == "win32":
+    subprocess.Popen = HeadlessPopen
 sys.argv = sys.argv[1:]
 script = os.path.abspath(sys.argv[0])
 sys.path.insert(0, os.path.dirname(script))
+
+if os.path.basename(script) == "setup.py":
+    from dataclasses import replace
+    from strata_control import feed
+
+    # Verify the cached feed locally, then resolve relative engine URLs against its pinned release.
+    fetch = feed.fetch
+
+    def pinned_feed(source, *args, **kwargs):
+        verified = fetch(source, *args, **kwargs)
+        if source == os.environ["STRATA_UPDATE_FEED"]:
+            return replace(verified, source=os.environ["MLX_STRATA_FEED_URL"])
+        return verified
+
+    feed.fetch = pinned_feed
+
 runpy.run_path(script, run_name="__main__")

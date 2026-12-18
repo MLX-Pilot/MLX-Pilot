@@ -344,7 +344,9 @@ impl InferenceTiming {
         self.reasoning_tokens =
             count("/usage/completion_tokens_details/reasoning_tokens").or(self.reasoning_tokens);
         self.model_load_duration_ms = ns_to_ms("/load_duration").or(self.model_load_duration_ms);
-        self.cached_prompt_tokens = count("/timings/cache_n").or(self.cached_prompt_tokens);
+        self.cached_prompt_tokens = count("/timings/cache_n")
+            .or_else(|| count("/usage/prompt_tokens_details/cached_tokens"))
+            .or(self.cached_prompt_tokens);
         self.draft_tokens = count("/timings/draft_n").or(self.draft_tokens);
         self.accepted_draft_tokens =
             count("/timings/draft_n_accepted").or(self.accepted_draft_tokens);

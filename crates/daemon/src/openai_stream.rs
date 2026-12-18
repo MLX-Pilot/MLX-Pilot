@@ -208,7 +208,7 @@ mod tests {
             .unwrap();
         assert_eq!(first.event, "thinking_delta");
         assert_eq!(first.delta.as_deref(), Some("\u{e9}"));
-        input.send(Ok(Bytes::from_static(b"data: {\"choices\":[\ndata: {\"delta\":{\"content\":\"abc\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"completion_tokens\":4},\"timings\":{\"predicted_per_second\":20}}\n\ndata: [DONE]\n\ndata: [DONE]\n\n"))).await.unwrap();
+        input.send(Ok(Bytes::from_static(b"data: {\"choices\":[\ndata: {\"delta\":{\"content\":\"abc\"},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"completion_tokens\":4,\"prompt_tokens_details\":{\"cached_tokens\":18}},\"timings\":{\"predicted_per_second\":20}}\n\ndata: [DONE]\n\ndata: [DONE]\n\n"))).await.unwrap();
         let answer = events.recv().await.unwrap();
         assert_eq!(answer.event, "answer_delta");
         assert_eq!(answer.delta.as_deref(), Some("abc"));
@@ -219,6 +219,7 @@ mod tests {
         assert_eq!(done.total_tokens, None);
         assert_eq!(done.prompt_tokens, None);
         assert_eq!(done.timings.generation_tps, Some(20.0));
+        assert_eq!(done.timings.cached_prompt_tokens, Some(18));
         assert!(
             done.timings.time_to_first_answer_ms.unwrap()
                 >= done.timings.time_to_first_token_ms.unwrap()

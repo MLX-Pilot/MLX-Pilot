@@ -60,18 +60,25 @@ fn file_stamp(metadata: &Metadata) -> Option<(u64, SystemTime)> {
     Some((metadata.len(), metadata.modified().ok()?))
 }
 
-pub(super) fn is_sidecar(path: &Path) -> bool {
+pub fn is_sidecar(path: &Path) -> bool {
     let name = path
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    ["mmproj", "mtp-", "dspark", "imatrix", "qwen4-35b-a3b-ple-"]
+    let Some(stem) = name.strip_suffix(".gguf") else {
+        return false;
+    };
+    ["mmproj", "mtp-", "dspark", "imatrix"]
         .iter()
-        .any(|prefix| name.starts_with(prefix))
-        || name
-            .strip_suffix(".gguf")
-            .is_some_and(|stem| stem.ends_with("-mmproj"))
+        .any(|prefix| stem.starts_with(prefix))
+        || stem.ends_with("-mmproj")
+        || stem.strip_prefix("qwen4-35b-a3b-").is_some_and(|part| {
+            part.starts_with("ple-")
+                || part.starts_with("ngram-")
+                || ((part.starts_with("gsq-rco-") || part.starts_with("ud-"))
+                    && part.ends_with("-00002-of-00002"))
+        })
 }
 
 pub(super) fn is_vision_projector(path: &Path) -> bool {

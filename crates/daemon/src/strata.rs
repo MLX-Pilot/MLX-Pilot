@@ -104,17 +104,15 @@ impl StrataProvider {
     fn artifact(&self, model_id: &str) -> Result<PathBuf, ProviderError> {
         let id = artifact_id(model_id);
         let relative = Path::new(id);
-        if relative.file_name().is_some_and(|name| {
-            [
-                "Qwen4-35B-A3B-MTP.strata",
-                "Qwen4-35B-A3B-Vision.strata",
-                "Qwen4-35B-A3B-PLE-Q4.gguf",
-                "Qwen4-35B-A3B-PLE-Q8_0.gguf",
-            ]
-            .iter()
-            .any(|sidecar| name.eq_ignore_ascii_case(sidecar))
-        }) {
-            return Err(invalid("Qwen4 sidecars are not standalone models"));
+        let sidecar = |path: &Path| {
+            llamacpp_provider::is_gguf_sidecar(path)
+                || path.file_name().is_some_and(|name| {
+                    name.eq_ignore_ascii_case("Qwen4-35B-A3B-MTP.strata")
+                        || name.eq_ignore_ascii_case("Qwen4-35B-A3B-Vision.strata")
+                })
+        };
+        if sidecar(relative) {
+            return Err(invalid("Sidecars are not standalone models"));
         }
         if relative.as_os_str().is_empty()
             || id.contains(':')
@@ -139,7 +137,7 @@ impl StrataProvider {
                 directory.canonicalize(),
                 directory.join(relative).canonicalize(),
             ) {
-                if file.starts_with(&root) && file.is_file() {
+                if file.starts_with(&root) && file.is_file() && !sidecar(&file) {
                     return Ok(file);
                 }
             }
@@ -559,7 +557,7 @@ async fn choices(provider: &StrataProvider, id: &str) -> ModelBackends {
         .cloned()
         .unwrap_or_else(|| "auto".into());
     let (state, reason) = match provider.artifact(id) {
-        Ok(file) => match provider.runtime.plan(&file).await {
+        Ok(file) => match provider.runtime.plan(&file, false).await {
             Ok(plan) => classify_plan(&plan),
             Err(error) => (Compatibility::BackendUnavailable, error.to_string()),
         },
@@ -813,15 +811,28 @@ mod tests {
             StrataProvider::new(dir.into(), models.clone(), dir.join("downloads")).unwrap();
         let model = "Qwen4-35B-A3B-Compact.strata";
         std::fs::write(models.join(model), "model").unwrap();
+        let first = "Qwen4-35B-A3B-GSQ-RCO-Q3_K_XXS-00001-of-00002.gguf";
+        std::fs::write(models.join(first), "model").unwrap();
+        assert!(provider.artifact(first).is_ok());
         for name in [
             "Qwen4-35B-A3B-MTP.strata",
             "Qwen4-35B-A3B-Vision.strata",
             "Qwen4-35B-A3B-PLE-Q4.gguf",
             "Qwen4-35B-A3B-PLE-Q8_0.gguf",
+            "Qwen4-35B-A3B-ngram-BF16.gguf",
+            "Qwen4-35B-A3B-ngram-Q8_0.gguf",
+            "Qwen4-35B-A3B-GSQ-RCO-Q3_K_XXS-00002-of-00002.gguf",
+            "Qwen4-35B-A3B-UD-Q6_K_XL-00002-of-00002.gguf",
+            "mmproj-Qwen4-35B-A3B-BF16.gguf",
+            "mmproj-BF16.gguf",
         ] {
             std::fs::write(models.join(name), "sidecar").unwrap();
             assert!(provider.artifact(name).is_err());
         }
+        assert_eq!(
+            llamacpp_provider::discover_model_files(&models, "gguf").unwrap(),
+            [models.join(first)]
+        );
         let catalog = provider.local_entries().await;
         assert_eq!(catalog.len(), 1);
         assert_eq!(catalog[0].id, format!("strata::{model}"));

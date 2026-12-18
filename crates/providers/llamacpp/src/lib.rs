@@ -19,6 +19,7 @@ use tracing::{debug, info, warn};
 
 mod metadata;
 mod provision;
+pub use metadata::is_sidecar as is_gguf_sidecar;
 use provision::EngineVariant;
 
 const DEFAULT_BASE_URL: &str = "http://127.0.0.1:11439";

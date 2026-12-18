@@ -15,19 +15,18 @@ use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
+mod kquant;
 mod release;
 mod strata_drafting;
 use strata_drafting::Decision;
 pub(crate) use strata_drafting::Drafting;
 
-const RELEASE: &str = "v0.2.29";
+const RELEASE: &str = "v0.2.32";
 const READY_TIMEOUT: Duration = Duration::from_secs(300);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(7200);
 const DEFAULT_CONTEXT: u32 = 4096;
 const STRATA_PARALLEL: u32 = 1;
 const MAX_REASONING_TEMPLATE: u64 = 256 * 1024;
-const COMPACT_SECTION_ZERO: &str =
-    "aec303b56a9ea64d004f1477b5e7cc375a9da188e30e49c31752ccbb1f09195f";
 
 #[derive(Clone)]
 pub(crate) struct StrataRuntime {
@@ -154,7 +153,7 @@ impl LaunchProfile {
                 .and_then(|pair| pair[1].as_str())
         };
         let configured_kv = match arg("--kv") {
-            // Control v0.2.29 omits --kv for Metal, whose only Qwen4 format is int8.
+            // Control can omit --kv for Metal, whose Qwen4 format is int8.
             None if selection.family == "qwen4-35b-a3b" && profile["backend"] == "metal" => {
                 Some("int8")
             }
@@ -169,6 +168,8 @@ impl LaunchProfile {
             match arg("--ple-gguf").and_then(|path| path.rsplit(['\\', '/']).next()) {
                 Some("Qwen4-35B-A3B-PLE-Q4.gguf") => Some("q4"),
                 Some("Qwen4-35B-A3B-PLE-Q8_0.gguf") => Some("q8"),
+                _ if profile["qwen4_ple"] == "bf16" => Some("bf16"),
+                _ if profile["qwen4_ple"] == "default" => Some("default"),
                 _ => None,
             };
         let configured_drafting = match profile["drafting"].as_str() {
@@ -375,10 +376,13 @@ impl StrataRuntime {
         Ok(self.status().await)
     }
 
-    pub(crate) async fn plan(&self, model: &Path) -> Result<Value, ProviderError> {
+    pub(crate) async fn plan(&self, model: &Path, verify: bool) -> Result<Value, ProviderError> {
         let model = model
             .canonicalize()
             .map_err(io_error("Resolve Strata model path"))?;
+        if let Some(variant) = kquant::variant(&model) {
+            return kquant::scan(self, &model, variant, verify).await;
+        }
         let output = self
             .command("strata.py", &self.root)?
             .args(["models", "import"])
@@ -394,6 +398,10 @@ impl StrataRuntime {
 
     pub(crate) fn vision_install_info(&self, model: &Path) -> Option<(u64, Option<u64>)> {
         release::control_asset()?;
+        if kquant::variant(model).is_some() {
+            kquant::projector(model.parent()?)?;
+            return Some((0, None));
+        }
         qwen4_native_pack(model)?;
         let managed = self.root.join("data/models/qwen4-35b-a3b");
         let bytes = if model
@@ -478,7 +486,7 @@ impl StrataRuntime {
                 ));
             }
             self.install_control(&token).await?;
-            if vision {
+            if vision && kquant::variant(&model).is_none() {
                 self.state.lock().await.phase = Some(Phase::Installing);
                 tokio::select! {
                     _ = token.cancelled() => return Err(cancelled()),
@@ -628,11 +636,10 @@ impl StrataRuntime {
         let control = self.control();
         let mut command = Command::new(release::python_path(&control));
         command.args(["-E", "-s", "-u"]);
-        #[cfg(windows)]
         command.args([
             "-P",
             "-c",
-            include_str!("strata_runtime/windows_no_console.py"),
+            include_str!("strata_runtime/control_launcher.py"),
         ]);
         command
             .arg(control.join(script))
@@ -642,14 +649,18 @@ impl StrataRuntime {
             .env("STRATA_INSTALL_DIR", profile_dir)
             .env("STRATA_HOME", &self.root)
             .env("STRATA_DATA_DIR", self.root.join("data"))
-            .env("STRATA_COMPONENTS_DIR", self.root.join("components"))
+            // Control hides new K-quants during scan if it sees a pre-0.1.81 engine.
+            .env(
+                "STRATA_COMPONENTS_DIR",
+                self.root.join(format!("components-{RELEASE}")),
+            )
             .env("STRATA_PROFILE_DIR", self.root.join("profiles"))
             .env("STRATA_RUNTIME_DIR", self.root.join("run"))
             .env("STRATA_STATE_DIR", self.root.join("state"))
             .env("STRATA_CONNECTION_DIR", self.root.join("connections"))
             .env("STRATA_CONTROL_INSTALL", "1")
             .env("STRATA_NEED_ENGINE", "1")
-            .env("STRATA_UPDATE_FEED", self.root.join("feed"))
+            .env("STRATA_UPDATE_FEED", release::feed_dir(&self.root))
             .env("HOME", &self.root)
             .env("USERPROFILE", &self.root)
             .env("APPDATA", self.root.join("config"))
@@ -678,6 +689,9 @@ impl StrataRuntime {
                 command.env(key, value);
             }
         }
+        if strata_drafting::pcie_fast_link() {
+            command.env("STRATA_PCIE_FAST_LINK", "1");
+        }
         #[cfg(windows)]
         command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         Ok(command)
@@ -693,7 +707,7 @@ impl StrataRuntime {
     ) -> Result<OwnedServer, ProviderError> {
         let plan = tokio::select! {
             _ = token.cancelled() => return Err(cancelled()),
-            result = self.plan(&model) => result?,
+            result = self.plan(&model, true) => result?,
         };
         let selection = ImportModel::parse(&plan)?;
         let qwen4 = selection.family == "qwen4-35b-a3b";
@@ -990,6 +1004,7 @@ impl StrataRuntime {
         let stderr = dir.join("prepare.stderr.log");
         let mut command = self.command("setup.py", dir)?;
         command
+            .env("MLX_STRATA_FEED_URL", release::feed_url())
             .args([
                 "--yes",
                 "--no-start",
@@ -1008,14 +1023,17 @@ impl StrataRuntime {
             .arg("--data-dir")
             .arg(self.root.join("data"))
             .arg("--gguf-dir")
-            .arg(&selection.source)
+            .arg(engine_path(&selection.source))
             .arg("--feed")
-            .arg(self.root.join("feed"))
+            .arg(release::feed_dir(&self.root))
             .stdout(logfile(&log)?)
             .stderr(logfile(&stderr)?);
         if selection.custom {
             // A fixed label in a per-model folder cannot alter any other model's configuration.
             command.args(["--custom-label", "MLX Pilot"]);
+        }
+        if let Some(files) = &selection.kquant {
+            files.configure(&mut command, vision)?;
         }
         command.args(selection.qwen4_setup_args(drafting));
         let mut child = command
@@ -1092,6 +1110,21 @@ pub(crate) async fn confirmed_visual_input(
     Ok(metrics.pointer("/engine/images").and_then(Value::as_u64) == Some(1))
 }
 
+fn engine_path(path: &Path) -> &Path {
+    // The main engine appends "/index.txt", which Windows rejects on verbatim paths.
+    #[cfg(windows)]
+    if let Some(plain) = path
+        .to_str()
+        .and_then(|s| s.strip_prefix(r"\\?\"))
+        .map(Path::new)
+    {
+        if plain.is_absolute() && plain.canonicalize().is_ok_and(|resolved| resolved == path) {
+            return plain;
+        }
+    }
+    path
+}
+
 fn confined_file(root: &Path, file: &Path) -> Option<PathBuf> {
     let root = root.canonicalize().ok()?;
     let file = file.canonicalize().ok()?;
@@ -1104,33 +1137,61 @@ fn qwen4_native_pack(path: &Path) -> Option<&'static str> {
     }
     let mut file = std::fs::File::open(path).ok()?;
     let size = file.metadata().ok()?.len();
+    let (pack, manifest_sha256) = qwen4_manifest(size)?;
     let mut header = [0; 0x30];
     file.read_exact(&mut header).ok()?;
     if !header.starts_with(b"STRATA\0\x01") {
         return None;
     }
-    let name = path.file_stem()?;
+    let offset = u64::from_le_bytes(header[0x20..0x28].try_into().ok()?);
+    let length = u64::from_le_bytes(header[0x28..0x30].try_into().ok()?);
+    if length != 16_384 || offset != size - length {
+        return None;
+    }
+    file.seek(SeekFrom::Start(offset)).ok()?;
+    let mut section = [0; 16_384];
+    file.read_exact(&mut section).ok()?;
+    (format!("{:x}", Sha256::digest(section)) == manifest_sha256).then_some(pack)
+}
+
+// Control installs v2 and v3 under the same names. Pin the 16 KiB section zero of each pack.
+fn qwen4_manifest(size: u64) -> Option<(&'static str, &'static str)> {
     match size {
-        11_489_329_152 => {
-            // The Compact manifest identifies the installed pack even after a file rename.
-            let offset = u64::from_le_bytes(header[0x20..0x28].try_into().ok()?);
-            let length = u64::from_le_bytes(header[0x28..0x30].try_into().ok()?);
-            if length != 16_384 || offset != size - length {
-                return None;
-            }
-            file.seek(SeekFrom::Start(offset)).ok()?;
-            let mut section = [0; 16_384];
-            file.read_exact(&mut section).ok()?;
-            (format!("{:x}", Sha256::digest(section)) == COMPACT_SECTION_ZERO)
-                .then_some("qwen4-35b-a3b-compact")
-        }
-        22_636_199_936 if name.eq_ignore_ascii_case("qwen4-35b-a3b-balanced") => {
-            Some("qwen4-35b-a3b-balanced")
-        }
-        28_078_309_376 if name.eq_ignore_ascii_case("qwen4-35b-a3b-ultra") => {
-            Some("qwen4-35b-a3b-ultra")
-        }
+        11_489_329_152 => Some((
+            "qwen4-35b-a3b-compact",
+            "aec303b56a9ea64d004f1477b5e7cc375a9da188e30e49c31752ccbb1f09195f",
+        )),
+        15_262_613_504 => Some((
+            "qwen4-35b-a3b-compact",
+            "f2735dba0b018718148bebfa15b45c4a5704297e97a9eb14e495dcef9f2a9d6d",
+        )),
+        22_636_199_936 => Some((
+            "qwen4-35b-a3b-balanced",
+            "7bd3afe15bb34dd6caf7a586d622920f65267885c683034e9ba27708e1a56df0",
+        )),
+        24_869_666_816 => Some((
+            "qwen4-35b-a3b-balanced",
+            "4b91303ca2e1c3ede57d992f5d3277dfc5fb1eed1733a063676048bd0333fcf4",
+        )),
+        28_078_309_376 => Some((
+            "qwen4-35b-a3b-ultra",
+            "e3eed7a38a482fd58aab46c7f426f64ad7ab86093815a612c23a48e936067e18",
+        )),
         _ => None,
+    }
+}
+
+#[test]
+fn qwen4_native_generations_share_the_profile_but_not_the_manifest() {
+    for (tier, v2, v3) in [
+        ("qwen4-35b-a3b-compact", 11_489_329_152, 15_262_613_504),
+        ("qwen4-35b-a3b-balanced", 22_636_199_936, 24_869_666_816),
+    ] {
+        let (old_pack, old_manifest) = qwen4_manifest(v2).unwrap();
+        let (new_pack, new_manifest) = qwen4_manifest(v3).unwrap();
+        assert_eq!((old_pack, new_pack), (tier, tier));
+        assert_ne!(old_manifest, new_manifest);
+        assert!(qwen4_manifest(v3 - 1).is_none());
     }
 }
 
@@ -1139,6 +1200,7 @@ struct ImportModel {
     variant: String,
     source: PathBuf,
     custom: bool,
+    kquant: Option<kquant::Files>,
 }
 
 impl ImportModel {
@@ -1153,7 +1215,7 @@ impl ImportModel {
         } else {
             self.source.parent().unwrap_or(self.source.as_path())
         };
-        if model_dir.join("Qwen4-35B-A3B-PLE-Q4.gguf").is_file() {
+        if self.kquant.is_none() && model_dir.join("Qwen4-35B-A3B-PLE-Q4.gguf").is_file() {
             args.extend(["--ple", "q4"]);
         }
         args
@@ -1189,6 +1251,11 @@ impl ImportModel {
         Ok(Self {
             family: selection_token(&candidate["family"])?,
             variant: selection_token(&candidate["model"])?,
+            kquant: plan
+                .get("kquant")
+                .map(|files| serde_json::from_value(files.clone()))
+                .transpose()
+                .map_err(|_| unavailable("Invalid Qwen4 GGUF file selection"))?,
             source: source
                 .as_str()
                 .map(PathBuf::from)
@@ -1468,6 +1535,20 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
+    fn engine_can_append_a_forward_slash_to_the_validated_pack_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("index.txt");
+        std::fs::write(&file, []).unwrap();
+        let canonical = dir.path().canonicalize().unwrap();
+        let joined = format!("{}/index.txt", engine_path(&canonical).display());
+        assert_eq!(
+            Path::new(&joined).canonicalize().unwrap(),
+            file.canonicalize().unwrap()
+        );
+    }
+
+    #[test]
     fn upstream_candidate_selects_the_existing_native_pack() {
         let source = std::path::absolute("existing/weights.strata").unwrap();
         let plan = json!({
@@ -1494,6 +1575,7 @@ mod tests {
             variant: "Compact".into(),
             source: dir.path().join("fixture.strata"),
             custom: false,
+            kquant: None,
         };
         assert_eq!(model.qwen4_setup_args(Drafting::Auto), ["--mtp", "auto"]);
         std::fs::write(dir.path().join("Qwen4-35B-A3B-PLE-Q4.gguf"), []).unwrap();
@@ -1541,6 +1623,7 @@ mod tests {
             variant: "Compact".into(),
             source: PathBuf::new(),
             custom: false,
+            kquant: None,
         };
         let cfg = json!({
             "exe":"component:strata-q4-lite/strata-q4-lite",
@@ -1589,6 +1672,7 @@ mod tests {
             variant: "Compact".into(),
             source: PathBuf::new(),
             custom: false,
+            kquant: None,
         };
         let profile = json!({
             "args": ["--ple-gguf", "C:\\private\\Qwen4-35B-A3B-PLE-Q4.gguf", "--kv", "int8"],

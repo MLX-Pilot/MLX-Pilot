@@ -35,8 +35,7 @@ impl Drafting {
         if self == Self::Auto {
             return;
         }
-        // Control strips the MTP flags itself for DFlash2. Setting mtp=false
-        // would disable BOTH drafters in v0.2.29's qwen4_kind.draft_layer_off.
+        // Control strips the MTP flags for DFlash2. Setting mtp=false disables both drafters.
         cfg["drafting"] = json!(self);
         cfg["mtp"] = json!(self != Self::Off);
         cfg["qwen4_mtp_mode"] = json!(self.mtp_arg());
@@ -215,7 +214,7 @@ fn choose(
     }
     if decision.mode == Drafting::Dflash2 && !dflash {
         return Err(
-            "DFlash2 requires one compatible NVIDIA GPU and a local Qwen4 DFlash2 pack".into(),
+            "DFlash2 requires one compatible NVIDIA or Intel Arc GPU and a local Qwen4 DFlash2 pack".into(),
         );
     }
     Ok(decision)
@@ -321,6 +320,10 @@ async fn driver_version(h: &HardwareProfile) -> Option<String> {
     (out.status.success() && !version.is_empty()).then_some(version)
 }
 
+pub(super) fn pcie_fast_link() -> bool {
+    std::env::var("STRATA_PCIE_FAST_LINK").as_deref() == Ok("1")
+}
+
 fn fingerprint(
     h: &HardwareProfile,
     driver: &str,
@@ -328,6 +331,7 @@ fn fingerprint(
     launch: &LaunchProfile,
     cfg: &Value,
     packs: &[Value],
+    fast_link: bool,
 ) -> Option<String> {
     if h.gpus.is_empty() || h.is_cpu_only || launch.configured_kv.is_none() {
         return None;
@@ -355,6 +359,9 @@ fn fingerprint(
         "parallel":launch.parallel, "vision":launch.configured_vision, "kv":launch.configured_kv,
         "ple":launch.configured_ple, "loop":launch.configured_loop
     });
+    if fast_link {
+        identity["pcie_fast_link"] = json!(true);
+    }
     if launch.configured_vision {
         let args = cfg["args"].as_array()?;
         let sidecar = cfg
@@ -381,15 +388,26 @@ pub(super) async fn decide(
     cfg: &Value,
     requested: Drafting,
 ) -> Result<Decision, String> {
-    let hardware = mlx_hardware_fit::detect_system(true).await.ok();
     let packs = pack_stamps(root, cfg);
+    if cfg["backend"] == "sycl" {
+        // Control detects Arc. hardware-fit cannot identify its driver for the benchmark cache.
+        let single_gpu = match &cfg["gpu"] {
+            Value::Null => true,
+            Value::Array(ids) => ids.len() == 1 && ids[0].is_u64(),
+            index => index.is_u64(),
+        };
+        let dflash =
+            single_gpu && launch.parallel == 1 && !launch.configured_loop && !packs.is_empty();
+        return choose(root, requested, None, dflash, cfg);
+    }
+    let hardware = mlx_hardware_fit::detect_system(true).await.ok();
     let dflash = !packs.is_empty()
         && cfg["backend"].as_str().unwrap_or("cuda") == "cuda"
         && hardware.as_ref().is_some_and(can_try_dflash);
     let key = if let Some(h) = hardware {
-        driver_version(&h)
-            .await
-            .and_then(|driver| fingerprint(&h, &driver, model, launch, cfg, &packs))
+        driver_version(&h).await.and_then(|driver| {
+            fingerprint(&h, &driver, model, launch, cfg, &packs, pcie_fast_link())
+        })
     } else {
         None
     };
@@ -437,6 +455,7 @@ mod tests {
                 p,
                 &json!({"exe":"component:strata-q4-lite"}),
                 &[],
+                false,
             )
             .unwrap()
         };
@@ -486,7 +505,12 @@ mod tests {
             configured_vision: true,
             ..launch()
         };
-        let key = |profile: &LaunchProfile| fingerprint(&gpu(), "621", &model, profile, &cfg, &[]);
+        let key =
+            |profile: &LaunchProfile| fingerprint(&gpu(), "621", &model, profile, &cfg, &[], false);
+        assert_ne!(
+            key(&visual),
+            fingerprint(&gpu(), "621", &model, &visual, &cfg, &[], true)
+        );
         assert_ne!(key(&launch()), key(&visual));
         let original = key(&visual).unwrap();
         fs::write(&sidecar, "replacement").unwrap();
@@ -643,6 +667,41 @@ mod tests {
         assert_eq!(cfg["qwen4_mtp_mode"], "off");
         Drafting::Mtp.configure(&mut cfg);
         assert_eq!(cfg["qwen4_mtp_mode"], "on");
+    }
+
+    #[tokio::test]
+    async fn arc_dflash_requires_a_local_pack_and_one_gpu_and_leaves_auto_to_control() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let model = root.join("Qwen4-35B-A3B-GSQ-RCO-Q3_K_XL-00001-of-00002.gguf");
+        let mut launch = launch();
+        launch.variant = "GSQ-RCO-Q3_K_XL".into();
+        let mut cfg = json!({"backend":"sycl", "drafting":"off", "args":["--native", model]});
+        assert!(decide(root, &model, &launch, &cfg, Drafting::Dflash2)
+            .await
+            .is_err());
+        let folder = root.join("data/dflash2");
+        fs::create_dir_all(&folder).unwrap();
+        fs::File::create(folder.join("qwen4-35b-a3b-dflash2.q4_0.pack"))
+            .unwrap()
+            .set_len(405419008)
+            .unwrap();
+        let auto = decide(root, &model, &launch, &cfg, Drafting::Auto)
+            .await
+            .unwrap();
+        assert!(auto.dflash2_candidate);
+        assert_eq!(auto.mode, Drafting::Auto);
+        assert_eq!(auto.source, "upstream_auto");
+        assert!(auto.fingerprint.is_none());
+        cfg["gpu"] = json!(0);
+        let manual = decide(root, &model, &launch, &cfg, Drafting::Dflash2)
+            .await
+            .unwrap();
+        assert_eq!(manual.mode, Drafting::Dflash2);
+        cfg["gpu"] = json!([0, 1]);
+        assert!(decide(root, &model, &launch, &cfg, Drafting::Dflash2)
+            .await
+            .is_err());
     }
 
     #[tokio::test]
