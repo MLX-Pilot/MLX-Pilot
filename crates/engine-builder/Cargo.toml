@@ -22,6 +22,7 @@ mlx-ollama-core = { path = "../core" }
 windows = { version = "0.57", features = ["Win32_System_LibraryLoader", "Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_System_ProcessStatus"] }
 
 [dev-dependencies]
+chrono.workspace = true
 tempfile = "3.25.0"
 
 [build-dependencies]
