@@ -16,7 +16,7 @@ pub(crate) enum Drafting {
 }
 
 impl Drafting {
-    pub(super) fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Auto => "auto",
             Self::Off => "off",
@@ -79,11 +79,14 @@ impl Decision {
             )
         });
         // Manual settings apply to the entire start, but a benchmark only fits one memory layout.
-        if matches!(self.source, "benchmark" | "upstream_auto") {
+        if matches!(
+            self.source,
+            "benchmark" | "desktop_benchmark" | "upstream_auto"
+        ) {
             return choose(
                 root,
                 Drafting::Auto,
-                self.fingerprint,
+                self.fingerprint.map(|key| (key, None)),
                 self.dflash2_candidate,
                 cfg,
             );
@@ -92,7 +95,7 @@ impl Decision {
     }
 
     pub(super) fn verify(&self, requested: u32, actual: Option<u32>) -> Result<(), String> {
-        if self.source == "benchmark" && actual != Some(requested) {
+        if matches!(self.source, "benchmark" | "desktop_benchmark") && actual != Some(requested) {
             return Err("Strata changed the benchmark context. Remove the stale cache entry or choose a mode manually.".into());
         }
         if self.mode != Drafting::Auto && self.effective != Some(self.mode) {
@@ -130,7 +133,7 @@ struct Cache {
     entries: std::collections::BTreeMap<String, Drafting>,
 }
 
-fn read_mode(path: &Path, key: &str) -> Result<Option<Drafting>, String> {
+fn read_mode(path: &Path, key: &str, legacy: Option<&str>) -> Result<Option<Drafting>, String> {
     let invalid = || format!("Invalid Strata settings in {}", path.display());
     match std::fs::metadata(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -142,7 +145,11 @@ fn read_mode(path: &Path, key: &str) -> Result<Option<Drafting>, String> {
     if cache.schema != 1 {
         return Err(invalid());
     }
-    Ok(cache.entries.get(key).copied())
+    Ok(cache
+        .entries
+        .get(key)
+        .or_else(|| cache.entries.get(legacy?))
+        .copied())
 }
 
 pub(super) fn custom_args(cfg: &Value) -> bool {
@@ -155,7 +162,7 @@ pub(super) fn custom_args(cfg: &Value) -> bool {
     }
 }
 
-pub(super) fn manual_profile(cfg: &Value) -> bool {
+pub(crate) fn manual_profile(cfg: &Value) -> bool {
     // setup.py writes drafting=off even when qwen4_mtp_mode=auto.
     custom_args(cfg)
         || cfg["mtp"].is_boolean()
@@ -184,10 +191,11 @@ pub(super) fn restore_preferences(saved: &Value, cfg: &mut Value) {
 fn choose(
     root: &Path,
     requested: Drafting,
-    key: Option<String>,
+    keys: Option<(String, Option<String>)>,
     dflash: bool,
     cfg: &Value,
 ) -> Result<Decision, String> {
+    let (key, legacy) = keys.unzip();
     let mut decision = Decision {
         fingerprint: key,
         dflash2_candidate: dflash,
@@ -202,10 +210,17 @@ fn choose(
     } else if manual_profile(cfg) {
         decision.source = "profile";
     } else if let Some(key) = &decision.fingerprint {
-        if let Some(mode) = read_mode(&root.join("drafting-overrides.json"), key)? {
+        let overrides = root.join("drafting-overrides.json");
+        if let Some(mode) = read_mode(&overrides, key, legacy.flatten().as_deref())? {
             decision.mode = mode;
             decision.source = "manual_override";
-        } else if let Ok(Some(mode)) = read_mode(&root.join("drafting-benchmarks.json"), key) {
+        } else if let Some(mode) = crate::engines::calibrated(root, key)
+            .filter(|mode| *mode != Drafting::Dflash2 || dflash)
+        {
+            decision.mode = mode;
+            decision.source = "desktop_benchmark";
+        } else if let Ok(Some(mode)) = read_mode(&root.join("drafting-benchmarks.json"), key, None)
+        {
             if mode != Drafting::Auto && (mode != Drafting::Dflash2 || dflash) {
                 decision.mode = mode;
                 decision.source = "benchmark";
@@ -218,6 +233,51 @@ fn choose(
         );
     }
     Ok(decision)
+}
+
+// The suffix predictor can propose tokens even with drafting=off. Compare all arms
+// without it and keep that setting when the user explicitly applies the winner.
+pub(super) fn disable_lookup(cfg: &mut Value) -> Result<(), String> {
+    const FLAG: &str = "--suffix-draft";
+    let mut seen = false;
+    for field in ["args", "user_args"] {
+        if cfg[field].is_null() {
+            continue;
+        }
+        let args = cfg[field]
+            .as_array_mut()
+            .ok_or("Invalid Strata arguments")?;
+        for i in 0..args.len() {
+            if args[i]
+                .as_str()
+                .is_some_and(|s| s.starts_with("--suffix-draft="))
+            {
+                return Err("Ambiguous suffix drafting argument".into());
+            }
+            if args[i] == FLAG {
+                if seen
+                    || !args
+                        .get(i + 1)
+                        .and_then(Value::as_str)
+                        .is_some_and(|v| v.parse::<u32>().is_ok())
+                {
+                    return Err("Invalid suffix drafting argument".into());
+                }
+                args[i + 1] = json!("0");
+                seen = true;
+            }
+        }
+    }
+    if !seen {
+        if cfg["user_args"].is_null() {
+            cfg["user_args"] = json!([]);
+        }
+        cfg["user_args"]
+            .as_array_mut()
+            .ok_or("Invalid Strata arguments")?
+            .extend([json!(FLAG), json!("0")]);
+    }
+    Ok(())
 }
 
 fn file_stamp(path: &Path) -> Option<Value> {
@@ -332,7 +392,7 @@ fn fingerprint(
     cfg: &Value,
     packs: &[Value],
     fast_link: bool,
-) -> Option<String> {
+) -> Option<(String, Option<String>)> {
     if h.gpus.is_empty() || h.is_cpu_only || launch.configured_kv.is_none() {
         return None;
     }
@@ -362,6 +422,38 @@ fn fingerprint(
     if fast_link {
         identity["pcie_fast_link"] = json!(true);
     }
+    // --mtp disappears in the control arm. Locate the same prepared layer from
+    // --native in every arm so changing it also invalidates a saved choice.
+    if launch.variant == "GSQ-RCO-Q3_K" {
+        if let Some(trunk) = cfg["args"]
+            .as_array()
+            .and_then(|args| args.windows(2).find(|pair| pair[0] == "--native")?[1].as_str())
+            .map(Path::new)
+        {
+            let prepared = trunk.parent()?;
+            let catalog = model.parent()?;
+            let mtp = catalog.join("mtp-rt-blk40");
+            let mtp = if mtp.join("dense.bin").is_file() {
+                mtp
+            } else {
+                prepared.join("mtp-rt-blk40")
+            };
+            identity["prepared"] = json!([
+                file_stamp(trunk),
+                file_stamp(&mtp.join("dense.bin")),
+                file_stamp(&mtp.join("experts.bin")),
+                file_stamp(&prepared.join("mtp/mtp-q2_0.gguf")),
+                file_stamp(&prepared.join("mtp/mtp-source.txt")),
+                file_stamp(&prepared.join("Qwen4-35B-A3B-MTP.strata")),
+                file_stamp(
+                    &prepared
+                        .parent()?
+                        .parent()?
+                        .join("Qwen4-35B-A3B-MTP.strata")
+                )
+            ]);
+        }
+    }
     if launch.configured_vision {
         let args = cfg["args"].as_array()?;
         let sidecar = cfg
@@ -375,10 +467,25 @@ fn fingerprint(
         identity["vision_sidecar"] = file_stamp(Path::new(sidecar))?;
         identity["vision_pack_sha256"] = json!(super::release::QWEN4_VISION.sha256);
     }
-    Some(format!(
-        "{:x}",
-        Sha256::digest(identity.to_string().as_bytes())
-    ))
+    let digest = |id: &Value| format!("{:x}", Sha256::digest(id.to_string().as_bytes()));
+    let current = digest(&identity);
+    // Older manual overrides predate prepared-layer stamps and n-gram PLE recognition.
+    let prepared = identity.as_object_mut()?.remove("prepared").is_some();
+    let ple = cfg["args"]
+        .as_array()
+        .and_then(|args| args.windows(2).rfind(|p| p[0] == "--ple-gguf")?[1].as_str())
+        .and_then(|path| path.rsplit(['\\', '/']).next());
+    let ngram = matches!(
+        ple,
+        Some("Qwen4-35B-A3B-ngram-Q8_0.gguf" | "Qwen4-35B-A3B-ngram-BF16.gguf")
+    );
+    if ngram {
+        identity["ple"] = match cfg["qwen4_ple"].as_str() {
+            Some("bf16" | "default") => cfg["qwen4_ple"].clone(),
+            _ => Value::Null,
+        };
+    }
+    Some((current, (prepared || ngram).then(|| digest(&identity))))
 }
 
 pub(super) async fn decide(
@@ -418,6 +525,20 @@ pub(super) async fn decide(
 mod tests {
     use super::*;
     use std::fs;
+
+    #[test]
+    fn drafting_disables_prompt_lookup_once() {
+        let mut cfg = json!({"args":["--spec","2"]});
+        disable_lookup(&mut cfg).unwrap();
+        disable_lookup(&mut cfg).unwrap();
+        assert_eq!(cfg["user_args"], json!(["--suffix-draft", "0"]));
+        cfg["args"] = json!(["--suffix-draft", "3"]);
+        assert!(disable_lookup(&mut cfg).is_err());
+        cfg["user_args"] = Value::Null;
+        disable_lookup(&mut cfg).unwrap();
+        assert_eq!(cfg["args"][1], "0");
+        assert!(disable_lookup(&mut json!({"args":["--suffix-draft","--other"]})).is_err());
+    }
 
     fn gpu() -> HardwareProfile {
         serde_json::from_value(json!({
@@ -494,6 +615,73 @@ mod tests {
     }
 
     #[test]
+    fn off_and_mtp_share_identity_until_prepared_weights_change() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = dir.path().join("q3.gguf");
+        let trunk = dir.path().join("prepared/trunk.gguf");
+        let layer = trunk.parent().unwrap().join("mtp-rt-blk40");
+        fs::create_dir_all(&layer).unwrap();
+        fs::write(&model, "weights").unwrap();
+        fs::write(&trunk, "trunk").unwrap();
+        let launch = LaunchProfile {
+            variant: "GSQ-RCO-Q3_K".into(),
+            ..launch()
+        };
+        let key = |args: Value| {
+            fingerprint(
+                &gpu(),
+                "621",
+                &model,
+                &launch,
+                &json!({"args":args}),
+                &[],
+                false,
+            )
+            .unwrap()
+        };
+        let plain = key(json!(["--native", trunk]));
+        assert_eq!(plain, key(json!(["--native", trunk, "--mtp", layer])));
+        fs::write(layer.join("experts.bin"), "new").unwrap();
+        assert_ne!(plain, key(json!(["--native", trunk])));
+    }
+
+    #[test]
+    fn legacy_q3_key_is_only_used_for_manual_overrides() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let model = root.join("q3.gguf");
+        fs::write(&model, "weights").unwrap();
+        let profile = LaunchProfile {
+            variant: "GSQ-RCO-Q3_K".into(),
+            configured_ple: Some("q8"),
+            ..launch()
+        };
+        let old_profile = LaunchProfile {
+            configured_ple: Some("default"),
+            ..profile.clone()
+        };
+        let cfg = json!({"args":["--native", model, "--ple-gguf", "Qwen4-35B-A3B-ngram-Q8_0.gguf"], "qwen4_ple":"default"});
+        let keys = fingerprint(&gpu(), "621", &model, &profile, &cfg, &[], false).unwrap();
+        let old = fingerprint(&gpu(), "621", &model, &old_profile, &json!({}), &[], false)
+            .unwrap()
+            .0;
+        assert_ne!(keys.0, old);
+        assert_eq!(keys.1.as_ref(), Some(&old));
+        let select = || choose(root, Drafting::Auto, Some(keys.clone()), false, &cfg).unwrap();
+        let entry = json!({"schema":1,"entries":{(old.as_str()):"off"}});
+        fs::write(root.join("drafting-benchmarks.json"), entry.to_string()).unwrap();
+        assert_eq!(select().source, "upstream_auto");
+        let overrides = root.join("drafting-overrides.json");
+        fs::write(&overrides, entry.to_string()).unwrap();
+        assert_eq!(select().mode, Drafting::Off);
+        assert_eq!(select().fingerprint.as_ref(), Some(&keys.0));
+        let mut both = entry;
+        both["entries"][&keys.0] = json!("mtp");
+        fs::write(overrides, both.to_string()).unwrap();
+        assert_eq!(select().mode, Drafting::Mtp);
+    }
+
+    #[test]
     fn visual_sidecar_is_part_of_the_benchmark_identity() {
         let dir = tempfile::tempdir().unwrap();
         let model = dir.path().join("model.strata");
@@ -560,7 +748,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
         let select = |mode, key: &str, cfg: &Value| {
-            choose(root, mode, Some(key.into()), false, cfg).unwrap()
+            choose(root, mode, Some((key.into(), None)), false, cfg).unwrap()
         };
         let cfg = json!({"drafting":"off","qwen4_mtp_mode":"auto"});
         let auto = || select(Drafting::Auto, "k", &cfg);
@@ -612,8 +800,9 @@ mod tests {
         );
         let contents = br#"{"schema":1,"entries":{"k":"dflash2"}}"#;
         fs::write(&cache, contents).unwrap();
-        let select =
-            |requested, available| choose(root, requested, Some("k".into()), available, &cfg);
+        let select = |requested, available| {
+            choose(root, requested, Some(("k".into(), None)), available, &cfg)
+        };
         for mode in [Drafting::Off, Drafting::Mtp, Drafting::Dflash2] {
             let choice = select(mode, true).unwrap();
             assert_eq!(choice.mode, mode);

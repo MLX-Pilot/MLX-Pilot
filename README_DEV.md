@@ -19,6 +19,8 @@ The [Orbital Command visual identity guide](docs/brand-identity.md) covers local
 
 ---
 
+Use the [local inference benchmark guide (Portuguese)](docs/benchmark-inferencia.md) to compare two engine builds on the same machine. It includes offline tests and commands for Windows with an RTX 5070 and macOS with an M4.
+
 ## Core concepts
 
 ### What is a daemon?

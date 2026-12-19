@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use thiserror::Error;
 
+pub mod gguf;
 #[cfg(windows)]
 pub mod windows_job;
 

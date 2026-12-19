@@ -2214,7 +2214,7 @@ dependencies = [
 
 [[package]]
 name = "http-llm-provider"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-trait",
  "mlx-ollama-core",
@@ -2787,7 +2787,7 @@ checksum = "6373607a59f0be73a39b6fe456b8192fcc3585f602af20751600e974dd455e77"
 
 [[package]]
 name = "llamacpp-provider"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-trait",
  "http-llm-provider",
@@ -2996,7 +2996,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-agent-core"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3024,7 +3024,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-agent-skills"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-trait",
  "serde",
@@ -3038,7 +3038,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-agent-tools"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3054,8 +3054,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "mlx-engine-builder"
+version = "0.1.8"
+dependencies = [
+ "anyhow",
+ "mlx-hardware-fit",
+ "mlx-ollama-core",
+ "reqwest 0.12.28",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sysinfo",
+ "tokio",
+ "tokio-util",
+ "unicode-normalization",
+ "windows 0.57.0",
+]
+
+[[package]]
 name = "mlx-flow"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3070,7 +3089,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-hardware-fit"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "chrono",
  "serde",
@@ -3081,7 +3100,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-model-fit"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "chrono",
  "mlx-hardware-fit",
@@ -3090,7 +3109,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-ollama-core"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-trait",
  "serde",
@@ -3102,7 +3121,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-ollama-daemon"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3120,6 +3139,7 @@ dependencies = [
  "mlx-agent-core",
  "mlx-agent-skills",
  "mlx-agent-tools",
+ "mlx-engine-builder",
  "mlx-flow",
  "mlx-hardware-fit",
  "mlx-model-fit",
@@ -3150,12 +3170,13 @@ dependencies = [
  "url",
  "urlencoding",
  "uuid",
+ "windows 0.57.0",
  "zip",
 ]
 
 [[package]]
 name = "mlx-ollama-desktop"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "mlx-ollama-daemon",
  "serde",
@@ -3166,7 +3187,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-plugin-runtime"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "anyhow",
  "extism",
@@ -3179,7 +3200,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-presentation"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "serde",
  "serde_json",
@@ -3187,7 +3208,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-provider"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-trait",
  "mlx-ollama-core",
@@ -3198,7 +3219,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-research"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "ammonia",
  "chrono",
@@ -3700,7 +3721,7 @@ dependencies = [
 
 [[package]]
 name = "ollama-provider"
-version = "0.1.7"
+version = "0.1.8"
 dependencies = [
  "async-trait",
  "flate2",

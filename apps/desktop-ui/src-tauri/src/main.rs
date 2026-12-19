@@ -123,6 +123,53 @@ fn read_desktop_log_tail(limit: usize) -> Vec<String> {
 }
 
 #[tauri::command]
+async fn engine_request(
+    window: tauri::WebviewWindow,
+    request: mlx_ollama_daemon::engines::Request,
+) -> Result<serde_json::Value, String> {
+    let url = window.url().map_err(|e| e.to_string())?;
+    if !local_engine_window(window.label(), &url) || !should_bootstrap_embedded_daemon() {
+        return Err("Disponível somente no aplicativo com daemon local.".into());
+    }
+    mlx_ollama_daemon::engines::command(request).await
+}
+
+fn local_engine_window(label: &str, url: &tauri::Url) -> bool {
+    label == "main"
+        && url.port().is_none()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && matches!(
+            (url.scheme(), url.host_str()),
+            ("http" | "https", Some("tauri.localhost")) | ("tauri", Some("localhost"))
+        )
+}
+
+#[test]
+fn engine_ipc_is_local_to_the_packaged_main_view() {
+    for origin in [
+        "http://tauri.localhost/",
+        "https://tauri.localhost/",
+        "tauri://localhost/",
+    ] {
+        let url = tauri::Url::parse(origin).unwrap();
+        assert!(local_engine_window("main", &url));
+        assert!(!local_engine_window("secondary", &url));
+    }
+    for other in [
+        "https://example.test/",
+        "http://127.0.0.1/",
+        "http://tauri.localhost:4567/",
+        "https://user@tauri.localhost/",
+    ] {
+        assert!(!local_engine_window(
+            "main",
+            &tauri::Url::parse(other).unwrap()
+        ));
+    }
+}
+
+#[tauri::command]
 fn desktop_runtime_info() -> DesktopRuntimeInfo {
     DesktopRuntimeInfo {
         daemon_url: current_daemon_url(),
@@ -400,11 +447,19 @@ fn configure_portable_paths() {
 }
 
 fn main() {
+    if let Some(result) = mlx_ollama_daemon::engines::worker_entry() {
+        if let Err(error) = result {
+            eprintln!("{error:#}");
+            std::process::exit(1);
+        }
+        return;
+    }
     #[cfg(windows)]
     configure_portable_paths();
 
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            engine_request,
             desktop_runtime_info,
             desktop_log_snapshot,
             desktop_log_append,

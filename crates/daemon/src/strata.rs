@@ -32,9 +32,9 @@ pub(crate) struct StrataVisionStatus {
 }
 
 pub struct StrataProvider {
-    runtime: StrataRuntime,
-    models_dir: PathBuf,
-    downloads_dir: PathBuf,
+    pub(crate) runtime: StrataRuntime,
+    pub(crate) models_dir: PathBuf,
+    pub(crate) downloads_dir: PathBuf,
     preferences_file: PathBuf,
     preferences: Mutex<BTreeMap<String, String>>,
     turn: Mutex<()>,
@@ -101,7 +101,7 @@ impl StrataProvider {
             .collect()
     }
 
-    fn artifact(&self, model_id: &str) -> Result<PathBuf, ProviderError> {
+    pub(crate) fn artifact(&self, model_id: &str) -> Result<PathBuf, ProviderError> {
         let id = artifact_id(model_id);
         let relative = Path::new(id);
         let sidecar = |path: &Path| {

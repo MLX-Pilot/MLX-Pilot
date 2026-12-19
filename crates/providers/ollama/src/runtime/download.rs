@@ -187,14 +187,22 @@ impl OllamaRuntime {
         let started = Instant::now();
         let mut downloaded = offset;
         let mut stream = response.bytes_stream();
-        loop {
+        let transfer = loop {
             let chunk = tokio::select! {
                 next = stream.next() => next,
-                _ = sleep(Duration::from_millis(100)) => { self.ensure_not_cancelled()?; continue; }
+                _ = sleep(Duration::from_millis(100)) => {
+                    if let Err(err) = self.ensure_not_cancelled() { break Err(err); }
+                    continue;
+                }
             };
-            let Some(chunk) = chunk else { break };
-            let chunk = chunk.map_err(|e| unavailable(format!("download do runtime Ollama interrompido; os bytes recebidos foram preservados: {e}")))?;
-            self.ensure_not_cancelled()?;
+            if let Err(err) = self.ensure_not_cancelled() {
+                break Err(err);
+            }
+            let chunk = match chunk {
+                None => break Ok(()),
+                Some(Ok(chunk)) => chunk,
+                Some(Err(e)) => break Err(unavailable(format!("download do runtime Ollama interrompido; os bytes recebidos foram preservados: {e}"))),
+            };
             file.write_all(&chunk)
                 .await
                 .map_err(|e| io_error("gravando cache do download Ollama", e))?;
@@ -217,10 +225,12 @@ impl OllamaRuntime {
                     .map(|n| downloaded as f64 / n as f64 * 100.0);
             })
             .await;
-        }
+        };
+        // A retry must see all queued Tokio writes before calculating its Range header.
         file.flush()
             .await
             .map_err(|e| io_error("finalizando download Ollama", e))?;
+        transfer?;
         file.sync_all()
             .await
             .map_err(|e| io_error("sincronizando download Ollama", e))?;

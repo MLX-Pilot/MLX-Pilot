@@ -1,0 +1,104 @@
+/* Keep all primary destinations reachable at small sizes and high zoom. */
+@media (min-width: 841px) and (max-width: 1340px) {
+  .tab-bar > .tab, .tab-bar > .sections-disclosure .sections-toggle { padding-inline: 8px; }
+  .tab-bar > .tab .tab-icon { display: none; }
+}
+@media (max-width: 1060px) {
+  .tab-bar { overflow-x: auto; scrollbar-width: thin; }
+  .tab-bar > .tab, .tab-bar > .sections-disclosure { flex-shrink: 0; }
+  .tab-bar > .tab:focus-visible, .tab-bar .sections-toggle:focus-visible { outline-offset: -3px; }
+}
+@media (min-width: 841px) and (max-width: 1060px) {
+  .topbar-left { flex-shrink: 1; }
+  .tab-bar .sections-disclosure { position: static; }
+  .tab-bar .sections-menu { top: 100%; right: 12px; }
+}
+@media (max-width: 600px) {
+  .tab-bar > [data-panel="engines"] { min-width: 40px; }
+  .tab-bar > [data-panel="engines"] .tab-icon { display: flex; }
+  .engine-nav-label { display: none; }
+}
+
+#panel-engines .panel-scroll {
+  max-width: 1220px;
+  margin-inline: auto;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#panel-engines .section-title { margin: 0; }
+#panel-engines .section-header { margin-bottom: 18px; }
+#panel-engines .action-btn { min-height: 36px; font-size: 13px; }
+#panel-engines .primary-btn { align-self: flex-start; justify-content: center; }
+.engine-row, .engine-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.engine-row > :first-child { margin-right: auto; }
+.engine-grid { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); gap: 16px; }
+.engine-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--bg-surface);
+}
+#engines-job, #engines-history { margin-top: 16px; }
+.engine-card :is(h2, h3, legend) {
+  color: var(--text-primary);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  font-size: 16px;
+}
+.engine-card h3, .engine-card legend { font-size: 14px; }
+.engine-card h3 { padding-top: 12px; border-top: 1px solid var(--border); }
+.engine-card dl { display: grid; grid-template-columns: minmax(64px, 29%) 1fr; gap: 7px 14px; }
+.engine-card dd { color: var(--text-primary); }
+.engine-card fieldset { min-width: 0; border: 0; }
+.engine-card legend { margin-bottom: 8px; }
+.engine-budgets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+.engine-card label { display: flex; flex-direction: column; justify-content: space-between; gap: 5px; min-width: 0; }
+.engine-card :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-hover);
+  border-radius: var(--r-sm);
+  color: var(--text-primary);
+  font: inherit;
+  padding: 8px;
+  text-overflow: ellipsis;
+}
+.engine-card :is(input, select):disabled { opacity: .7; }
+.engine-card :is(input, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+}
+.engine-card :is(details + details, dl + details, p + details, p + p, dl + p) { margin-top: 10px; }
+.engine-card summary { color: var(--cyan); font-weight: 500; cursor: pointer; }
+.engine-card details[open] > summary { margin-bottom: 10px; }
+.engine-card progress { width: 100%; height: 8px; accent-color: var(--cyan); }
+#engines-log { font: 12px/1.6 var(--font-mono); max-height: 240px; overflow-y: auto; white-space: pre-wrap; }
+#engines-error { border-left: 3px solid var(--rose); padding-left: 12px; color: var(--text-primary); margin-bottom: 14px; }
+.engine-warning { color: var(--amber); }
+.engine-positive { color: var(--cyan); }
+.engine-table { overflow-x: auto; margin-block: 12px; }
+.engine-table table { width: 100%; border-collapse: collapse; text-align: right; white-space: nowrap; font-size: 12px; }
+.engine-table caption { font-size: 13px; text-align: left; font-weight: 600; margin-bottom: 6px; }
+.engine-table :is(td, th) { padding: 7px 10px; border-bottom: 1px solid var(--border); }
+.engine-table th { font-weight: 600; color: var(--text-secondary); background: var(--bg-elevated); }
+.engine-table td { color: var(--text-primary); }
+.engine-table tr > :first-child { text-align: left; position: sticky; left: 0; background: var(--bg-elevated); }
+.engine-table tr:hover { background: var(--bg-hover); }
+
+@media (max-width: 840px) {
+  .engine-grid { grid-template-columns: minmax(0, 1fr); }
+  .engine-card { padding: 16px; }
+}
+@media (max-width: 540px) {
+  .engine-budgets { grid-template-columns: minmax(0, 1fr); }
+  .engine-card dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .engine-card dd + dt { margin-top: 6px; }
+}

@@ -5,12 +5,14 @@ mod channels;
 mod chat_input;
 mod chat_stream;
 mod config;
+pub mod engines;
 mod flows;
 mod hwfit_routes;
 mod jobs;
 mod mcp_servers;
 mod model_catalog;
 mod notes_tasks;
+mod omlx;
 mod openai_stream;
 mod orchestration;
 mod plugins;
@@ -76,6 +78,7 @@ use http_llm_provider::{HttpLlmProvider, HttpLlmProviderConfig};
 struct AppState {
     provider_mode: LocalProviderMode,
     mlx_provider: Arc<MlxProvider>,
+    omlx: Arc<omlx::Service>,
     llamacpp_provider: Arc<LlamaCppProvider>,
     ollama_provider: Arc<OllamaProvider>,
     strata_provider: Arc<strata::StrataProvider>,
@@ -134,6 +137,7 @@ impl LocalProviderMode {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum RoutedProvider {
     Mlx,
+    Omlx,
     Llamacpp,
     Ollama,
     Strata,
@@ -394,19 +398,7 @@ struct EnvironmentResponse {
     variables: Vec<EnvironmentVariableView>,
 }
 
-/// On Windows, stop spawned console child processes (python/mlx, probes, installers, ...)
-/// from flashing a black terminal window. No-op on other platforms.
-pub(crate) fn silence_console(command: &mut tokio::process::Command) {
-    #[cfg(windows)]
-    {
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = command;
-    }
-}
+pub(crate) use mlx_agent_tools::prepare_child_process as silence_console;
 
 fn llama_binary(configured: &str, bundled: Option<String>) -> String {
     if matches!(configured.trim(), "" | "llama-server" | "llama-server.exe") {
@@ -482,6 +474,7 @@ pub async fn run() -> anyhow::Result<()> {
         cfg.models_dir.clone(),
         cfg.remote_downloads_dir.clone(),
     )?);
+    engines::register(strata_provider.clone());
 
     let vault = SecretsVault::open(
         AppConfig::get_settings_path()
@@ -525,6 +518,7 @@ pub async fn run() -> anyhow::Result<()> {
     let state = AppState {
         provider_mode,
         mlx_provider: mlx_provider.clone(),
+        omlx: Arc::new(omlx::Service::new(&cfg)),
         llamacpp_provider,
         ollama_provider,
         strata_provider,
@@ -636,6 +630,7 @@ pub async fn run() -> anyhow::Result<()> {
         .route("/runtime/startup", get(runtime_startup_get))
         .route("/runtime/startup/retry", post(runtime_startup_retry))
         .route("/runtime/startup/cancel", post(runtime_startup_cancel))
+        .route("/runtime/omlx", get(omlx::status))
         .route("/runtime/strata", get(strata::status))
         .route("/runtime/strata/install", post(strata::install))
         .route("/runtime/strata/start", post(strata::start))
@@ -1191,11 +1186,29 @@ async fn get_config() -> Json<ConfigSnapshot> {
     })
 }
 
-async fn update_config(Json(new_config): Json<AppConfig>) -> Result<Json<AppConfig>, AppError> {
-    new_config
-        .save_settings()
-        .map_err(|e| AppError::NotFound(format!("Falha ao salvar config: {}", e)))?;
+async fn update_config(
+    State(state): State<AppState>,
+    Json(mut new_config): Json<AppConfig>,
+) -> Result<Json<AppConfig>, AppError> {
+    state.omlx.save(&mut new_config)?;
     Ok(Json(new_config))
+}
+
+fn merge_model_catalogs(
+    local: Result<Vec<ModelDescriptor>, ProviderError>,
+    omlx: Vec<ModelDescriptor>,
+) -> Result<Vec<ModelDescriptor>, ProviderError> {
+    match local {
+        Ok(mut models) => {
+            models.extend(omlx);
+            Ok(models)
+        }
+        Err(error) if omlx.is_empty() => Err(error),
+        Err(error) => {
+            warn!("Local catalog unavailable, showing oMLX models: {error}");
+            Ok(omlx)
+        }
+    }
 }
 
 async fn list_models(
@@ -1203,8 +1216,8 @@ async fn list_models(
 ) -> Result<Json<Vec<reasoning::ChatModel>>, AppError> {
     use futures_util::{stream, StreamExt as _};
 
-    let models = list_chat_models(&state)
-        .await?
+    let (local, omlx) = tokio::join!(list_chat_models(&state), state.omlx.catalog());
+    let models = merge_model_catalogs(local, omlx)?
         .into_iter()
         .map(annotate_agent_model_compatibility)
         .map(|model| state.chat_model(model));
@@ -1630,6 +1643,7 @@ async fn resolve_chat_attachments(
     let routed = route_chat(state, &request.chat).await?;
     let provider = match routed.provider {
         RoutedProvider::Mlx => "mlx",
+        RoutedProvider::Omlx => "omlx",
         RoutedProvider::Ollama => "ollama",
         RoutedProvider::Llamacpp => "llamacpp",
         RoutedProvider::Strata => "strata",
@@ -1692,6 +1706,7 @@ async fn chat_stream(
 
     let receiver = match routed.provider {
         RoutedProvider::Mlx => spawn_chat_stream(state.chat_runtime.clone(), normalized_request),
+        RoutedProvider::Omlx => state.omlx.client()?.stream(normalized_request),
         RoutedProvider::Llamacpp => {
             spawn_llamacpp_stream(state.llamacpp_provider.clone(), normalized_request)
         }
@@ -2524,7 +2539,7 @@ fn annotate_agent_model_compatibility(mut model: ModelDescriptor) -> ModelDescri
                 false,
             )
         }
-    } else if model.provider == "strata" {
+    } else if matches!(model.provider.as_str(), "strata" | "omlx") {
         (
             model.agent_tool_mode.clone(),
             model.agent_tool_reason.clone(),
@@ -2576,6 +2591,9 @@ async fn try_cloud_chat(
     request: &ChatRequest,
 ) -> Option<Result<ChatResponse, ProviderError>> {
     let model_id = request.model_id.trim();
+    if omlx::qualified(model_id) {
+        return None;
+    }
     // Check known cloud provider prefixes.
     let mut cloud_provider: Option<&str> = None;
     let mut cloud_model: Option<&str> = None;
@@ -2662,6 +2680,17 @@ async fn route_model_request(
     if trimmed.is_empty() {
         return Err(ProviderError::InvalidRequest {
             details: "model_id cannot be empty".to_string(),
+        });
+    }
+
+    if omlx::qualified(model_id) {
+        return Ok(RoutedModel {
+            provider: RoutedProvider::Omlx,
+            normalized_model_id: trimmed
+                .strip_prefix("omlx::")
+                .unwrap_or(trimmed)
+                .trim()
+                .to_string(),
         });
     }
 
@@ -2808,6 +2837,7 @@ async fn send_chat_with_provider(
 ) -> Result<ChatResponse, ProviderError> {
     match provider {
         RoutedProvider::Mlx => state.mlx_provider.chat(request).await,
+        RoutedProvider::Omlx => state.omlx.client()?.chat(request).await,
         RoutedProvider::Llamacpp => state.llamacpp_provider.chat(request).await,
         RoutedProvider::Ollama => state.ollama_provider.chat(request).await,
         RoutedProvider::Strata => state.strata_provider.chat(request).await,
@@ -2829,6 +2859,10 @@ fn normalize_display_model_id(model_id: &str) -> (String, Option<RoutedProvider>
 
     if let Some(value) = trimmed.strip_suffix(" [MLX]") {
         return (value.trim().to_string(), Some(RoutedProvider::Mlx));
+    }
+
+    if let Some(value) = trimmed.strip_suffix(" [oMLX]") {
+        return (value.trim().to_string(), Some(RoutedProvider::Omlx));
     }
 
     if let Some(value) = trimmed.strip_suffix(" [llama.cpp]") {

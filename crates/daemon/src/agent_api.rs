@@ -2954,7 +2954,7 @@ fn is_local_base_url(url: &str) -> bool {
 fn provider_allowed_in_airgap(provider_id: &str, base_url: &str) -> bool {
     matches!(
         provider_id.trim().to_ascii_lowercase().as_str(),
-        "mlx" | "llamacpp" | "ollama" | "strata"
+        "mlx" | "omlx" | "llamacpp" | "ollama" | "strata"
     ) || (provider_id.trim().eq_ignore_ascii_case("custom") && is_local_base_url(base_url))
 }
 
@@ -3189,6 +3189,11 @@ fn resolve_provider(
     headers: &BTreeMap<String, String>,
 ) -> Result<ResolvedProvider, AgentApiError> {
     let provider_id = provider.trim().to_ascii_lowercase();
+    if crate::omlx::qualified(model_id) && provider_id != "omlx" {
+        return Err(AgentApiError::bad_request(
+            "oMLX model requires the oMLX provider",
+        ));
+    }
     let normalized_model = normalize_agent_model_id(&provider_id, model_id);
     let model = normalized_model.trim();
     crate::chat_input::validate_model_id(model_id).map_err(AgentApiError::bad_request)?;
@@ -3196,6 +3201,15 @@ fn resolve_provider(
     let runtime = configured_runtime(api_key, base_url, headers);
 
     match provider_id.as_str() {
+        "omlx" => Ok(ResolvedProvider {
+            provider_name: "omlx".to_string(),
+            model_id: model.to_string(),
+            provider: state
+                .omlx
+                .client()
+                .map_err(|e| AgentApiError::bad_request(e.to_string()))?,
+            runtime: None,
+        }),
         "mlx" => Ok(ResolvedProvider {
             provider_name: "mlx".to_string(),
             model_id: model.to_string(),
@@ -3363,12 +3377,18 @@ fn normalize_agent_model_id(provider: &str, model_id: &str) -> String {
     let stripped_suffix = trimmed
         .strip_suffix(" [Ollama]")
         .or_else(|| trimmed.strip_suffix(" [MLX]"))
+        .or_else(|| trimmed.strip_suffix(" [oMLX]"))
         .or_else(|| trimmed.strip_suffix(" [llama.cpp]"))
         .or_else(|| trimmed.strip_suffix(" [Strata]"))
         .unwrap_or(trimmed)
         .trim();
 
     match provider {
+        "omlx" => stripped_suffix
+            .strip_prefix("omlx::")
+            .unwrap_or(stripped_suffix)
+            .trim()
+            .to_string(),
         "strata" => stripped_suffix
             .strip_prefix("strata::")
             .unwrap_or(stripped_suffix)
@@ -4195,16 +4215,26 @@ async fn execute_agent_request_with_events(
             "Strata model conflicts with the selected Ollama provider",
         ));
     }
-    let provider = if model_id.starts_with("strata::")
-        || (matches!(
-            provider.as_str(),
-            "llamacpp" | "llama" | "llama.cpp" | "local" | "auto"
-        ) && state.strata_provider.prefers_strata(&model_id).await)
-    {
-        "strata".to_string()
-    } else {
-        provider
-    };
+    let provider =
+        if crate::omlx::qualified(&model_id) && matches!(provider.as_str(), "local" | "auto") {
+            "omlx".to_string()
+        } else if provider.trim().eq_ignore_ascii_case("omlx") {
+            if model_id.contains("::") && !model_id.trim().starts_with("omlx::") {
+                return Err(AgentApiError::bad_request(
+                    "Provider conflicts with the selected oMLX model",
+                ));
+            }
+            "omlx".to_string()
+        } else if model_id.starts_with("strata::")
+            || (matches!(
+                provider.as_str(),
+                "llamacpp" | "llama" | "llama.cpp" | "local" | "auto"
+            ) && state.strata_provider.prefers_strata(&model_id).await)
+        {
+            "strata".to_string()
+        } else {
+            provider
+        };
     let base_url = request
         .base_url
         .clone()
@@ -4215,7 +4245,11 @@ async fn execute_agent_request_with_events(
                 .map(|profile| profile.base_url.clone())
         })
         .unwrap_or_else(|| agent_cfg.base_url.clone());
-    let api_key = resolve_agent_api_key(request.api_key.clone(), &agent_cfg)?;
+    let api_key = if provider == "omlx" {
+        String::new()
+    } else {
+        resolve_agent_api_key(request.api_key.clone(), &agent_cfg)?
+    };
     let streaming_enabled = request.streaming.unwrap_or(agent_cfg.streaming);
     let headers = request.custom_headers.clone().unwrap_or_else(|| {
         provider_profile
@@ -4307,7 +4341,7 @@ async fn execute_agent_request_with_events(
     let registry = AgentProviderRegistry;
     let primary = registry.resolve(state, &provider, &model_id, &api_key, &base_url, &headers)?;
 
-    let fallback_enabled = !matches!(primary.provider_name.as_str(), "ollama" | "strata")
+    let fallback_enabled = !matches!(primary.provider_name.as_str(), "ollama" | "strata" | "omlx")
         && !request.streaming.unwrap_or(agent_cfg.streaming)
         && request.attachments.is_empty()
         && request.reasoning_effort.is_none()
@@ -4965,6 +4999,19 @@ pub async fn agent_providers(
         },
     ];
 
+    if let Ok(client) = state.omlx.client() {
+        providers.push(AgentProviderInfo {
+            model_capabilities: Vec::new(),
+            id: "omlx".to_string(),
+            name: "oMLX".to_string(),
+            kind: "local".to_string(),
+            requires_api_key: false,
+            supports_tool_calling: true,
+            supports_streaming: true,
+            default_base_url: Some(client.endpoint.clone()),
+            models: client.model_ids().await.unwrap_or_default(),
+        });
+    }
     for provider in &mut providers {
         if provider.kind != "local" {
             continue;
@@ -6266,6 +6313,10 @@ mod tests {
 
     #[test]
     fn normalize_agent_model_id_strips_local_prefixes_and_display_suffixes() {
+        assert_eq!(
+            normalize_agent_model_id("omlx", "omlx::qwen4:fast [oMLX]"),
+            "qwen4:fast"
+        );
         assert_eq!(
             normalize_agent_model_id("ollama", "ollama::deepseek-r1:8b"),
             "deepseek-r1:8b"

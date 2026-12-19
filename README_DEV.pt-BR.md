@@ -20,6 +20,8 @@ as fontes locais e regenerar os SVGs, PNGs e ícones nativos.
 
 ---
 
+O [guia de benchmarks de inferência](docs/benchmark-inferencia.md) traz os testes offline e os comandos para comparar dois motores na mesma RTX 5070 ou no mesmo Mac mini M4.
+
 ## Conceitos principais
 
 ### O que e um daemon?

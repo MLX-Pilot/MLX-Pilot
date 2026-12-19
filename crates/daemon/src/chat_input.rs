@@ -11,7 +11,7 @@ pub(crate) fn validate_model_id(raw: &str) -> Result<(), &'static str> {
     }
     let (display_name, _) = crate::normalize_display_model_id(raw);
     let id = match display_name.split_once("::") {
-        Some(("mlx" | "llama" | "ollama" | "strata", name)) => name,
+        Some(("mlx" | "omlx" | "llama" | "ollama" | "strata", name)) => name,
         _ => match display_name.split_once(':') {
             Some((provider, name)) if CLOUD_PROVIDERS.contains(&provider) => name,
             _ => display_name.as_str(),

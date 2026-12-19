@@ -289,12 +289,10 @@ pub struct StdioTransport {
 }
 
 impl StdioTransport {
-    /// Sobe o processo do servidor.
-    pub async fn spawn(config: &McpServerConfig) -> Result<Self, McpError> {
-        config.validate().map_err(McpError::new)?;
-
+    fn command(config: &McpServerConfig) -> Command {
         let mut command = Command::new(&config.command);
         command
+            .env_remove("OMLX_API_KEY")
             .args(&config.args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -311,8 +309,13 @@ impl StdioTransport {
         {
             command.current_dir(cwd);
         }
+        command
+    }
 
-        let mut child = command.spawn().map_err(|error| {
+    /// Sobe o processo do servidor.
+    pub async fn spawn(config: &McpServerConfig) -> Result<Self, McpError> {
+        config.validate().map_err(McpError::new)?;
+        let mut child = Self::command(config).spawn().map_err(|error| {
             McpError::new(format!(
                 "nao foi possivel iniciar `{}`: {error}",
                 config.command
@@ -393,6 +396,25 @@ pub fn arguments_from(value: &Value) -> Value {
 mod tests {
     use super::*;
     use std::sync::Mutex as StdMutex;
+
+    #[test]
+    fn mcp_omlx_key_requires_explicit_server_configuration() {
+        let mut config: McpServerConfig =
+            serde_json::from_value(json!({"name":"test", "command":"tool"})).unwrap();
+        let command = StdioTransport::command(&config);
+        assert!(command
+            .as_std()
+            .get_envs()
+            .any(|(key, value)| key == "OMLX_API_KEY" && value.is_none()));
+        config
+            .env
+            .insert("OMLX_API_KEY".into(), "server-key".into());
+        let command = StdioTransport::command(&config);
+        assert!(command
+            .as_std()
+            .get_envs()
+            .any(|(key, value)| key == "OMLX_API_KEY" && value.is_some_and(|v| v == "server-key")));
+    }
 
     type Sent = std::sync::Arc<StdMutex<Vec<Value>>>;
 

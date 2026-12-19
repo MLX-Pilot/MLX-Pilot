@@ -2,6 +2,8 @@
 
 [English](README.md) · Português (Brasil)
 
+O [guia de migração de 0.1.5 para 0.1.6](migration-015-016.md) mostra como testar os dois daemons em perfis isolados, injetar falhas e validar a restauração no Windows e no macOS.
+
 ## Experiência desktop
 
 Depois de preparar o daemon e o Playwright como na CI, execute
