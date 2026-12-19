@@ -1,0 +1,520 @@
+<p align="center">
+  <img src="apps/desktop-ui/ui/assets/mlxpilot-banner.svg" alt="MLX Pilot — Orbital Command" width="720" />
+</p>
+
+# MLX Pilot (Arquitetura Multi-Provider)
+
+[English](README.md) · Português (Brasil)
+
+Projeto em Rust para execucao local de LLMs com roteamento multi-provider:
+- MLX (Apple Silicon)
+- llama.cpp embutido (cross-platform via `llama-server` gerenciado pelo daemon)
+- Ollama (opcional)
+
+Tambem oferece descoberta/download de modelos e interface desktop (Tauri).
+
+A [identidade visual Orbital Command](docs/brand-identity.pt-BR.md) documenta a marca,
+as fontes locais e a geração dos ícones do aplicativo.
+
+## Idioma da interface
+
+O aplicativo abre em inglês por padrão. Use **Language / Idioma** na barra superior para alternar entre inglês e português do Brasil. A preferência é mantida após reiniciar. A interface recarrega ao trocar o idioma e o trabalho salvo continua disponível.
+
+## Executar um GGUF sem Ollama
+
+Ao abrir o MLX Pilot, o daemon local inicia. Você pode consultar biblioteca, configurações e histórico com os motores ociosos. Selecionar um modelo ou reabrir uma conversa não dispara o carregamento dos pesos.
+
+//! Hardware detection for model-fit recommendations.
+//!
+//! Detects CPU, RAM, and GPU (NVIDIA via nvidia-smi, AMD via rocm-smi,
+//! Apple Silicon via sysctl/sysinfo) with graceful CPU-only fallback.
+//! Results cached with 24h TTL.
+
+use chrono::Utc;
+use serde::{Deserialize, Serialize};
+use std::sync::Mutex;
+use std::time::Instant;
+use tracing::debug;
+
+// ── Types ──────────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GpuInfo {
+    pub name: String,
+    pub vram_gb: f64,
+    pub index: u32,
+    pub backend: String,
+    #[serde(default)]
+    pub compute_capability: Option<String>,
+    #[serde(default)]
+    pub bandwidth_gb_s: Option<f64>,
+}
+
+
+1. Baixe um GGUF compatível ou coloque o arquivo em `APP_MODELS_DIR` (normalmente `~/mlx-pilot-models` ou `MLX-Pilot-Data/models` no Windows portátil).
+2. Abra **Modelos → Instalados**. Localize o GGUF principal, escolha **llama.cpp** em **Motor de inferência** se necessário e clique em **Chat**.
+3. Envie uma pergunta. O primeiro pedido inicia o `llama-server` privado e carrega o modelo. A resposta aparece aos poucos. **Interromper geração** ou **Ctrl+.** cancela o pedido. O chat salva o texto recebido como resposta incompleta. O ícone ao lado das métricas copia a resposta em Markdown.
+
+**O Ollama é opcional.** Use **Modelos → Motores → Conectar Ollama** para conectar antes do primeiro envio. Se precisar da instalação gerenciada, confira a versão, o tamanho do download e o destino antes de confirmar **Instalar Ollama**. Um perfil salvo do Ollama mantém o endereço e o modelo. Se a conexão falhar, tente novamente nesse provedor ou escolha outro modelo.
+
+O [guia de desenvolvimento](README_DEV.pt-BR.md#provedores-sob-demanda) mostra exemplos da API e do empacotamento para Windows.
+
+## Executar um modelo com o Strata
+
+1. Abra **Configurações → Strata** e instale o motor. O MLX Pilot baixa e verifica a versão fixada do Strata sob demanda.
+2. Em **Modelos → Instalados**, abra as opções de motor de um modelo local. A verificação do Strata inspeciona o conjunto de arquivos GGUF ou o pacote nativo instalado e informa se o reconhece.
+3. Selecione **Strata** para o modelo e inicie o motor. Use o mesmo modelo no Chat ou no Agente. Os controles e a telemetria ficam em Configurações.
+
+O Strata usa os artefatos compatíveis no local em que já estão armazenados. Mantenha as partes do modelo e os arquivos auxiliares obrigatórios juntos. Consulte o [guia de integração e testes de hardware](docs/strata-integration.md) para os requisitos e as plataformas validadas.
+
+## Raciocínio no chat
+
+Selecione **Raciocínio** na caixa de mensagem. O MLX Pilot lembra a escolha por modelo e motor neste dispositivo. **Padrão** remove a preferência. O Qwen4-35B-A3B no Strata usa **Alto** por padrão e também aceita **Desativado**, **Baixo** e **Muito alto**. Você pode mudar o nível entre mensagens sem recarregar o modelo.
+
+O menu aparece nas combinações locais reconhecidas pelo catálogo. Alguns modelos só permitem ligar ou desligar o raciocínio. O chat mostra o bloco expansível quando o motor envia raciocínio separado. O nível escolhido não fixa a quantidade de tokens.
+
+## Presentation Studio e plugins WASM
+
+
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GpuGroup {
+    pub name: String,
+    pub count: usize,
+    pub vram_gb_per_gpu: f64,
+    pub total_vram_gb: f64,
+    pub backend: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HardwareProfile {
+    pub platform: String,
+    pub cpu_name: String,
+    pub cpu_cores: usize,
+    pub ram_gb: f64,
+    pub available_ram_gb: f64,
+    pub gpus: Vec<GpuInfo>,
+    pub gpu_count: usize,
+    pub total_vram_gb: f64,
+    pub primary_backend: String,
+    pub is_cpu_only: bool,
+    pub detected_at: String,
+}
+
+
+A aba **Plugins** é a central de ferramentas: cada plugin pode ter backend WASM,
+frontend HTML/CSS/JS e ferramentas disponíveis para a IA. O **Presentation Studio**
+vem incluído e abre na aba **Apresentações**.
+
+Para conhecer a arquitetura e ver o sistema funcionando, abra a
+[apresentação para sala de aula](docs/apresentacao-plugins/index.html). Copie a
+pasta [`docs/apresentacao-plugins/`](docs/apresentacao-plugins/) inteira e abra
+`index.html` no navegador: os 12 slides, capturas e três vídeos funcionam offline,
+sem instalação. O [guia de apresentação](docs/apresentacao-plugins/README.md)
+inclui atalhos, roteiro de fala e exemplos exportados pelo Studio em JSON, PDF,
+PPTX e HTML. As gravações mostram o Reading Notes 1.1.0 criando um caderno de
+leitura com cinco slides e, em um projeto separado, a edição e exportação de um
+exemplo editorial com duas imagens ilustrativas geradas.
+
+A [apresentação final do TCC](docs/apresentacao-tcc/index.html) resume o trabalho
+anterior e demonstra a evolução do Agente, dos workflows e da distribuição do
+aplicativo. O [guia](docs/apresentacao-tcc/README.pt-BR.md) explica como abrir os
+slides e os vídeos offline.
+
+### Adicionar, ativar, desativar e remover
+
+| Ação | Como fazer na interface |
+| --- | --- |
+| Adicionar | Abra **Plugins → Adicionar plugin**, selecione um arquivo `.mlxplugin.json`, revise as permissões, marque as que deseja conceder e clique em **Instalar plugin**. Para ativar, todas as permissões declaradas são necessárias. |
+| Abrir | Clique em **Abrir** no cartão do plugin. O frontend próprio abre na central; o Presentation Studio abre em **Apresentações**. |
+
+#[derive(Debug, Clone, Default)]
+pub struct HardwareSimulationOptions {
+    pub manual_gpu_count: Option<usize>,
+    pub manual_vram_gb: Option<f64>,
+    pub manual_ram_gb: Option<f64>,
+    pub manual_backend: Option<String>,
+    pub manual_gpu_name: Option<String>,
+    /// Simulates an Apple Silicon Mac with this much unified memory.
+    /// `manual_gpu_name` carries the chip (e.g. "Apple M4 Max"). When set,
+    /// it replaces every other GPU/RAM override: on a Mac, CPU and GPU share
+    /// one memory pool, so RAM and VRAM cannot be chosen independently.
+    pub manual_unified_memory_gb: Option<f64>,
+    pub ignore_detected_gpu: bool,
+    pub ignore_detected_ram: bool,
+}
+
+/// Share of unified memory macOS lets the GPU use. Shared by detection and
+/// simulation so a simulated Mac ranks models the same way a real one does.
+pub const APPLE_GPU_MEMORY_FRACTION: f64 = 0.75;
+
+/// Published figures for an Apple Silicon chip configuration.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AppleSiliconSpec {
+    pub cpu_cores: usize,
+    pub bandwidth_gb_s: f64,
+
+| Configurar | No cartão de um plugin de terceiros, clique em **Configurar** para conceder/revogar permissões, autorizar serviços, cadastrar credenciais e selecionar documentos. Funciona também com o plugin desativado. |
+| Desativar | Clique em **Desativar**. A interface é fechada/bloqueada e novas chamadas às ferramentas são recusadas. A instalação e os documentos permanecem salvos. |
+| Ativar | Clique em **Ativar** para liberar novamente a interface e as ferramentas autorizadas. |
+| Remover | Clique em **Remover** e confirme. O pacote é desinstalado; documentos e revisões são preservados. A remoção continua valendo após reiniciar o aplicativo. |
+| Reinstalar o Studio | Use **Reinstalar Presentation Studio**, disponível na central após removê-lo. Os projetos anteriores voltam a ficar acessíveis. |
+
+Instale somente pacotes cuja origem você conhece. A revisão de permissões acontece
+antes da instalação e mostra os destinos, métodos HTTP e cabeçalhos de credenciais
+declarados. Plugins executam ferramentas em WASM; seus frontends ficam em um iframe
+isolado, sem acesso ao DOM principal, shell ou filesystem arbitrário. A ponte do
+SDK permite chamar ferramentas do próprio plugin, serviços HTTP autorizados e
+documentos selecionados. O daemon valida cada acesso e injeta credenciais sem
+entregar seus valores ao plugin.
+
+### Autorizar serviços, credenciais e documentos
+
+Abra **Plugins → Configurar** no plugin desejado:
+
+1. Revise as **Permissões**. Todas as permissões declaradas são necessárias para
+   executar o plugin; revogar qualquer uma bloqueia sua execução até nova concessão.
+2. Em **Serviços autorizados**, confira a URL e marque **Autorizar serviço**.
+   Serviços começam desautorizados. Use HTTPS para serviços externos. Para um
+   serviço local, autorize explicitamente **Permitir acesso à rede local**;
+   HTTP é aceito somente para endereços locais autorizados.
+3. Se houver credencial, preencha o campo de senha. Deixe vazio para manter a chave
+
+}
+
+// ── Cache ──────────────────────────────────────────────────────────────────
+
+static CACHE: Mutex<Option<(HardwareProfile, Instant)>> = Mutex::new(None);
+const CACHE_TTL_SECS: u64 = 86400; // 24 hours
+
+fn get_cached() -> Option<HardwareProfile> {
+    let cache = CACHE.lock().ok()?;
+    if let Some((ref profile, timestamp)) = *cache {
+        if timestamp.elapsed().as_secs() < CACHE_TTL_SECS {
+            return Some(profile.clone());
+        }
+    }
+    None
+}
+
+fn set_cached(profile: &HardwareProfile) {
+    if let Ok(mut cache) = CACHE.lock() {
+        *cache = Some((profile.clone(), Instant::now()));
+    }
+}
+
+// ── Public API ─────────────────────────────────────────────────────────────
+
+
+   existente, digite outra para substituí-la ou marque **Remover credencial
+   cadastrada**. O valor salvo não é exibido nem retornado ao plugin.
+4. Selecione os projetos do **Presentation Studio** que o plugin pode acessar e,
+   se necessário, marque **Permitir criar novas apresentações**. Ler um projeto
+   não autoriza editar: são necessárias também as permissões correspondentes.
+5. Clique em **Salvar configuração**. A interface aberta é recarregada com as
+   autorizações atuais, ou fechada quando uma permissão necessária foi revogada.
+
+As permissões gerais pertencem à instalação do plugin. Serviços, documentos e
+credenciais são configurados por workspace; as chaves ficam no cofre criptografado
+local. Atualizações que mudam os serviços ou as permissões declaradas zeram as
+autorizações de serviços/documentos, exigindo revisão. Reutilizar o mesmo ID de
+serviço/credencial pode manter a chave cadastrada, mas não reautoriza suas chamadas.
+
+### Criar apresentações e exportar PDF/PPTX
+
+1. Abra **Plugins → Presentation Studio → Abrir** e clique em **+ Nova**.
+2. Escolha layouts, defina o briefing e a paleta em **Design**. Use **＋ Imagens**
+   para enviar PNG/JPEG/WebP; em **Imagens**, descreva cada referência, insira-a no
+   slide ou extraia uma cor com **Paleta**. Também é possível importar uma paleta.
+3. Em **Chat**, selecione um modelo instalado e **Criar apresentação completa**.
+   Basta escrever “Uma apresentação sobre jardins urbanos”. A IA define público,
+   roteiro e direção de arte, escreve cada slide e faz uma revisão editorial.
+   São 5 slides por padrão, ou até 12 por pedido. O progresso mostra cada etapa;
+   a criação pode levar alguns minutos e pode ser cancelada.
+
+/// Detect system hardware. Uses cache unless `fresh` is true.
+pub async fn detect_system(fresh: bool) -> Result<HardwareProfile, String> {
+    if !fresh {
+        if let Some(cached) = get_cached() {
+            debug!("Returning cached hardware profile");
+            return Ok(cached);
+        }
+    }
+
+    let platform = std::env::consts::OS.to_string();
+    debug!("Detecting hardware on platform: {platform}");
+
+    let mut cpu_name = get_cpu_name();
+    let cpu_cores = get_cpu_count();
+    let ram_gb = get_ram_gb();
+    let available_ram_gb = get_available_ram_gb();
+    let mut gpus: Vec<GpuInfo> = Vec::new();
+
+    // Try platform-specific GPU detection
+    if platform == "macos" {
+        match detect_apple_silicon(&cpu_name, ram_gb).await {
+            Ok((chip, gpu)) => {
+                cpu_name = chip;
+                gpus.push(gpu);
+            }
+
+   **Acrescentar slides** preserva o projeto atual. **Refinar apresentação atual**
+   permite pedir ajustes específicos. Criar em um projeto já preenchido salva uma
+   nova apresentação, preservando a anterior.
+4. Edite com o mouse (arrastar, redimensionar, texto e propriedades) ou abra
+   **Código e validação** para editar HTML, CSS, JavaScript ou o documento JSON.
+   Há desfazer/refazer, salvamento automático e histórico de revisões.
+5. Escolha **PDF**, **PPTX editável**, **HTML animado** ou **Projeto JSON** e clique
+   em **Exportar**. Use **Apresentar** para testar a reprodução.
+
+A direção visual combina sete composições (capa, divisão em colunas, cartões,
+processo, afirmação, encerramento e gráfico) com estilos editorial, minimalista ou
+marcante. A paleta escolhida é mantida, salvo pedido explícito para alterá-la. Peça,
+por exemplo, “estilo editorial, animações suaves, sem estatísticas inventadas”.
+Imagens enviadas são usadas pelos IDs e descrições; sem imagens, o editor compõe
+com tipografia e formas. As premissas inferidas ficam nas notas do apresentador.
+
+Antes de salvar, todos os slides são renderizados e verificados quanto a cortes,
+sobreposição de textos e contraste em fundos sólidos. O modelo recebe uma rodada
+de reparo para problemas visuais. Se o problema persistir, o projeto anterior é
+preservado. PDF/PPTX bloqueiam exportações com erros detectados; avisos de densidade
+ou contraste não verificável aparecem em **Código e validação → Validar**.
+CSS personalizado e imagens de fundo ainda exigem conferência visual humana.
+Essas verificações reduzem defeitos mensuráveis; não substituem revisão editorial.
+
+O PDF é exportado em 2560 × 1440 pixels por página e preserva o visual como imagens.
+
+            Err(e) => {
+                debug!("Apple Silicon detection skipped: {e}");
+            }
+        }
+    }
+
+    // Try NVIDIA (works on Windows and Linux)
+    if gpus.is_empty() {
+        match detect_nvidia().await {
+            Ok(mut nv_gpus) => {
+                gpus.append(&mut nv_gpus);
+            }
+            Err(e) => {
+                debug!("NVIDIA detection skipped: {e}");
+            }
+        }
+    }
+
+    // Try AMD (works on Linux, some Windows)
+    if gpus.is_empty() {
+        match detect_amd().await {
+            Ok(mut amd_gpus) => {
+                gpus.append(&mut amd_gpus);
+            }
+            Err(e) => {
+
+O PPTX contém elementos nativos editáveis
+(textos, imagens, gráficos e tabelas); a opção **PPTX como imagens** preserva CSS
+personalizado. Animações e transições são reproduzidas no HTML, enquanto PDF e
+PPTX são estáticos. A exportação usa o documento estruturado original; não depende
+de extrair elementos de um PDF já rasterizado.
+
+### Criar com um template
+
+A [atualização da Galeria de Templates](https://github.com/MLX-Pilot/MLX-Pilot/pull/77) adiciona comparações lado a lado e um player HTML que ajusta o palco fixo de 1280 × 720 à tela. Em **Plugins → Galeria de Templates → Abrir**, confira as prévias, escolha um template e um modelo local instalado e informe o assunto e a quantidade de slides. A paleta, os layouts, a densidade e o movimento do template orientam a criação. O resultado abre como um novo projeto editável no Presentation Studio.
+
+A galeria local adapta o fluxo de prévia e seleção do [Presenton](https://github.com/presenton/presenton). O palco fixo e o carregamento progressivo se baseiam no [Frontend Slides](https://github.com/zarazhangrui/frontend-slides). A densidade do conteúdo e as notas do apresentador seguem a abordagem do [HTML Slides](https://github.com/bluedusk/html-slides).
+
+### Modelo local recomendado para Mac M4 com 24 GB
+
+O perfil de referência para o chat local é **Qwen 3.5 9B**, com contexto de **8192 tokens**
+e raciocínio estendido desativado no chat do Studio. O modelo padrão ocupa cerca de
+6,6 GB, deixando espaço para macOS, editor e exportação. O consumo total varia
+com contexto, imagens e concorrência. Consulte o [modelo oficial](https://ollama.com/library/qwen3.5).
+Os vídeos da apresentação documentam plugins, edição e exportação; não mostram
+uma nova inferência desse modelo. O exemplo editorial do terceiro vídeo foi
+preparado por direção de arte assistida e tem procedência registrada no material.
+
+Para reproduzir esse perfil, conecte o Ollama em **Modelos → Motores**. Com o cliente `ollama` no PATH e o servidor gerenciado em execução na porta padrão, baixe o modelo.
+
+```bash
+
+                debug!("AMD detection skipped: {e}");
+            }
+        }
+    }
+
+    let gpu_count = gpus.len();
+    let total_vram_gb: f64 = gpus.iter().map(|g| g.vram_gb).sum();
+    let is_cpu_only = gpus.is_empty();
+
+    // Determine primary backend
+    let primary_backend = if gpus.iter().any(|g| g.backend == "cuda") {
+        "cuda"
+    } else if gpus.iter().any(|g| g.backend == "rocm") {
+        "rocm"
+    } else if gpus.iter().any(|g| g.backend == "metal") {
+        "metal"
+    } else if platform == "macos" && cfg!(target_arch = "aarch64") {
+        // Apple Silicon without detected GPU — still use Metal
+        "metal"
+    } else {
+        "cpu"
+    };
+
+    // Add bandwidth estimates
+    for gpu in &mut gpus {
+
+OLLAMA_HOST=http://127.0.0.1:11438 ollama pull qwen3.5:9b
+```
+
+Para um servidor externo, ajuste `OLLAMA_HOST` ao perfil antes do download. Atualize a lista em cache com `POST /runtime/startup/retry` e `{"provider":"ollama"}`. Depois clique em **Chat → Atualizar modelos** no Studio.
+
+### Desenvolver um plugin com backend e frontend
+
+Um plugin reúne ferramentas de computação em WASM e, opcionalmente, uma interface
+HTML/CSS/JavaScript. O mesmo backend atende aos botões da interface e às chamadas
+da IA. O SDK gera o manifesto e empacota tudo em um `.mlxplugin.json`; instalar
+esse arquivo conecta o plugin ao MLX-Pilot, sem um servidor separado por plugin.
+
+#### 1. Gerar o projeto
+
+Para desenvolver, use Node.js 20+, npm,
+[Extism JavaScript PDK](https://github.com/extism/js-pdk) (`extism-js`) e
+[Binaryen](https://github.com/WebAssembly/binaryen) (`wasm-opt` e `wasm-merge`) no
+PATH. Quem apenas instala um pacote pronto não precisa dessas ferramentas.
+
+Execute a partir da raiz deste repositório:
+
+```bash
+npm ci --prefix packages/plugin-sdk
+node packages/plugin-sdk/src/cli.mjs init meu_plugin
+cd meu_plugin
+
+        if gpu.bandwidth_gb_s.is_none() {
+            gpu.bandwidth_gb_s = Some(estimate_gpu_bandwidth(&gpu.name, &gpu.backend));
+        }
+    }
+
+    let profile = HardwareProfile {
+        platform,
+        cpu_name,
+        cpu_cores,
+        ram_gb,
+        available_ram_gb,
+        gpus,
+        gpu_count,
+        total_vram_gb,
+        primary_backend: primary_backend.to_string(),
+        is_cpu_only,
+        detected_at: Utc::now().to_rfc3339(),
+    };
+
+    set_cached(&profile);
+    Ok(profile)
+}
+
+// ── NVIDIA detection ───────────────────────────────────────────────────────
+
+
+npm install
+```
+
+O scaffold já vem com uma ferramenta funcional de soma e uma tela para usá-la:
+
+```text
+meu_plugin/
+├── package.json       # scripts de build/pack e dependência do SDK local
+└── src/
+    ├── index.ts       # definição do plugin e ferramentas compiladas para WASM
+    ├── index.html     # estrutura da interface
+    ├── frontend.css   # aparência da interface
+    └── frontend.ts    # eventos da tela e chamadas ao backend
+```
+
+O SDK é referenciado por uma dependência `file:` deste checkout. Não é necessário
+buscar `@mlx-pilot/plugin-sdk` em um registro npm; ao mover o projeto para outro
+computador, ajuste essa dependência para o checkout correspondente.
+
+#### 2. Definir ferramentas, entradas e permissões
+
+Edite `src/index.ts`. Este exemplo mantém os nomes usados pelo scaffold:
+
+```ts
+import { definePlugin, defineTool } from '@mlx-pilot/plugin-sdk';
+
+async fn detect_nvidia() -> Result<Vec<GpuInfo>, String> {
+    // Try nvidia-smi with common paths
+    let binary = find_binary(
+        &["nvidia-smi", "nvidia-smi.exe"],
+        &[
+            // Common Windows paths
+            "C:\\Windows\\System32\\nvidia-smi.exe",
+            "C:\\Program Files\\NVIDIA Corporation\\NVSMI\\nvidia-smi.exe",
+        ],
+    );
+
+    let binary = match binary {
+        Some(b) => b,
+        None => return Err("nvidia-smi not found".to_string()),
+    };
+
+    let output = run_cmd(
+        &binary,
+        &[
+            "--query-gpu=name,memory.total,compute_cap",
+            "--format=csv,noheader,nounits",
+        ],
+    )
+    .await?;
+
+
+
+export default definePlugin({
+  id: 'meu_plugin',
+  name: 'Meu plugin',
+  version: '1.0.0',
+  permissions: ['compute'],
+  frontend: {
+    html: 'src/index.html',
+    script: 'src/frontend.ts',
+    style: 'src/frontend.css',
+  },
+  tools: [defineTool({
+    name: 'summarize_numbers',
+    description: 'Calcule a quantidade e a soma dos números fornecidos pelo usuário.',
+    parameters: {
+      type: 'object',
+      properties: {
+        values: { type: 'array', items: { type: 'number' }, maxItems: 1000 },
+      },
+      required: ['values'],
+      additionalProperties: false,
+    },
+    mutating: false,
+    execute({ values }: { values: number[] }) {
+      return { count: values.length, sum: values.reduce((a, b) => a + b, 0) };
+
+    let mut gpus = Vec::new();
+    for (i, line) in output.lines().enumerate() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        let parts: Vec<&str> = line.split(',').map(|s| s.trim()).collect();
+        if parts.len() < 3 {
+            continue;
+        }
+        let name = parts[0].to_string();
+        let vram_mib: f64 = parts[1].parse().unwrap_or(0.0);
+        let vram_gb = vram_mib / 1024.0;
+        let compute_cap = if parts[2].is_empty() || parts[2] == "[Not Supported]" {
+            None
+        } else {
+            Some(parts[2].to_string())
+        };
+
+        gpus.push(GpuInfo {
+            name,
+            vram_gb,
+            index: i as u32,
+            backend: "cuda".to_string(),
+            compute_capability: compute_cap,
+

@@ -1,0 +1,61 @@
+0.00.372.874 I Pilot Muse MoE v2: 52 additive FFNs, 2 routed experts
+0.00.668.662 I Pilot layer 0: top-1 of 2
+0.00.669.399 I Pilot layer 1: top-1 of 2
+0.00.670.075 I Pilot layer 2: top-1 of 2
+0.00.670.768 I Pilot layer 3: top-1 of 2
+0.00.671.489 I Pilot layer 4: top-1 of 2
+0.00.672.142 I Pilot layer 5: top-1 of 2
+0.00.672.796 I Pilot layer 6: top-1 of 2
+0.00.673.439 I Pilot layer 7: top-1 of 2
+0.00.674.070 I Pilot layer 8: top-1 of 2
+0.00.674.726 I Pilot layer 9: top-1 of 2
+0.00.675.502 I Pilot layer 10: top-1 of 2
+0.00.676.334 I Pilot layer 11: top-1 of 2
+0.00.677.054 I Pilot layer 12: top-1 of 2
+0.00.677.817 I Pilot layer 13: top-1 of 2
+0.00.678.629 I Pilot layer 14: top-1 of 2
+0.00.679.142 I Pilot layer 15: top-1 of 2
+0.00.679.583 I Pilot layer 16: top-1 of 2
+0.00.680.006 I Pilot layer 17: top-1 of 2
+0.00.680.534 I Pilot layer 18: top-1 of 2
+0.00.680.966 I Pilot layer 19: top-1 of 2
+0.00.681.421 I Pilot layer 20: top-1 of 2
+0.00.681.840 I Pilot layer 21: top-1 of 2
+0.00.682.337 I Pilot layer 22: top-1 of 2
+0.00.682.836 I Pilot layer 23: top-1 of 2
+0.00.683.301 I Pilot layer 24: top-1 of 2
+0.00.683.782 I Pilot layer 25: top-1 of 2
+0.00.684.254 I Pilot layer 26: top-1 of 2
+0.00.684.763 I Pilot layer 27: top-1 of 2
+0.00.685.232 I Pilot layer 28: top-1 of 2
+0.00.685.705 I Pilot layer 29: top-1 of 2
+0.00.686.181 I Pilot layer 30: top-1 of 2
+0.00.686.751 I Pilot layer 31: top-1 of 2
+0.00.687.246 I Pilot layer 32: top-1 of 2
+0.00.687.730 I Pilot layer 33: top-1 of 2
+0.00.688.226 I Pilot layer 34: top-1 of 2
+0.00.688.778 I Pilot layer 35: top-1 of 2
+0.00.689.307 I Pilot layer 36: top-1 of 2
+0.00.689.768 I Pilot layer 37: top-1 of 2
+0.00.690.327 I Pilot layer 38: top-1 of 2
+0.00.690.876 I Pilot layer 39: top-1 of 2
+0.00.691.461 I Pilot layer 40: top-1 of 2
+0.00.691.974 I Pilot layer 41: top-1 of 2
+0.00.692.521 I Pilot layer 42: top-1 of 2
+0.00.693.013 I Pilot layer 43: top-1 of 2
+0.00.693.540 I Pilot layer 44: top-1 of 2
+0.00.694.020 I Pilot layer 45: top-1 of 2
+0.00.694.497 I Pilot layer 46: top-1 of 2
+0.00.695.003 I Pilot layer 47: top-1 of 2
+0.00.695.547 I Pilot layer 48: top-1 of 2
+0.00.696.055 I Pilot layer 49: top-1 of 2
+0.00.696.607 I Pilot layer 50: top-1 of 2
+0.00.697.150 I Pilot layer 51: top-1 of 2
+0.00.821.356 I load_tensors: offloaded 53/53 layers to GPU
+0.00.821.359 I load_tensors:        CUDA0 model buffer size = 10233.14 MiB
+0.03.617.899 I llama_kv_cache:      CUDA0 KV buffer size =    52.00 MiB
+0.03.617.901 I llama_kv_cache: size =   52.00 MiB (  4096 cells,  13 layers,  1/1 seqs), K (f16):   26.00 MiB, V (f16):   26.00 MiB
+0.03.622.382 I llama_kv_cache:      CUDA0 KV buffer size =    87.75 MiB
+0.03.622.386 I llama_kv_cache: size =   87.75 MiB (  2304 cells,  39 layers,  1/1 seqs), K (f16):   43.88 MiB, V (f16):   43.88 MiB
+0.03.635.045 I sched_reserve:      CUDA0 compute buffer size =    46.32 MiB
+0.03.635.051 I sched_reserve:  CUDA_Host compute buffer size =     8.07 MiB

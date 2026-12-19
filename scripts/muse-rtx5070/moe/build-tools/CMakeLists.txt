@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.20)
+project(muse_runtime LANGUAGES CXX)
+if(CMAKE_CXX_CL_SHOWINCLUDES_PREFIX MATCHES "incluindo arquivo:")
+    # Ninja receives UTF-8 output even when CMake probed MSVC via an OEM console.
+    set(CMAKE_CXX_CL_SHOWINCLUDES_PREFIX "Observação: incluindo arquivo: ")
+    set(CMAKE_CL_SHOWINCLUDES_PREFIX "${CMAKE_CXX_CL_SHOWINCLUDES_PREFIX}")
+endif()
+if (NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+    message(FATAL_ERROR "MSVC x64 required")
+endif()
+set(BUILD_SHARED_LIBS ON)
+get_filename_component(UPSTREAM "${CMAKE_CURRENT_SOURCE_DIR}/../llama.cpp" ABSOLUTE)
+set(LLAMA_VERSION_MAJOR 1)
+set(LLAMA_VERSION_BASE 1.2.0)
+set(LLAMA_VERSION "1.2.0-dev+muse-local")
+set(LLAMA_BUILD_COMMIT "d01252fb5-local")
+add_library(ggml INTERFACE)
+target_include_directories(ggml INTERFACE "${UPSTREAM}/ggml/include")
+target_compile_definitions(ggml INTERFACE GGML_SHARED GGML_BACKEND_DL)
+target_link_libraries(ggml INTERFACE "${CMAKE_BINARY_DIR}/imports/ggml.lib" "${CMAKE_BINARY_DIR}/imports/ggml-base.lib")
+
+function(llama_add_compile_flags)
+    add_compile_options(/utf-8 /bigobj)
+endfunction()
+add_subdirectory("${UPSTREAM}/src" llama)
+# Isolate Muse so edits only recompile its single translation unit.
+set_source_files_properties("${UPSTREAM}/src/models/muse-glimmer.cpp"
+    TARGET_DIRECTORY llama PROPERTIES SKIP_UNITY_BUILD_INCLUSION ON)

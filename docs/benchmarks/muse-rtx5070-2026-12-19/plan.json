@@ -1,0 +1,152 @@
+[
+  {
+    "group": "warmup",
+    "id": "warmup-0",
+    "max_tokens": 48,
+    "prompt_sha256": "67bd41fbe706b9153187bb42b17c0b34bafd3cabe4d2c76619420e80451424e8"
+  },
+  {
+    "group": "short",
+    "id": "short-0",
+    "max_tokens": 128,
+    "prompt_sha256": "be7d9f8ceb1e2b793340423bfeb8f07d19f4486e808b3d9d23dbd7b2551d9d37"
+  },
+  {
+    "group": "long",
+    "id": "long-0",
+    "max_tokens": 128,
+    "prompt_sha256": "d97ff0417fefab18992ea3ef9c58a5f6da133b498f2c46ff14fd5803e0752ce2"
+  },
+  {
+    "group": "short",
+    "id": "short-1",
+    "max_tokens": 128,
+    "prompt_sha256": "012776363b88e88c0377cc878166a03d47f5eaf480f304b91f15cd91e1c88722"
+  },
+  {
+    "group": "long",
+    "id": "long-1",
+    "max_tokens": 128,
+    "prompt_sha256": "2a1a12bb1d6febfb1542754140baf09c8c94bf1ec211f31fde668e48e6fdd7a5"
+  },
+  {
+    "group": "short",
+    "id": "short-2",
+    "max_tokens": 128,
+    "prompt_sha256": "67186f5ae191ac55d6374a8de4585c4e65ca4a9c678906d9855680ffa0f52251"
+  },
+  {
+    "group": "long",
+    "id": "long-2",
+    "max_tokens": 128,
+    "prompt_sha256": "97bad5d33be0dc5957f1eedfd2456b8eebb98a57e87a1d06cabaa3e1525dc492"
+  },
+  {
+    "group": "short",
+    "id": "short-3",
+    "max_tokens": 128,
+    "prompt_sha256": "a5431c1e3b8f4d60af7b601d7a55e7e265c328a99695768db15bec82b2a4b710"
+  },
+  {
+    "group": "long",
+    "id": "long-3",
+    "max_tokens": 128,
+    "prompt_sha256": "fb5d29c24c3148d39b4d7c846954b1e639bc9b12acc5ce532cf5369625063128"
+  },
+  {
+    "group": "short",
+    "id": "short-4",
+    "max_tokens": 128,
+    "prompt_sha256": "7e9cb9ec3cf2d0ade85e16b8e4fa75ec43ed4d355cebb1496d853b90888f3c8f"
+  },
+  {
+    "group": "long",
+    "id": "long-4",
+    "max_tokens": 128,
+    "prompt_sha256": "8fb8ea9c7176dc760e4d0cafa2b3b9ffaaa9a926c4eb6d5111d8ce36c95a5cec"
+  },
+  {
+    "group": "code",
+    "id": "code-0",
+    "max_tokens": 512,
+    "prompt_sha256": "b81b754fd06a3af19eea7bb376ecc4be698ab9c749df245897f96e506eada852"
+  },
+  {
+    "group": "novo",
+    "id": "novo-0",
+    "max_tokens": 512,
+    "prompt_sha256": "60bdd10422a29275d284ddb4169b005cb97d34ab71db9ae9d9c415fd75831481"
+  },
+  {
+    "group": "produtos",
+    "id": "produtos-0",
+    "max_tokens": 640,
+    "prompt_sha256": "6a53558b489590449976a5bc655c8e9297a9ea05fa97df273a70b58ec0c65452"
+  },
+  {
+    "group": "produtos",
+    "id": "produtos-1",
+    "max_tokens": 640,
+    "prompt_sha256": "7c9e1dd7dd26a8d32ea441dde2ab5f792813c6e2a881cd86c3c764d3ec186242"
+  },
+  {
+    "group": "produtos",
+    "id": "produtos-2",
+    "max_tokens": 640,
+    "prompt_sha256": "ef5216d101732b716974c8ed10845f02ccc67ab63116826dac126b0f0f54c822"
+  },
+  {
+    "group": "quality",
+    "id": "rust",
+    "max_tokens": 384,
+    "prompt_sha256": "5ff0848a6a37235be80fb8a82907122d660f2b83f784b386e3335cf54e5ded96"
+  },
+  {
+    "group": "quality",
+    "id": "python",
+    "max_tokens": 512,
+    "prompt_sha256": "8805e2abf0d810b8645cd2fc0094dc45af651feb65c1f69d965bbe99d438dfdf"
+  },
+  {
+    "group": "quality",
+    "id": "consulta",
+    "max_tokens": 384,
+    "prompt_sha256": "c4cedb6e77eead1e254fba458557fc5e65b7108ae52ea4cf3f758c1b8092f0b5"
+  },
+  {
+    "group": "quality",
+    "id": "reserva",
+    "max_tokens": 512,
+    "prompt_sha256": "fc69c96f8d02950e402f66d85665f1d4b1d9a0e748f6ff1a0e03e77e3f525e27"
+  },
+  {
+    "group": "quality",
+    "id": "caixas",
+    "max_tokens": 512,
+    "prompt_sha256": "26bcd69c455176e3fb7bc3d6bacd158afe1e247246b4d41ca14b7e6c8e646dfb"
+  },
+  {
+    "group": "quality",
+    "id": "ordem",
+    "max_tokens": 640,
+    "prompt_sha256": "5b87e9bb2ab1b7ecaf87af4874b74e7e3b46e6d17761fb9363e809d28afbba66"
+  },
+  {
+    "group": "quality",
+    "id": "registros",
+    "max_tokens": 512,
+    "prompt_sha256": "e21573db5f41295ae3f9c2b3597a5b65dc78a82d0f960b8c0aefc971dcfaf2fc"
+  },
+  {
+    "group": "quality",
+    "id": "recuperacao",
+    "max_tokens": 512,
+    "prompt_sha256": "6dfd69fc82bd82b0cdb69c4296f0aee25af8628aa068c4e8e6529e82f0467eee"
+  },
+  {
+    "group": "quality",
+    "id": "portugues",
+    "max_tokens": 384,
+    "prompt_sha256": "b0ced1b9546fc7905713ad0fae02857d1433e1c5b852d957ac111cebfde0cb12"
+  }
+]

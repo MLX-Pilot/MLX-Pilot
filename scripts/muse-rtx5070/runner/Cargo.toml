@@ -1,0 +1,12 @@
+[workspace]
+[package]
+name = "compare-muse"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+mlx-engine-builder = {path="../../../crates/engine-builder"}
+anyhow="1"
+reqwest={version="0.12",default-features=false,features=["json","stream"]}
+serde_json="1"
+tokio={version="1",features=["rt","macros","net","time"]}
