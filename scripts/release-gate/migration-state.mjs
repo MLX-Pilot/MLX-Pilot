@@ -70,7 +70,12 @@ export async function fingerprint(root) {
 
 export async function copyVerified(source, destination, expected) {
   assert.equal(await fingerprint(source), expected, "Source or backup changed");
-  await fs.mkdir(destination);
-  await fs.cp(source, destination, { recursive: true, force: false, errorOnExist: true });
+  // Reserve the root exclusively. Node 22.24 also applies errorOnExist
+  // to directories, so each copy must target an absent child.
+  await fs.mkdir(destination, { mode: 0o700 });
+  for (const entry of await fs.readdir(source)) {
+    await fs.cp(path.join(source, entry), path.join(destination, entry),
+      { recursive: true, force: false, errorOnExist: true });
+  }
   assert.equal(await fingerprint(destination), expected, "Snapshot copy differs from source");
 }
