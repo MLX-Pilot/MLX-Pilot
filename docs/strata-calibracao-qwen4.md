@@ -12,6 +12,8 @@ O [calibrador de terminal](../scripts/strata-profile-bench.mjs) compara perfis d
 
 **Resultado local.** No [perfil salvo na RTX 5070](#validação-do-perfil-salvo), três listas JSON de 60 itens atingiram mediana de 193,9 tokens/s na geração e 189,0 de ponta a ponta. Para prosa em português, as medições foram bem menores. A reserva passou de 1.536 para 1.024 MiB. O modelo continua sendo o Q3_K com MTP.
 
+Para medir outros motores com os mesmos prompts e comparar qualidade, latência e memória, use a [suíte de benchmarks de inferência](benchmark-inferencia.md).
+
 ### Como reproduzir no repositório
 
 Os utilitários históricos ficam no código-fonte e foram retirados dos novos instaladores e portáteis. Para executar os scripts, use Node.js 22, o daemon do MLX Pilot em loopback e Strata v0.2.32 parado. Feche conversas ativas e aguarde o fim de downloads e compilações. Mantenha os aplicativos que normalmente usa, sem mudar a carga durante a comparação. Reserve o daemon para o teste.

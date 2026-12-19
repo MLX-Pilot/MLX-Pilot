@@ -7,6 +7,7 @@ import path from "node:path";
 import {
   assertOkJson,
   createHarness,
+  daemonCommand,
   isDirectRun,
   pickPort,
   printStandaloneResult,
@@ -90,6 +91,12 @@ function legacyConfig(workspace) {
 }
 
 export async function runMigrationUpgradeRollback() {
+  // Optional historical pair, in addition to the current daemon's compatibility checks.
+  const pair = process.env.RELEASE_GATE_MIGRATION_BIN_DIR;
+  const historical = pair
+    ? await (await import("./migration-015-016.mjs")).runMigration015016(pair)
+    : null;
+  const isolatedBinary = pair ? daemonCommand().command : undefined;
   const harness = await createHarness("release-gate-migration");
   const daemonPort = await pickPort();
   const backupDir = path.join(harness.root, "backup");
@@ -121,6 +128,7 @@ export async function runMigrationUpgradeRollback() {
     });
 
     daemon = startDaemon({
+      isolatedBinary,
       workspace: harness.workspace,
       settingsPath: harness.settingsPath,
       port: daemonPort,
@@ -173,6 +181,7 @@ export async function runMigrationUpgradeRollback() {
     const rawOriginal = JSON.stringify(originalLegacy, null, 2) + "\n";
 
     daemon = startDaemon({
+      isolatedBinary,
       workspace: harness.workspace,
       settingsPath: harness.settingsPath,
       port: daemonPort,
@@ -191,7 +200,7 @@ export async function runMigrationUpgradeRollback() {
     });
     const channelsAfterRollback = await assertOkJson(daemon.baseUrl, "GET", "/agent/channels/status");
 
-    const blockers = [];
+    const blockers = [...(historical?.blockers ?? [])];
     if (!Number.isInteger(migration.current_schema_version) || migration.current_schema_version < 3 ||
         settingsAfterUpgrade.schema_version !== migration.current_schema_version || !migration.migrated) {
       blockers.push("A versão gravada no disco diverge do esquema de migração atual.");
@@ -227,6 +236,7 @@ export async function runMigrationUpgradeRollback() {
         migrated_tool_profile: settingsAfterUpgrade.agent.tool_policy.profile,
       },
       validation: {
+        ...(historical && { migration_015_016: historical }),
         upgrade: {
           effective_policy_profile: effectivePolicy.profile,
           default_agent_allow_count: effectivePolicy.entries.filter((entry) => entry.allowed).length,

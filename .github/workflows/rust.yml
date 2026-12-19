@@ -52,6 +52,10 @@ jobs:
         run: node --test scripts/tests/strata-daemon.test.mjs scripts/tests/local-organization.test.mjs
       - name: Test Strata profile calibration without a GPU
         run: node --test scripts/strata-drafting-score.test.mjs scripts/strata-profile-probe.test.mjs scripts/strata-profile-bench.test.mjs
+      - name: Test portable inference benchmarks with local fixtures
+        run: node --test scripts/inference-*.test.mjs
+      - name: Test MLX Thinking cases and report validation without a GPU
+        run: python3 scripts/mlx-comparison/test_run.py
       - name: Install plugin bridge audit dependencies
         run: |
           npm ci --prefix apps/desktop-ui
@@ -143,7 +147,7 @@ jobs:
       - name: Test isolated previews and invalid request paths
         run: node --test scripts/tests/preview-servers.test.mjs
       - name: Test release decision and bridge audit failures
-        run: node --test scripts/tests/release-gate.test.mjs scripts/tests/plugin-bridge-security.test.mjs
+        run: node --test scripts/tests/release-gate.test.mjs scripts/tests/migration-015-016.test.mjs scripts/tests/plugin-bridge-security.test.mjs
 
   offline-presentation:
     name: Offline Presentation

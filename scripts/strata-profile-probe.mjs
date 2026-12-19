@@ -22,13 +22,25 @@ function longPrompt(label, i) {
   return [...lines, instruction].join("\n");
 }
 
-function normalize(answer) {
+export function normalize(answer) {
   return answer.normalize("NFC").toLowerCase().trim()
     .replace(/<\|(?:im_end|endoftext)\|>$/, "").trim()
     .replace(/^```(?:\w+)?\s*\n([\s\S]*?)\n```$/, "$1").trim()
     .replace(/\.$/, "").trim()
     .replace(/^(\*{1,2}|__|`)(.*?)\1$/, "$2").trim()
     .replace(/\.$/, "").trim();
+}
+
+// Keep the original calibrator and the portable benchmark on the same workload.
+export function profilePrompts() {
+  const prompts = [{ group: "warmup", text: defaultPrompt, cap: 64 }];
+  for (let i = 0; i < 3; i++) prompts.push({ group: "repeat", text: defaultPrompt, cap: 64 });
+  for (const [i, label] of labels.entries()) {
+    prompts.push({ group: "short", text: label + ": " + instruction, cap: 128 });
+    if (i < 3) prompts.push({ group: "long", text: longPrompt(label, i), cap: 128 });
+  }
+  for (const [text, expected] of questions) prompts.push({ group: "quality", text, cap: 32, expected });
+  return prompts;
 }
 
 export async function probe(daemon, modelId, signal) {
@@ -59,12 +71,8 @@ export async function probe(daemon, modelId, signal) {
     results[group].push(row);
   }
 
-  await measureChat(url.origin, modelId, defaultPrompt, 64);
-  for (let i = 0; i < 3; i++) await sample("repeat", defaultPrompt, 64);
-  for (const [i, label] of labels.entries()) {
-    await sample("short", label + ": " + instruction, 128);
-    if (i < 3) await sample("long", longPrompt(label, i), 128);
-  }
-  for (const [text, expected] of questions) await sample("quality", text, 32, expected);
+  const [warmup, ...prompts] = profilePrompts();
+  await measureChat(url.origin, modelId, warmup.text, warmup.cap);
+  for (const { group, text, cap, expected } of prompts) await sample(group, text, cap, expected);
   return results;
 }
