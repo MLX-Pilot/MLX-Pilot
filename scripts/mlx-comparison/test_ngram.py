@@ -42,8 +42,9 @@ class PagedEmbeddingTest(unittest.TestCase):
 
     def sequences(self):
         cache = ArraysCache(4)
-        prompt = self.ple(mx.array([[1, 7, 0, 9], [1, 7, 7, 9]]), cache)
-        step = self.ple(mx.array([[8], [8]]), cache)
+        ple = self.model.model.layers[1].ple.ple_embedding
+        prompt = ple(mx.array([[1, 7, 0, 9], [1, 7, 7, 9]]), cache)
+        step = ple(mx.array([[8], [8]]), cache)
         mx.eval(prompt, step)
         return prompt, step
 
@@ -51,6 +52,16 @@ class PagedEmbeddingTest(unittest.TestCase):
         self.save()
         expected = self.sequences()
         self.assertEqual(offload(self.model, self.path), sum(t.nbytes for t in self.weights.values()))
+        mx.eval(self.model.parameters())
+        self.assertFalse(tree_flatten(self.model.parameters()))
+        for reference, actual in zip(expected, self.sequences(), strict=True):
+            self.assertEqual(actual.dtype, mx.bfloat16)
+            self.assertTrue(mx.array_equal(reference.view(mx.uint16), actual.view(mx.uint16)))
+
+    def test_grouped_prefill_and_cached_decode_are_bit_exact(self):
+        self.save()
+        expected = self.sequences()
+        offload(self.model, self.path, grouped=True)
         mx.eval(self.model.parameters())
         self.assertFalse(tree_flatten(self.model.parameters()))
         for reference, actual in zip(expected, self.sequences(), strict=True):
