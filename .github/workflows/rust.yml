@@ -52,6 +52,8 @@ jobs:
         run: node --test scripts/tests/strata-daemon.test.mjs scripts/tests/local-organization.test.mjs
       - name: Test Strata profile calibration without a GPU
         run: node --test scripts/strata-drafting-score.test.mjs scripts/strata-profile-probe.test.mjs scripts/strata-profile-bench.test.mjs
+      - name: Test portable inference benchmarks with local fixtures
+        run: node --test scripts/inference-*.test.mjs
       - name: Install plugin bridge audit dependencies
         run: |
           npm ci --prefix apps/desktop-ui

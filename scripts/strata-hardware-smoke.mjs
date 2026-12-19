@@ -14,7 +14,7 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 export const defaultPrompt = "In one short paragraph, explain why local inference tools measure prompt processing and answer generation separately.";
-const metricsKeys = ["prompt_tokens", "cached_prompt_tokens", "completion_tokens", "total_tokens", "prompt_tps", "generation_tps", "peak_memory_gb", "latency_ms", "decode_duration_ms", "prefill_duration_ms", "draft_tokens", "accepted_draft_tokens"];
+export const metricsKeys = ["prompt_tokens", "cached_prompt_tokens", "completion_tokens", "total_tokens", "prompt_tps", "generation_tps", "peak_memory_gb", "latency_ms", "decode_duration_ms", "prefill_duration_ms", "draft_tokens", "accepted_draft_tokens"];
 
 function positiveInteger(value, name) {
   const number = Number(value);
@@ -37,30 +37,47 @@ export function parseDaemon(value) {
   return daemon;
 }
 
-export async function request(daemon, route, payload) {
+export async function request(daemon, route, payload, { signal, redactErrors } = {}) {
+  const timeout = AbortSignal.timeout(900_000);
   const response = await fetch(`${daemon}${route}`, {
     method: payload === undefined ? "GET" : "POST",
     headers: payload === undefined ? {} : { "Content-Type": "application/json" },
     body: payload === undefined ? undefined : JSON.stringify(payload),
     redirect: "error",
-    signal: AbortSignal.timeout(900_000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
-  if (!response.ok) throw new Error(`${route} returned HTTP ${response.status}: ${(await response.text()).slice(0, 500)}`);
+  if (!response.ok) {
+    const message = `${route} returned HTTP ${response.status}`;
+    if (!redactErrors) throw new Error(message + ": " + (await response.text()).slice(0, 500));
+    await response.body?.cancel();
+    throw new Error(message);
+  }
   return response;
 }
 
-export async function measureChat(daemon, modelId, prompt, maxTokens, onAnswerDelta) {
+export async function measureChat(daemon, modelId, prompt, maxTokens, onAnswerDelta, options = {}) {
   const started = performance.now();
   const response = await request(daemon, "/chat/stream", {
     model_id: modelId,
-    messages: [{ role: "user", content: prompt }],
+    messages: Array.isArray(prompt) ? prompt : [{ role: "user", content: prompt }],
     // Keep Strata benchmarks in direct-answer mode regardless of the chat default.
-    options: { temperature: 0, max_tokens: maxTokens, ...(modelId.startsWith("strata::") && { thinking: false }) },
-  });
+    options: { temperature: 0, max_tokens: maxTokens, ...((options.direct || modelId.startsWith("strata::")) && { thinking: false }) },
+  }, options);
   if (!response.headers.get("content-type")?.startsWith("application/x-ndjson") || !response.body) {
+    await response.body?.cancel();
     throw new Error("The daemon did not return a chat event stream");
   }
+  return measureStream(response, started, onAnswerDelta, options);
+}
 
+async function* ndjson(lines) {
+  for await (const line of lines) {
+    if (line.trim()) yield JSON.parse(line);
+  }
+}
+
+// Use one client clock and the same answer hashing for all streaming protocols.
+export async function measureStream(response, started, onAnswerDelta, { events = ndjson, onEvent, precise, redactErrors } = {}) {
   const input = Readable.fromWeb(response.body);
   const lines = createInterface({ input, crlfDelay: Infinity });
   let firstOutputMs;
@@ -68,10 +85,10 @@ export async function measureChat(daemon, modelId, prompt, maxTokens, onAnswerDe
   const usage = {};
   const hash = createHash("sha256");
   try {
-    for await (const line of lines) {
-      if (!line.trim()) continue;
-      const event = JSON.parse(line);
-      const elapsed = Math.round(performance.now() - started);
+    for await (const event of events(lines)) {
+      const ms = performance.now() - started;
+      const elapsed = precise ? ms : Math.round(ms);
+      onEvent?.(event);
       if (event.event === "error") throw new Error(event.message || "Chat stream reported an error");
       if (typeof event.delta === "string" && event.delta.length) {
         if (event.event === "answer_delta" || event.event === "thinking_delta") firstOutputMs ??= elapsed;
@@ -90,6 +107,9 @@ export async function measureChat(daemon, modelId, prompt, maxTokens, onAnswerDe
       }
     }
     throw new Error("Chat stream ended before completion");
+  } catch (error) {
+    if (redactErrors && error instanceof SyntaxError) throw new SyntaxError("Invalid chat stream JSON");
+    throw error;
   } finally {
     lines.close();
     input.destroy();
