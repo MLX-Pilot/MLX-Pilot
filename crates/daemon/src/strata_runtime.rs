@@ -18,10 +18,11 @@ use tracing::{info, warn};
 mod kquant;
 mod release;
 mod strata_drafting;
+pub(crate) use strata_drafting::manual_profile;
 use strata_drafting::Decision;
 pub(crate) use strata_drafting::Drafting;
 
-const RELEASE: &str = "v0.2.32";
+pub(crate) const RELEASE: &str = "v0.2.32";
 const READY_TIMEOUT: Duration = Duration::from_secs(300);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(7200);
 const DEFAULT_CONTEXT: u32 = 4096;
@@ -30,7 +31,9 @@ const MAX_REASONING_TEMPLATE: u64 = 256 * 1024;
 
 #[derive(Clone)]
 pub(crate) struct StrataRuntime {
-    root: PathBuf,
+    pub(crate) root: PathBuf,
+    pub(crate) experiment: Option<Arc<crate::engines::Launch>>,
+    reservation: Arc<tokio::sync::RwLock<()>>,
     operation: Arc<Mutex<()>>,
     state: Arc<Mutex<RuntimeState>>,
 }
@@ -44,6 +47,9 @@ struct RuntimeState {
 
 struct OwnedServer {
     child: Child,
+    log: PathBuf,
+    selection: Option<crate::engines::Selection>,
+    engine_fallback: Option<String>,
     #[cfg(windows)]
     _job: std::os::windows::io::OwnedHandle,
     model: PathBuf,
@@ -83,6 +89,10 @@ pub(crate) struct StrataStatus {
     pub model_load_duration_ms: Option<u64>,
     launch_profile: Option<LaunchProfile>,
     drafting_decision: Option<Decision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    engine_run: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    engine_fallback: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -167,7 +177,8 @@ impl LaunchProfile {
         let configured_ple =
             match arg("--ple-gguf").and_then(|path| path.rsplit(['\\', '/']).next()) {
                 Some("Qwen4-35B-A3B-PLE-Q4.gguf") => Some("q4"),
-                Some("Qwen4-35B-A3B-PLE-Q8_0.gguf") => Some("q8"),
+                Some("Qwen4-35B-A3B-PLE-Q8_0.gguf" | "Qwen4-35B-A3B-ngram-Q8_0.gguf") => Some("q8"),
+                Some("Qwen4-35B-A3B-ngram-BF16.gguf") => Some("bf16"),
                 _ if profile["qwen4_ple"] == "bf16" => Some("bf16"),
                 _ if profile["qwen4_ple"] == "default" => Some("default"),
                 _ => None,
@@ -208,9 +219,34 @@ impl StrataRuntime {
         let root = std::path::absolute(&root).unwrap_or(root);
         Self {
             root,
+            experiment: None,
+            reservation: Arc::default(),
             operation: Arc::new(Mutex::new(())),
             state: Arc::new(Mutex::new(RuntimeState::default())),
         }
+    }
+
+    pub(crate) async fn reserve(&self) -> anyhow::Result<tokio::sync::OwnedRwLockWriteGuard<()>> {
+        let guard = self
+            .reservation
+            .clone()
+            .try_write_owned()
+            .map_err(|_| anyhow::anyhow!("Strata ocupado"))?;
+        let _operation = self
+            .operation
+            .try_lock()
+            .map_err(|_| anyhow::anyhow!("Strata ocupado"))?;
+        anyhow::ensure!(
+            self.status().await.base_url.is_none(),
+            "Pare o modelo ativo antes de continuar."
+        );
+        Ok(guard)
+    }
+
+    pub(crate) async fn observation(&self) -> Option<(u32, PathBuf)> {
+        let state = self.state.lock().await;
+        let s = state.owned.as_ref()?;
+        Some((s.child.id()?, s.log.clone()))
     }
 
     pub(crate) async fn status(&self) -> StrataStatus {
@@ -250,6 +286,12 @@ impl StrataRuntime {
                 .as_ref()
                 .map(|server| server.launch_profile.clone()),
             drafting_decision: state.owned.as_ref().map(|server| server.decision.clone()),
+            engine_run: state
+                .owned
+                .as_ref()
+                .and_then(|s| s.selection.as_ref())
+                .map(|s| s.id.clone()),
+            engine_fallback: state.owned.as_ref().and_then(|s| s.engine_fallback.clone()),
         }
     }
 
@@ -368,6 +410,10 @@ impl StrataRuntime {
     }
 
     async fn install_owned(&self) -> Result<StrataStatus, ProviderError> {
+        let _available = self
+            .reservation
+            .try_read()
+            .map_err(|_| unavailable("Engine build in progress"))?;
         let _operation = self.operation.lock().await;
         let token = self.begin_operation().await;
         let result = self.install_control(&token).await;
@@ -449,6 +495,10 @@ impl StrataRuntime {
         drafting: Option<Drafting>,
         vision: bool,
     ) -> Result<StrataStatus, ProviderError> {
+        let _available = self
+            .reservation
+            .try_read()
+            .map_err(|_| unavailable("Engine build in progress"))?;
         let _operation = self.operation.lock().await;
         let current = {
             let mut state = self.state.lock().await;
@@ -485,6 +535,13 @@ impl StrataRuntime {
                     "This Strata artifact has no verified vision binding",
                 ));
             }
+            if self.experiment.is_some()
+                && (!self.installed() || !release::feed_dir(&self.root).is_dir())
+            {
+                return Err(unavailable(
+                    "Install Strata and prepare the model before building",
+                ));
+            }
             self.install_control(&token).await?;
             if vision && kquant::variant(&model).is_none() {
                 self.state.lock().await.phase = Some(Phase::Installing);
@@ -504,8 +561,37 @@ impl StrataRuntime {
                 drafting.unwrap_or_default(),
             ));
             self.state.lock().await.phase = Some(Phase::Starting);
-            self.start_server(model, context, drafting, vision, &token)
-                .await
+            let mut fallback=None;
+            if self.experiment.is_none() && !vision && drafting==Drafting::Auto {
+                match crate::engines::selected(&self.root,&model,context,&token).await {
+                    Ok(Some(selection))=>{
+                        let mut runtime=self.clone();
+                        runtime.experiment=Some(selection.launch.clone());
+                        // Fallback is possible only while starting, before any user request.
+                        match Box::pin(runtime.start_server(model.clone(),context,drafting,false,&token)).await {
+                            Ok(mut server) if server.decision.effective==Some(selection.drafting) && selection.loaded(&server.log) => {
+                                info!(run=%selection.id, "Approved CUDA engine loaded");
+                                server.selection=Some(selection);
+                                return Ok(server);
+                            }
+                            Ok(server)=>Self::unload(server).await?,
+                            Err(error)=>warn!(%error, "Specialized Strata startup failed"),
+                        }
+                        if token.is_cancelled(){return Err(cancelled())}
+                        selection.quarantine();
+                        fallback=Some("O motor não iniciou com o plano aprovado. O Strata original foi carregado.".into());
+                    }
+                    Err(error)=>{
+                        warn!(%error,"Incompatible engine overlay");
+                        fallback=Some("O motor está indisponível ou incompatível. O Strata original foi carregado.".into());
+                    }
+                    Ok(None)=>{}
+                }
+            }
+            if token.is_cancelled(){return Err(cancelled())}
+            let mut server=Box::pin(self.start_server(model, context, drafting, vision, &token)).await?;
+            server.engine_fallback=server.engine_fallback.or(fallback);
+            Ok(server)
         }
         .await;
         self.end_operation(&token, result.as_ref().err()).await;
@@ -579,6 +665,9 @@ impl StrataRuntime {
                 Err(error) => unavailable(format!("Could not check Strata process: {error}")),
                 Ok(None) => return,
             };
+            if let Some(selection) = &server.selection {
+                selection.quarantine();
+            }
             state.owned = None;
             state.phase = Some(Phase::Failed(error.to_string()));
         }
@@ -734,9 +823,11 @@ impl StrataRuntime {
             profile_name.push_str("-vision");
         }
         let mut profile_dir = profiles.join(profile_name);
-        tokio::fs::create_dir_all(&profile_dir)
-            .await
-            .map_err(io_error("Create Strata profile folder"))?;
+        if self.experiment.is_none() {
+            tokio::fs::create_dir_all(&profile_dir)
+                .await
+                .map_err(io_error("Create Strata profile folder"))?;
+        }
         let directory =
             tempfile::tempdir_in(&self.root).map_err(io_error("Create Strata run folder"))?;
         let mut saved = None;
@@ -771,6 +862,12 @@ impl StrataRuntime {
             }
         }
         let prepare_started = Instant::now();
+        if self.experiment.is_some() && saved.is_none() {
+            profile_dir = directory.path().join("prepare");
+            tokio::fs::create_dir_all(&profile_dir)
+                .await
+                .map_err(io_error("Create private profile"))?;
+        }
         let prepared = self
             .prepare_profile(
                 &selection,
@@ -795,6 +892,11 @@ impl StrataRuntime {
             if let Some(previous) = &saved {
                 strata_drafting::restore_preferences(previous, &mut config);
             }
+            if let Some(trial) = &self.experiment {
+                trial
+                    .configure(&mut config)
+                    .map_err(|e| unavailable(e.to_string()))?;
+            }
             let launch = LaunchProfile::from_generated(&selection, context, &config);
             decision = tokio::select! {
                 _ = token.cancelled() => return Err(cancelled()),
@@ -812,11 +914,25 @@ impl StrataRuntime {
             }
             let mut profile = prepared.clone();
             let mut generated = config.clone();
-            if saved.is_some() || decision.mode != Drafting::Auto || expert_budget.is_some() {
+            if self.experiment.is_some()
+                || saved.is_some()
+                || decision.mode != Drafting::Auto
+                || expert_budget.is_some()
+            {
                 // Only the disposable copy is passed to serve. Keep Control's profile intact.
                 decision.mode.configure(&mut generated);
+                if decision.source == "desktop_benchmark"
+                    || (self.experiment.is_some() && requested_drafting != Drafting::Auto)
+                {
+                    strata_drafting::disable_lookup(&mut generated).map_err(unavailable)?;
+                }
                 if let Some(budget) = expert_budget {
                     budget.configure(&mut generated);
+                }
+                if let Some(launch) = &self.experiment {
+                    launch
+                        .prepare_session(&mut generated)
+                        .map_err(|e| unavailable(e.to_string()))?;
                 }
                 profile = directory.path().join("drafting-profile.json");
                 let bytes =
@@ -832,11 +948,20 @@ impl StrataRuntime {
                     "Strata Control did not enable the verified vision component",
                 ));
             }
-            let ready = directory.path().join("ready.json");
+            let ready = directory
+                .path()
+                .join(if decision.source == "desktop_fallback" {
+                    "ready-fallback.json"
+                } else {
+                    "ready.json"
+                });
             let port = loopback_port()?;
             let base_url = format!("http://127.0.0.1:{port}");
             let key = uuid::Uuid::new_v4().simple().to_string();
             let mut serve = self.command("strata.py", directory.path())?;
+            if let Some(trial) = &self.experiment {
+                trial.environment(&mut serve);
+            }
             serve
                 .arg("serve")
                 .arg("--profile")
@@ -925,7 +1050,11 @@ impl StrataRuntime {
                             decision.engine_generation = generation;
                         }
                         if let Err(message) = decision.verify(context, actual_context) {
-                            let _ = stop_child(&mut child).await;
+                            stop_child(&mut child).await?;
+                            if retry_original_drafting(&mut decision, self.experiment.is_some()) {
+                                warn!(%message, "Retrying with the original Strata profile");
+                                continue;
+                            }
                             return Err(unavailable(message));
                         }
                     }
@@ -933,6 +1062,11 @@ impl StrataRuntime {
                     serve_readiness_duration_ms = model_load_duration_ms, "Managed Strata is ready");
                     return Ok(OwnedServer {
                         child,
+                        log: engine_log,
+                        selection: None,
+                        engine_fallback: (decision.source == "desktop_fallback").then(||
+                            "O drafting calibrado falhou. O Strata iniciou com o perfil original.".into()
+                        ),
                         #[cfg(windows)]
                         _job: job,
                         model,
@@ -956,9 +1090,14 @@ impl StrataRuntime {
                         .ok()
                         .flatten()
                         .is_some_and(|status| !status.success());
-                    let _ = stop_child(&mut child).await;
+                    let stopped = stop_child(&mut child).await;
                     if token.is_cancelled() {
                         return Err(cancelled());
+                    }
+                    if retry_original_drafting(&mut decision, self.experiment.is_some()) {
+                        stopped?;
+                        warn!(%error, "Retrying with the original Strata profile");
+                        continue;
                     }
                     if exited
                         && !ready.exists()
@@ -1110,7 +1249,7 @@ pub(crate) async fn confirmed_visual_input(
     Ok(metrics.pointer("/engine/images").and_then(Value::as_u64) == Some(1))
 }
 
-fn engine_path(path: &Path) -> &Path {
+pub(crate) fn engine_path(path: &Path) -> &Path {
     // The main engine appends "/index.txt", which Windows rejects on verbatim paths.
     #[cfg(windows)]
     if let Some(plain) = path
@@ -1335,6 +1474,17 @@ fn loopback_port() -> Result<u16, ProviderError> {
         .port())
 }
 
+fn retry_original_drafting(decision: &mut Decision, experiment: bool) -> bool {
+    if experiment || decision.source != "desktop_benchmark" {
+        return false;
+    }
+    decision.source = "desktop_fallback";
+    decision.mode = Drafting::Auto;
+    decision.effective = None;
+    decision.engine_generation = None;
+    true
+}
+
 async fn wait_ready(
     child: &mut Child,
     ready: &Path,
@@ -1510,6 +1660,29 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[test]
+    fn drafting_retry_is_single_use_and_excludes_experiments_and_manual_choices() {
+        let mut decision = Decision {
+            source: "desktop_benchmark",
+            mode: Drafting::Dflash2,
+            effective: Some(Drafting::Off),
+            engine_generation: Some(2),
+            ..Decision::default()
+        };
+        assert!(!retry_original_drafting(&mut decision, true));
+        assert!(retry_original_drafting(&mut decision, false));
+        assert_eq!(decision.mode, Drafting::Auto);
+        assert_eq!(
+            (decision.effective, decision.engine_generation),
+            (None, None)
+        );
+        assert!(!retry_original_drafting(&mut decision, false));
+        for mode in ["manual", "manual_override", "profile", "benchmark"] {
+            decision.source = mode;
+            assert!(!retry_original_drafting(&mut decision, false));
+        }
+    }
+
     #[tokio::test]
     async fn reasoning_template_matches_the_loaded_profile_path() {
         let state = tempfile::tempdir().unwrap();
@@ -1578,6 +1751,16 @@ mod tests {
             kquant: None,
         };
         assert_eq!(model.qwen4_setup_args(Drafting::Auto), ["--mtp", "auto"]);
+        for (file, expected) in [
+            ("Qwen4-35B-A3B-ngram-Q8_0.gguf", "q8"),
+            ("Qwen4-35B-A3B-ngram-BF16.gguf", "bf16"),
+        ] {
+            let profile = json!({"args":["--ple-gguf",format!("models/{file}")]});
+            assert_eq!(
+                LaunchProfile::from_generated(&model, 8192, &profile).configured_ple,
+                Some(expected)
+            );
+        }
         std::fs::write(dir.path().join("Qwen4-35B-A3B-PLE-Q4.gguf"), []).unwrap();
         assert_eq!(
             model.qwen4_setup_args(Drafting::Auto),

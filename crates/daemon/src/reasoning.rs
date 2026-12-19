@@ -450,6 +450,7 @@ impl AppState {
         let provider = match model.provider {
             RoutedProvider::Llamacpp => "llamacpp",
             RoutedProvider::Mlx => "mlx",
+            RoutedProvider::Omlx => "omlx",
             RoutedProvider::Ollama => "ollama",
             RoutedProvider::Strata => "strata",
         };

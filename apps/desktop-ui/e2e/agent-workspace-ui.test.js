@@ -2917,7 +2917,8 @@ test("global navigation exposes every section and restores keyboard focus after 
     const menu = document.getElementById("more-sections");
     const toggle = document.getElementById("sections-toggle");
     const key = (target, value) => target.dispatchEvent(new window.KeyboardEvent("keydown", { key: value, bubbles: true }));
-    assert.equal(document.querySelectorAll(".tab-bar > [data-panel]").length, 4);
+    assert.equal(document.querySelectorAll(".tab-bar > [data-panel]").length, 5);
+    assert.ok(document.querySelector('.tab-bar > [data-panel="engines"]'));
     assert.equal(menu.querySelectorAll("[data-panel]").length, 11);
     for (const id of ["monitor", "notes-tasks"]) {
       assert.ok(menu.querySelector(`[data-panel="${id}"]`));

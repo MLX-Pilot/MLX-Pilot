@@ -13,7 +13,7 @@ image = { version = "0.25.10", default-features = false, features = ["png", "jpe
 pdf-extract = "0.12.1"
 serde.workspace = true
 serde_json.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["signal"] }
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 tower-http = { version = "0.6", features = ["cors", "trace"] }
@@ -41,6 +41,7 @@ ollama-provider = { path = "../providers/ollama" }
 http-llm-provider = { path = "../providers/http_llm_provider" }
 mlx-research = { path = "../research" }
 mlx-hardware-fit = { path = "../hardware-fit" }
+mlx-engine-builder = { path = "../engine-builder" }
 mlx-model-fit = { path = "../model-fit" }
 rusqlite.workspace = true
 chrono.workspace = true
@@ -54,3 +55,6 @@ tempfile = "3.25.0"
 flate2 = "1"
 tar = "0.4"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.57", features = ["Win32_Security_Cryptography", "Win32_Foundation"] }

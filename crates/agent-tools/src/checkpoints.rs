@@ -281,7 +281,7 @@ async fn capture_git_state(workspace_root: &Path) -> Option<GitState> {
 async fn capture_git_output(workspace_root: &Path, args: &[&str]) -> Option<String> {
     let mut command = tokio::process::Command::new("git");
     command.args(args).current_dir(workspace_root);
-    crate::silence_console(&mut command);
+    crate::prepare_child_process(&mut command);
     let output = command.output().await.ok()?;
     if !output.status.success() {
         return None;

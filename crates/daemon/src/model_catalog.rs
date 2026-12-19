@@ -268,6 +268,8 @@ pub fn build_unified_models(
                 crate::qualify_local_model_id("llama", &m.id)
             } else if m.provider == "strata" {
                 crate::qualify_local_model_id("strata", &m.id)
+            } else if m.provider == "omlx" {
+                crate::qualify_local_model_id("omlx", &m.id)
             } else {
                 crate::qualify_local_model_id("mlx", &m.id)
             };

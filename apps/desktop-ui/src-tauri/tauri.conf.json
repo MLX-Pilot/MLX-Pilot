@@ -29,9 +29,6 @@
     "targets": "all",
     "resources": {
       "../../../scripts/mlx_airllm_bridge.py": "mlx_airllm_bridge.py",
-      "../../../scripts/strata-hardware-smoke.mjs": "scripts/strata-hardware-smoke.mjs",
-      "../../../scripts/strata-profile-probe.mjs": "scripts/strata-profile-probe.mjs",
-      "../../../scripts/strata-profile-bench.mjs": "scripts/strata-profile-bench.mjs",
       "binaries/llamacpp/*": "llamacpp/",
       "../../../LICENSE": "LICENSE"
     },

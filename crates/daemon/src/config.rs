@@ -530,6 +530,10 @@ pub struct AppConfig {
     pub schema_version: u32,
     pub bind_addr: SocketAddr,
     pub local_provider: String,
+    #[serde(default)]
+    pub omlx_enabled: bool,
+    #[serde(default = "crate::omlx::default_endpoint")]
+    pub omlx_base_url: String,
     pub models_dir: PathBuf,
     pub mlx_command: String,
     pub mlx_prefix_args: Vec<String>,
@@ -584,6 +588,8 @@ impl Default for AppConfig {
             schema_version: default_app_config_schema_version(),
             bind_addr: SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 11435),
             local_provider: "auto".to_string(),
+            omlx_enabled: false,
+            omlx_base_url: crate::omlx::default_endpoint(),
             models_dir: models_dir.clone(),
             mlx_command: default_mlx_command(),
             mlx_prefix_args: Vec::new(),

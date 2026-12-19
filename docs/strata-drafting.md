@@ -1,5 +1,7 @@
 # Seleção local de drafting para Qwen4
 
+O desktop agora inclui **Motores de inferência → Comparar drafting · 8K** para o Q3_K preparado. A medição, comparação e preferência são executadas em Rust. Veja [oMLX e comparação nativa](omlx-e-drafting-nativo.md) para o procedimento e os limites. Os comandos Node abaixo são utilitários de desenvolvimento do checkout e não acompanham o portátil.
+
 Para medir blocos de leitura e reserva de VRAM com MTP já habilitado, veja a [calibração de perfis do Qwen4](strata-calibracao-qwen4.md).
 
 Na [medição de 8K com a RTX 5070](strata-performance-rtx5070.md#mtp-em-8k), o Qwen4 35B A3B Compact caiu de 102,9 para 60,3 tokens/s com MTP na saída de 512 tokens. Com 2.048 tokens, caiu de 102,4 para 66,5. Esses números alimentam um teste de regressão. Cada instalação começa sem vencedor pré-definido.
@@ -8,12 +10,14 @@ Na [medição de 8K com a RTX 5070](strata-performance-rtx5070.md#mtp-em-8k), o 
 
 1. Em `POST /runtime/strata/start`, defina `drafting` como `off`, `mtp` ou `dflash2` para uma sessão manual do Qwen4 35B A3B. Um experimento usa seu próprio diretório de perfil. Pare o servidor antes de trocar de modo, modelo ou contexto.
 2. Em uma partida automática, o daemon respeita controles manuais do perfil gerenciado, como `mtp: false`, o modo MTP forçado e `user_args`. O [setup do Control](https://github.com/Niko1221/Strata/blob/99c01cf004ee0a05b36e8a26722b5b5bb1c3888c/terminal/setup.py) escreve `drafting: off` até em perfis MTP automáticos. Para desligar explicitamente, use a API ou a preferência abaixo.
-3. Sem esses controles, o daemon consulta primeiro `drafting-overrides.json` e depois `drafting-benchmarks.json` na pasta `strata` ao lado de `settings.json`. Os dois usam o formato `{"schema":1,"entries":{"<fingerprint>":"off"}}`. Substitua a chave pelo hash de 64 caracteres retornado em `drafting_decision.fingerprint`. No arquivo de preferências, `auto` delega ao Control mesmo com uma medição gravada. Um arquivo de preferências inválido gera erro. O daemon ignora um cache de benchmarks inválido.
+3. Sem esses controles, o daemon consulta primeiro `drafting-overrides.json`, depois a preferência aplicada no desktop (`desktop_benchmark`) e por último `drafting-benchmarks.json`. Os dois arquivos ficam na pasta `strata` ao lado de `settings.json` e usam o formato `{"schema":1,"entries":{"<fingerprint>":"off"}}`. Substitua a chave pelo hash de 64 caracteres retornado em `drafting_decision.fingerprint`. No arquivo de preferências, `auto` delega ao Control mesmo com uma medição gravada. Um arquivo de preferências inválido gera erro. O daemon ignora um cache de benchmarks inválido.
 4. Sem correspondência exata, o Control conserva a decisão automática. Omitir `drafting` reutiliza a sessão em curso. Uma nova partida com `drafting: auto` consulta a política. Outras famílias continuam com o comportamento original.
 
 **Intel Arc (SYCL).** O Control 0.1.82 escolhe o modo automático conforme a variante e a memória da GPU. Para testar DFlash2 com as [quatro K-quants GSQ-RCO](https://github.com/Niko1221/Strata/releases/tag/v0.2.32), instale o pacote local descrito abaixo e envie `"drafting": "dflash2"` no início da sessão. Use uma GPU, uma requisição por vez e mantenha Loop desligado. O Control verifica se o engine aceita o pacote e se há VRAM suficiente. Se o engine iniciar em outro modo, o daemon interrompe a sessão e informa o erro. O detector do MLX Pilot ainda não identifica o driver do Arc, por isso o daemon não usa o cache de medições nem as preferências por fingerprint nessa plataforma.
 
 O fingerprint considera plataforma, CPU, RAM total, GPUs, driver CUDA ou build do macOS, versão e feed fixados, referência do engine, modelo, variante, arquivos GGUF e Strata vizinhos, pacotes DFlash2 reconhecidos, contexto solicitado, KV, PLE, Loop, paralelismo e a opção `STRATA_PCIE_FAST_LINK=1` quando ativa. O [Metal do Qwen4](https://github.com/Niko1221/Strata/blob/99c01cf004ee0a05b36e8a26722b5b5bb1c3888c/terminal/strata_control/qwen4_family.py) usa KV int8 mesmo sem `--kv`. A identidade dos arquivos usa caminho, tamanho e data de modificação. Recalibre após substituir componentes no mesmo caminho, alterar arquivos externos ou mudar a carga habitual da máquina. Se faltar a identidade da GPU, driver ou KV, o daemon dispensa o cache.
+
+A identidade atual inclui os arquivos preparados do Q3_K e reconhece as tabelas n-gram Q8 e BF16. Apenas as preferências manuais em `drafting-overrides.json` aceitam a chave anterior. A chave atual tem prioridade quando ambas existem. Medições gravadas com uma chave antiga precisam ser refeitas.
 
 ## Validação local
 

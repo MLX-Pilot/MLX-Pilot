@@ -198,20 +198,30 @@ impl HttpLlmProvider {
         }
     }
 
-    async fn list_openai_models(
+    /// Keep backend-specific metadata when a local catalog must filter modalities.
+    pub async fn openai_model_catalog(&self) -> Result<reqwest::Response, ProviderError> {
+        self.get_openai_models(&self.merge_runtime(None)).await
+    }
+
+    async fn get_openai_models(
         &self,
         runtime: &EffectiveRuntime,
-    ) -> Result<Vec<ModelDescriptor>, ProviderError> {
+    ) -> Result<reqwest::Response, ProviderError> {
         let endpoint = Self::endpoint(&runtime.base_url, "/models");
         let headers = self.build_headers(runtime, false)?;
-        let response = self
-            .client
+        self.client
             .get(endpoint)
             .headers(headers)
             .send()
             .await
-            .map_err(|error| self.map_network_error(error))?;
+            .map_err(|error| self.map_network_error(error))
+    }
 
+    async fn list_openai_models(
+        &self,
+        runtime: &EffectiveRuntime,
+    ) -> Result<Vec<ModelDescriptor>, ProviderError> {
+        let response = self.get_openai_models(runtime).await?;
         if !response.status().is_success() {
             let status = response.status();
             let body = response.text().await.unwrap_or_default();
@@ -718,7 +728,7 @@ fn map_openai_request(request: &ChatToolsRequest, provider: &str) -> OpenAiReque
             OpenAiRequestMessage {
                 role,
                 content: Some(content),
-                reasoning_content: matches!(provider, "strata" | "deepseek")
+                reasoning_content: matches!(provider, "strata" | "deepseek" | "omlx")
                     .then(|| m.reasoning.clone())
                     .flatten(),
                 tool_call_id: m.tool_call_id.clone(),

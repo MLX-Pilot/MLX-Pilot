@@ -294,7 +294,7 @@ async fn execute_direct_process(
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
-    crate::silence_console(&mut command);
+    crate::prepare_child_process(&mut command);
     let mut child = command.spawn().map_err(|e| ToolError::ExecutionFailed {
         message: format!("failed to spawn command '{}': {e}", program),
     })?;

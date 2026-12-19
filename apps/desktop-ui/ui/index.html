@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="monitor.css" />
   <link rel="stylesheet" href="notes-tasks.css" />
   <link rel="stylesheet" href="desktop.css" />
+  <link rel="stylesheet" href="engines.css" />
 </head>
 <body>
   <!-- Splash -->
@@ -93,6 +94,14 @@
                 </svg>
               </span>
               Workflows
+            </button>
+            <button class="tab" data-panel="engines" type="button" aria-label="Inference engines" title="Inference engines">
+              <span class="tab-icon" aria-hidden="true">
+                <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                  <rect x="4" y="4" width="12" height="12" rx="2"/><path d="M8 8h4v4H8zM7 2v2m6-2v2M7 16v2m6-2v2M2 7h2m-2 6h2M16 7h2m-2 6h2"/>
+                </svg>
+              </span>
+              <span class="engine-nav-label">Inference engines</span>
             </button>
             <div class="sections-disclosure" id="sections-disclosure">
               <button class="sections-toggle" id="sections-toggle" type="button" aria-label="More sections" aria-expanded="false" aria-controls="more-sections" title="More sections">
@@ -822,6 +831,72 @@
         </section>
 
         <!-- RESEARCH PANEL (Wave 5) -->
+        <section class="panel" id="panel-engines" aria-labelledby="engines-title">
+          <div class="panel-scroll">
+            <header class="section-header engine-row">
+              <h1 id="engines-title" class="section-title">Inference engines</h1>
+              <button id="engines-refresh" class="action-btn" type="button">Refresh</button>
+            </header>
+            <p id="engines-error" role="alert" tabindex="-1" hidden></p>
+            <div class="engine-grid">
+              <section class="engine-card">
+                <h2>This computer</h2>
+                <div id="engines-hardware"></div>
+                <h3>Current engine</h3>
+                <div id="engines-runtime"></div>
+              </section>
+              <section class="engine-card">
+                <h2>Build a specialized engine</h2>
+                <label>Installed model<select id="engines-model" disabled></select></label>
+                <div id="engines-reference"></div>
+                <fieldset id="engines-limits" disabled>
+                  <legend>Test settings</legend>
+                  <label>Test suite
+                    <select id="engines-suite">
+                      <option value="probe">Screening · 4K</option>
+                      <option value="full" selected>Full comparison · 4K</option>
+                      <option value="extended">Long context · 8K</option>
+                      <option value="drafting">Compare drafting · 8K</option>
+                    </select>
+                  </label>
+                  <div class="engine-budgets">
+                    <label>Time limit (min)<input id="engines-minutes" type="number" min="5" max="360" value="120" required></label>
+                    <label>Free RAM floor (MiB)<input id="engines-min-ram" type="number" min="512" max="262144" value="1024" required></label>
+                    <label>VRAM cap (MiB)<input id="engines-max-vram" type="number" min="4096" max="262144" placeholder="No cap"></label>
+                  </div>
+                </fieldset>
+                <p id="engines-build-note">Local compilation and testing use the GPU, require 1 GiB of free space and reserve Strata. You can switch tabs and decide later whether to apply the result.</p>
+                <p id="engines-draft-note" hidden>Compare standard decoding, MTP and, if available locally, DFlash2. Five runs per output length. No kernel compilation. You decide whether to apply the result.</p>
+                <p id="engines-blocked" class="engine-warning" hidden></p>
+                <button id="engines-build" class="primary-btn" type="button" disabled>Build and test</button>
+              </section>
+            </div>
+            <section class="engine-card" id="engines-job" hidden>
+              <div class="engine-row">
+                <h2 id="engines-phase" role="status" tabindex="-1"></h2>
+                <time id="engines-elapsed"></time>
+                <button id="engines-cancel" class="action-btn danger" type="button">Cancel</button>
+              </div>
+              <progress id="engines-progress" max="100" aria-labelledby="engines-phase"></progress>
+              <p id="engines-message"></p>
+              <div id="engines-telemetry"></div>
+              <details><summary>Recent events</summary><pre id="engines-log"></pre></details>
+            </section>
+            <section class="engine-card" id="engines-history">
+              <h2>Build history</h2>
+              <label>Selected run<select id="engines-run" disabled></select></label>
+              <div id="engines-results"></div>
+              <p id="engines-binding" role="status"></p>
+              <div class="engine-actions">
+                <button id="engines-apply" type="button" class="primary-btn" disabled>Apply engine</button>
+                <button id="engines-restore" type="button" class="action-btn" disabled>Restore previous</button>
+                <button id="engines-reset" type="button" class="action-btn" disabled>Use default engine</button>
+                <button id="engines-draft-apply" type="button" class="primary-btn" hidden disabled>Apply drafting</button>
+                <button id="engines-draft-reset" type="button" class="action-btn" hidden disabled>Clear drafting preference</button>
+              </div>
+            </section>
+          </div>
+        </section>
         <section class="panel" id="panel-monitor"></section>
         <section class="panel" id="panel-notes-tasks"><div class="panel-scroll" id="notes-tasks-root"></div></section>
         <section class="panel" id="panel-research">
@@ -1102,6 +1177,22 @@
                 </div>
               </div>
 
+              <div class="settings-card" id="omlx-runtime-card">
+                <h3>oMLX</h3>
+                <p class="settings-note" id="omlx-note">Connect to an oMLX server running on this computer. Manage models and speculative decoding in oMLX.</p>
+                <div class="settings-row">
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="set-omlx-enabled" aria-describedby="omlx-note" disabled /> Enable oMLX
+                  </label>
+                </div>
+                <div class="settings-field">
+                  <label for="set-omlx-url">Base URL</label>
+                  <input type="url" id="set-omlx-url" class="input" placeholder="http://127.0.0.1:8000/v1" spellcheck="false" autocomplete="off" aria-describedby="omlx-status" disabled />
+                </div>
+                <button type="button" class="action-btn" id="test-omlx" disabled>Test connection</button>
+                <p class="settings-note" id="omlx-status" role="status"></p>
+              </div>
+
               <div class="settings-card" id="strata-runtime-card">
                 <h3>Strata</h3>
                 <p class="settings-field" id="strata-runtime-status" role="status"></p>
@@ -1227,6 +1318,7 @@
   <script src="image-inspector.js"></script>
   <script src="filename-review.js"></script>
   <script src="notes-tasks.js"></script>
+  <script src="engines.js"></script>
   <script src="app.js"></script>
   <script type="module" src="monitor.js"></script>
   <script src="wave1.js"></script>

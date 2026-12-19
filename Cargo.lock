@@ -2097,6 +2097,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "mlx-engine-builder"
+version = "0.1.7"
+dependencies = [
+ "anyhow",
+ "mlx-hardware-fit",
+ "mlx-ollama-core",
+ "reqwest",
+ "ring",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sysinfo",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "unicode-normalization",
+ "windows",
+]
+
+[[package]]
 name = "mlx-flow"
 version = "0.1.7"
 dependencies = [
@@ -2168,6 +2188,7 @@ dependencies = [
  "mlx-agent-core",
  "mlx-agent-skills",
  "mlx-agent-tools",
+ "mlx-engine-builder",
  "mlx-flow",
  "mlx-hardware-fit",
  "mlx-model-fit",
@@ -2198,6 +2219,7 @@ dependencies = [
  "url",
  "urlencoding",
  "uuid",
+ "windows",
  "zip",
 ]
 

@@ -62,6 +62,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   const AGENT_PROVIDER_PROFILE_TYPES = [
     { value: 'ollama', label: 'Ollama (local)' },
     { value: 'mlx', label: 'MLX (local)' },
+    { value: 'omlx', label: 'oMLX (local)' },
     { value: 'llamacpp', label: 'llama.cpp (local)' },
     { value: 'strata', label: 'Strata (local)' },
     { value: 'openai', label: 'OpenAI' },
@@ -215,12 +216,12 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function stripModelDecoration(value) {
     return String(value || '')
       .trim()
-      .replace(/\s+\[(Ollama|MLX|llama\.cpp|Strata)\]$/i, '')
+      .replace(/\s+\[(Ollama|MLX|oMLX|llama\.cpp|Strata)\]$/i, '')
       .trim();
   }
 
   function humanizeModelLabel(value) {
-    return stripModelDecoration(value).replace(/^(ollama|mlx|llama|strata)::/i, '').trim();
+    return stripModelDecoration(value).replace(/^(ollama|mlx|omlx|llama|strata)::/i, '').trim();
   }
 
   function normalizeProviderId(provider) {
@@ -228,6 +229,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (!normalized) return '';
     if (normalized === AGENT_LOCAL_PROVIDER_CHOICE || normalized === 'mlx-pilot') return 'mlx-pilot';
     if (normalized.includes('ollama')) return 'ollama';
+    if (normalized === 'omlx') return 'omlx';
     if (normalized === 'mlx' || normalized.includes('mlx')) return 'mlx';
     if (normalized.includes('llama')) return 'llamacpp';
     if (normalized.includes('anthropic')) return 'anthropic';
@@ -247,6 +249,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     return normalized === 'mlx-pilot'
       || normalized === 'ollama'
       || normalized === 'mlx'
+      || normalized === 'omlx'
       || normalized === 'llamacpp'
       || normalized === 'strata'
       || normalized === 'local'
@@ -271,6 +274,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const normalized = String(provider || '').trim().toLowerCase();
     if (normalized.includes('ollama')) return 'ollama::';
     if (normalized === 'mlx-pilot') return '';
+    if (normalized === 'omlx') return 'omlx::';
     if (normalized === 'mlx' || normalized.includes('mlx')) return 'mlx::';
     if (normalized.includes('llama')) return 'llama::';
     if (normalized === 'strata') return 'strata::';
@@ -279,7 +283,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   function inferModelProvider(modelId, fallback = '') {
     const raw = String(modelId || '').trim().toLowerCase();
-    const prefix = /^(ollama|mlx|llama|strata)::/.exec(raw)?.[1]
+    const prefix = /^(ollama|mlx|omlx|llama|strata)::/.exec(raw)?.[1]
       || providerPrefix(fallback || state.models.find(model => model.id === modelId)?.provider).slice(0, -2);
     return normalizeProviderId(prefix) || fallback || state.agentConfig?.provider || state.provider || 'configured';
   }
@@ -289,7 +293,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     if (!raw) return '';
 
     const prefix = providerPrefix(provider);
-    if (prefix === 'strata::' && !raw.includes('::')) return `${prefix}${raw}`;
+    if ((prefix === 'strata::' || prefix === 'omlx::') && !raw.includes('::')) return `${prefix}${raw}`;
 
     const candidates = prefix && !raw.includes('::')
       ? state.models.filter(model => providerPrefix(model.provider) === prefix || model.id.startsWith(prefix))
@@ -446,6 +450,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       api_key_ref: secretInput?.value || '',
     };
     const isLocal = isLocalProvider(provider);
+    const omlxOption = providerInput.querySelector('option[value="omlx"]');
+    omlxOption.disabled = !state.daemonConfig?.omlx_enabled;
+    baseUrlInput.closest('.config-field').hidden = provider === 'omlx';
+    secretInput.closest('.config-field').hidden = provider === 'omlx';
 
     if (modelInput && !String(modelInput.value || '').trim()) {
       modelInput.value = defaultCloudModelForProvider(provider) || '';
@@ -466,7 +474,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       }
     }
     if (useButton) {
-      useButton.disabled = !isLocal && !profileHasConfiguredSecret(profile);
+      useButton.disabled = provider === 'omlx' ? omlxOption.disabled : !isLocal && !profileHasConfiguredSecret(profile);
     }
   }
 
@@ -597,10 +605,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         description: String(row.querySelector('[data-field="description"]')?.value || '').trim(),
         provider,
         model_id: String(row.querySelector('[data-field="model_id"]')?.value || '').trim() || defaultCloudModelForProvider(provider),
-        base_url: String(row.querySelector('[data-field="base_url"]')?.value || '').trim(),
-        api_key_ref: String(row.querySelector('[data-field="api_key_ref"]')?.value || '').trim() || null,
+        base_url: provider === 'omlx' ? '' : String(row.querySelector('[data-field="base_url"]')?.value || '').trim(),
+        api_key_ref: provider === 'omlx' ? null : String(row.querySelector('[data-field="api_key_ref"]')?.value || '').trim() || null,
         runtime_variant: String(row.querySelector('[data-field="runtime_variant"]')?.value || 'classic').trim() || 'classic',
-        custom_headers: previous.custom_headers || {},
+        custom_headers: provider === 'omlx' ? {} : previous.custom_headers || {},
       });
     });
 
@@ -769,6 +777,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     const raw = stripModelDecoration(resolvedId || modelId);
     if (inferredProvider === 'ollama') return raw.replace(/^ollama::/i, '');
     if (inferredProvider === 'mlx') return raw.replace(/^mlx::/i, '');
+    if (inferredProvider === 'omlx') return raw.replace(/^omlx::/i, '');
     if (inferredProvider === 'llamacpp') return raw.replace(/^llama::/i, '');
     if (inferredProvider === 'strata') return raw.replace(/^strata::/i, '');
     return raw;
@@ -815,7 +824,9 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       return true;
     }
 
-    const current = state.models.find(model => model.id === activeAgentModelId());
+    const agentModel = activeAgentModelId();
+    if (agentModel.startsWith('omlx::') && !state.daemonConfig?.omlx_enabled) return false;
+    const current = state.models.find(model => model.id === agentModel);
     if (current && isLocalProvider(current.provider || inferModelProvider(current.id, ''))) return true;
 
     const fallbackId = recommendedAgentModelId();
@@ -945,6 +956,9 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function ensureRuntimeReadyForModel(modelId, fallbackProvider = '') {
     const provider = inferModelProvider(modelId, fallbackProvider);
     if (!isLocalProvider(provider)) return;
+    if (provider === 'omlx' && !state.daemonConfig?.omlx_enabled) {
+      throw new Error(appText('Enable oMLX in Settings or choose a different model.'));
+    }
     const runtime = runtimeProviderStatus(modelId, fallbackProvider);
     if (!runtime || runtime.ready || runtime.phase === 'idle') return;
     const cause = runtime.error || runtime.message || appText('local provider unavailable');
@@ -956,6 +970,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       ollama: 'Ollama',
       llamacpp: 'llama.cpp',
       mlx: 'MLX',
+      omlx: 'oMLX',
       strata: 'Strata',
     }[provider] || provider;
   }
@@ -1220,6 +1235,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   function ensureVisibleModel(modelId, provider) {
     const normalizedId = resolveModelId(modelId, provider);
     if (!normalizedId) return;
+    if (normalizedId.startsWith('omlx::') && !state.daemonConfig?.omlx_enabled) return;
 
     const cached = readJsonStorage(MODEL_CACHE_KEY, []);
     const previous = Array.isArray(cached) ? cached.find(model => model.id === normalizedId) : null;
@@ -2070,6 +2086,55 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   }
 
   // -- Daemon Config (/config) --------------------------------
+  const omlxEnabled = document.getElementById('set-omlx-enabled');
+  const omlxUrl = document.getElementById('set-omlx-url');
+  const omlxTest = document.getElementById('test-omlx');
+
+  function omlxChanged() {
+    return omlxEnabled.checked !== state.daemonConfig?.omlx_enabled
+      || (omlxEnabled.checked && omlxUrl.value.trim() !== state.daemonConfig.omlx_base_url);
+  }
+
+  function updateOmlxControls() {
+    const changed = omlxChanged();
+    omlxUrl.disabled = !omlxEnabled.checked;
+    omlxTest.disabled = !omlxEnabled.checked || changed;
+    setText('omlx-status', changed ? appText('Apply all settings to save the oMLX connection.') : '');
+  }
+
+  function populateOmlx(config) {
+    if (typeof config.omlx_enabled !== 'boolean') return;
+    omlxEnabled.disabled = false;
+    omlxEnabled.checked = config.omlx_enabled;
+    omlxUrl.value = config.omlx_base_url;
+    updateOmlxControls();
+    document.querySelectorAll('#agent-provider-profile-list [data-profile-id]').forEach(syncProviderProfileRow);
+  }
+
+  omlxEnabled.addEventListener('change', updateOmlxControls);
+  omlxUrl.addEventListener('input', updateOmlxControls);
+  omlxTest.addEventListener('click', async () => {
+    const config = state.daemonConfig;
+    if (!config?.omlx_enabled || omlxChanged()) return;
+    omlxTest.disabled = true;
+    setText('omlx-status', appText('Checking oMLX…'));
+    try {
+      const result = await api('/runtime/omlx');
+      if (state.daemonConfig !== config || omlxChanged()) return;
+      if (!result?.enabled || !Array.isArray(result.models)) throw new Error();
+      setText('omlx-status', result.models.length
+        ? appText('Connected to oMLX. Available models') + ' · ' + result.models.length
+        : appText('Connected to oMLX. No chat models are available.'));
+      refreshModelsInBackground();
+    } catch {
+      if (state.daemonConfig === config && !omlxChanged()) {
+        setText('omlx-status', appText('Could not connect. Check oMLX, the local address and OMLX_API_KEY.'));
+      }
+    } finally {
+      omlxTest.disabled = !omlxEnabled.checked || omlxChanged();
+    }
+  });
+
   async function loadDaemonConfig() {
     try {
       const config = await api('/config');
@@ -2088,6 +2153,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
     set('set-mlx-cmd', c.mlx_command);
     set('set-mlx-prefix', c.mlx_prefix_args);
     set('set-mlx-timeout', c.mlx_timeout_secs);
+    populateOmlx(c);
     set('set-llamacpp-binary', c.llamacpp_server_binary);
     set('set-llamacpp-url', c.llamacpp_base_url);
     set('set-llamacpp-ctx', c.llamacpp_context_size);
@@ -2105,7 +2171,21 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
   async function saveDaemonConfig() {
     try {
       // Gather from settings inputs
-      const c = state.daemonConfig || {};
+      const c = {};
+      const updateOmlx = !omlxEnabled.disabled && omlxChanged();
+      if (updateOmlx) {
+        c.omlx_enabled = omlxEnabled.checked;
+        if (c.omlx_enabled) {
+          const url = omlxUrl.value.trim();
+          const port = /^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)\/v1\/?$/.exec(url)?.[1];
+          if (!(Number(port) >= 1 && Number(port) <= 65535)) {
+            setText('omlx-status', appText('Use a local HTTP address with a port from 1 to 65535 and the /v1 path.'));
+            omlxUrl.focus();
+            return false;
+          }
+          c.omlx_base_url = url;
+        }
+      }
       const get = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
       const getNum = (id) => { const v = get(id); return v != null && v !== '' ? Number(v) : undefined; };
       const getCheck = (id) => { const el = document.getElementById(id); return el ? el.checked : undefined; };
@@ -2121,8 +2201,18 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       if (get('set-airllm-python')) c.mlx_airllm_python_command = get('set-airllm-python');
       if (get('set-airllm-runner')) c.mlx_airllm_runner = get('set-airllm-runner');
 
-      await api('/config', { method: 'POST', body: JSON.stringify(c) });
-      state.daemonConfig = c;
+      // Agent choices are saved separately, but /config replaces the whole settings file.
+      if (updateOmlx) await agentConfigWrite;
+      const current = updateOmlx ? await api('/config') : state.daemonConfig;
+      const payload = { ...current, ...c };
+      const saved = await api('/config', { method: 'POST', body: JSON.stringify(payload) });
+      state.daemonConfig = { ...payload, ...saved };
+      if (updateOmlx) {
+        populateOmlx(state.daemonConfig);
+        await state.modelsPromise?.catch(() => {});
+        invalidateModels();
+        refreshModelsInBackground();
+      }
       return true;
     } catch (e) {
       console.error('Save config failed:', e);
@@ -2864,7 +2954,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       const item = document.createElement('article');
       item.className = 'installed-item';
       const provider = inferModelProvider(m.id, m.provider);
-      const canCheckBackend = m.is_available !== false && isLocalProvider(provider);
+      const canCheckBackend = provider !== 'omlx' && m.is_available !== false && isLocalProvider(provider);
       const name = humanizeModelLabel(m.name || m.id);
       item.innerHTML = `
         ${modelIcon(name)}
@@ -2875,7 +2965,7 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
         </div>
         <div class="installed-actions">
           <button class="action-btn" data-act="chat" data-id="${esc(m.id)}">Chat</button>
-          ${provider === 'strata' ? '' : `<button class="action-btn danger" data-act="del" data-id="${esc(m.id)}">${appText('Remove')}</button>`}
+          ${provider === 'strata' || provider === 'omlx' ? '' : `<button class="action-btn danger" data-act="del" data-id="${esc(m.id)}">${appText('Remove')}</button>`}
         </div>
         <details class="model-backends">
           <summary>${canCheckBackend ? appText('Inference engine') : appText('Model details')}</summary>
@@ -6206,6 +6296,8 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
       updateAgentWorkspaceSummary();
     }
     if (target === 'workflows') void initFlowsPanel();
+    if (target === 'engines') window.openEngines?.(nativeInvoke);
+    else window.closeEngines?.();
     if (target === 'monitor') window.openMonitor?.(api, state.daemonUrl);
     else window.closeMonitor?.();
     if (target === 'notes-tasks') window.openNotesTasks(document.getElementById('notes-tasks-root'), api, state.daemonUrl);
@@ -6767,8 +6859,10 @@ const appText = globalThis.MLXPilotLocale?.createTranslator("app") ??
 
   // -- Settings Save ------------------------------------------
   document.getElementById('save-settings-btn')?.addEventListener('click', async () => {
-    const ok = await saveDaemonConfig();
     const btn = document.getElementById('save-settings-btn');
+    btn.disabled = true;
+    const ok = await saveDaemonConfig();
+    btn.disabled = false;
     btn.textContent = ok ? appText('Settings saved!') : appText('Could not save');
     setTimeout(() => { btn.textContent = appText('Apply all settings'); }, 2000);
   });

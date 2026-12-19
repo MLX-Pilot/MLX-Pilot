@@ -1,16 +1,24 @@
 # Calibração local do Qwen4 no MLX Pilot
 
-O [calibrador](../scripts/strata-profile-bench.mjs) compara perfis do Strata pelo mesmo daemon Rust usado no chat. O objetivo é reduzir o tempo de resposta individual sem perder acertos. O programa opera com pesos locais e com os motores já instalados. Ele só muda o tamanho do bloco de leitura da entrada (`--prefill`) e a reserva de VRAM (`--vram-reserve-mib`).
+## No aplicativo
+
+Abra **Motores de inferência**, selecione o Qwen4 GSQ-RCO Q3_K preparado pelo Strata e confira a compatibilidade. Em uma instalação Windows com o kit CUDA compatível, pare a sessão Strata, ajuste os limites e escolha **Construir e testar**. A [campanha em Rust](../crates/daemon/src/engines/campaign.rs) compara a referência, a calibração de parâmetros e o kernel especializado. Ela usa perfis privados e só aplica uma opção aprovada mediante confirmação. O desktop dispensa Node.js e npm para esse fluxo. O Strata usa seu próprio Python para o Control.
+
+Consulte o [relatório dos motores](resultado-motores-de-inferencia.md) para ver os critérios e os resultados do aplicativo. A seguir está o procedimento original de medição, preservado para comparar com os testes históricos.
+
+## Calibração histórica por parâmetros
+
+O [calibrador de terminal](../scripts/strata-profile-bench.mjs) compara perfis do Strata pelo mesmo daemon Rust usado no chat. O objetivo é reduzir o tempo de resposta individual sem perder acertos. O programa opera com pesos locais e com os motores já instalados. Ele só muda o tamanho do bloco de leitura da entrada (`--prefill`) e a reserva de VRAM (`--vram-reserve-mib`).
 
 **Resultado local.** No [perfil salvo na RTX 5070](#validação-do-perfil-salvo), três listas JSON de 60 itens atingiram mediana de 193,9 tokens/s na geração e 189,0 de ponta a ponta. Para prosa em português, as medições foram bem menores. A reserva passou de 1.536 para 1.024 MiB. O modelo continua sendo o Q3_K com MTP.
 
-## Como reproduzir
+### Como reproduzir no repositório
 
-Use Node.js 22, o daemon do MLX Pilot em loopback e Strata v0.2.32 parado. Feche conversas ativas e aguarde o fim de downloads e compilações. Mantenha os aplicativos que normalmente usa, sem mudar a carga durante a comparação. Reserve o daemon para o teste.
+Os utilitários históricos ficam no código-fonte e foram retirados dos novos instaladores e portáteis. Para executar os scripts, use Node.js 22, o daemon do MLX Pilot em loopback e Strata v0.2.32 parado. Feche conversas ativas e aguarde o fim de downloads e compilações. Mantenha os aplicativos que normalmente usa, sem mudar a carga durante a comparação. Reserve o daemon para o teste.
 
 O modelo precisa estar preparado com contexto 4.096, perfil manual existente (`drafting: "mtp"` ou `drafting: "dflash2"`, `mtp: true`, `qwen4_mtp_mode: "on"`) e identificação de hardware disponível. O caminho é relativo à pasta `models` do daemon. A ferramenta reconhece o primeiro arquivo de pesos (`00001-of-00002.gguf`) dos quatro GSQ-RCO K-quant do Qwen4 35B A3B. O calibrador preserva o método de drafting escolhido. Para DFlash2, o pacote oficial já deve estar instalado. Esta versão foi exercitada na RTX 5070 com Q3_K. Para outras famílias e modos, consulte a [seleção de drafting](strata-drafting.md).
 
-No PowerShell, use a pasta que contém `scripts` e ajuste o diretório de dados e a porta. No portátil Windows essa pasta fica junto ao executável. No Linux procure em `MLX-Pilot/usr/lib/<aplicativo>/`. No macOS use `MLX Pilot.app/Contents/Resources/`. Escolha uma pasta de saída nova e gravável fora do aplicativo. O desktop registra o endereço local em `logs/desktop.log` e pode usar uma porta dinâmica.
+No PowerShell, abra a raiz do repositório e ajuste o diretório de dados e a porta. Escolha uma pasta de saída nova e gravável fora do aplicativo. O desktop registra o endereço local em `logs/desktop.log` e pode usar uma porta dinâmica.
 
 ```powershell
 $data = 'G:\MLX-Pilot-Local\MLX-Pilot-Data'
