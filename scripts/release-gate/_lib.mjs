@@ -149,6 +149,24 @@ export function daemonCommand({ root = repoRoot } = {}) {
   throw new Error("Compiled daemon not found. Run cargo build -p mlx-ollama-daemon or set RELEASE_GATE_DAEMON_BIN.");
 }
 
+// The historical migration gate launches two specific executables. Neither
+// process should discover the developer's home, providers, secrets or plugins.
+export function isolatedDaemonEnv(root) {
+  const home = path.join(root, "home");
+  const temp = path.join(root, "tmp");
+  const system = Object.fromEntries(["SystemRoot", "WINDIR", "ComSpec", "PATHEXT"]
+    .filter(key => process.env[key]).map(key => [key, process.env[key]]));
+  return {
+    ...system, HOME: home, USERPROFILE: home, APPDATA: home, LOCALAPPDATA: home,
+    XDG_CONFIG_HOME: home, XDG_DATA_HOME: home, XDG_CACHE_HOME: home,
+    TMP: temp, TEMP: temp, TMPDIR: temp, PATH: home,
+    APP_OLLAMA_RUNTIME_ROOT: path.join(home, "ollama"), OLLAMA_MODELS: path.join(home, "ollama-models"),
+    APP_MLX_COMMAND: path.join(home, "missing-mlx"), APP_MLX_AIRLLM_ENABLED: "false",
+    APP_LLAMACPP_SERVER_BINARY: path.join(home, "missing-llama"), APP_LLAMACPP_VARIANT: "cpu",
+    APP_HF_API_BASE: "http://127.0.0.1:1",
+  };
+}
+
 export function startDaemon({
   workspace,
   settingsPath,
@@ -158,28 +176,34 @@ export function startDaemon({
   pathPrefix = [],
   env = {},
   name = "release-gate-daemon",
+  isolatedBinary,
 }) {
-  const spec = daemonCommand();
+  const spec = isolatedBinary ? { command: isolatedBinary, args: [] } : daemonCommand();
   const stateDir = path.dirname(settingsPath);
   const logPath = path.join(stateDir, `${name}.log`);
   fsSync.mkdirSync(path.join(stateDir, "models"), { recursive: true });
   fsSync.mkdirSync(path.join(stateDir, "downloads"), { recursive: true });
+  const base = isolatedBinary ? isolatedDaemonEnv(stateDir) : process.env;
+  if (isolatedBinary) {
+    fsSync.mkdirSync(base.HOME, { recursive: true });
+    fsSync.mkdirSync(base.TMPDIR, { recursive: true });
+  }
+  const pathValue = [...pathPrefix, base.PATH || ""].filter(Boolean).join(path.delimiter);
   const stdout = fsSync.openSync(logPath, "w");
-  const pathValue = [...pathPrefix, process.env.PATH || ""].filter(Boolean).join(path.delimiter);
   let proc;
   try {
     proc = spawn(spec.command, spec.args, {
-      cwd: repoRoot,
+      cwd: isolatedBinary ? stateDir : repoRoot,
       windowsHide: true,
       env: {
-        ...process.env,
+        ...base,
         ...env,
         APP_BIND_ADDR: `127.0.0.1:${port}`,
         APP_SETTINGS_PATH: settingsPath,
         APP_AGENT_WORKSPACE: workspace,
         APP_MODELS_DIR: path.join(stateDir, "models"),
         APP_REMOTE_DOWNLOADS_DIR: path.join(stateDir, "downloads"),
-        APP_LOCAL_PROVIDER: "ollama",
+        APP_LOCAL_PROVIDER: isolatedBinary ? "llamacpp" : "ollama",
         APP_OLLAMA_BASE_URL: `http://127.0.0.1:${ollamaPort}`,
         APP_LLAMACPP_BASE_URL: `http://127.0.0.1:${llamaFixture?.port ?? 1}`,
         APP_OLLAMA_AUTO_START: "false",

@@ -146,7 +146,7 @@ jobs:
       - name: Test isolated previews and invalid request paths
         run: node --test scripts/tests/preview-servers.test.mjs
       - name: Test release decision and bridge audit failures
-        run: node --test scripts/tests/release-gate.test.mjs scripts/tests/plugin-bridge-security.test.mjs
+        run: node --test scripts/tests/release-gate.test.mjs scripts/tests/migration-015-016.test.mjs scripts/tests/plugin-bridge-security.test.mjs
 
   offline-presentation:
     name: Offline Presentation

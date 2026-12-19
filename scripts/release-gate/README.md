@@ -2,6 +2,8 @@
 
 English · [Português (Brasil)](README.pt-BR.md)
 
+See the [0.1.5 to 0.1.6 migration guide](migration-015-016.md) for isolated, two-binary tests on Windows and macOS, failure injection and rollback.
+
 ## Desktop experience
 
 After setting up the daemon and Playwright as in CI, run
