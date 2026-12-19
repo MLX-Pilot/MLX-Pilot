@@ -54,6 +54,8 @@ jobs:
         run: node --test scripts/strata-drafting-score.test.mjs scripts/strata-profile-probe.test.mjs scripts/strata-profile-bench.test.mjs
       - name: Test portable inference benchmarks with local fixtures
         run: node --test scripts/inference-*.test.mjs
+      - name: Test MLX Thinking cases and report validation without a GPU
+        run: python3 scripts/mlx-comparison/test_run.py
       - name: Install plugin bridge audit dependencies
         run: |
           npm ci --prefix apps/desktop-ui
