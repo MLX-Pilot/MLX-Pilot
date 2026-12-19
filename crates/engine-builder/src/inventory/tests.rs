@@ -48,7 +48,9 @@ fn fingerprint_ignores_available_memory_and_rejects_driver_changes() {
 #[test]
 fn file_identity_is_framed_cancelable_and_install_path_independent() {
     let temp = tempfile::tempdir().unwrap();
-    let paths = ["one", "two", "three"].map(|name| temp.path().join(name));
+    // macOS may expose its temporary folder through the /var symlink.
+    let root = temp.path().canonicalize().unwrap();
+    let paths = ["one", "two", "three"].map(|name| root.join(name));
     for (p, s) in paths.iter().zip(["ab", "c", "ab"]) {
         std::fs::write(p, s).unwrap();
     }
@@ -64,7 +66,7 @@ fn file_identity_is_framed_cancelable_and_install_path_independent() {
     let before = integrity(&paths[..1], &cancel).unwrap();
     std::fs::write(&paths[0], "x").unwrap();
     assert_ne!(integrity(&paths[..1], &cancel).unwrap(), before);
-    let wrong = temp.path().join(PLE_FILE);
+    let wrong = root.join(PLE_FILE);
     std::fs::write(&wrong, "corrupt").unwrap();
     assert!(integrity(&[wrong], &cancel).is_err());
     cancel.cancel();

@@ -13,6 +13,11 @@
   .tab-bar .sections-disclosure { position: static; }
   .tab-bar .sections-menu { top: 100%; right: 12px; }
 }
+@media (max-width: 600px) {
+  .tab-bar > [data-panel="engines"] { min-width: 40px; }
+  .tab-bar > [data-panel="engines"] .tab-icon { display: flex; }
+  .engine-nav-label { display: none; }
+}
 
 #panel-engines .panel-scroll {
   max-width: 1220px;

@@ -24,7 +24,7 @@ async function inspect(page, lang) {
   report[lang] = { startupMs: Math.round(performance.now() - start) };
   assert.equal(await page.locator('html').getAttribute('lang'), lang);
   const routes = await page.locator('.tab-bar [data-panel]').evaluateAll(tabs => tabs.map(t => t.dataset.panel));
-  assert.deepEqual(routes, ['chat', 'discover', 'agent', 'workflows', 'console', 'historico', 'memoria',
+  assert.deepEqual(routes, ['chat', 'discover', 'agent', 'workflows', 'engines', 'console', 'historico', 'memoria',
     'comparar', 'monitor', 'notes-tasks', 'research', 'hardware', 'plugins', 'presentations', 'settings']);
   assert.equal(await page.locator('#panel-ai-interaction, #ai-canvas, #ai-input, #ai-send-btn').count(), 0);
   const select = async name => {
@@ -111,6 +111,11 @@ async function inspect(page, lang) {
     await capture(name);
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
+      if (name === 'engines' && width === 390) {
+        const button = page.locator('.tab-bar > [data-panel="engines"]');
+        assert.equal(await button.getAttribute('aria-label'), await page.locator('#engines-title').innerText());
+        assert.ok(await button.locator('.tab-icon').isVisible());
+      }
       const issues = await page.evaluate(() => {
         const fails = [];
         for (const el of document.querySelectorAll('.topbar, .topbar > *, .tab-bar, .panel.active, .panel.active > *, .panel.active .panel-scroll, .panel.active .wave1-root, .panel.active .chat-input-actions, .panel.active .agent-thread, .panel.active .ps-shell')) {
