@@ -1,0 +1,6 @@
+# Preserve byte-for-byte copies of the original suite and hashed corpora.
+mac/* -text whitespace=cr-at-eol
+moe/muse.patch text eol=lf
+moe/*/corpus.txt -text whitespace=cr-at-eol,-blank-at-eof
+*.rs text eol=lf
+*.cpp text eol=lf

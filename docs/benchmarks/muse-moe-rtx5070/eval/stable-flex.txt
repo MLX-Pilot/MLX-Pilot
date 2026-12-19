@@ -1,0 +1,59 @@
+0.00.605.590 W load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+0.00.607.641 W load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+0.04.999.141 I cmn          init: llama threadpool init, n_threads = 6
+0.05.153.747 I
+0.05.153.789 I system_info: n_threads = 6 (n_threads_batch = 6) / 12 | CUDA : ARCHS = 750,800,860,890,900,1030,1200,1210 | USE_GRAPHS = 1 | FA_QUANTS = q4_0-q4_0,q8_0-q8_0,f16-f16,bf16-bf16,f8_e4m3-f8_e4m3 | NATIVE_FP8 = 1 | BLACKWELL_NATIVE_FP4 = 1 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | AVX512 = 1 | AVX512_VBMI = 1 | AVX512_VNNI = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 |
+0.05.175.080 I kl_divergence: computing over 8 chunks, n_ctx=512, batch_size=512, n_seq=1
+0.08 minutes
+
+chunk             PPL               ln(PPL(Q)/PPL(base))          KL Divergence              Δp RMS            Same top p
+   1       4.3347 ±    0.6643      -0.00033 ±    0.01077       0.01602 ±    0.00226     3.959 ±  0.723 %    96.471 ±  1.158 %
+   2       5.8380 ±    0.6342       0.00569 ±    0.00834       0.01471 ±    0.00131     3.419 ±  0.467 %    96.471 ±  0.818 %
+   3       6.2966 ±    0.5775       0.00148 ±    0.00658       0.01435 ±    0.00103     3.051 ±  0.351 %    96.209 ±  0.691 %
+   4       5.7799 ±    0.4645       0.00365 ±    0.00759       0.01425 ±    0.00090     3.153 ±  0.289 %    96.667 ±  0.562 %
+   5       5.1084 ±    0.3593       0.00442 ±    0.00630       0.01308 ±    0.00075     2.980 ±  0.249 %    96.627 ±  0.506 %
+   6       5.0619 ±    0.3262       0.00889 ±    0.00565       0.01322 ±    0.00069     2.882 ±  0.216 %    96.405 ±  0.476 %
+   7       5.3372 ±    0.3171       0.00779 ±    0.00503       0.01385 ±    0.00068     3.090 ±  0.244 %    96.134 ±  0.456 %
+   8       5.6118 ±    0.3120       0.00922 ±    0.00485       0.01562 ±    0.00109     3.562 ±  0.381 %    95.980 ±  0.435 %
+
+====== Perplexity statistics ======
+Mean PPL(Q)                   :   5.611806 ±   0.311954
+Mean PPL(base)                :   5.560301 ±   0.306878
+Cor(ln(PPL(Q)), ln(PPL(base))):  99.62%
+Mean ln(PPL(Q)/PPL(base))     :   0.009220 ±   0.004846
+Mean PPL(Q)/PPL(base)         :   1.009263 ±   0.004891
+Mean PPL(Q)-PPL(base)         :   0.051504 ±   0.027451
+
+====== KL divergence statistics ======
+Mean    KLD:   0.015622 ±   0.001088
+Maximum KLD:   1.384932
+99.9%   KLD:   0.390884
+99.0%   KLD:   0.171855
+95.0%   KLD:   0.050802
+90.0%   KLD:   0.033479
+Median  KLD:   0.005319
+10.0%   KLD:   0.000061
+ 5.0%   KLD:   0.000019
+ 1.0%   KLD:   0.000003
+ 0.1%   KLD:   0.000000
+Minimum KLD:  -0.000000
+
+====== Token probability statistics ======
+Mean    Δp: -0.122 ± 0.079 %
+Maximum Δp: 34.838%
+99.9%   Δp: 19.387%
+99.0%   Δp:  9.142%
+95.0%   Δp:  3.659%
+90.0%   Δp:  2.060%
+75.0%   Δp:  0.277%
+Median  Δp: -0.005%
+25.0%   Δp: -0.430%
+10.0%   Δp: -2.211%
+ 5.0%   Δp: -3.706%
+ 1.0%   Δp: -9.297%
+ 0.1%   Δp: -37.063%
+Minimum Δp: -67.252%
+RMS Δp    :  3.562 ± 0.381 %
+Same top p: 95.980 ± 0.435 %
+
+0.05.835.940 I kl_divergence: 0.66 seconds per pass - ETA

@@ -1,0 +1,8 @@
+0.02.198.649 I load_tensors: offloaded 53/53 layers to GPU
+0.02.198.652 I load_tensors:        CUDA0 model buffer size = 10230.49 MiB
+0.12.007.896 I llama_kv_cache:      CUDA0 KV buffer size =    52.00 MiB
+0.12.007.904 I llama_kv_cache: size =   52.00 MiB (  4096 cells,  13 layers,  1/1 seqs), K (f16):   26.00 MiB, V (f16):   26.00 MiB
+0.12.009.934 I llama_kv_cache:      CUDA0 KV buffer size =    87.75 MiB
+0.12.009.942 I llama_kv_cache: size =   87.75 MiB (  2304 cells,  39 layers,  1/1 seqs), K (f16):   43.88 MiB, V (f16):   43.88 MiB
+0.12.024.669 I sched_reserve:      CUDA0 compute buffer size =    43.82 MiB
+0.12.024.676 I sched_reserve:  CUDA_Host compute buffer size =     8.07 MiB

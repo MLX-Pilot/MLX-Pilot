@@ -1,0 +1,11 @@
+0.00.652.829 W load: setting token '<|message|>' (200023) attribute to USER_DEFINED (16), old attributes: 8
+0.00.654.541 W load: setting token '<|start|>' (200022) attribute to USER_DEFINED (16), old attributes: 8
+0.05.275.053 I cmn          init: llama threadpool init, n_threads = 6
+0.05.397.561 I
+0.05.397.620 I system_info: n_threads = 6 (n_threads_batch = 6) / 12 | CUDA : ARCHS = 750,800,860,890,900,1030,1200,1210 | USE_GRAPHS = 1 | FA_QUANTS = q4_0-q4_0,q8_0-q8_0,f16-f16,bf16-bf16,f8_e4m3-f8_e4m3 | NATIVE_FP8 = 1 | BLACKWELL_NATIVE_FP4 = 1 | CPU : SSE3 = 1 | SSSE3 = 1 | AVX = 1 | AVX2 = 1 | F16C = 1 | FMA = 1 | BMI2 = 1 | AVX512 = 1 | AVX512_VBMI = 1 | AVX512_VNNI = 1 | LLAMAFILE = 1 | OPENMP = 1 | REPACK = 1 |
+0.05.398.269 I perplexity: tokenizing the input ..
+0.05.405.328 I perplexity: tokenization took 7.049 ms
+0.05.405.342 I perplexity: calculating perplexity over 8 chunks, n_ctx=512, batch_size=512, n_seq=1
+0.07 minutes
+0.05.959.819 I perplexity: 0.51 seconds per pass - ETA 0.09.389.136 I Final estimate: PPL = 5.5668 +/- 0.30819
+[1]4.3361,[2]5.8049,[3]6.2872,[4]5.7588,[5]5.0859,[6]5.0249,[7]5.3028,[8]5.5668,
