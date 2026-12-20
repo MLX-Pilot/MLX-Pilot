@@ -1,0 +1,44 @@
+{
+  "llama_cpp": "b13514",
+  "apple_clang": "21.0.0 (clang-2100.1.1.101)",
+  "rustc": "1.100.1 (20ddd0171 2026-11-25)",
+  "cmake": "4.5.1",
+  "ninja": "1.13.2",
+  "sha256": {
+    "llama.tgz": "052deff1c650d0ea3d0399a73dda5355959548998942cc553a5197f000bf0d98",
+    "build/bin/libggml-metal.1.3.0.dylib": "75bd5151df4efb7672935a95dc62d0c169c86375d44f9ac2f5aa4e8d0462e696",
+    "build/bin/libllama.1.2.0.dylib": "6b6f586ec9aba9d90e7c3ae59727b5cec18b99f95f5c57dab8a11338db714fd6",
+    "build/bin/llama-server": "e3a08403495de250e992d16953766df571dd508596f47530a75bff4014b93bf7",
+    "build/bin/llama-perplexity": "2166c07e87389426e280c79a0d5363bd087bafe2cd30821a1f07c0cc0beeffb5",
+    "check-metal": "fa407734842f443fc63a15b43ace59fcd27d2662e96e8ba20f3f14a5051c54a6",
+    "bin/capture": "e30df6569055ed33b567516503c720bffd14637fb42691ac1d3eafdba36a642f",
+    "bin/pack": "7a037a7145aa066746f578d4410cd203ffef3248ab7f03d8f36e92bcba513e12",
+    "bin/fit": "cfd74b6cab7fda9ea4d8ca70e022387d709fec25ebf42f7a242d62e0501e6f0b",
+    "bin/pair": "606cb2ee17147c9a4b79caa10555679b103c796fa32fc4e6a059a2b58d7954af",
+    "bin/distill": "0118950076a278ad735011e8dc53c8b079a7768536cff59a86cc0d5ea706aae8",
+    "bin/stable": "b0a7647adb5c5023ab2a641bdf4d7f1e5c6aa6b0b51f54488eae26dd80422135"
+  },
+  "rust_tests": {
+    "distill-test": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+    "fit-test": "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s",
+    "pack-test": "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+    "pair-test": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s",
+    "stable-test": "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+  },
+  "check-stock": {
+    "passed": 24,
+    "rows": 24,
+    "ids": 2580,
+    "bad_ids": 0,
+    "max_relative_l2": 0.000297943433,
+    "peak_absolute_error": 7.39687398e-05
+  },
+  "check-metal": {
+    "passed": 56,
+    "rows": 56,
+    "ids": 28380,
+    "bad_ids": 0,
+    "max_relative_l2": 0.000297943433,
+    "peak_absolute_error": 8.840075e-05
+  }
+}

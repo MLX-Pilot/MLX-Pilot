@@ -1,0 +1,70 @@
+{
+  "attn_gate": {
+    "identical": 0,
+    "total": 52
+  },
+  "attn_k": {
+    "identical": 0,
+    "total": 52
+  },
+  "attn_k_norm": {
+    "identical": 52,
+    "total": 52
+  },
+  "attn_norm": {
+    "identical": 52,
+    "total": 52
+  },
+  "attn_output": {
+    "identical": 0,
+    "total": 52
+  },
+  "attn_q": {
+    "identical": 0,
+    "total": 52
+  },
+  "attn_q_norm": {
+    "identical": 52,
+    "total": 52
+  },
+  "attn_v": {
+    "identical": 0,
+    "total": 52
+  },
+  "ffn_down": {
+    "identical": 0,
+    "total": 52
+  },
+  "ffn_gate": {
+    "identical": 0,
+    "total": 52
+  },
+  "ffn_norm": {
+    "identical": 52,
+    "total": 52
+  },
+  "ffn_up": {
+    "identical": 0,
+    "total": 52
+  },
+  "output": {
+    "identical": 0,
+    "total": 1
+  },
+  "output_norm": {
+    "identical": 1,
+    "total": 1
+  },
+  "post_attention_norm": {
+    "identical": 52,
+    "total": 52
+  },
+  "post_ffw_norm": {
+    "identical": 52,
+    "total": 52
+  },
+  "token_embd": {
+    "identical": 0,
+    "total": 1
+  }
+}

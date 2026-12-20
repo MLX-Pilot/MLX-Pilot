@@ -1,0 +1,156 @@
+{
+  "template_sha256": "ea996e9c9830d740c1527fbd51a3dd88ef2633bbfce9a6e969b2d617af5f5be3",
+  "context": 4096,
+  "cases": [
+    {
+      "id": "warmup-0",
+      "rendered_sha256": "3882f4d13a2be8191be90aa36086e6e13ac94d019397ad4feb1642e86fc5d9b3",
+      "without_bos_sha256": "44f68b8d07169eee44ffa7301c806d44132c396ed3db6ddee3a39cf1eb3e6bd6",
+      "prompt_n": 170
+    },
+    {
+      "id": "short-0",
+      "rendered_sha256": "8d27eca1ce1ed36ea629a53eb260ff7a40f4bf719694e7798e7bb30a10322836",
+      "without_bos_sha256": "67552e9fbe0fa413b7a978b94a21c1d4d568bb52bacd36b11fe4904905ea1089",
+      "prompt_n": 185
+    },
+    {
+      "id": "long-0",
+      "rendered_sha256": "a7e19048f47b347993a67a95169917c95605dd74a375412dcf05ce4abe8648a9",
+      "without_bos_sha256": "45b9cd5c3155c7df090a8b119a03b1f75784285e8659999dc1d188f7f3ecb1eb",
+      "prompt_n": 2167
+    },
+    {
+      "id": "short-1",
+      "rendered_sha256": "2450aa14166f80892b7a0d4c5d2c55f8908cc46b3fb7dfa2cacda8d7c78a2f7a",
+      "without_bos_sha256": "63890e513a9be2098a6cca21bca7b8e5380fe913df446594522a43e0a517cec6",
+      "prompt_n": 185
+    },
+    {
+      "id": "long-1",
+      "rendered_sha256": "72352345bc9d2f741e7f97d980cece3936dfa3abfc48f4653f05d058d03d02ca",
+      "without_bos_sha256": "9249c32269b221782b3e7461f98df311302148428b6b776de3934652c24179cf",
+      "prompt_n": 2167
+    },
+    {
+      "id": "short-2",
+      "rendered_sha256": "a5baab30d78be65761ddee5d2a5ac52b2a8708dca3221ff4cf20916d0ebbbbf8",
+      "without_bos_sha256": "918f0c510f9fb11f6304ff9945b7a6102e2746ec85ac856fd0515a1c020a4e91",
+      "prompt_n": 185
+    },
+    {
+      "id": "long-2",
+      "rendered_sha256": "919b3562936597ad62ae204e986deb3169debcabdee35ab53346acb76cbf5af1",
+      "without_bos_sha256": "98920e220fae7e3db8f168afcb9de21608c03a610a55ceee9575732f7a66dee9",
+      "prompt_n": 2261
+    },
+    {
+      "id": "short-3",
+      "rendered_sha256": "da6132200a5abe5c324e778d355960979b6892309a2154ebe6194d97c147c1d0",
+      "without_bos_sha256": "191d43efd89dc78871bfd013814f7c76d6b0e9ad861cf9ee732ebbd83b9a9010",
+      "prompt_n": 184
+    },
+    {
+      "id": "long-3",
+      "rendered_sha256": "12acda03b5b707843a7b43694d456b33bfa89c64ea3f8c1181d1791d34676a90",
+      "without_bos_sha256": "8ae7904199a4ee698c1424521c969633daeaadaec2af326fc0912119bab70b50",
+      "prompt_n": 2166
+    },
+    {
+      "id": "short-4",
+      "rendered_sha256": "6e4164fe5e0bd0e65b37262e411b3d71813ae6dc4d0d2760fc7ec7629a24448e",
+      "without_bos_sha256": "1aa986b69be5373fc61fcf37092ed8343eb0fbbe2d33d276954d6355dfbab1bc",
+      "prompt_n": 184
+    },
+    {
+      "id": "long-4",
+      "rendered_sha256": "25f5132a9999f84d04435808f0dd56237ec60e489508b0b47e311c5346a8008c",
+      "without_bos_sha256": "7b6b7a1f86863aa5190b909ba73a05d62e1a76150f3ec09db21a4441b2733eb3",
+      "prompt_n": 2166
+    },
+    {
+      "id": "code-0",
+      "rendered_sha256": "bafda2b60de0c06b1dc15cd584c1a1f342b0a1d05da5a6af3eec8b61b77ca964",
+      "without_bos_sha256": "a5d005b876b03f2128332f7d4aa68f29716c8763249280a2a534f9d8d7dc8faa",
+      "prompt_n": 182
+    },
+    {
+      "id": "novo-0",
+      "rendered_sha256": "19fd8057594ca8169a25029387d755b53817888adf9adc4f1b4307bc7a639929",
+      "without_bos_sha256": "135fd3ee8da53fc3b8cdfad6934f78e09feb29518667a88e3cdc45cbee253094",
+      "prompt_n": 179
+    },
+    {
+      "id": "produtos-0",
+      "rendered_sha256": "9d6cbda6722ed26204c8c8e198959fc50f87ce6f5c6809699fb6b13a83e619fc",
+      "without_bos_sha256": "e2f5ba97da427004a28e5ce8ee52cd3fb2adeea81ab02d264e2f6f060d3aef70",
+      "prompt_n": 203
+    },
+    {
+      "id": "produtos-1",
+      "rendered_sha256": "9c05b52e0047f01d24d0f7c82d4ececcdb49f64d9ff637c874c53fb516b9184c",
+      "without_bos_sha256": "0b0241bbc19c4a4236542138366878ffafbc248a18808c5d59e6c8e9b62e441f",
+      "prompt_n": 202
+    },
+    {
+      "id": "produtos-2",
+      "rendered_sha256": "b67e73f8e499f7e37cdb9a53690c706f4fc71c0b43c815c0779f5c17caa697c5",
+      "without_bos_sha256": "8380491e66c44ab475e51e924dc18388bc2ef2ad2b9a572ce4a6ef14d99bb50f",
+      "prompt_n": 203
+    },
+    {
+      "id": "rust",
+      "rendered_sha256": "b4cb677a4aa5c3122ff890ea969ae394f799d7733140059986db2ded83382071",
+      "without_bos_sha256": "b90e0eaf3ea31b72ac53bee59967e2f279936fd5fef6e7d08e277146b4a69bd7",
+      "prompt_n": 233
+    },
+    {
+      "id": "python",
+      "rendered_sha256": "19a6a2f90891b71f55f1800c4b4b780e610e5ca5680da91f2cbe208fe1517dd6",
+      "without_bos_sha256": "45b5b75dcfbb83d5ea7fe4c5dfa68f46c6cd531b7488834cab93333990c7a6c3",
+      "prompt_n": 208
+    },
+    {
+      "id": "consulta",
+      "rendered_sha256": "baa56a8305421f88d96f7d8afeb85260b33f35a0341113b4c9e3bd7263e65399",
+      "without_bos_sha256": "80cc22b2f7cfa2604b32a59b2f0ba58a1fefea2df91d3a1ab802c075ab9de8f9",
+      "prompt_n": 238
+    },
+    {
+      "id": "reserva",
+      "rendered_sha256": "a9d6346f5b442bca40339fc605556c4fb3b81bf49b107723917dc84b880f9c63",
+      "without_bos_sha256": "71670f163e16ca89b5d61a0d1545573bab1fd06dfaa4e5293727e966ed1d04fa",
+      "prompt_n": 260
+    },
+    {
+      "id": "caixas",
+      "rendered_sha256": "11b0e5a12af4b540e442e9d1ffe1ec53aca6e65f59ea5c639a308414c13bb3b8",
+      "without_bos_sha256": "3301557ff4002406e3bdb7d6948a4d5eab82629494fbe1b176bbf0b098bb773a",
+      "prompt_n": 202
+    },
+    {
+      "id": "ordem",
+      "rendered_sha256": "3d9b3fbbb0b800ac872de9b334faae4e90c43a5c0c48818441edcd28098f5499",
+      "without_bos_sha256": "96f97563b3463f6a186ad54e8ad631d892c63e71c11c793f59afe6b958165837",
+      "prompt_n": 212
+    },
+    {
+      "id": "registros",
+      "rendered_sha256": "c3beb9eea4c3d156ede8862dc58b301f28ca11eae540ce23e5b5b68d35dd0709",
+      "without_bos_sha256": "cc3108602c65845278be3c1780cfa36ec9869ecc8a6f1a130253e02eef6fa972",
+      "prompt_n": 248
+    },
+    {
+      "id": "recuperacao",
+      "rendered_sha256": "e9469b00cf307d0eb024589da5006d5c1d6c7dd9fdfa1fb199be673ac499d43b",
+      "without_bos_sha256": "353365f3e2b62134dd922a26abd79cd6b03e9c09d237651fc8a355a9187ba2ed",
+      "prompt_n": 1193
+    },
+    {
+      "id": "portugues",
+      "rendered_sha256": "70ad6dc16886bd6fd4e422e482995dbc0171cf75224e590f3d6c1dbe88c17181",
+      "without_bos_sha256": "4fd0cf592f5dff3ba710ce02ac8e702ebf34510e080059086c47403fa3f5bb6b",
+      "prompt_n": 223
+    }
+  ]
+}

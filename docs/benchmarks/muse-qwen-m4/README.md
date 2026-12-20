@@ -1,5 +1,7 @@
 # Muse Glimmer 1.5 30B e Qwen4-35B-A3B no Mac mini M4
 
+**Atualização de 20/12/2026.** A [bateria original de 53 pedidos do Qwen4](2026-12-20-qwen4/README.md) passou a orientar a escolha diária. O oMLX de 4 bits com 75% dos especialistas residentes empatou com o Strata Q3_K em conteúdo (21/36) e teve a menor latência mediana entre os dois. O [relatório do Muse](2026-12-19-replay/README.md) permanece separado. Abaixo está a referência histórica anterior à nova bateria.
+
 **19 de dezembro de 2026 · macOS 26.7.3 · M4 com 24 GiB · inferência de texto local**
 
 ## O que usar
@@ -16,7 +18,9 @@ As configurações são candidatas para reprodução. O experimento manteve os p
 
 ## Qual foi o teste
 
-O pacote solicitado `Muse-Qwen4-Mac-mini.zip` e seu `PROMPT-MAC-MINI.md` não estavam disponíveis nesta execução. A referência reproduzível foi o [plano histórico do projeto em Rust](../../../crates/engine-builder/src/bench.rs), conferido com o pacote anterior `MLX-Pilot-benchmark-v1.zip` e a captura local `inference-v1`. Os 20 arquivos JavaScript do pacote anterior coincidem byte a byte com os do repositório. O teste novo dispensa Node.js. Os hashes das mensagens e os limites coincidem nos 23 primeiros pedidos da bateria de 37. Os 14 casos adicionais de código, raciocínio, conversa, documentos, Python e prosa ficaram fora desta campanha. Não há como afirmar equivalência com o pacote solicitado sem inspecioná-lo.
+**Atualização da segunda rodada.** O commit [c1f3f70](https://github.com/MLX-Pilot/MLX-Pilot/commit/c1f3f70) trouxe o [protocolo original](../../../scripts/muse-rtx5070/mac/PROMPT-MAC-MINI.md), a suíte e os sete JSONL de referência. A [repetição no M4](2026-12-19-replay/README.md) resolve a pendência do protocolo sem precisar do ZIP e mantém separadas as duas séries. Apenas cinco curtas e três longas coincidem em texto e limite entre as baterias principais. Os templates e modos de raciocínio também afetam o resultado.
+
+O pacote solicitado `Muse-Qwen4-Mac-mini.zip` e seu `PROMPT-MAC-MINI.md` não estavam disponíveis na primeira execução. A referência reproduzível foi o [plano histórico do projeto em Rust](../../../crates/engine-builder/src/bench.rs), conferido com o pacote anterior `MLX-Pilot-benchmark-v1.zip` e a captura local `inference-v1`. Os 20 arquivos JavaScript do pacote anterior coincidem byte a byte com os do repositório. O teste novo dispensa Node.js. Os hashes das mensagens e os limites coincidem nos 23 primeiros pedidos da bateria de 37. Os 14 casos adicionais de código, raciocínio, conversa, documentos, Python e prosa ficaram fora desta campanha.
 
 Foram **350 pedidos em 24 rodadas**, com 24 aquecimentos incluídos. Duas rodadas do oMLX executaram os 23 casos. Outras sete executaram os primeiros 20, treze fizeram triagens de 12 pedidos e duas mediram as listas após um aquecimento. As medianas excluem o aquecimento. As oito perguntas de resposta curta servem como verificação limitada de acertos. Não há avaliação humana da prosa.
 

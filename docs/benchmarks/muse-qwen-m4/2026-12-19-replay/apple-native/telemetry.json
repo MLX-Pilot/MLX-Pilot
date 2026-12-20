@@ -1,0 +1,362 @@
+{
+  "base": {
+    "delta_swapout_pages": 0,
+    "initial_samples": [
+      {
+        "compressor_pages": 65577,
+        "gpu_used_bytes": 328728576,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 32,
+        "wired_pages": 126710
+      },
+      {
+        "compressor_pages": 65184,
+        "gpu_used_bytes": 4073324544,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 3363056,
+        "wired_pages": 352781
+      },
+      {
+        "compressor_pages": 65104,
+        "gpu_used_bytes": 7341735936,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 6617072,
+        "wired_pages": 555301
+      },
+      {
+        "compressor_pages": 70875,
+        "gpu_used_bytes": 10949623808,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 10014992,
+        "wired_pages": 771617
+      },
+      {
+        "compressor_pages": 72079,
+        "gpu_used_bytes": 14150729728,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 13187760,
+        "wired_pages": 954190
+      },
+      {
+        "compressor_pages": 75404,
+        "gpu_used_bytes": 16214835200,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 15339952,
+        "wired_pages": 1096933
+      },
+      {
+        "compressor_pages": 75304,
+        "gpu_used_bytes": 16219815936,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 15338960,
+        "wired_pages": 1097182
+      },
+      {
+        "compressor_pages": 75432,
+        "gpu_used_bytes": 16283762688,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 15334064,
+        "wired_pages": 1101050
+      }
+    ],
+    "peak_compressor_pages": 75646,
+    "peak_global_gpu_bytes": 16449339392,
+    "peak_wired_bytes": 18185732096
+  },
+  "both": {
+    "delta_swapout_pages": 0,
+    "initial_samples": [
+      {
+        "compressor_pages": 86229,
+        "gpu_used_bytes": 328728576,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 4544,
+        "wired_pages": 122932
+      },
+      {
+        "compressor_pages": 86129,
+        "gpu_used_bytes": 3588734976,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 1630688,
+        "wired_pages": 321705
+      },
+      {
+        "compressor_pages": 86023,
+        "gpu_used_bytes": 6583861248,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 2601360,
+        "wired_pages": 504773
+      },
+      {
+        "compressor_pages": 100339,
+        "gpu_used_bytes": 9620029440,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 3510208,
+        "wired_pages": 687860
+      },
+      {
+        "compressor_pages": 101550,
+        "gpu_used_bytes": 12574375936,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 4455104,
+        "wired_pages": 870830
+      },
+      {
+        "compressor_pages": 132801,
+        "gpu_used_bytes": 15297396736,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 5424816,
+        "wired_pages": 1037268
+      },
+      {
+        "compressor_pages": 133698,
+        "gpu_used_bytes": 15474262016,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 5346000,
+        "wired_pages": 1048057
+      },
+      {
+        "compressor_pages": 133681,
+        "gpu_used_bytes": 15471247360,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 5346048,
+        "wired_pages": 1048316
+      }
+    ],
+    "peak_compressor_pages": 133711,
+    "peak_global_gpu_bytes": 15716761600,
+    "peak_wired_bytes": 17406361600
+  },
+  "fuse": {
+    "delta_swapout_pages": 0,
+    "initial_samples": [
+      {
+        "compressor_pages": 68018,
+        "gpu_used_bytes": 328728576,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 4608,
+        "wired_pages": 124876
+      },
+      {
+        "compressor_pages": 67899,
+        "gpu_used_bytes": 3528261632,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 2095408,
+        "wired_pages": 320397
+      },
+      {
+        "compressor_pages": 67671,
+        "gpu_used_bytes": 6523518976,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 3106592,
+        "wired_pages": 503407
+      },
+      {
+        "compressor_pages": 74227,
+        "gpu_used_bytes": 9791012864,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 4145264,
+        "wired_pages": 694206
+      },
+      {
+        "compressor_pages": 74707,
+        "gpu_used_bytes": 12696158208,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 5087936,
+        "wired_pages": 869288
+      },
+      {
+        "compressor_pages": 76962,
+        "gpu_used_bytes": 15509291008,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 5985920,
+        "wired_pages": 1052238
+      },
+      {
+        "compressor_pages": 87680,
+        "gpu_used_bytes": 16229777408,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 6083616,
+        "wired_pages": 1096217
+      },
+      {
+        "compressor_pages": 86445,
+        "gpu_used_bytes": 16234561536,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 6083664,
+        "wired_pages": 1096463
+      }
+    ],
+    "peak_compressor_pages": 87680,
+    "peak_global_gpu_bytes": 16461234176,
+    "peak_wired_bytes": 18182881280
+  },
+  "reference": {
+    "delta_swapout_pages": 0,
+    "initial_samples": [
+      {
+        "compressor_pages": 33370,
+        "gpu_used_bytes": 328728576,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 32,
+        "wired_pages": 127898
+      },
+      {
+        "compressor_pages": 33281,
+        "gpu_used_bytes": 328728576,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 103616,
+        "wired_pages": 127920
+      },
+      {
+        "compressor_pages": 33210,
+        "gpu_used_bytes": 2066038784,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 1752720,
+        "wired_pages": 234030
+      },
+      {
+        "compressor_pages": 33130,
+        "gpu_used_bytes": 5232263168,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 4889008,
+        "wired_pages": 418356
+      },
+      {
+        "compressor_pages": 48295,
+        "gpu_used_bytes": 8502312960,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 8110816,
+        "wired_pages": 620476
+      },
+      {
+        "compressor_pages": 55299,
+        "gpu_used_bytes": 11570774016,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 11215904,
+        "wired_pages": 810462
+      },
+      {
+        "compressor_pages": 74887,
+        "gpu_used_bytes": 14905507840,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 14109248,
+        "wired_pages": 1010233
+      },
+      {
+        "compressor_pages": 112651,
+        "gpu_used_bytes": 16213032960,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 15446400,
+        "wired_pages": 1098307
+      }
+    ],
+    "peak_compressor_pages": 112651,
+    "peak_global_gpu_bytes": 16396681216,
+    "peak_wired_bytes": 18161418240
+  },
+  "ssd": {
+    "delta_swapout_pages": 0,
+    "initial_samples": [
+      {
+        "compressor_pages": 59830,
+        "gpu_used_bytes": 328728576,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 4496,
+        "wired_pages": 123159
+      },
+      {
+        "compressor_pages": 59774,
+        "gpu_used_bytes": 3756703744,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 3120592,
+        "wired_pages": 322453
+      },
+      {
+        "compressor_pages": 59769,
+        "gpu_used_bytes": 7129841664,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 6417952,
+        "wired_pages": 538880
+      },
+      {
+        "compressor_pages": 70623,
+        "gpu_used_bytes": 10670555136,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 9780592,
+        "wired_pages": 739873
+      },
+      {
+        "compressor_pages": 72482,
+        "gpu_used_bytes": 13938966528,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 13020064,
+        "wired_pages": 955054
+      },
+      {
+        "compressor_pages": 95752,
+        "gpu_used_bytes": 15459909632,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 14597952,
+        "wired_pages": 1048046
+      },
+      {
+        "compressor_pages": 95658,
+        "gpu_used_bytes": 15464890368,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 14598016,
+        "wired_pages": 1048321
+      },
+      {
+        "compressor_pages": 95425,
+        "gpu_used_bytes": 15532113920,
+        "page_size_bytes": 16384,
+        "pressure": 1,
+        "rss_kib": 14595424,
+        "wired_pages": 1052401
+      }
+    ],
+    "peak_compressor_pages": 95752,
+    "peak_global_gpu_bytes": 15718367232,
+    "peak_wired_bytes": 17414586368
+  }
+}

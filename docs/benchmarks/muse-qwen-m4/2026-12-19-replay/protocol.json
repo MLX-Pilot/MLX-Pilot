@@ -1,0 +1,61 @@
+{
+  "common_text_and_limits": [
+    "short-0",
+    "long-0",
+    "short-1",
+    "long-1",
+    "short-2",
+    "long-2",
+    "short-3",
+    "short-4"
+  ],
+  "legacy_plan_sha256": "bd95772779e9f12e7d336c6293d6433042c13047899a4d8c39a2370287a30497",
+  "references": {
+    "dense-main": {
+      "count": 25,
+      "plan": "main",
+      "sha256": "76670e7548db17a07989aa944bee785867c5b09f633ab7bf5af151123553bddb"
+    },
+    "pair-stable-main": {
+      "count": 25,
+      "plan": "main",
+      "sha256": "55e032c274231269659fa0631ddd99580e0b03cf4e92f7692c38adf1212d9bd6"
+    },
+    "windows-adaptive": {
+      "count": 4,
+      "plan": "probe",
+      "sha256": "fe6be29938b8280608324d7521c6360c4f6185eb419039498d3bbf44b48600f3"
+    },
+    "windows-adaptive2": {
+      "count": 4,
+      "plan": "probe",
+      "sha256": "4f77ec7812abea5f8f1592a55d1059979bbf8efbff173922a43054dc1980992b"
+    },
+    "windows-auto": {
+      "count": 4,
+      "plan": "probe",
+      "sha256": "71b751491f02d17fe188727bbd2b36730eae0f29f6090d2c18f7bcdda46e1dde"
+    },
+    "windows-auto2": {
+      "count": 4,
+      "plan": "probe",
+      "sha256": "25ba66b3455f12f97eab1a3441b7874f6055b175a89ce036a90e33db07a85413"
+    },
+    "windows-muse-main": {
+      "count": 25,
+      "plan": "main",
+      "sha256": "192286b563016f9d6386f9ac24eb7c46713fa7296d38a05cc7dd159e55d966df"
+    },
+    "windows-qwen-low": {
+      "count": 25,
+      "plan": "main",
+      "sha256": "5679821f95264405e24c15d3ac807c74140dd252d97f24139f989c6ffb555a44"
+    },
+    "windows-qwen-main": {
+      "count": 25,
+      "plan": "main",
+      "sha256": "11641405a9db5589ee2e1210281214deb17a766a06403ccda3bbaa94431347ca"
+    }
+  },
+  "suite_sha256": "c03ad2e92e06735272ed269edf7da2621e2912b965675ad8aa195f323619e462"
+}
