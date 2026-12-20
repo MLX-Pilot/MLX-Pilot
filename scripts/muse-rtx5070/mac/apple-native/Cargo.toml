@@ -1,0 +1,21 @@
+[workspace]
+
+[package]
+name = "muse-native"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+# Build a small, incompatible test architecture instead of the real 52-layer model.
+fixture = []
+# Separate opt-in executable with a mandatory DFlash2 assistant.
+dflash = []
+# Isolate the effect of BF16 log-probability normalization on the target IDs.
+normalized = ["dflash"]
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"

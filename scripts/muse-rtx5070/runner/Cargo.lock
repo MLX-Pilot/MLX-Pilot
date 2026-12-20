@@ -110,8 +110,10 @@ dependencies = [
  "anyhow",
  "mlx-engine-builder",
  "reqwest",
+ "serde",
  "serde_json",
  "tokio",
+ "unicode-normalization",
 ]
 
 [[package]]

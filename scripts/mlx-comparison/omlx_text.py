@@ -15,9 +15,9 @@ def prepare(base, source, draft, muse_template=None):
             raise ValueError("Expected Muse Glimmer 4-bit MLX weights without a drafter")
         name = "Muse-Glimmer-1.5-30B"
     else:
-        if config["model_type"] != "qwen4_moe" or config["quantization"]["bits"] != 3:
-            raise ValueError("Expected Qwen4 MoE 3-bit MLX weights")
-        name = "Qwen4-35B-A3B-3bit-text"
+        if config["model_type"] != "qwen4_moe" or config["quantization"]["bits"] not in (3, 4):
+            raise ValueError("Expected Qwen4 MoE 3- or 4-bit MLX weights")
+        name = f"Qwen4-35B-A3B-{config['quantization']['bits']}bit-text"
     model = base / "models" / name
     model.mkdir(parents=True)
     for f in source.iterdir():
