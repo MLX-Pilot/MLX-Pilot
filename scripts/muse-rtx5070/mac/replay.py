@@ -266,6 +266,10 @@ def run(spec):
     native = key.startswith("mx") and "native" in flags
     model = QWEN + ("4bit-text" if "bit4" in flags else "3bit-text") if om else ("qwen" if q else "muse")
     mode = "low" if not q else ("qwen-omlx" if om else "qwen-llama") + ("-low" if "low" in flags else "")
+    if "high" in flags:
+        if key != "mxq" or flags not in (["hc3", "high"], ["chunks", "hc3", "high"]):
+            raise ValueError("high requires 3-bit oMLX HC3")
+        mode = "qwen-omlx-high"
     env = {}
     strata = key == "strata"
     if strata:

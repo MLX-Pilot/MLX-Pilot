@@ -5,6 +5,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
+import effort
 import evidence
 import hc3
 import local
@@ -53,7 +54,7 @@ class Lab(unittest.TestCase):
                 serve.validate(self.args("experts", resident=p), serve.inventory(self.source))
 
     def test_only_private_profiles(self):
-        for name in ("base", "low", "experts", "dflash", "hc3", "hc3-dflash"):
+        for name in ("base", "low", "experts", "dflash", "hc3", "hc3-high", "hc3-dflash"):
             draft = self.source if name.endswith("dflash") else None
             args = self.args(name, draft=draft)
             serve.validate(args, serve.inventory(self.source))
@@ -61,9 +62,23 @@ class Lab(unittest.TestCase):
             self.assertTrue(opt["qwen4_ple_ssd_offload"])
             self.assertEqual(opt.get("moe_expert_offload_enabled", False), name == "experts")
             self.assertEqual(opt.get("dflash_enabled", False), bool(draft))
-            self.assertEqual(opt.get("enable_thinking"), name == "low")
+            self.assertEqual(opt.get("enable_thinking"), name in ("low", "hc3-high"))
+            if name == "hc3-high":
+                self.assertEqual(opt["chat_template_kwargs"], {"reasoning_effort": "high"})
             self.assertEqual(json.loads((self.source / "config.json").read_text()), self.cfg)
             self.assertFalse((self.source / "model_settings.json").exists())
+
+    def test_effort(self):
+        head = "<|im_start|>system\nReasoning effort is set to high."
+        tail = "<|im_start|>assistant\n<think>"
+        effort.audit(head, tail, True, "high")
+        effort.audit(head.replace("high", "off"), tail + "</think>", False, "off")
+        for args in [(head, tail, False), (head, tail + "</think>", True),
+                     (head.replace("high", "low"), tail, True), ("bad", tail, True)]:
+            with self.assertRaises(ValueError):
+                effort.audit(*args, "high")
+        with self.assertRaises(ValueError):
+            serve.validate(self.args("hc3-high"), {"bits": 4})
 
     def test_qsa_kv_setting_and_conversion(self):
         for bits in (4, 8):

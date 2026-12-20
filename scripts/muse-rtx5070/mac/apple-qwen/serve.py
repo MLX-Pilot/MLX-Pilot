@@ -12,7 +12,7 @@ from omlx_text import prepare
 
 MODEL = "Qwen4-35B-A3B-3bit-text"
 MLX_LM = ("heads", "grouped", "staged", "staged-heads")
-OMLX = ("base", "low", "experts", "kv4", "kv8", "mtp", "dflash", "hc3", "hc3-dflash")
+OMLX = ("base", "low", "experts", "kv4", "kv8", "mtp", "dflash", "hc3", "hc3-high", "hc3-dflash")
 MTP_PREFIXES = (
     "mtp.", "language_model.mtp.", "model.mtp.",
     "model.language_model.mtp.", "language_model.model.mtp.",
@@ -44,7 +44,7 @@ def validate(args, info):
         raise ValueError("invalid port")
     if (args.draft is not None) != args.profile.endswith("dflash"):
         raise ValueError("use --draft only for DFlash2")
-    if info["bits"] == 4 and args.profile in {"hc3", "hc3-dflash", "mtp"}:
+    if info["bits"] == 4 and args.profile in {"hc3", "hc3-high", "hc3-dflash", "mtp"}:
         raise ValueError("this extension is pinned to the 3-bit model")
     if args.profile == "mtp" and not info["mtp_tensors"]:
         raise ValueError("no embedded MTP tensors in this revision")
@@ -67,8 +67,8 @@ def settings(base, args):
                      turboquant_kv_bits=bits, turboquant_skip_last=True)
     elif args.profile == "mtp":
         entry.update(mtp_enabled=True, mtp_fixed_depth=3)
-    elif args.profile == "low":
-        entry.update(enable_thinking=True, chat_template_kwargs={"reasoning_effort": "low"})
+    elif args.profile in ("low", "hc3-high"):
+        entry.update(enable_thinking=True, chat_template_kwargs={"reasoning_effort": "low" if args.profile == "low" else "high"})
     file.write_text(json.dumps(data))
     return entry
 
@@ -85,6 +85,9 @@ def launch(base, args):
     if args.profile.startswith("hc3"):
         from hc3 import register
         register()
+        if args.profile in ("hc3", "hc3-high"):
+            from effort import register as audit_effort
+            audit_effort("high" if args.profile == "hc3-high" else "off")
     elif args.profile == "mtp":
         from mtp import register
         register(args.weights)

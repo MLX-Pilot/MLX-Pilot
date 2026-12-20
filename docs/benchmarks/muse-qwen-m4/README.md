@@ -1,5 +1,7 @@
 # Muse Glimmer 1.5 30B e Qwen4-35B-A3B no Mac mini M4
 
+[**Qwen4 de 3 bits com HC3 e raciocínio alto**](2026-12-20-hc3-high/README.md) compara nove séries físicas. Em 1.024 tokens, o primeiro texto curto passou de 0,37 s em `off` a 4,10 s em `high`. O controle acertou 14/36 por conteúdo e o modo alto acertou 11/36.
+
 **Atualização de 20/12/2026.** A [bateria original de 53 pedidos do Qwen4](2026-12-20-qwen4/README.md) passou a orientar a escolha diária. O oMLX de 4 bits com 75% dos especialistas residentes empatou com o Strata Q3_K em conteúdo (21/36) e teve a menor latência mediana entre os dois. O [relatório do Muse](2026-12-19-replay/README.md) permanece separado. Abaixo está a referência histórica anterior à nova bateria.
 
 **19 de dezembro de 2026 · macOS 26.7.3 · M4 com 24 GiB · inferência de texto local**

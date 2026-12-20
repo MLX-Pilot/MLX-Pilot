@@ -20,8 +20,17 @@ use std::{
 type Job = (String, String, u32);
 
 fn plan(kind: &str) -> Result<Vec<Job>> {
-    if kind == "q53" {
-        return q53::plan();
+    if matches!(kind, "q53" | "q53-room" | "q53-wide") {
+        let mut jobs = q53::plan()?;
+        for (id, _, limit) in &mut jobs {
+            *limit = match kind {
+                "q53-room" => 1024,
+                "q53-wide" if id.starts_with("long-") => 1200,
+                "q53-wide" => 3072,
+                _ => *limit,
+            };
+        }
+        return Ok(jobs);
     }
     let corpus = cases(Suite::Full);
     let by = |id: &str, cap: u32| {
@@ -238,7 +247,7 @@ fn grade((id, _, n): &Job, answer: &str) -> Option<bool> {
         Some(quality::score(id, answer))
     } else if id.starts_with("produtos-") {
         Some(valid_list(answer, 10))
-    } else if *n == 3072 {
+    } else if *n == 3072 && matches!(id.as_str(), "json-0" | "loja-0" | "tools-0") {
         Some(valid_list(answer, 60))
     } else if id == "quality-0" {
         Some(answer.trim() == "90")

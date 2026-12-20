@@ -11,7 +11,7 @@ pub enum Endpoint<'a> {
     Strata(bool),
     StrataLocal(bool),
     QwenLlama(bool),
-    QwenOmlx(bool),
+    QwenOmlx(&'static str),
 }
 
 impl<'a> Endpoint<'a> {
@@ -20,7 +20,9 @@ impl<'a> Endpoint<'a> {
             "qwen" | "qwen-low" => Self::Strata(mode == "qwen-low"),
             "qwen-local" | "qwen-local-low" => Self::StrataLocal(mode == "qwen-local-low"),
             "qwen-llama" | "qwen-llama-low" => Self::QwenLlama(mode == "qwen-llama-low"),
-            "qwen-omlx" | "qwen-omlx-low" => Self::QwenOmlx(mode == "qwen-omlx-low"),
+            "qwen-omlx" => Self::QwenOmlx("off"),
+            "qwen-omlx-low" => Self::QwenOmlx("low"),
+            "qwen-omlx-high" => Self::QwenOmlx("high"),
             "muse-omlx-low" => Self::MuseOmlx,
             effort => Self::Muse(effort),
         }
@@ -90,15 +92,16 @@ impl<'a> Endpoint<'a> {
                     payload["chat_template_kwargs"] = json!({"enable_thinking": false});
                 }
             }
-            Self::QwenLlama(low) | Self::QwenOmlx(low) => {
+            Self::QwenOmlx(effort) => {
+                req = req.header("X-oMLX-Cache", "off");
+                payload["chat_template_kwargs"] =
+                    json!({"enable_thinking": effort != "off", "reasoning_effort": effort});
+            }
+            Self::QwenLlama(low) => {
                 let effort = if low { "low" } else { "off" };
                 payload["chat_template_kwargs"] =
                     json!({"enable_thinking": low, "reasoning_effort": effort});
-                if matches!(self, Self::QwenOmlx(_)) {
-                    req = req.header("X-oMLX-Cache", "off");
-                } else {
-                    payload["reasoning_effort"] = json!(effort);
-                }
+                payload["reasoning_effort"] = json!(effort);
             }
         }
         Ok(req.json(&payload))
@@ -123,6 +126,38 @@ pub async fn retokenize(client: &Client, port: u16, answer: &str) -> Result<usiz
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn high_effort_is_confined_to_omlx_chat_template() -> Result<()> {
+        let client = Client::builder().no_proxy().build()?;
+        let endpoint = Endpoint::parse("qwen-omlx-high");
+        assert_eq!(endpoint.model(), "Qwen4-35B-A3B-3bit-text");
+        for plan in ["q53", "q53-room", "q53-wide"] {
+            for job in crate::plan(plan)? {
+                let req = endpoint
+                    .request(&client, 18088, &job, endpoint.model())?
+                    .build()?;
+                assert_eq!(
+                    req.url().as_str(),
+                    "http://127.0.0.1:18088/v1/chat/completions"
+                );
+                assert!(!req.headers().contains_key("Authorization"));
+                assert_eq!(req.headers()["X-oMLX-Cache"], "off");
+                let body: Value = serde_json::from_slice(req.body().unwrap().as_bytes().unwrap())?;
+                assert_eq!(
+                    body,
+                    json!({
+                        "model": endpoint.model(),
+                        "messages": [{"role":"user","content":job.1}],
+                        "temperature":0.0, "seed":42, "max_tokens":job.2,
+                        "stream":true, "stream_options":{"include_usage":true},
+                        "chat_template_kwargs":{"enable_thinking":true,"reasoning_effort":"high"}
+                    })
+                );
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn strata_local_uses_control_payload_without_auth() -> Result<()> {

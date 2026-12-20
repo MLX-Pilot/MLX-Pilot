@@ -216,6 +216,19 @@ mod tests {
             .join("\n")
     }
     #[test]
+    fn q53_high_replay_checks_the_selected_budget() {
+        let mut data = rows("q53", "qwen-omlx-high");
+        data.extend(rows("q53-room", "qwen-omlx-high"));
+        data.extend(rows("q53-wide", "qwen-omlx-high"));
+        assert_eq!(validate(as_lines(&data).as_bytes()).unwrap(), (3, 159));
+        data[53]["limit"] = json!(64);
+        assert!(validate(as_lines(&data).as_bytes()).is_err());
+        data[53]["limit"] = json!(1024);
+        data[58]["limit"] = json!(128);
+        assert!(validate(as_lines(&data).as_bytes()).is_err());
+    }
+
+    #[test]
     fn q53_accepts_a_fixed_local_alias_and_rejects_a_mid_run_change() {
         let mut data = rows("q53", "qwen-omlx");
         let alias = "Qwen4-35B-A3B-4bit-text";

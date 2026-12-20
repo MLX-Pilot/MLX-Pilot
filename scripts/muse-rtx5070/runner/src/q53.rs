@@ -215,6 +215,25 @@ impl<'de> Visitor<'de> for StrictVisitor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn room_only_extends_the_53_limits() -> Result<()> {
+        let original = crate::plan("q53")?;
+        let extended = crate::plan("q53-room")?;
+        let wide = crate::plan("q53-wide")?;
+        assert_eq!((extended.len(), wide.len()), (53, 53));
+        for ((a, b), c) in original.iter().zip(&extended).zip(&wide) {
+            assert_eq!((&a.0, &a.1), (&c.0, &c.1));
+            assert_eq!(crate::grade(a, ""), crate::grade(c, ""));
+            assert_eq!(c.2, if a.0.starts_with("long-") { 1200 } else { 3072 });
+            assert_eq!((&a.0, &a.1), (&b.0, &b.1));
+            assert_eq!(crate::grade(a, ""), crate::grade(b, ""));
+            assert!(a.2 < b.2);
+            assert_eq!(b.2, 1024);
+        }
+        Ok(())
+    }
+
     #[test]
     fn embedded_plan_and_key() -> Result<()> {
         // Protect this exact fixture, independent of the checkout's line endings.

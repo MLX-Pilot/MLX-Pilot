@@ -38,6 +38,15 @@ runner=scripts/muse-rtx5070/runner/target/debug/compare-muse
 "$runner" 18089 qwen-local q53 qwen-strata-a.jsonl --model qwen4-35b-a3b-gsq-rco-q3_k_xxs
 ```
 
+### Ensaio separado com raciocínio alto no oMLX
+
+O modo `qwen-omlx-high` solicita `enable_thinking=true` e `reasoning_effort="high"` em `chat_template_kwargs`. Use `q53` para conservar os tetos originais. O plano experimental `q53-room` mantém a ordem, os textos, os IDs e o corretor e eleva a saída máxima para 1.024 tokens nos 53 pedidos, incluindo aquecimento, repetições e entradas longas. O plano adicional `q53-wide` usa 3.072, exceto nas cinco entradas longas, que recebem 1.200. O raciocínio e a resposta compartilham o limite. Confira se `prompt_tokens + limit` cabe no contexto de 4.096. Registre as séries em arquivos distintos e preserve o nome do plano ao validar o replay.
+
+```sh
+"$runner" 18088 qwen-omlx-high q53 qwen-high-original.jsonl
+"$runner" 18088 qwen-omlx-high q53-room qwen-high-ampliado.jsonl
+```
+
 ## Modos e cache
 
 O comando padrão continua sendo `compare-muse PORTA MODO PLANO ARQUIVO.jsonl [--model ID] [--redact] [--tokenize-visible]`. O cliente envia uma conversa nova por pedido a `/v1/chat/completions` em `127.0.0.1`, sem proxy nem redirecionamento, com temperatura zero. A saída precisa ter um nome inédito. Uma interrupção deixa a série parcial no disco.
@@ -47,7 +56,7 @@ O comando padrão continua sendo `compare-muse PORTA MODO PLANO ARQUIVO.jsonl [-
 | `low` | `muse` | `reasoning_effort=low`, seed 42, `cache_prompt=false`. Outros esforços do Muse podem ser passados diretamente como modo. |
 | `muse-omlx-low` | `Muse-Glimmer-1.5-30B` | oMLX, seed 42, cache desligado e esforço baixo solicitado no template |
 | `qwen-llama`, `qwen-llama-low` | `qwen` | llama.cpp, seed 42, `cache_prompt=false`, raciocínio desligado ou `low` |
-| `qwen-omlx`, `qwen-omlx-low` | `Qwen4-35B-A3B-3bit-text` | oMLX, seed 42, cabeçalho `X-oMLX-Cache: off`, raciocínio desligado ou `low` |
+| `qwen-omlx`, `qwen-omlx-low`, `qwen-omlx-high` | `Qwen4-35B-A3B-3bit-text` | oMLX, seed 42, cabeçalho `X-oMLX-Cache: off`, raciocínio desligado, `low` ou `high` |
 | `qwen`, `qwen-low` | `qwen4-35b-a3b-gsq-rco-q3_k` | Strata no Windows, raciocínio desligado ou `low`, seed e cache do servidor |
 | `qwen-local`, `qwen-local-low` | `qwen4-35b-a3b-gsq-rco-q3_k` | Strata Control isolado em loopback, mesmo pedido sem autenticação |
 
