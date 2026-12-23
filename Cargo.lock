@@ -2101,6 +2101,7 @@ name = "mlx-engine-builder"
 version = "0.1.8"
 dependencies = [
  "anyhow",
+ "chrono",
  "mlx-hardware-fit",
  "mlx-ollama-core",
  "reqwest",

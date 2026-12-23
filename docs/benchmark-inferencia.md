@@ -1,5 +1,7 @@
 # Benchmark local de inferência
 
+Para reproduzir os testes de texto de [Muse Glimmer 1.5 e Qwen4 no M4](benchmarks/muse-qwen-m4/README.md), use o plano e o cliente HTTP em Rust. A comparação inclui MLX-LM, oMLX, llama.cpp e o motor da Meta.
+
 Para comparar modelos diferentes com Thinking no Mac, veja [a bateria de três rodadas](mlx-thinking.md).
 
 A suíte [inference-bench.mjs](../scripts/inference-bench.mjs) mede um servidor já preparado. Use **A** para a referência e **B** para uma compilação do futuro construtor. Cada máquina tem seu próprio A. Não há instalação, execução de código produzido pelo modelo, alteração de perfil nem promoção automática de um motor.

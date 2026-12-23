@@ -1,5 +1,9 @@
+mod endpoint;
+mod q53;
 mod quality;
+mod replay;
 use anyhow::{bail, ensure, Context, Result};
+use endpoint::Endpoint;
 use mlx_engine_builder::{
     bench::{cases, Suite},
     compiler::hash,
@@ -16,6 +20,18 @@ use std::{
 type Job = (String, String, u32);
 
 fn plan(kind: &str) -> Result<Vec<Job>> {
+    if matches!(kind, "q53" | "q53-room" | "q53-wide") {
+        let mut jobs = q53::plan()?;
+        for (id, _, limit) in &mut jobs {
+            *limit = match kind {
+                "q53-room" => 1024,
+                "q53-wide" if id.starts_with("long-") => 1200,
+                "q53-wide" => 3072,
+                _ => *limit,
+            };
+        }
+        return Ok(jobs);
+    }
     let corpus = cases(Suite::Full);
     let by = |id: &str, cap: u32| {
         let c = corpus.iter().find(|x| x.id == id).unwrap();
@@ -56,9 +72,10 @@ fn plan(kind: &str) -> Result<Vec<Job>> {
                 out.push(products(i));
             }
         }
-        "visible" => {
+        "visible" | "visible-short" => {
+            let group = if kind == "visible" { "long" } else { "short" };
             for i in 0..5 {
-                out.push(by(&format!("long-{i}"), 512));
+                out.push(by(&format!("{group}-{i}"), 512));
             }
         }
         "json60" => {
@@ -125,12 +142,17 @@ impl Capture {
             return Ok(());
         }
         let v: Value = serde_json::from_str(line)?;
+        ensure!(v["error"].is_null(), "server stream error");
+        ensure!(!self.done, "event after [DONE]");
         ensure!(
-            v["error"].is_null(),
-            "server error: {}",
-            v["error"]["message"]
+            v["choices"].as_array().is_none_or(|c| c.len() <= 1),
+            "multiple choices"
         );
         let choice = &v["choices"][0];
+        ensure!(
+            choice["delta"]["tool_calls"].is_null() && choice["delta"]["function_call"].is_null(),
+            "unexpected tool call"
+        );
         for key in ["reasoning_content", "reasoning", "content"] {
             let Some(piece) = choice["delta"][key].as_str().filter(|s| !s.is_empty()) else {
                 continue;
@@ -140,19 +162,35 @@ impl Capture {
                 if !piece.trim().is_empty() {
                     self.visible.get_or_insert(ms);
                 }
+                ensure!(
+                    self.answer.len() + piece.len() <= 1024 * 1024,
+                    "oversized answer"
+                );
                 self.answer.push_str(piece);
             } else {
                 self.reason_chars += piece.chars().count();
             }
         }
         if let Some(reason) = choice["finish_reason"].as_str() {
+            ensure!(matches!(reason, "stop" | "length"), "invalid finish_reason");
             self.finish = Some(reason.to_owned())
         }
         for (key, dst) in [("usage", &mut self.usage), ("timings", &mut self.timings)] {
             if let Some(obj) = v[key].as_object() {
                 for (k, value) in obj {
-                    if !value.is_null() {
+                    if value.is_number() {
                         dst[k] = value.clone();
+                    } else if let Some(details) = value.as_object() {
+                        ensure!(
+                            dst[k].is_null() || dst[k].is_object(),
+                            "inconsistent metric type"
+                        );
+                        // Some servers include extra metadata. Never persist free text here.
+                        for (name, counter) in details {
+                            if counter.is_number() {
+                                dst[k][name] = counter.clone();
+                            }
+                        }
                     }
                 }
             }
@@ -160,39 +198,20 @@ impl Capture {
         Ok(())
     }
 }
-async fn call(client: &Client, port: u16, muse: bool, effort: &str, job: &Job) -> Result<Value> {
-    let (id, prompt, n) = job;
-    let model = if muse {
-        "muse"
-    } else {
-        "qwen4-35b-a3b-gsq-rco-q3_k"
-    };
-    let mut payload = json!({"model":model,"messages":[{"role":"user","content":prompt}],"max_tokens":n,"stream":true,"stream_options":{"include_usage":true},"temperature":0.0});
-    if muse {
-        payload["cache_prompt"] = json!(false);
-        payload["seed"] = json!(42);
-        payload["reasoning_effort"] = json!(effort);
-    } else if effort == "qwen-low" {
-        payload["reasoning_effort"] = json!("low");
-    } else {
-        payload["chat_template_kwargs"] = json!({"enable_thinking":false});
-        payload["reasoning_effort"] = json!("off");
-    }
-    let mut req = client
-        .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
-        .json(&payload);
-    if !muse {
-        req = req.bearer_auth(env::var("STRATA_API_KEY")?);
-    }
+async fn call(
+    client: &Client,
+    port: u16,
+    mode: &str,
+    model: &str,
+    job: &Job,
+    redact: bool,
+    tokenize: bool,
+) -> Result<Value> {
+    let endpoint = Endpoint::parse(mode);
+    let req = endpoint.request(client, port, job, model)?;
     let tic = Instant::now();
     let mut resp = req.send().await?;
-    if !resp.status().is_success() {
-        bail!(
-            "{} {:?}",
-            resp.status(),
-            resp.text().await?.chars().take(280).collect::<String>()
-        )
-    }
+    ensure!(resp.status().is_success(), "HTTP {}", resp.status());
     let mut cap = Capture::default();
     let mut buf = Vec::new();
     while let Some(chunk) = resp.chunk().await? {
@@ -210,65 +229,160 @@ async fn call(client: &Client, port: u16, muse: bool, effort: &str, job: &Job) -
     if !buf.is_empty() {
         cap.push(std::str::from_utf8(&buf)?, total)?;
     }
+    let mut row = result_row(&cap, mode, job, total, redact)?;
+    row["model"] = json!(model);
+    if tokenize {
+        row["retokenized_visible_tokens"] =
+            json!(endpoint::retokenize(client, port, &cap.answer).await?);
+    }
+    Ok(row)
+}
+
+fn grade((id, _, n): &Job, answer: &str) -> Option<bool> {
+    if let Some(correct) = q53::score(id, answer) {
+        return Some(correct);
+    }
+    let is_quality = quality::cases().iter().any(|x| x.0 == id);
+    if is_quality {
+        Some(quality::score(id, answer))
+    } else if id.starts_with("produtos-") {
+        Some(valid_list(answer, 10))
+    } else if *n == 3072 && matches!(id.as_str(), "json-0" | "loja-0" | "tools-0") {
+        Some(valid_list(answer, 60))
+    } else if id == "quality-0" {
+        Some(answer.trim() == "90")
+    } else {
+        None
+    }
+}
+
+fn result_row(cap: &Capture, mode: &str, job: &Job, total: f64, redact: bool) -> Result<Value> {
+    let (id, prompt, n) = job;
     let u = &cap.usage;
     let t = &cap.timings;
     ensure!(cap.done && cap.finish.is_some(), "Incomplete stream {id}");
+    let lowered = cap.answer.to_ascii_lowercase();
+    ensure!(
+        !["<think>", "</think>", "to=self<|message|>"]
+            .iter()
+            .any(|marker| lowered.contains(marker)),
+        "unparsed reasoning in {id}"
+    );
     let count = u["completion_tokens"]
         .as_u64()
         .context("missing token count")?;
-    ensure!(count > 0, "empty completion");
+    ensure!(count > 0 && total > 0., "empty completion");
+    ensure!(count <= u64::from(*n), "completion exceeds limit");
     let speed = t["predicted_per_second"]
         .as_f64()
-        .or_else(|| u["generation_tps"].as_f64());
+        .or_else(|| u["generation_tps"].as_f64())
+        .or_else(|| u["generation_tokens_per_second"].as_f64());
     let prefill = t["prompt_per_second"]
         .as_f64()
-        .or_else(|| u["prompt_tps"].as_f64());
-    let is_quality = quality::cases().iter().any(|x| x.0 == id);
-    let score = if is_quality {
-        Some(quality::score(id, &cap.answer))
-    } else if id.starts_with("produtos-") {
-        Some(valid_list(&cap.answer, 10))
-    } else if *n == 3072 {
-        Some(valid_list(&cap.answer, 60))
-    } else if id == "quality-0" {
-        Some(cap.answer.trim() == "90")
-    } else {
-        None
-    };
-    Ok(
-        json!({"id":id,"prompt_hash":hash(prompt.as_bytes()),"limit":n,"model":model,"effort":effort,
- "ttft":cap.first,"visible_ms":cap.visible,"reason_chars":cap.reason_chars,"answer":cap.answer,
- "finish":cap.finish,"score":score.map(|s|s&&cap.finish.as_deref()==Some("stop")),
- "total_ms":total,"tokens":count,"decode":speed,"prefill":prefill,"e2e":count as f64*1000./total,
- "usage":cap.usage,"timings":cap.timings}),
-    )
+        .or_else(|| u["prompt_tps"].as_f64())
+        .or_else(|| u["prompt_tokens_per_second"].as_f64());
+    let mut cached = None;
+    for counter in [
+        &t["cache_n"],
+        &u["prompt_tokens_details"]["cached_tokens"],
+        &u["cached_prompt_tokens"],
+    ] {
+        if let Some(value) = counter.as_u64() {
+            ensure!(
+                cached.is_none_or(|n| n == value),
+                "inconsistent cache counters"
+            );
+            cached = Some(value);
+        }
+    }
+    let drafts = t["draft_n"].as_u64();
+    let accepted = t["draft_n_accepted"].as_u64();
+    if let (Some(a), Some(d)) = (accepted, drafts) {
+        ensure!(a <= d, "inconsistent draft counters");
+    }
+    let details = &u["completion_tokens_details"];
+    let reasoning = details["reasoning_tokens"].as_u64();
+    let visible = details["visible_tokens"].as_u64();
+    ensure!(
+        reasoning.unwrap_or(0).saturating_add(visible.unwrap_or(0)) <= count,
+        "invalid token counters"
+    );
+    let score = grade(job, &cap.answer);
+    let mut row = json!({
+        "id": id, "prompt_hash": hash(prompt.as_bytes()), "limit": n,
+        "model": Endpoint::parse(mode).model(), "effort": mode,
+        "ttft": cap.first, "visible_ms": cap.visible, "reason_chars": cap.reason_chars,
+        "answer_hash": hash(cap.answer.as_bytes()), "answer_chars": cap.answer.chars().count(),
+        "finish": cap.finish, "score": score.map(|s|s && cap.finish.as_deref()==Some("stop")),
+        "total_ms": total, "tokens": count, "decode": speed, "prefill": prefill,
+        "e2e": count as f64 * 1000. / total,
+        "prompt_tokens": u["prompt_tokens"].as_u64(), "cache_n": cached,
+        "draft_n": drafts, "draft_n_accepted": accepted,
+        "reasoning_tokens": reasoning, "visible_tokens": visible, "retokenized_visible_tokens": null,
+    });
+    if !redact {
+        row["answer"] = json!(cap.answer);
+        row["usage"] = cap.usage.clone();
+        row["timings"] = cap.timings.clone();
+    }
+    Ok(row)
 }
 
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
     let args: Vec<_> = env::args().collect();
-    ensure!(args.len() == 5, "port effort|qwen|qwen-low plan file");
+    if args.get(1).is_some_and(|arg| arg == "--validate-replay") {
+        ensure!(args.len() == 3, "--validate-replay PATH.jsonl");
+        let reader = std::io::BufReader::new(std::fs::File::open(&args[2])?);
+        let (runs, rows) = replay::validate(reader)?;
+        println!("OK: {runs} runs, {rows} rows including warmups");
+        return Ok(());
+    }
+    ensure!(
+        args.len() >= 5,
+        "port mode plan file [--model ID] [--redact] [--tokenize-visible] | --validate-replay PATH.jsonl"
+    );
+    let mut redact = false;
+    let mut tokenize = false;
+    let mut override_id = None;
+    let mut flags = args[5..].iter();
+    while let Some(flag) = flags.next() {
+        match flag.as_str() {
+            "--model" => {
+                ensure!(override_id.is_none(), "duplicate --model");
+                override_id = Some(flags.next().context("missing model ID")?.as_str());
+            }
+            "--redact" => redact = true,
+            "--tokenize-visible" => tokenize = true,
+            _ => bail!("unknown option"),
+        }
+    }
     let port = args[1].parse::<u16>()?;
     let effort = &args[2];
+    let endpoint = Endpoint::parse(effort);
+    let model = override_id.unwrap_or_else(|| endpoint.model());
+    ensure!(endpoint.accepts_model(model), "invalid model ID");
+    ensure!(port != 0, "invalid port");
+    ensure!(
+        !tokenize || Endpoint::parse(effort).llama(),
+        "--tokenize-visible requires llama.cpp"
+    );
+    let jobs = plan(&args[3])?;
     let client = Client::builder()
         .no_proxy()
         .pool_max_idle_per_host(0)
         .redirect(Policy::none())
         .timeout(Duration::from_secs(950))
         .build()?;
-    let mut out = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&args[4])?;
-    for job in plan(&args[3])? {
-        let row = call(
-            &client,
-            port,
-            !matches!(effort.as_str(), "qwen" | "qwen-low"),
-            effort,
-            &job,
-        )
-        .await?;
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut out = options.open(&args[4])?;
+    for job in jobs {
+        let row = call(&client, port, effort, model, &job, redact, tokenize)
+            .await
+            .with_context(|| job.0.clone())?;
         writeln!(out, "{row}")?;
         out.flush()?;
         println!(
@@ -308,6 +422,145 @@ mod tests {
         assert_eq!(c.usage["completion_tokens"], 8);
     }
     #[test]
+    fn strata_control_keeps_split_usage_and_native_timings() -> Result<()> {
+        let mut c = Capture::default();
+        c.push(": keep-alive", 1.)?;
+        c.push(r#"data: {"choices":[{"delta":{"role":"assistant"}}]}"#, 2.)?;
+        c.push(
+            r#"data: {"choices":[{"delta":{"reasoning_content":"interno"}}]}"#,
+            4.,
+        )?;
+        c.push(r#"data: {"choices":[{"delta":{"content":"B"}}]}"#, 12.)?;
+        c.push(r#"data: {"choices":[{"delta":{},"finish_reason":"stop"}],"timings":{"cache_n":3,"prompt_n":9,"prompt_ms":3,"prompt_per_second":3000,"predicted_n":3,"predicted_ms":12,"predicted_per_second":250,"draft_n":2,"draft_n_accepted":1}}"#, 16.)?;
+        c.push(r#"data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3,"total_tokens":15,"prompt_tokens_details":{"cached_tokens":3},"completion_tokens_details":{"reasoning_tokens":1}}}"#, 17.)?;
+        c.push("data: [DONE]", 18.)?;
+        let row = result_row(&c, "qwen-local-low", &plan("q53")?[0], 18., true)?;
+        assert_eq!(row["ttft"], 4.);
+        assert_eq!(row["visible_ms"], 12.);
+        assert_eq!(row["tokens"], 3);
+        assert_eq!(row["prompt_tokens"], 12);
+        assert_eq!(row["reasoning_tokens"], 1);
+        assert!(row["visible_tokens"].is_null());
+        assert_eq!(row["cache_n"], 3);
+        assert_eq!(row["decode"], 250.);
+        assert_eq!(row["prefill"], 3000.);
+        assert_eq!(row["draft_n"], 2);
+        assert_eq!(row["draft_n_accepted"], 1);
+        assert!(!row.to_string().contains("interno"));
+        Ok(())
+    }
+
+    #[test]
+    fn reasoning_only_is_not_a_visible_answer() -> Result<()> {
+        let mut c = Capture::default();
+        c.push(r#"data: {"choices":[{"delta":{"reasoning_content":"secreto"},"finish_reason":"length"}],"usage":{"completion_tokens":48,"private":"secreto"}}"#, 8.)?;
+        c.push("data: [DONE]", 12.)?;
+        let row = result_row(&c, "low", &plan("main")?[0], 12., false)?;
+        assert_eq!(row["reason_chars"], 7);
+        assert_eq!(row["ttft"], 8.);
+        assert_eq!(row["answer"], "");
+        assert!(!row.to_string().contains("secreto"));
+        for key in [
+            "score",
+            "visible_ms",
+            "cache_n",
+            "draft_n",
+            "draft_n_accepted",
+            "decode",
+            "prefill",
+            "visible_tokens",
+            "retokenized_visible_tokens",
+            "reasoning_tokens",
+            "prompt_tokens",
+        ] {
+            assert!(row.get(key).is_some_and(Value::is_null), "{key}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn omlx_usage_and_redacted_output_preserve_strict_scoring() -> Result<()> {
+        let mut c = Capture::default();
+        c.push(r#"data: {"choices":[{"delta":{"content":" "}}]}"#, 2.)?;
+        c.push(
+            r#"data: {"choices":[{"delta":{"content":"90"},"finish_reason":"stop"}]}"#,
+            10.,
+        )?;
+        c.push(r#"data: {"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":4,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0},"generation_tokens_per_second":12.5,"prompt_tokens_per_second":130.0}}"#, 23.)?;
+        c.push("data: [DONE]", 25.)?;
+        let job = &plan("check")?[1];
+        let row = result_row(&c, "qwen-omlx", job, 25., true)?;
+        for field in ["answer", "usage", "timings"] {
+            assert!(row.get(field).is_none());
+        }
+        assert_eq!(row["answer_hash"], hash(b" 90"));
+        assert_eq!(row["score"], true);
+        assert_eq!(row["ttft"], 2.);
+        assert_eq!(row["visible_ms"], 10.);
+        assert_eq!(row["decode"], 12.5);
+        assert_eq!(row["prefill"], 130.);
+        assert_eq!(row["e2e"], 160.);
+        assert_eq!(row["cache_n"], 0);
+        assert_eq!(row["reasoning_tokens"], 0);
+        assert_eq!(row["prompt_tokens"], 9);
+        c.finish = Some("length".to_owned());
+        assert_eq!(result_row(&c, "qwen-omlx", job, 25., true)?["score"], false);
+        Ok(())
+    }
+
+    #[test]
+    fn llama_counters_reject_inconsistent_or_incomplete_streams() -> Result<()> {
+        let mut c = Capture::default();
+        c.push(r#"data: {"choices":[{"delta":{"content":"texto"},"finish_reason":"length"}],"usage":{"completion_tokens":48,"prompt_tokens_details":{"cached_tokens":2}},"timings":{"cache_n":2,"draft_n":14,"draft_n_accepted":9,"predicted_per_second":7.5,"prompt_per_second":32}}"#, 18.)?;
+        let job = &plan("main")?[0];
+        let row = |cap: &Capture| result_row(cap, "low", job, 30., true);
+        assert!(row(&c).is_err());
+        c.push("data: [DONE]", 26.)?;
+        let result = row(&c)?;
+        assert_eq!(result["draft_n"], 14);
+        assert_eq!(result["draft_n_accepted"], 9);
+        assert_eq!(result["cache_n"], 2);
+        assert_eq!(result["decode"], 7.5);
+        assert_eq!(result["prefill"], 32.);
+        c.usage["completion_tokens_details"] = json!({"reasoning_tokens":31, "visible_tokens":18});
+        assert!(row(&c).is_err());
+        c.usage["completion_tokens_details"]["visible_tokens"] = json!(17);
+        assert!(row(&c).is_ok());
+        c.timings["cache_n"] = json!(0);
+        assert!(row(&c).is_err());
+        c.timings["cache_n"] = json!(2);
+        c.timings["draft_n_accepted"] = json!(15);
+        assert!(row(&c).is_err());
+        c.timings["draft_n_accepted"] = json!(9);
+        c.answer = "<think>segredo".into();
+        assert!(row(&c).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn windows_rows_match_hashes_and_token_limits() -> Result<()> {
+        for (name, data) in [
+            ("probe", include_str!("../../mac/windows-auto.jsonl")),
+            ("probe", include_str!("../../mac/windows-auto2.jsonl")),
+            ("probe", include_str!("../../mac/windows-adaptive.jsonl")),
+            ("probe", include_str!("../../mac/windows-adaptive2.jsonl")),
+            ("main", include_str!("../../mac/windows-muse-main.jsonl")),
+            ("main", include_str!("../../mac/windows-qwen-main.jsonl")),
+            ("main", include_str!("../../mac/windows-qwen-low.jsonl")),
+        ] {
+            let jobs = plan(name)?;
+            assert_eq!(jobs.len(), data.lines().count());
+            for ((id, prompt, n), line) in jobs.iter().zip(data.lines()) {
+                let row: Value = serde_json::from_str(line)?;
+                assert_eq!(row["id"], *id);
+                assert_eq!(row["limit"], *n);
+                assert_eq!(row["prompt_hash"], hash(prompt.as_bytes()));
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn mac_suite_matches_windows_prompts_and_limits() {
         let suite: Value = serde_json::from_str(include_str!("../../mac/suite.json")).unwrap();
         let plans = suite.as_object().unwrap();
@@ -325,14 +578,17 @@ mod tests {
     #[test]
     fn corpus() {
         assert_eq!(plan("main").unwrap().len(), 25);
-        let expanded = plan("visible").unwrap();
-        let reference = plan("main").unwrap();
-        assert_eq!(expanded.len(), 6);
-        for (id, prompt, cap) in &expanded[1..] {
-            assert_eq!(*cap, 512);
-            assert!(reference
-                .iter()
-                .any(|j| (&j.0, &j.1, j.2) == (id, prompt, 128)));
+        for (suite, prefix) in [("visible", "long-"), ("visible-short", "short-")] {
+            let expanded = plan(suite).unwrap();
+            let reference = plan("main").unwrap();
+            assert_eq!(expanded.len(), 6);
+            for (id, prompt, cap) in &expanded[1..] {
+                assert!(id.starts_with(prefix));
+                assert_eq!(*cap, 512);
+                assert!(reference
+                    .iter()
+                    .any(|j| (&j.0, &j.1, j.2) == (id, prompt, 128)));
+            }
         }
         assert_eq!(plan("practical").unwrap().len(), 15);
         assert_eq!(plan("json60").unwrap().len(), 4);

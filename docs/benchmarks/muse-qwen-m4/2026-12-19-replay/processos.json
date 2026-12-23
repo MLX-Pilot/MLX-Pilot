@@ -1,0 +1,1616 @@
+{
+  "jobs/draft4": {
+    "after": {
+      "available_pct": 85,
+      "disk_free": 93554683904,
+      "pressure": 1,
+      "swap_mib": 7965.38,
+      "time": "2026-12-19T17:52:38-03:00"
+    },
+    "before": {
+      "available_pct": 84,
+      "disk_free": 95263502336,
+      "pressure": 1,
+      "swap_mib": 7965.38,
+      "time": "2026-12-19T17:52:29-03:00"
+    },
+    "elapsed_s": 6.049,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 149.7,
+          "lo": 0.0,
+          "mad": 32.1,
+          "median": 81.9,
+          "n": 6
+        },
+        "gpu_pct": {
+          "hi": 31,
+          "lo": 4,
+          "mad": 0.5,
+          "median": 4.5,
+          "n": 6
+        },
+        "rss_kib": {
+          "hi": 1820672,
+          "lo": 5440,
+          "mad": 67704.0,
+          "median": 121424.0,
+          "n": 6
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 1820672,
+      "peak_swap_mib": 7965.38,
+      "pressure_counts": {
+        "1": 6
+      },
+      "samples": 6,
+      "swap_delta_mib": 0.0,
+      "swapin_pages": 92,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 105870,
+          "lo": 104219,
+          "mad": 382.5,
+          "median": 104709.5,
+          "n": 6
+        },
+        "free_pages": {
+          "hi": 866949,
+          "lo": 300107,
+          "mad": 135677.5,
+          "median": 725860.0,
+          "n": 6
+        },
+        "gpu_used_bytes": {
+          "hi": 1739980800,
+          "lo": 328728576,
+          "mad": 0.0,
+          "median": 328728576.0,
+          "n": 6
+        },
+        "inactive_pages": {
+          "hi": 552222,
+          "lo": 198374,
+          "mad": 130485.0,
+          "median": 330185.0,
+          "n": 6
+        },
+        "wired_pages": {
+          "hi": 212933,
+          "lo": 127013,
+          "mad": 12.0,
+          "median": 127037.0,
+          "n": 6
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "jobs/native-dflash-parity": {
+    "after": {
+      "available_pct": 81,
+      "disk_free": 94365306880,
+      "pressure": 1,
+      "swap_mib": 7537.62,
+      "time": "2026-12-19T18:44:37-03:00"
+    },
+    "before": {
+      "available_pct": 81,
+      "disk_free": 94372343808,
+      "pressure": 1,
+      "swap_mib": 7625.62,
+      "time": "2026-12-19T18:43:41-03:00"
+    },
+    "elapsed_s": 53.799,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 99.9,
+          "lo": 0.0,
+          "mad": 0.4,
+          "median": 0.8,
+          "n": 53
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 4,
+          "mad": 1,
+          "median": 99,
+          "n": 53
+        },
+        "rss_kib": {
+          "hi": 7011616,
+          "lo": 32,
+          "mad": 0,
+          "median": 7009184,
+          "n": 53
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 7011616,
+      "peak_swap_mib": 7625.62,
+      "pressure_counts": {
+        "1": 9,
+        "2": 44
+      },
+      "samples": 53,
+      "swap_delta_mib": -88.0,
+      "swapin_pages": 4834,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 193372,
+          "lo": 145728,
+          "mad": 14764,
+          "median": 171714,
+          "n": 53
+        },
+        "free_pages": {
+          "hi": 843616,
+          "lo": 964,
+          "mad": 611,
+          "median": 4170,
+          "n": 53
+        },
+        "gpu_used_bytes": {
+          "hi": 17523867648,
+          "lo": 328728576,
+          "mad": 52822016,
+          "median": 17331699712,
+          "n": 53
+        },
+        "inactive_pages": {
+          "hi": 501224,
+          "lo": 82702,
+          "mad": 4479,
+          "median": 94620,
+          "n": 53
+        },
+        "wired_pages": {
+          "hi": 1171853,
+          "lo": 122395,
+          "mad": 2762,
+          "median": 1161018,
+          "n": 53
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "jobs/native-m2": {
+    "after": {
+      "available_pct": 88,
+      "disk_free": 71546691584,
+      "pressure": 1,
+      "swap_mib": 8381.94,
+      "time": "2026-12-19T21:03:55-03:00"
+    },
+    "before": {
+      "available_pct": 87,
+      "disk_free": 71547613184,
+      "pressure": 1,
+      "swap_mib": 8421.94,
+      "time": "2026-12-19T21:03:03-03:00"
+    },
+    "elapsed_s": 50.269,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 37.5,
+          "lo": 0.0,
+          "mad": 0.45,
+          "median": 0.55,
+          "n": 50
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 8,
+          "mad": 1.0,
+          "median": 99.0,
+          "n": 50
+        },
+        "rss_kib": {
+          "hi": 2988288,
+          "lo": 368,
+          "mad": 0.0,
+          "median": 2986624.0,
+          "n": 50
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 2988288,
+      "peak_swap_mib": 8421.94,
+      "pressure_counts": {
+        "1": 50
+      },
+      "samples": 50,
+      "swap_delta_mib": -40.0,
+      "swapin_pages": 2922,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 62521,
+          "lo": 47999,
+          "mad": 2979.0,
+          "median": 54996.0,
+          "n": 50
+        },
+        "free_pages": {
+          "hi": 818834,
+          "lo": 3560,
+          "mad": 15622.0,
+          "median": 20612.5,
+          "n": 50
+        },
+        "gpu_used_bytes": {
+          "hi": 9215557632,
+          "lo": 312688640,
+          "mad": 10805248.0,
+          "median": 9094430720.0,
+          "n": 50
+        },
+        "inactive_pages": {
+          "hi": 607098,
+          "lo": 250021,
+          "mad": 888.5,
+          "median": 493647.5,
+          "n": 50
+        },
+        "wired_pages": {
+          "hi": 664839,
+          "lo": 121303,
+          "mad": 765.5,
+          "median": 657262.0,
+          "n": 50
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "jobs/native-m3": {
+    "after": {
+      "available_pct": 88,
+      "disk_free": 71549841408,
+      "pressure": 1,
+      "swap_mib": 8381.94,
+      "time": "2026-12-19T21:04:51-03:00"
+    },
+    "before": {
+      "available_pct": 88,
+      "disk_free": 71546683392,
+      "pressure": 1,
+      "swap_mib": 8381.94,
+      "time": "2026-12-19T21:03:55-03:00"
+    },
+    "elapsed_s": 53.311,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 44.9,
+          "lo": 0.0,
+          "mad": 0.3,
+          "median": 0.6,
+          "n": 53
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 7,
+          "mad": 1,
+          "median": 99,
+          "n": 53
+        },
+        "rss_kib": {
+          "hi": 4165424,
+          "lo": 4576,
+          "mad": 96,
+          "median": 4164832,
+          "n": 53
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 4165424,
+      "peak_swap_mib": 8381.94,
+      "pressure_counts": {
+        "1": 53
+      },
+      "samples": 53,
+      "swap_delta_mib": 0.0,
+      "swapin_pages": 80,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 78678,
+          "lo": 47324,
+          "mad": 3008,
+          "median": 57814,
+          "n": 53
+        },
+        "free_pages": {
+          "hi": 548089,
+          "lo": 3560,
+          "mad": 5648,
+          "median": 9848,
+          "n": 53
+        },
+        "gpu_used_bytes": {
+          "hi": 12528386048,
+          "lo": 312688640,
+          "mad": 8781824,
+          "median": 12336889856,
+          "n": 53
+        },
+        "inactive_pages": {
+          "hi": 631191,
+          "lo": 279095,
+          "mad": 5685,
+          "median": 304469,
+          "n": 53
+        },
+        "wired_pages": {
+          "hi": 867340,
+          "lo": 121181,
+          "mad": 653,
+          "median": 855584,
+          "n": 53
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "jobs/native-mmix": {
+    "after": {
+      "available_pct": 88,
+      "disk_free": 71549440000,
+      "pressure": 1,
+      "swap_mib": 8373.94,
+      "time": "2026-12-19T21:05:45-03:00"
+    },
+    "before": {
+      "available_pct": 88,
+      "disk_free": 71549829120,
+      "pressure": 1,
+      "swap_mib": 8381.94,
+      "time": "2026-12-19T21:04:51-03:00"
+    },
+    "elapsed_s": 52.329,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 40.2,
+          "lo": 0.1,
+          "mad": 0.4,
+          "median": 0.7,
+          "n": 52
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 7,
+          "mad": 1.0,
+          "median": 99.0,
+          "n": 52
+        },
+        "rss_kib": {
+          "hi": 4636624,
+          "lo": 4688,
+          "mad": 40.0,
+          "median": 4633728.0,
+          "n": 52
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 4636624,
+      "peak_swap_mib": 8381.94,
+      "pressure_counts": {
+        "1": 52
+      },
+      "samples": 52,
+      "swap_delta_mib": -8.0,
+      "swapin_pages": 280,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 64538,
+          "lo": 49570,
+          "mad": 3130.0,
+          "median": 59322.0,
+          "n": 52
+        },
+        "free_pages": {
+          "hi": 755472,
+          "lo": 3623,
+          "mad": 1541.0,
+          "median": 5445.0,
+          "n": 52
+        },
+        "gpu_used_bytes": {
+          "hi": 12110823424,
+          "lo": 312688640,
+          "mad": 10665984.0,
+          "median": 11973902336.0,
+          "n": 52
+        },
+        "inactive_pages": {
+          "hi": 647597,
+          "lo": 301863,
+          "mad": 1550.0,
+          "median": 317023.0,
+          "n": 52
+        },
+        "wired_pages": {
+          "hi": 841346,
+          "lo": 120963,
+          "mad": 964.5,
+          "median": 833391.0,
+          "n": 52
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "jobs/ppl-m2": {
+    "after": {
+      "available_pct": 87,
+      "disk_free": 71552880640,
+      "pressure": 1,
+      "swap_mib": 8606.06,
+      "time": "2026-12-19T20:55:06-03:00"
+    },
+    "before": {
+      "available_pct": 86,
+      "disk_free": 71555633152,
+      "pressure": 1,
+      "swap_mib": 8614.06,
+      "time": "2026-12-19T20:53:44-03:00"
+    },
+    "elapsed_s": 79.466,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 61.5,
+          "lo": 0.0,
+          "mad": 0.0,
+          "median": 0.1,
+          "n": 79
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 4,
+          "mad": 0,
+          "median": 100,
+          "n": 79
+        },
+        "rss_kib": {
+          "hi": 9027664,
+          "lo": 5200,
+          "mad": 0,
+          "median": 9027648,
+          "n": 79
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 9027664,
+      "peak_swap_mib": 8614.06,
+      "pressure_counts": {
+        "1": 79
+      },
+      "samples": 79,
+      "swap_delta_mib": -8.0,
+      "swapin_pages": 782,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 81183,
+          "lo": 68149,
+          "mad": 2709,
+          "median": 76920,
+          "n": 79
+        },
+        "free_pages": {
+          "hi": 1003113,
+          "lo": 3541,
+          "mad": 311,
+          "median": 4167,
+          "n": 79
+        },
+        "gpu_used_bytes": {
+          "hi": 9880371200,
+          "lo": 321404928,
+          "mad": 0,
+          "median": 9673474048,
+          "n": 79
+        },
+        "inactive_pages": {
+          "hi": 605527,
+          "lo": 140685,
+          "mad": 11763,
+          "median": 529514,
+          "n": 79
+        },
+        "wired_pages": {
+          "hi": 707898,
+          "lo": 125105,
+          "mad": 580,
+          "median": 694684,
+          "n": 79
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "jobs/ppl-m3": {
+    "after": {
+      "available_pct": 87,
+      "disk_free": 71552708608,
+      "pressure": 1,
+      "swap_mib": 8590.06,
+      "time": "2026-12-19T20:56:28-03:00"
+    },
+    "before": {
+      "available_pct": 87,
+      "disk_free": 71552868352,
+      "pressure": 1,
+      "swap_mib": 8606.06,
+      "time": "2026-12-19T20:55:06-03:00"
+    },
+    "elapsed_s": 80.46,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 62.5,
+          "lo": 0.0,
+          "mad": 0.0,
+          "median": 0.1,
+          "n": 80
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 4,
+          "mad": 0.0,
+          "median": 100.0,
+          "n": 80
+        },
+        "rss_kib": {
+          "hi": 12363120,
+          "lo": 5696,
+          "mad": 0.0,
+          "median": 12363104.0,
+          "n": 80
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 12363120,
+      "peak_swap_mib": 8606.06,
+      "pressure_counts": {
+        "1": 80
+      },
+      "samples": 80,
+      "swap_delta_mib": -16.0,
+      "swapin_pages": 834,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 79627,
+          "lo": 67459,
+          "mad": 3271.5,
+          "median": 74026.5,
+          "n": 80
+        },
+        "free_pages": {
+          "hi": 605925,
+          "lo": 2409,
+          "mad": 717.0,
+          "median": 4505.0,
+          "n": 80
+        },
+        "gpu_used_bytes": {
+          "hi": 13347258368,
+          "lo": 312688640,
+          "mad": 0.0,
+          "median": 13155565568.0,
+          "n": 80
+        },
+        "inactive_pages": {
+          "hi": 738466,
+          "lo": 252600,
+          "mad": 5116.0,
+          "median": 273471.5,
+          "n": 80
+        },
+        "wired_pages": {
+          "hi": 918926,
+          "lo": 122375,
+          "mad": 362.0,
+          "median": 906288.0,
+          "n": 80
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "jobs/ppl-mmix": {
+    "after": {
+      "available_pct": 88,
+      "disk_free": 71551418368,
+      "pressure": 1,
+      "swap_mib": 8590.06,
+      "time": "2026-12-19T20:57:51-03:00"
+    },
+    "before": {
+      "available_pct": 87,
+      "disk_free": 71552696320,
+      "pressure": 1,
+      "swap_mib": 8590.06,
+      "time": "2026-12-19T20:56:28-03:00"
+    },
+    "elapsed_s": 80.441,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 59.3,
+          "lo": 0.0,
+          "mad": 0.0,
+          "median": 0.1,
+          "n": 80
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 4,
+          "mad": 0.0,
+          "median": 100.0,
+          "n": 80
+        },
+        "rss_kib": {
+          "hi": 11971392,
+          "lo": 5696,
+          "mad": 208.0,
+          "median": 11971184.0,
+          "n": 80
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 11971392,
+      "peak_swap_mib": 8590.06,
+      "pressure_counts": {
+        "1": 80
+      },
+      "samples": 80,
+      "swap_delta_mib": 0.0,
+      "swapin_pages": 147,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 81769,
+          "lo": 63442,
+          "mad": 2536.5,
+          "median": 67279.5,
+          "n": 80
+        },
+        "free_pages": {
+          "hi": 814320,
+          "lo": 3537,
+          "mad": 1870.0,
+          "median": 5614.5,
+          "n": 80
+        },
+        "gpu_used_bytes": {
+          "hi": 13093945344,
+          "lo": 312688640,
+          "mad": 0.0,
+          "median": 12982714368.0,
+          "n": 80
+        },
+        "inactive_pages": {
+          "hi": 550880,
+          "lo": 258461,
+          "mad": 6272.0,
+          "median": 291056.5,
+          "n": 80
+        },
+        "wired_pages": {
+          "hi": 901703,
+          "lo": 121419,
+          "mad": 447.5,
+          "median": 894993.0,
+          "n": 80
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "jobs/ppl-mmlx": {
+    "after": {
+      "available_pct": 86,
+      "disk_free": 71555645440,
+      "pressure": 1,
+      "swap_mib": 8614.06,
+      "time": "2026-12-19T20:53:44-03:00"
+    },
+    "before": {
+      "available_pct": 91,
+      "disk_free": 73233567744,
+      "pressure": 1,
+      "swap_mib": 8630.06,
+      "time": "2026-12-19T20:52:23-03:00"
+    },
+    "elapsed_s": 78.546,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 64.5,
+          "lo": 0.0,
+          "mad": 0.0,
+          "median": 0.1,
+          "n": 78
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 4,
+          "mad": 0.0,
+          "median": 100.0,
+          "n": 78
+        },
+        "rss_kib": {
+          "hi": 15511952,
+          "lo": 4480,
+          "mad": 240.0,
+          "median": 15511600.0,
+          "n": 78
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 15511952,
+      "peak_swap_mib": 8630.06,
+      "pressure_counts": {
+        "1": 78
+      },
+      "samples": 78,
+      "swap_delta_mib": -16.0,
+      "swapin_pages": 1191,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 106488,
+          "lo": 5678,
+          "mad": 8505.0,
+          "median": 90922.5,
+          "n": 78
+        },
+        "free_pages": {
+          "hi": 669791,
+          "lo": 906,
+          "mad": 494.0,
+          "median": 4192.5,
+          "n": 78
+        },
+        "gpu_used_bytes": {
+          "hi": 16623255552,
+          "lo": 319848448,
+          "mad": 0.0,
+          "median": 16478142464.0,
+          "n": 78
+        },
+        "inactive_pages": {
+          "hi": 607575,
+          "lo": 139274,
+          "mad": 6036.0,
+          "median": 145729.0,
+          "n": 78
+        },
+        "wired_pages": {
+          "hi": 1129036,
+          "lo": 126124,
+          "mad": 769.0,
+          "median": 1113126.0,
+          "n": 78
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "jobs/quantize": {
+    "after": {
+      "available_pct": 91,
+      "disk_free": 13544722432,
+      "pressure": 1,
+      "swap_mib": 8630.06,
+      "time": "2026-12-19T20:52:15-03:00"
+    },
+    "before": {
+      "available_pct": 91,
+      "disk_free": 46573924352,
+      "pressure": 1,
+      "swap_mib": 8742.06,
+      "time": "2026-12-19T20:50:49-03:00"
+    },
+    "elapsed_s": 83.65,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 275.1,
+          "lo": 0.0,
+          "mad": 27.7,
+          "median": 61.1,
+          "n": 83
+        },
+        "gpu_pct": {
+          "hi": 93,
+          "lo": 4,
+          "mad": 23,
+          "median": 27,
+          "n": 83
+        },
+        "rss_kib": {
+          "hi": 6818560,
+          "lo": 752,
+          "mad": 715152,
+          "median": 5055632,
+          "n": 83
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 6818560,
+      "peak_swap_mib": 8742.06,
+      "pressure_counts": {
+        "1": 83
+      },
+      "samples": 83,
+      "swap_delta_mib": -112.0,
+      "swapin_pages": 4304,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 131334,
+          "lo": 432,
+          "mad": 3641,
+          "median": 4265,
+          "n": 83
+        },
+        "free_pages": {
+          "hi": 238000,
+          "lo": 3515,
+          "mad": 189,
+          "median": 3964,
+          "n": 83
+        },
+        "gpu_used_bytes": {
+          "hi": 6976929792,
+          "lo": 322191360,
+          "mad": 1816576000,
+          "median": 2138816512,
+          "n": 83
+        },
+        "inactive_pages": {
+          "hi": 930337,
+          "lo": 442204,
+          "mad": 58051,
+          "median": 625070,
+          "n": 83
+        },
+        "wired_pages": {
+          "hi": 532125,
+          "lo": 125096,
+          "mad": 108424,
+          "median": 233976,
+          "n": 83
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "meta-19-wide-main-b-interrupted": {
+    "excluded_rows": 5,
+    "last_ms": 1797732104046,
+    "max_pressure": 1,
+    "peak_rss_kib": 15762848,
+    "samples": 189,
+    "status": "interrupted"
+  },
+  "native/parity/reference": {
+    "after": {
+      "available_pct": 84,
+      "disk_free": 95263604736,
+      "pressure": 1,
+      "swap_mib": 7965.38,
+      "time": "2026-12-19T17:52:11-03:00"
+    },
+    "before": {
+      "available_pct": 89,
+      "disk_free": 96337313792,
+      "pressure": 1,
+      "swap_mib": 7473.25,
+      "time": "2026-12-19T17:52:03-03:00"
+    },
+    "elapsed_s": 6.033,
+    "exit": -15,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 222.8,
+          "lo": 49.2,
+          "mad": 6.1,
+          "median": 72.9,
+          "n": 6
+        },
+        "gpu_pct": {
+          "hi": 7,
+          "lo": 4,
+          "mad": 0.0,
+          "median": 4.0,
+          "n": 6
+        },
+        "rss_kib": {
+          "hi": 3645856,
+          "lo": 81184,
+          "mad": 395896.0,
+          "median": 485880.0,
+          "n": 6
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 3645856,
+      "peak_swap_mib": 7816.56,
+      "pressure_counts": {
+        "1": 4,
+        "2": 1,
+        "4": 1
+      },
+      "samples": 6,
+      "swap_delta_mib": 492.13,
+      "swapin_pages": 155,
+      "swapout_pages": 22580,
+      "system": {
+        "compressor_pages": {
+          "hi": 977944,
+          "lo": 34420,
+          "mad": 262394.0,
+          "median": 296816.0,
+          "n": 6
+        },
+        "free_pages": {
+          "hi": 4257,
+          "lo": 2832,
+          "mad": 416.5,
+          "median": 3774.0,
+          "n": 6
+        },
+        "gpu_used_bytes": {
+          "hi": 328761344,
+          "lo": 328728576,
+          "mad": 16384.0,
+          "median": 328744960.0,
+          "n": 6
+        },
+        "inactive_pages": {
+          "hi": 830998,
+          "lo": 195055,
+          "mad": 263716.0,
+          "median": 547803.5,
+          "n": 6
+        },
+        "wired_pages": {
+          "hi": 127178,
+          "lo": 125793,
+          "mad": 393.0,
+          "median": 126231.5,
+          "n": 6
+        }
+      }
+    },
+    "pressure_trace": [
+      {
+        "compressor_pages": 34420,
+        "gpu_used_bytes": 328728576,
+        "pressure": 1,
+        "rss_kib": 81184,
+        "sigterm_sent": false,
+        "swap_used_mib": 7473.25,
+        "wired_pages": 125884
+      },
+      {
+        "compressor_pages": 34424,
+        "gpu_used_bytes": 328728576,
+        "pressure": 1,
+        "rss_kib": 98784,
+        "sigterm_sent": false,
+        "swap_used_mib": 7473.25,
+        "wired_pages": 125793
+      },
+      {
+        "compressor_pages": 118568,
+        "gpu_used_bytes": 328761344,
+        "pressure": 1,
+        "rss_kib": 3645856,
+        "sigterm_sent": false,
+        "swap_used_mib": 7473.25,
+        "wired_pages": 126130
+      },
+      {
+        "compressor_pages": 475064,
+        "gpu_used_bytes": 328761344,
+        "pressure": 1,
+        "rss_kib": 1041536,
+        "sigterm_sent": false,
+        "swap_used_mib": 7473.25,
+        "wired_pages": 126333
+      },
+      {
+        "compressor_pages": 776277,
+        "gpu_used_bytes": 328761344,
+        "pressure": 2,
+        "rss_kib": 610080,
+        "sigterm_sent": false,
+        "swap_used_mib": 7473.25,
+        "wired_pages": 126743
+      },
+      {
+        "compressor_pages": 977944,
+        "gpu_used_bytes": 328728576,
+        "pressure": 4,
+        "rss_kib": 361680,
+        "sigterm_sent": true,
+        "swap_used_mib": 7816.56,
+        "wired_pages": 127178
+      }
+    ],
+    "watch_exit": 42
+  },
+  "native/parity2/reference": {
+    "after": {
+      "available_pct": 89,
+      "disk_free": 93443162112,
+      "pressure": 1,
+      "swap_mib": 8511.12,
+      "time": "2026-12-19T17:55:16-03:00"
+    },
+    "before": {
+      "available_pct": 89,
+      "disk_free": 93443158016,
+      "pressure": 1,
+      "swap_mib": 8511.12,
+      "time": "2026-12-19T17:55:12-03:00"
+    },
+    "elapsed_s": 2.016,
+    "exit": 1,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 97.0,
+          "lo": 0.0,
+          "mad": 48.5,
+          "median": 48.5,
+          "n": 2
+        },
+        "gpu_pct": {
+          "hi": 10,
+          "lo": 4,
+          "mad": 3.0,
+          "median": 7.0,
+          "n": 2
+        },
+        "rss_kib": {
+          "hi": 103392,
+          "lo": 6000,
+          "mad": 48696.0,
+          "median": 54696.0,
+          "n": 2
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 103392,
+      "peak_swap_mib": 8511.12,
+      "pressure_counts": {
+        "1": 2
+      },
+      "samples": 2,
+      "swap_delta_mib": 0.0,
+      "swapin_pages": 0,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 34889,
+          "lo": 34761,
+          "mad": 64.0,
+          "median": 34825.0,
+          "n": 2
+        },
+        "free_pages": {
+          "hi": 837918,
+          "lo": 831220,
+          "mad": 3349.0,
+          "median": 834569.0,
+          "n": 2
+        },
+        "gpu_used_bytes": {
+          "hi": 328728576,
+          "lo": 328728576,
+          "mad": 0.0,
+          "median": 328728576.0,
+          "n": 2
+        },
+        "inactive_pages": {
+          "hi": 253122,
+          "lo": 250092,
+          "mad": 1515.0,
+          "median": 251607.0,
+          "n": 2
+        },
+        "wired_pages": {
+          "hi": 128549,
+          "lo": 128489,
+          "mad": 30.0,
+          "median": 128519.0,
+          "n": 2
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "native/parity3/base": {
+    "after": {
+      "available_pct": 87,
+      "disk_free": 93439418368,
+      "pressure": 1,
+      "swap_mib": 8327.12,
+      "time": "2026-12-19T17:57:23-03:00"
+    },
+    "before": {
+      "available_pct": 87,
+      "disk_free": 93441581056,
+      "pressure": 1,
+      "swap_mib": 8471.12,
+      "time": "2026-12-19T17:56:26-03:00"
+    },
+    "elapsed_s": 55.32,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 53.4,
+          "lo": 0.0,
+          "mad": 0.2,
+          "median": 0.6,
+          "n": 55
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 4,
+          "mad": 1,
+          "median": 99,
+          "n": 55
+        },
+        "rss_kib": {
+          "hi": 15339952,
+          "lo": 32,
+          "mad": 64,
+          "median": 15334880,
+          "n": 55
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 15339952,
+      "peak_swap_mib": 8471.12,
+      "pressure_counts": {
+        "1": 55
+      },
+      "samples": 55,
+      "swap_delta_mib": -144.0,
+      "swapin_pages": 8801,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 75646,
+          "lo": 65104,
+          "mad": 1838,
+          "median": 72079,
+          "n": 55
+        },
+        "free_pages": {
+          "hi": 999198,
+          "lo": 3649,
+          "mad": 2668,
+          "median": 6646,
+          "n": 55
+        },
+        "gpu_used_bytes": {
+          "hi": 16449339392,
+          "lo": 328728576,
+          "mad": 9977856,
+          "median": 16321232896,
+          "n": 55
+        },
+        "inactive_pages": {
+          "hi": 528682,
+          "lo": 164049,
+          "mad": 2359,
+          "median": 170789,
+          "n": 55
+        },
+        "wired_pages": {
+          "hi": 1109969,
+          "lo": 126710,
+          "mad": 918,
+          "median": 1102369,
+          "n": 55
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "native/parity3/both": {
+    "after": {
+      "available_pct": 84,
+      "disk_free": 93439086592,
+      "pressure": 1,
+      "swap_mib": 7887.0,
+      "time": "2026-12-19T18:00:15-03:00"
+    },
+    "before": {
+      "available_pct": 86,
+      "disk_free": 93442527232,
+      "pressure": 1,
+      "swap_mib": 7895.0,
+      "time": "2026-12-19T17:59:18-03:00"
+    },
+    "elapsed_s": 55.304,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 45.5,
+          "lo": 0.0,
+          "mad": 0.2,
+          "median": 0.5,
+          "n": 55
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 6,
+          "mad": 1,
+          "median": 99,
+          "n": 55
+        },
+        "rss_kib": {
+          "hi": 5424816,
+          "lo": 4544,
+          "mad": 80,
+          "median": 5345776,
+          "n": 55
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 5424816,
+      "peak_swap_mib": 7895.0,
+      "pressure_counts": {
+        "1": 55
+      },
+      "samples": 55,
+      "swap_delta_mib": -8.0,
+      "swapin_pages": 194,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 133711,
+          "lo": 86023,
+          "mad": 1660,
+          "median": 123099,
+          "n": 55
+        },
+        "free_pages": {
+          "hi": 939164,
+          "lo": 3511,
+          "mad": 2662,
+          "median": 9639,
+          "n": 55
+        },
+        "gpu_used_bytes": {
+          "hi": 15716761600,
+          "lo": 328728576,
+          "mad": 1015808,
+          "median": 15579136000,
+          "n": 55
+        },
+        "inactive_pages": {
+          "hi": 553532,
+          "lo": 159118,
+          "mad": 2775,
+          "median": 170617,
+          "n": 55
+        },
+        "wired_pages": {
+          "hi": 1062400,
+          "lo": 122932,
+          "mad": 121,
+          "median": 1054513,
+          "n": 55
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "native/parity3/fuse": {
+    "after": {
+      "available_pct": 88,
+      "disk_free": 93439385600,
+      "pressure": 1,
+      "swap_mib": 7975.0,
+      "time": "2026-12-19T17:58:20-03:00"
+    },
+    "before": {
+      "available_pct": 87,
+      "disk_free": 93439410176,
+      "pressure": 1,
+      "swap_mib": 8327.12,
+      "time": "2026-12-19T17:57:23-03:00"
+    },
+    "elapsed_s": 55.375,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 45.3,
+          "lo": 0.0,
+          "mad": 0.2,
+          "median": 0.6,
+          "n": 55
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 6,
+          "mad": 1,
+          "median": 99,
+          "n": 55
+        },
+        "rss_kib": {
+          "hi": 6083664,
+          "lo": 4608,
+          "mad": 80,
+          "median": 6082672,
+          "n": 55
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 6083664,
+      "peak_swap_mib": 8327.12,
+      "pressure_counts": {
+        "1": 55
+      },
+      "samples": 55,
+      "swap_delta_mib": -352.12,
+      "swapin_pages": 22010,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 87680,
+          "lo": 60083,
+          "mad": 6256,
+          "median": 73112,
+          "n": 55
+        },
+        "free_pages": {
+          "hi": 988800,
+          "lo": 3304,
+          "mad": 4194,
+          "median": 8161,
+          "n": 55
+        },
+        "gpu_used_bytes": {
+          "hi": 16461234176,
+          "lo": 328728576,
+          "mad": 5701632,
+          "median": 16332996608,
+          "n": 55
+        },
+        "inactive_pages": {
+          "hi": 537457,
+          "lo": 159885,
+          "mad": 16662,
+          "median": 181699,
+          "n": 55
+        },
+        "wired_pages": {
+          "hi": 1109795,
+          "lo": 124876,
+          "mad": 908,
+          "median": 1101532,
+          "n": 55
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "native/parity3/reference": {
+    "after": {
+      "available_pct": 87,
+      "disk_free": 93441593344,
+      "pressure": 1,
+      "swap_mib": 8471.12,
+      "time": "2026-12-19T17:56:26-03:00"
+    },
+    "before": {
+      "available_pct": 89,
+      "disk_free": 93443149824,
+      "pressure": 1,
+      "swap_mib": 8511.12,
+      "time": "2026-12-19T17:55:27-03:00"
+    },
+    "elapsed_s": 56.395,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 96.4,
+          "lo": 0.0,
+          "mad": 0.35,
+          "median": 0.95,
+          "n": 56
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 4,
+          "mad": 1.0,
+          "median": 99.0,
+          "n": 56
+        },
+        "rss_kib": {
+          "hi": 15451456,
+          "lo": 32,
+          "mad": 16.0,
+          "median": 15450880.0,
+          "n": 56
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 15451456,
+      "peak_swap_mib": 8511.12,
+      "pressure_counts": {
+        "1": 56
+      },
+      "samples": 56,
+      "swap_delta_mib": -40.0,
+      "swapin_pages": 2564,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 112651,
+          "lo": 33130,
+          "mad": 19717.0,
+          "median": 77427.0,
+          "n": 56
+        },
+        "free_pages": {
+          "hi": 822836,
+          "lo": 1888,
+          "mad": 5220.0,
+          "median": 9256.5,
+          "n": 56
+        },
+        "gpu_used_bytes": {
+          "hi": 16396681216,
+          "lo": 328728576,
+          "mad": 68501504.0,
+          "median": 16263495680.0,
+          "n": 56
+        },
+        "inactive_pages": {
+          "hi": 529275,
+          "lo": 146767,
+          "mad": 7084.0,
+          "median": 168739.5,
+          "n": 56
+        },
+        "wired_pages": {
+          "hi": 1108485,
+          "lo": 127898,
+          "mad": 4042.5,
+          "median": 1100531.5,
+          "n": 56
+        }
+      }
+    },
+    "watch_exit": 0
+  },
+  "native/parity3/ssd": {
+    "after": {
+      "available_pct": 86,
+      "disk_free": 93442543616,
+      "pressure": 1,
+      "swap_mib": 7895.0,
+      "time": "2026-12-19T17:59:18-03:00"
+    },
+    "before": {
+      "available_pct": 88,
+      "disk_free": 93439369216,
+      "pressure": 1,
+      "swap_mib": 7975.0,
+      "time": "2026-12-19T17:58:20-03:00"
+    },
+    "elapsed_s": 55.37,
+    "exit": 0,
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 50.9,
+          "lo": 0.0,
+          "mad": 0.3,
+          "median": 0.6,
+          "n": 55
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 4,
+          "mad": 1,
+          "median": 99,
+          "n": 55
+        },
+        "rss_kib": {
+          "hi": 14598016,
+          "lo": 0,
+          "mad": 80,
+          "median": 14597328,
+          "n": 55
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 14598016,
+      "peak_swap_mib": 7975.0,
+      "pressure_counts": {
+        "1": 55
+      },
+      "samples": 55,
+      "swap_delta_mib": -80.0,
+      "swapin_pages": 5330,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 95752,
+          "lo": 59769,
+          "mad": 3378,
+          "median": 91108,
+          "n": 55
+        },
+        "free_pages": {
+          "hi": 989586,
+          "lo": 975,
+          "mad": 858,
+          "median": 4511,
+          "n": 55
+        },
+        "gpu_used_bytes": {
+          "hi": 15718367232,
+          "lo": 328728576,
+          "mad": 11206656,
+          "median": 15580610560,
+          "n": 55
+        },
+        "inactive_pages": {
+          "hi": 574226,
+          "lo": 176809,
+          "mad": 3031,
+          "median": 188673,
+          "n": 55
+        },
+        "wired_pages": {
+          "hi": 1062902,
+          "lo": 123159,
+          "mad": 547,
+          "median": 1054801,
+          "n": 55
+        }
+      }
+    },
+    "watch_exit": 0
+  }
+}

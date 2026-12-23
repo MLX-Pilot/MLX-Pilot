@@ -1,0 +1,103 @@
+{
+  "architecture": "muse-glimmer",
+  "chat_template_bytes": 17034,
+  "chat_template_sha256": "ea996e9c9830d740c1527fbd51a3dd88ef2633bbfce9a6e969b2d617af5f5be3",
+  "data_offset": 13138208,
+  "dense_matrix_bytes": 10143966976,
+  "dense_matrix_params": 26508558336,
+  "file_bytes": 10740580128,
+  "groups": [
+    {
+      "bytes": 318742528,
+      "group": "attention",
+      "tensors": 44,
+      "type": "IQ2_S"
+    },
+    {
+      "bytes": 56229888,
+      "group": "attention",
+      "tensors": 8,
+      "type": "IQ2_XXS"
+    },
+    {
+      "bytes": 234291200,
+      "group": "attention",
+      "tensors": 20,
+      "type": "IQ3_S"
+    },
+    {
+      "bytes": 657506304,
+      "group": "attention",
+      "tensors": 108,
+      "type": "IQ3_XXS"
+    },
+    {
+      "bytes": 536739840,
+      "group": "attention",
+      "tensors": 80,
+      "type": "Q4_K"
+    },
+    {
+      "bytes": 577857280,
+      "group": "embedding",
+      "tensors": 1,
+      "type": "Q3_K"
+    },
+    {
+      "bytes": 170287104,
+      "group": "ffn_down",
+      "tensors": 4,
+      "type": "IQ2_S"
+    },
+    {
+      "bytes": 228433920,
+      "group": "ffn_down",
+      "tensors": 4,
+      "type": "IQ3_S"
+    },
+    {
+      "bytes": 2238652416,
+      "group": "ffn_down",
+      "tensors": 44,
+      "type": "IQ3_XXS"
+    },
+    {
+      "bytes": 1702871040,
+      "group": "ffn_gate_up",
+      "tensors": 40,
+      "type": "IQ2_S"
+    },
+    {
+      "bytes": 274120704,
+      "group": "ffn_gate_up",
+      "tensors": 8,
+      "type": "IQ2_XXS"
+    },
+    {
+      "bytes": 2741207040,
+      "group": "ffn_gate_up",
+      "tensors": 48,
+      "type": "IQ3_S"
+    },
+    {
+      "bytes": 407027712,
+      "group": "ffn_gate_up",
+      "tensors": 8,
+      "type": "IQ3_XXS"
+    },
+    {
+      "bytes": 5617664,
+      "group": "norm",
+      "tensors": 313,
+      "type": "F32"
+    },
+    {
+      "bytes": 577857280,
+      "group": "output",
+      "tensors": 1,
+      "type": "IQ3_S"
+    }
+  ],
+  "payload_bytes": 10727441920,
+  "tensors": 731
+}
