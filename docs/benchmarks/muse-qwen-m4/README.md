@@ -1,5 +1,7 @@
 # Muse Glimmer 1.5 30B e Qwen4-35B-A3B no Mac mini M4
 
+[**Cache do Strata no M4 em 24/12/2026**](2026-12-24-strata-cache/README.md) compara o orçamento adaptativo ao manual de 64 no Q3_K sem MTP. A comparação inclui quatro partidas de 53 pedidos, as tentativas interrompidas e a medição separada sob pressão de memória.
+
 [**Qwen4 de 3 bits com HC3 e raciocínio alto**](2026-12-20-hc3-high/README.md) compara nove séries físicas. Em 1.024 tokens, o primeiro texto curto passou de 0,37 s em `off` a 4,10 s em `high`. O controle acertou 14/36 por conteúdo e o modo alto acertou 11/36.
 
 **Atualização de 20/12/2026.** A [bateria original de 53 pedidos do Qwen4](2026-12-20-qwen4/README.md) passou a orientar a escolha diária. O oMLX de 4 bits com 75% dos especialistas residentes empatou com o Strata Q3_K em conteúdo (21/36) e teve a menor latência mediana entre os dois. O [relatório do Muse](2026-12-19-replay/README.md) permanece separado. Abaixo está a referência histórica anterior à nova bateria.
