@@ -246,6 +246,29 @@ def qwen_series(key):
     return key in {"mxq", "omlx", "qwen", "strata"}
 
 
+def strata_args(flags, port):
+    if not flags or flags[0] not in ("gsq", "xxs"):
+        raise ValueError("unexpected Strata variant")
+    args = ["python3", str(HERE / "q53/strata_m4.py"), "serve", flags[0], "--port", port]
+    if "mtp" in flags:
+        args += ["--mtp"]
+    if "mmap" in flags:
+        args += ["--ple-io", "mmap"]
+    keep = [v for v in flags[1:] if re.fullmatch(r"keep[1-9][0-9]*", v)]
+    if keep:
+        if len(keep) != 1:
+            raise ValueError("expected a single Metal memory reserve")
+        args += ["--keep-free-gb", keep[0][4:]]
+    cache = [v for v in flags[1:] if v not in {"mtp", "mmap", "adaptive"} and v not in keep]
+    if cache:
+        if len(cache) != 1 or not re.fullmatch(r"auto|guarded|c[0-9]+", cache[0]):
+            raise ValueError("expected one Strata cache profile (auto, guarded or cN)")
+        args += ["--expert-cache", cache[0].removeprefix("c")]
+    if "adaptive" in flags:
+        args += ["--prefill", "auto"]
+    return args
+
+
 def run(spec):
     name, plan, *suffix = spec.split(":")
     key, *flags = name.split("-")
@@ -273,21 +296,9 @@ def run(spec):
     env = {}
     strata = key == "strata"
     if strata:
-        if not flags or flags[0] not in ("gsq", "xxs") or (
-                set(flags[1:]) - {"mtp", "mmap", "c64", "c1500", "adaptive"}
-                or {"c64", "c1500"} <= set(flags)):
-            raise ValueError("unexpected Strata profile")
+        args = strata_args(flags, port)
         mode = "qwen-local"
         model = "qwen4-35b-a3b-gsq-rco-q3_k" + ("_xxs" if flags[0] == "xxs" else "")
-        args = ["python3", str(HERE / "q53/strata_m4.py"), "serve", flags[0], "--port", port]
-        if "mtp" in flags:
-            args += ["--mtp"]
-        if "mmap" in flags:
-            args += ["--ple-io", "mmap"]
-        if "c64" in flags or "c1500" in flags:
-            args += ["--expert-cache", "64" if "c64" in flags else "1500"]
-        if "adaptive" in flags:
-            args += ["--prefill", "auto"]
     elif key.startswith("mx"):
         if not q and om:
             mode = "muse-omlx-low"

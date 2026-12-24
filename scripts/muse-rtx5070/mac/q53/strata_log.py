@@ -17,6 +17,7 @@ PROMPT = re.compile(
     r"(\d+) generated in .*?, drafts accepted (\d+) of (\d+),", re.M)
 SUFFIX = re.compile(r"^strata serve: suffix drafts: (\d+) windows, (\d+) of (\d+) drafts accepted", re.M)
 CHAIN = re.compile(r"^strata serve: lookup chain: \d+ of \d+ windows, (\d+) of (\d+) chained drafts accepted", re.M)
+CACHE_MARKER = "MLX Pilot Metal cache plan "
 
 
 def value(text, pattern, group=1):
@@ -90,6 +91,32 @@ def totals(measured, mtp):
     return out
 
 
+def cache_plan(plan):
+    fields = ("requested_slots", "budget_bytes", "largest_blob_bytes")
+    if not isinstance(plan, dict) or any(type(plan.get(k)) is not int or plan[k] <= 0 for k in fields):
+        raise ValueError("invalid Metal expert cache plan")
+    slots = plan["requested_slots"]
+    if slots >= 2**31 or plan["budget_bytes"] != slots * plan["largest_blob_bytes"]:
+        raise ValueError("inconsistent Metal expert cache budget")
+    return {k: plan[k] for k in fields}
+
+
+def cache_guard(server, command, gib, *, required=False):
+    plans = [json.loads(line[len(CACHE_MARKER):]) for line in server.splitlines() if line.startswith(CACHE_MARKER)]
+    if not plans:
+        if required:
+            raise ValueError("missing Metal cache plan")
+        return {}
+    raw, = plans
+    plan = cache_plan(raw)
+    if re.findall(r"(?:^|\s)--expert-cache\s+(\S+)", command) != [str(plan["requested_slots"])]:
+        raise ValueError("engine arguments disagree with the Metal cache plan")
+    # The engine logs GiB rounded to hundredths. Mixed-size blobs may yield more physical slots.
+    if gib is None or gib > plan["budget_bytes"] / 2**30 + 0.005:
+        raise ValueError("missing or oversized initial expert cache")
+    return {"guard": plan}
+
+
 def parse(path, rows):
     """Read a complete run. Per-request evidence includes warmup, totals exclude it."""
     log = (path / "engine.log").read_text(errors="replace")
@@ -140,6 +167,7 @@ def parse(path, rows):
             "switched_to_mmap": "using --ple-io mmap instead" in log,
         },
         "cache": {
+            **cache_guard(server, command, value(log, cache, 2), required="guarded" in path.name.split("-")),
             "auto": "--expert-cache auto" in command,
             "requested": value(command, r"--expert-cache (\d+)"),
             "auto_plan_slots": value(log, r"expert cache auto: .*? -> (\d+) slots"),

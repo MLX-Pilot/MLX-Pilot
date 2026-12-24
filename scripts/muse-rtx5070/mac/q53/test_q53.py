@@ -1,13 +1,115 @@
 """Offline invariants for the reviewed M4 capture. No models or servers."""
+import argparse
 from collections import Counter, defaultdict
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 import unittest
+from unittest.mock import patch
 
 import results
+import strata_cache_report as cache_report
+import strata_log
+import strata_m4
 import tables
-from replay import WEIGHTS, llama, mlx_server, qwen_series
+from replay import WEIGHTS, llama, mlx_server, qwen_series, strata_args
+
+
+class StrataCache(unittest.TestCase):
+    plan = {"requested_slots": 80, "largest_blob_bytes": 1785856, "budget_bytes": 80 * 1785856}
+
+    def test_cache_comparison_checks_all_ids_and_separates_warmup(self):
+        for suite, count in (("probe", 4), ("q53", 53)):
+            rows = cache_report.reference(suite)
+            original = {r["id"]: r["answer_hash"] for r in rows}
+            self.assertEqual(cache_report.compare(original, original)["same"], count)
+            changed = dict(original)
+            changed["warmup-0"] = changed[rows[-1]["id"]] = "changed"
+            comparison = cache_report.compare(original, changed)
+            self.assertEqual(comparison["measured_same"], count - 2)
+            self.assertEqual(comparison["changed_ids"], ["warmup-0", rows[-1]["id"]])
+
+    def test_cache_comparison_exports_only_reviewed_metrics(self):
+        row = dict(cache_report.reference("probe")[0], answer="private", path="/private/model")
+        public, = cache_report.public_requests([row])
+        self.assertEqual(set(public), {"id", "answer_hash", "decode", "visible_ms", "total_ms", "tokens"})
+        for invalid in ("private", float("inf"), float("nan")):
+            with self.assertRaises(cache_report.InvalidTrial):
+                cache_report.public_requests([dict(row, decode=invalid)])
+
+    def test_cache_and_prefill_are_independent(self):
+        self.assertNotIn("--expert-cache", strata_args(["gsq"], "1234"))
+        self.assertEqual(strata_args(["gsq", "c64", "keep10"], "1234")[-4:],
+                         ["--keep-free-gb", "10", "--expert-cache", "64"])
+        with self.assertRaises(ValueError):
+            strata_args(["gsq", "keep10", "keep12"], "1234")
+        for flag, value in (("c64", "64"), ("c1500", "1500"), ("c97", "97"),
+                            ("auto", "auto"), ("guarded", "guarded")):
+            args = strata_args(["xxs", flag], "1234")
+            self.assertEqual(args[-2:], ["--expert-cache", value])
+            self.assertNotIn("--prefill", args)
+        args = strata_args(["gsq", "mtp", "guarded", "mmap", "adaptive"], "1234")
+        self.assertEqual(args[-7:], ["--mtp", "--ple-io", "mmap", "--expert-cache", "guarded",
+                                    "--prefill", "auto"])
+        for flags in (["gsq", "guarded", "c64"], ["gsq", "auto", "guarded"], ["gsq", "c64", "c1500"]):
+            with self.assertRaises(ValueError):
+                strata_args(flags, "1234")
+
+    @patch("strata_m4.subprocess.run")
+    def test_explicit_controls_bypass_the_planner(self, run):
+        for choice in ("auto", "0", "64", "1500", "97"):
+            cfg = {"args": ["--expert-cache", "auto"]}
+            strata_m4.configure_cache(cfg, strata_m4.cache_option(choice))
+            self.assertEqual(cfg["args"], ["--expert-cache", choice])
+        run.assert_not_called()
+        for choice in ("-1", "1.0", "auto:64", "2147483648", "bad"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                strata_m4.cache_option(choice)
+
+    @patch("builtins.print")
+    @patch("strata_m4.subprocess.run")
+    def test_guard_uses_complete_profile_and_logs_only_plan(self, run, output):
+        cfg = {"backend": "metal", "args": ["--expert-cache", "auto", "--ple-io", "mmap"],
+               "mtp": True, "exe": "/private/path"}
+        before = json.dumps(cfg)
+        run.return_value.stdout = json.dumps(self.plan)
+        strata_m4.configure_cache(cfg, "guarded")
+        self.assertEqual(run.call_args.args, ([strata_m4.PLANNER],))
+        self.assertEqual(run.call_args.kwargs["input"], before)
+        self.assertTrue(run.call_args.kwargs["check"])
+        self.assertEqual(cfg["args"], ["--expert-cache", "80", "--ple-io", "mmap"])
+        output.assert_called_once_with(strata_log.CACHE_MARKER + json.dumps(self.plan), flush=True)
+
+    @patch("builtins.print")
+    @patch("strata_m4.subprocess.run")
+    def test_streaming_reserve_is_forwarded_with_the_guard(self, run, output):
+        cfg = {"args": ["--expert-cache", "auto"], "env": {"OTHER": "on"}}
+        run.return_value.stdout = json.dumps(dict(self.plan, arena_keep_free_gb=11))
+        strata_m4.configure_cache(cfg, "guarded")
+        self.assertEqual(cfg["env"], {"OTHER": "on", "STRATA_METAL_KEEP_FREE_GB": "11"})
+
+    @patch("strata_m4.subprocess.run")
+    def test_failed_plan_never_falls_back_to_auto(self, run):
+        cfg = {"args": ["--expert-cache", "auto"]}
+        for bad in (None, {}, dict(self.plan, requested_slots=0), dict(self.plan, requested_slots=True),
+                    dict(self.plan, budget_bytes=1)):
+            run.return_value.stdout = json.dumps(bad)
+            with self.assertRaises(ValueError):
+                strata_m4.configure_cache(cfg, "guarded")
+        run.side_effect = subprocess.CalledProcessError(1, "planner")
+        with self.assertRaises(subprocess.CalledProcessError):
+            strata_m4.configure_cache(cfg, "guarded")
+
+    def test_validate_effective_bytes_and_keep_historical_results(self):
+        marker = strata_log.CACHE_MARKER + json.dumps(self.plan)
+        self.assertEqual(strata_log.cache_guard("", "--expert-cache auto", 11.77), {})
+        with self.assertRaises(ValueError):
+            strata_log.cache_guard("", "--expert-cache auto", 11.77, required=True)
+        self.assertEqual(strata_log.cache_guard(marker, "--expert-cache 80", 0.13), {"guard": self.plan})
+        for flag, gib in (("auto", 0.13), ("64", 0.13), ("80", 11.77), ("80", None)):
+            with self.assertRaises(ValueError):
+                strata_log.cache_guard(marker, "--expert-cache " + flag, gib)
 
 
 class Captures(unittest.TestCase):

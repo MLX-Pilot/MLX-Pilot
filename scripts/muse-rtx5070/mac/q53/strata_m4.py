@@ -13,11 +13,14 @@ import subprocess
 import sys
 import tempfile
 
+from strata_log import CACHE_MARKER, cache_plan
+
 LAB = Path.cwd()
 ROOT = LAB / "strata-q"
 CONTROL = ROOT / "control"
 PY = CONTROL / "python/bin/python3.12"
 EXE = ROOT / "q4-lite/strata"
+PLANNER = Path(__file__).resolve().parents[2] / "runner/target/debug/strata-cache-plan"
 BUILDS = {"gsq": "GSQ-RCO-Q3_K", "xxs": "GSQ-RCO-Q3_K_XXS"}
 PLE = LAB / "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf"
 SIDECAR = ROOT / "Qwen4-35B-A3B-MTP.strata"
@@ -92,6 +95,30 @@ def prepare(q, build, dest, shard):
             stage.rename(dest / "mtp")
 
 
+def cache_option(value):
+    if value in ("auto", "guarded") or (value.isascii() and value.isdecimal() and int(value) < 2**31):
+        return value
+    raise argparse.ArgumentTypeError("expected auto, guarded or a nonnegative integer")
+
+
+def configure_cache(cfg, choice):
+    flags = cfg["args"]
+    index = flags.index("--expert-cache") + 1
+    if choice != "guarded":
+        flags[index] = choice
+        return
+    # No fallback to the original auto on a missing helper, unsupported host or failed plan.
+    result = subprocess.run([PLANNER], input=json.dumps(cfg), text=True,
+                            stdout=subprocess.PIPE, check=True, timeout=15)
+    plan = json.loads(result.stdout)
+    flags[index] = str(cache_plan(plan)["requested_slots"])
+    if (keep := plan.get("arena_keep_free_gb")) is not None:
+        if type(keep) is not int or keep < 1:
+            raise ValueError("invalid Metal memory reserve")
+        cfg.setdefault("env", {})["STRATA_METAL_KEEP_FREE_GB"] = str(keep)
+    print(CACHE_MARKER + json.dumps(plan), flush=True)
+
+
 def serve(q, build, dest, args):
     mode = "mtp" if args.mtp else "plain"
     pack = dest / "pack"
@@ -103,7 +130,6 @@ def serve(q, build, dest, args):
     flags = q.gguf_engine_args(trunk, PLE, pack=pack, profile=profile, ctx=4096,
                                backend="metal", unified=True)
     flags[flags.index("--prefill") + 1] = args.prefill
-    flags[flags.index("--expert-cache") + 1] = args.expert_cache
     flags += ["--conversation-cache-mib", "0"]
     if args.ple_io:
         flags += ["--ple-io", args.ple_io]
@@ -122,6 +148,12 @@ def serve(q, build, dest, args):
         # Metal drops --spec-min-p during launch. Control sends the threshold
         # through its documented per-request tuning channel instead.
         cfg["sampling"]["strata_tune"] = {"spec_min_p": 0.5}
+    configure_cache(cfg, args.expert_cache)
+    if args.keep_free_gb is not None:
+        # Matched experiment only. Set the same minimum system reserve on both
+        # arms after planning the startup cache. Metal still sizes the arena.
+        cfg["env"] = dict(cfg["env"], STRATA_METAL_KEEP_FREE_GB=str(args.keep_free_gb))
+        print("MLX Pilot benchmark Metal keep GB", args.keep_free_gb, flush=True)
     path = dest / f"config-{mode}.json"
     path.write_text(json.dumps(cfg, indent=2))
     os.chdir(CONTROL)
@@ -140,7 +172,10 @@ def main():
             sub.add_argument("--port", type=int, required=True)
             sub.add_argument("--mtp", action="store_true")
             sub.add_argument("--ple-io", choices=("direct", "mmap"))
-            sub.add_argument("--expert-cache", choices=("auto", "64", "1500"), default="auto")
+            sub.add_argument("--keep-free-gb", type=int, choices=range(1, 513), metavar="GB",
+                             help="matched Metal reserve in decimal GB for both benchmark arms")
+            sub.add_argument("--expert-cache", type=cache_option, default="auto", metavar="auto|guarded|N",
+                             help="historical engine auto (default), MLX Pilot guard or an explicit budget")
             sub.add_argument("--prefill", choices=("auto", "1024"), default="1024")
     args = cli.parse_args()
     os.umask(0o077)
