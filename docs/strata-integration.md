@@ -78,6 +78,10 @@ Strata also tested 12 GB cards with some experts streamed from system RAM. Heavy
 3. Select the first shard in the model library and choose Strata. The compatibility preview uses `strata scan --verify size`. At startup, the daemon requires a matching SHA-256 from `strata scan --verify sha` for the selected files. The initial scan can take time because Control reads the other recognized model files in that directory too. Keep unrelated models in separate directories.
 4. Check `GET /runtime/strata` for the actual variant, context, PLE and drafting choices. To use the local drafting policy or request DFlash2, see [drafting configuration](strata-drafting.md).
 
+### Apple Silicon startup cache
+
+For managed Qwen4 GGUF profiles with a ranked expert list, MLX-Pilot converts Control's automatic Metal startup cache to a byte budget in the temporary launch profile. The Metal window still chooses its own arena. `GET /runtime/strata` reports the plan under `launch_profile.metal_expert_cache` and, when the current startup log is available, the observed cache and arena under `launch_profile.metal_observed`. See the [policy and M4 validation commands](strata-metal-cache.md) for units, manual overrides and the direct Control benchmark.
+
 ### Engine and platform differences
 
 - NVIDIA, Intel Arc and Apple Silicon use the main `strata` engine for Qwen4. The package may still be named `strata-q4-lite`. AMD uses the main engine for GSQ-RCO GGUFs and the dedicated engine for native Compact, Balanced and Ultra packs. The R9700 and RDNA2 optimizations are enabled by default for supported builds.

@@ -182,6 +182,15 @@ pub(super) fn restore_preferences(saved: &Value, cfg: &mut Value) {
         "draft_model",
         "dflash2",
     ] {
+        // Setup already merged user_args with newer edits to the Metal argument list.
+        if field == "user_args"
+            && cfg["backend"] == "metal"
+            && cfg["args_written"].is_array()
+            && saved["args_written"].is_array()
+            && saved["args_written"] != saved["args"]
+        {
+            continue;
+        }
         if let Some(value) = saved.get(field) {
             cfg[field] = value.clone();
         }
@@ -560,6 +569,8 @@ mod tests {
             configured_loop: false,
             configured_vision: false,
             expert_budget: None,
+            metal_expert_cache: None,
+            metal_observed: None,
         }
     }
 

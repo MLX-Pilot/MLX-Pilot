@@ -1,3 +1,4 @@
+use mlx_engine_builder::strata_metal;
 use mlx_ollama_core::ProviderError;
 use reqwest::Client;
 use serde::Serialize;
@@ -108,6 +109,10 @@ struct LaunchProfile {
     configured_vision: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     expert_budget: Option<ExpertBudget>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metal_expert_cache: Option<strata_metal::Plan>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metal_observed: Option<MetalObserved>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -206,6 +211,8 @@ impl LaunchProfile {
             configured_drafting,
             configured_loop: profile["qwen4_loop"].is_string(),
             expert_budget: None,
+            metal_expert_cache: None,
+            metal_observed: None,
             configured_vision: profile["args"]
                 .as_array()
                 .is_some_and(|args| args.iter().any(|arg| arg == "--vision"))
@@ -831,7 +838,12 @@ impl StrataRuntime {
         let directory =
             tempfile::tempdir_in(&self.root).map_err(io_error("Create Strata run folder"))?;
         let mut saved = None;
-        if qwen4 && requested_drafting == Drafting::Auto {
+        let mut saved_cache = None;
+        let metal_gguf = cfg!(all(target_os = "macos", target_arch = "aarch64"))
+            && model
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("gguf"));
+        if qwen4 && (requested_drafting == Drafting::Auto || metal_gguf) {
             let previous_profile = profile_from_dir(&profile_dir).or_else(|error| {
                 if vision {
                     profile_from_dir(&text_profile)
@@ -845,7 +857,13 @@ impl StrataRuntime {
                     .map_err(io_error("Read saved profile"))?;
                 let previous: Value = serde_json::from_slice(&bytes)
                     .map_err(|_| unavailable("Invalid saved Strata profile"))?;
-                if strata_drafting::manual_profile(&previous) {
+                if metal_gguf {
+                    saved_cache = saved_metal_cache(&previous).map(str::to_owned);
+                }
+                if saved_cache.is_some()
+                    || (requested_drafting == Drafting::Auto
+                        && strata_drafting::manual_profile(&previous))
+                {
                     // Setup rewrites its input. Preserve the original on disk.
                     profile_dir = directory.path().join("prepare");
                     tokio::fs::create_dir(&profile_dir)
@@ -857,7 +875,9 @@ impl StrataRuntime {
                     tokio::fs::write(profile_dir.join(name), bytes)
                         .await
                         .map_err(io_error("Copy saved profile"))?;
-                    saved = Some(previous);
+                    if requested_drafting == Drafting::Auto {
+                        saved = Some(previous);
+                    }
                 }
             }
         }
@@ -892,6 +912,9 @@ impl StrataRuntime {
             if let Some(previous) = &saved {
                 strata_drafting::restore_preferences(previous, &mut config);
             }
+            if let Some(value) = &saved_cache {
+                restore_metal_cache(&mut config, value);
+            }
             if let Some(trial) = &self.experiment {
                 trial
                     .configure(&mut config)
@@ -914,13 +937,22 @@ impl StrataRuntime {
             }
             let mut profile = prepared.clone();
             let mut generated = config.clone();
+            decision.mode.configure(&mut generated);
+            // Decide drafting first so a temporary budget cannot look like a manual
+            // edit. Recompute on retries before we inject any benchmark user_args.
+            let metal_cache = if qwen4 {
+                strata_metal::guard(&mut generated).map_err(|e| unavailable(format!("{e:#}")))?
+            } else {
+                None
+            };
             if self.experiment.is_some()
                 || saved.is_some()
+                || saved_cache.is_some()
                 || decision.mode != Drafting::Auto
                 || expert_budget.is_some()
+                || metal_cache.is_some()
             {
                 // Only the disposable copy is passed to serve. Keep Control's profile intact.
-                decision.mode.configure(&mut generated);
                 if decision.source == "desktop_benchmark"
                     || (self.experiment.is_some() && requested_drafting != Drafting::Auto)
                 {
@@ -943,6 +975,7 @@ impl StrataRuntime {
             }
             let mut launch_profile = LaunchProfile::from_generated(&selection, context, &generated);
             launch_profile.expert_budget = expert_budget;
+            launch_profile.metal_expert_cache = metal_cache;
             if vision && !launch_profile.configured_vision {
                 return Err(unavailable(
                     "Strata Control did not enable the verified vision component",
@@ -988,7 +1021,8 @@ impl StrataRuntime {
                 .env("STRATA_API_KEY", &key)
                 .stdout(logfile(&directory.path().join("stdout.log"))?)
                 .stderr(logfile(&directory.path().join("stderr.log"))?);
-            let log_offset = if cfg!(windows) && launch_profile.can_limit_experts(&generated) {
+            let watch_pin = cfg!(windows) && launch_profile.can_limit_experts(&generated);
+            let log_offset = if watch_pin || launch_profile.metal_expert_cache.is_some() {
                 match std::fs::metadata(&engine_log) {
                     Ok(meta) if meta.is_file() => Some(meta.len()),
                     Err(e) if e.kind() == io::ErrorKind::NotFound => Some(0),
@@ -1012,6 +1046,21 @@ impl StrataRuntime {
             match ready_model {
                 Ok((model_id, actual_context)) => {
                     let model_load_duration_ms = serve_started.elapsed().as_millis() as u64;
+                    if let (Some(plan), Some(offset)) =
+                        (&launch_profile.metal_expert_cache, log_offset)
+                    {
+                        launch_profile.metal_observed = MetalObserved::read(
+                            &log_tail(&engine_log, offset, 128 * 1024),
+                            plan.budget_bytes,
+                        );
+                        if launch_profile
+                            .metal_observed
+                            .as_ref()
+                            .is_some_and(|m| m.over_budget)
+                        {
+                            warn!(?plan, observed = ?launch_profile.metal_observed, "Metal startup cache exceeded its byte budget");
+                        }
+                    }
                     if vision {
                         if actual_context != Some(context) {
                             let _ = stop_child(&mut child).await;
@@ -1099,7 +1148,8 @@ impl StrataRuntime {
                         warn!(%error, "Retrying with the original Strata profile");
                         continue;
                     }
-                    if exited
+                    if watch_pin
+                        && exited
                         && !ready.exists()
                         && log_offset.is_some_and(|offset| pin_failure(&engine_log, offset))
                     {
@@ -1441,6 +1491,37 @@ fn import_plan_output(output: &Output) -> Result<Value, ProviderError> {
     ))
 }
 
+// Control captures edits relative to args_written. Generated numeric budgets and
+// older GGUF profiles without that stamp would otherwise be reset to auto by setup.
+fn saved_metal_cache(cfg: &Value) -> Option<&str> {
+    if cfg["backend"] != "metal" {
+        return None;
+    }
+    let args = cfg["args"].as_array()?;
+    let mut matches = args.windows(2).filter(|p| p[0] == "--expert-cache");
+    let value = matches.next()?[1].as_str()?;
+    (matches.next().is_none() && value.parse::<u32>().is_ok()).then_some(value)
+}
+
+fn restore_metal_cache(cfg: &mut Value, value: &str) {
+    if cfg["backend"] != "metal"
+        || cfg["user_args"].as_array().is_some_and(|args| {
+            args.iter()
+                .any(|a| a.as_str().is_some_and(|s| s.starts_with("--expert-cache")))
+        })
+    {
+        return;
+    }
+    if let Some(args) = cfg["args"].as_array_mut() {
+        if let Some(i) = args
+            .windows(2)
+            .position(|p| p[0] == "--expert-cache" && p[1] == "auto")
+        {
+            args[i + 1] = Value::String(value.to_owned());
+        }
+    }
+}
+
 fn profile_from_dir(dir: &Path) -> Result<PathBuf, ProviderError> {
     let mut profiles = Vec::new();
     for entry in std::fs::read_dir(dir).map_err(io_error("Find the Strata profile"))? {
@@ -1586,6 +1667,48 @@ fn logfile(path: &Path) -> Result<Stdio, ProviderError> {
     std::fs::File::create(path)
         .map(Stdio::from)
         .map_err(io_error("Open Strata log file"))
+}
+
+#[derive(Debug, Clone, Serialize)]
+struct MetalObserved {
+    cache_slots: u64,
+    cache_gib: f64,
+    over_budget: bool,
+    arena_gb: Option<f64>,
+}
+
+impl MetalObserved {
+    fn read(log: &str, budget: u64) -> Option<Self> {
+        // Control appends to one log across restarts. Never expose the command or paths.
+        let (_, last) = log.rsplit_once(" engine started: ")?;
+        let (command, body) = last.split_once('\n')?;
+        if !command.contains(" --serve ") {
+            return None;
+        }
+        let (slots, gib) = body.lines().find_map(|line| {
+            let (slots, rest) = line
+                .strip_prefix("strata generate: expert cache ")?
+                .split_once(" slots, ")?;
+            Some((
+                slots.parse::<u64>().ok()?,
+                rest.split_once(" GiB")?.0.parse::<f64>().ok()?,
+            ))
+        })?;
+        let arena_gb = body.lines().find_map(|line| {
+            line.strip_prefix("strata metal stream: expert arena ")?
+                .split_once(" GB")?
+                .0
+                .parse()
+                .ok()
+        });
+        Some(Self {
+            cache_slots: slots,
+            cache_gib: gib,
+            // The log rounds to 0.01 GiB. More packed slots can fit in the same bytes.
+            over_budget: gib > budget as f64 / (1u64 << 30) as f64 + 0.005,
+            arena_gb,
+        })
+    }
 }
 
 fn pin_failure(path: &Path, offset: u64) -> bool {
@@ -1782,6 +1905,23 @@ mod tests {
     }
 
     #[test]
+    fn metal_observations_distinguish_initial_cache_and_arena_in_the_last_start() {
+        let budget = 64 * 1_785_856;
+        let old = "[strata] 01:33 engine started: /private/path --serve --expert-cache auto\nstrata generate: expert cache auto: 1500 slots, not 10240\nstrata generate: expert cache 10240 slots, 11.77 GiB of VRAM\n";
+        assert!(MetalObserved::read(old, budget).unwrap().over_budget);
+        let new = format!(
+            "{old}[strata] 01:35 engine started: /private/path --serve --expert-cache 64\n"
+        );
+        assert!(MetalObserved::read(&new, budget).is_none());
+        let log = format!("{new}strata generate: expert cache 94 slots, 0.11 GiB of VRAM\nstrata metal stream: expert arena 9.95 GB, 7813 slots");
+        let obs = MetalObserved::read(&log, budget).unwrap();
+        assert_eq!(obs.cache_slots, 94);
+        assert!(!obs.over_budget);
+        assert_eq!(obs.arena_gb, Some(9.95));
+        assert!(!serde_json::to_string(&obs).unwrap().contains("private"));
+    }
+
+    #[test]
     fn pin_failure_ignores_old_logs_and_nonfatal_shrinks() {
         let dir = tempfile::tempdir().unwrap();
         let log = dir.path().join("strata-compact.log");
@@ -1846,6 +1986,30 @@ mod tests {
         assert_eq!(copy["args"], cfg["args"]);
         assert_eq!(copy["drafting"], cfg["drafting"]);
         assert!(cfg.get("user_args").is_none());
+    }
+
+    #[test]
+    fn metal_legacy_budget_survives_setup_without_replacing_a_newer_control_edit() {
+        let original = json!({"backend":"metal","args":["--expert-cache","137","--pack","old"]});
+        let value = saved_metal_cache(&original).unwrap();
+        let mut generated =
+            json!({"backend":"metal","args":["--pack","fresh","--expert-cache","auto"]});
+        restore_metal_cache(&mut generated, value);
+        assert_eq!(
+            generated["args"],
+            json!(["--pack", "fresh", "--expert-cache", "137"])
+        );
+        assert!(saved_metal_cache(&json!({"backend":"cuda","args":original["args"]})).is_none());
+        assert!(
+            saved_metal_cache(&json!({"backend":"metal","args":["--expert-cache","auto"]}))
+                .is_none()
+        );
+        let saved = json!({"backend":"metal","args":["--expert-cache","93"], "user_args":["--expert-cache","137"], "args_written":["--expert-cache","137"]});
+        let mut refreshed = json!({"backend":"metal","args":["--expert-cache","93"], "user_args":["--expert-cache","93"], "args_written":["--expert-cache","93"]});
+        strata_drafting::restore_preferences(&saved, &mut refreshed);
+        restore_metal_cache(&mut refreshed, value);
+        assert_eq!(refreshed["user_args"], json!(["--expert-cache", "93"]));
+        assert_eq!(refreshed["args"], json!(["--expert-cache", "93"]));
     }
 
     #[test]
