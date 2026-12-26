@@ -1,0 +1,200 @@
+{
+  "algorithm": "SHA-256",
+  "binary_paths": "relative to private laboratory, no binaries included",
+  "runtime": {
+    "default": {
+      "llama-server": {
+        "bytes": 49984,
+        "sha256": "e3a08403495de250e992d16953766df571dd508596f47530a75bff4014b93bf7"
+      },
+      "libggml-metal.1.3.0.dylib": {
+        "bytes": 6827352,
+        "sha256": "75bd5151df4efb7672935a95dc62d0c169c86375d44f9ac2f5aa4e8d0462e696"
+      },
+      "libggml-base.1.3.0.dylib": {
+        "bytes": 808296,
+        "sha256": "50c5c9eea3eb00cebadfa79c01aff3e293f8bf9df829fc85440d1e2e2d3b3c53"
+      },
+      "libllama.1.2.0.dylib": {
+        "bytes": 4554640,
+        "sha256": "6b6f586ec9aba9d90e7c3ae59727b5cec18b99f95f5c57dab8a11338db714fd6"
+      }
+    },
+    "rows2": {
+      "llama-server": {
+        "bytes": 67840,
+        "sha256": "ea36204dc78c94e9e09a395e6faef3129a9fc105e950cd5bac5a1dd55444c8dc"
+      },
+      "libggml-metal.1.3.0.dylib": {
+        "bytes": 6828184,
+        "sha256": "c12c2f5bd02177f84fa8e94a347a5409fed7da20c5e4e1465caca5528ab24208"
+      },
+      "libggml-base.1.3.0.dylib": {
+        "bytes": 808296,
+        "sha256": "50c5c9eea3eb00cebadfa79c01aff3e293f8bf9df829fc85440d1e2e2d3b3c53"
+      },
+      "libllama.1.2.0.dylib": {
+        "bytes": 4546240,
+        "sha256": "feca8e3d03aaefd9341188fc50f8ec00a86cbea1d2fef87a7c7ef0434fd9af55"
+      }
+    }
+  },
+  "stream": {
+    "bytes": 52968,
+    "sha256": "582cc2dc36eafd748f272c604a1ec9a6f05c81a53efde57525487f2bc6e8a4ee"
+  },
+  "screen": {
+    "matvec": {
+      "raw_jsonl_sha256": "aad17ed62c2e953669f0fdf81fded8dd3c6fa2b013c9afe26b0d4446388dacd3",
+      "binary": "matvec",
+      "binary_sha256": "5c6ff3a981ef9d0dd96250083af72036ff761abcd1c676103de232a24d5c9a37",
+      "completed_at": "2026-12-19T16:14:16-03:00"
+    },
+    "a-2-8": {
+      "raw_jsonl_sha256": "ca21bd32cfc903976bde396ac3a35bb9fdb22cebba70e993329a50bbb9c51364",
+      "binary": "v1/matvec-2-8",
+      "binary_sha256": "078b633569627c02843e05eca9defa3a267875afd7af8808ac1a1afe989ecd15",
+      "completed_at": "2026-12-19T16:15:59-03:00"
+    },
+    "a-4-4": {
+      "raw_jsonl_sha256": "8edcb4c1df118e0b6ad07bcdb92fefe1777a8b87ddaffae3c46ba471a4753659",
+      "binary": "v1/matvec-4-4",
+      "binary_sha256": "39624eb671c0d7a9cd698b22299ea474f9e765a69ae55b2393fe11ee427d2e38",
+      "completed_at": "2026-12-19T16:16:01-03:00"
+    },
+    "a-8-16": {
+      "raw_jsonl_sha256": "9d8ae4501b6254913dfd412d269a854947ce761d63c4a916b32696b077bf202e",
+      "binary": "v1/matvec-8-16",
+      "binary_sha256": "ed925e5264df64948ec59316a42730464cddebda16c396d312692ff52f3042ff",
+      "completed_at": "2026-12-19T16:16:04-03:00"
+    },
+    "a-1-2": {
+      "raw_jsonl_sha256": "8851939b3b001626deae9a014d4ff01e44f3324d88b0802362d0799600c9ba06",
+      "binary": "v1/matvec-1-2",
+      "binary_sha256": "c3bf3b1246be6a5ba6378cd9d75d887097886ea78c1dbf4e1a9810cef070b266",
+      "completed_at": "2026-12-19T16:16:06-03:00"
+    },
+    "b-1-2": {
+      "raw_jsonl_sha256": "46b59df896844db4d26eb1822b0f5b793cf590d014ca9a8009d6b6b8cf0e3e77",
+      "binary": "v1/matvec-1-2",
+      "binary_sha256": "c3bf3b1246be6a5ba6378cd9d75d887097886ea78c1dbf4e1a9810cef070b266",
+      "completed_at": "2026-12-19T16:16:08-03:00"
+    },
+    "b-8-16": {
+      "raw_jsonl_sha256": "b4097d563b15904f88199fbdb8a0a7e58eca79f83aa2ed2d6ae4d72efc60f0b1",
+      "binary": "v1/matvec-8-16",
+      "binary_sha256": "ed925e5264df64948ec59316a42730464cddebda16c396d312692ff52f3042ff",
+      "completed_at": "2026-12-19T16:16:10-03:00"
+    },
+    "b-4-4": {
+      "raw_jsonl_sha256": "b02ea63aa1df7b340fda5ab9bd430a67b85c7915b8ac0091755e0914d03ebb43",
+      "binary": "v1/matvec-4-4",
+      "binary_sha256": "39624eb671c0d7a9cd698b22299ea474f9e765a69ae55b2393fe11ee427d2e38",
+      "completed_at": "2026-12-19T16:16:12-03:00"
+    },
+    "b-2-8": {
+      "raw_jsonl_sha256": "86d3307d2502b168452eb0eefd15fa3b41dd11129e70a489243e965de018493a",
+      "binary": "v1/matvec-2-8",
+      "binary_sha256": "078b633569627c02843e05eca9defa3a267875afd7af8808ac1a1afe989ecd15",
+      "completed_at": "2026-12-19T16:16:14-03:00"
+    },
+    "aa-constant": {
+      "raw_jsonl_sha256": "6ad84842c781a35de8f7da1ad9b8f4df17dd345d288d84ff10695850a61ddc86",
+      "binary": "v2/matvec-constant",
+      "binary_sha256": null,
+      "completed_at": "2026-12-19T16:16:53-03:00"
+    },
+    "aa-2-8": {
+      "raw_jsonl_sha256": "f1e3c748d9454fdb1c0474da5f084cae4a867c562e48e0d3d41487a65e7219cd",
+      "binary": "v2/matvec-2-8",
+      "binary_sha256": null,
+      "completed_at": "2026-12-19T16:16:55-03:00"
+    },
+    "bb-2-8": {
+      "raw_jsonl_sha256": "a593731184f92cc7771c051e067007becc7d3656e8497a6a5e770d9b431f1aa4",
+      "binary": "v2/matvec-2-8",
+      "binary_sha256": null,
+      "completed_at": "2026-12-19T16:16:57-03:00"
+    },
+    "bb-constant": {
+      "raw_jsonl_sha256": "e186c16b495d9ff2afbe46508459e3ad6894a784740e2d5df9b29ab225deb503",
+      "binary": "v2/matvec-constant",
+      "binary_sha256": null,
+      "completed_at": "2026-12-19T16:16:59-03:00"
+    },
+    "x-2-8": {
+      "raw_jsonl_sha256": "a6254f82de950bda7a261762a9e0dfeb97767425b8a65f8549a0cf8b38ae1421",
+      "binary": "v3/matvec-2-8",
+      "binary_sha256": null,
+      "completed_at": "2026-12-19T16:17:38-03:00"
+    },
+    "xx-2-8": {
+      "raw_jsonl_sha256": "b82258d4be8505f58e2199dd817468b9d3189711d49df4acfe4b158d2783e685",
+      "binary": "v4/matvec-2-8",
+      "binary_sha256": "7d7dae36b9fbf89fd99e9ba6d90090832073765178e1c09b492deb5e7f4437f1",
+      "completed_at": "2026-12-19T16:18:05-03:00"
+    },
+    "xx-rows-2-4": {
+      "raw_jsonl_sha256": "53920edd17ebed81208f379b123f1ddf9dafa1ae153a16f3cf83397996644c58",
+      "binary": "v4/matvec-rows-2-4",
+      "binary_sha256": "0448cf9ae42825f622c40777fd44a99721c5a6ee0b0caf3aef765d092321c203",
+      "completed_at": "2026-12-19T16:18:08-03:00"
+    },
+    "xx-rows-8-8": {
+      "raw_jsonl_sha256": "b00b9d021777fc7cbcebc0d2e507f4d5150be38ecf7b61b7e80c80a8f0c32757",
+      "binary": "v4/matvec-rows-8-8",
+      "binary_sha256": "77a63ffbaab30626fad18a9a7919a084c52d881828d4525e8cc24ef7336fdb19",
+      "completed_at": "2026-12-19T16:18:12-03:00"
+    },
+    "yy-rows-8-8": {
+      "raw_jsonl_sha256": "804447e8ef6d66967124780d072bb56eec9ccde7bb650934c2d3f5f3b3c74a14",
+      "binary": "v4/matvec-rows-8-8",
+      "binary_sha256": "77a63ffbaab30626fad18a9a7919a084c52d881828d4525e8cc24ef7336fdb19",
+      "completed_at": "2026-12-19T16:18:13-03:00"
+    },
+    "yy-rows-2-4": {
+      "raw_jsonl_sha256": "259451c999a8b8f5baf3b3a15f4aaecb89afd1a4f1854c88ade22e17e932c4a1",
+      "binary": "v4/matvec-rows-2-4",
+      "binary_sha256": "0448cf9ae42825f622c40777fd44a99721c5a6ee0b0caf3aef765d092321c203",
+      "completed_at": "2026-12-19T16:18:15-03:00"
+    },
+    "yy-2-8": {
+      "raw_jsonl_sha256": "4dc24cc58d99e78f0a2f4b3b80666802b34cb43576dc3af2c8466cc94bdba262",
+      "binary": "v4/matvec-2-8",
+      "binary_sha256": "7d7dae36b9fbf89fd99e9ba6d90090832073765178e1c09b492deb5e7f4437f1",
+      "completed_at": "2026-12-19T16:18:17-03:00"
+    }
+  },
+  "clean": {
+    "clean-matvec": {
+      "raw_jsonl_sha256": "5a77e9d004cdf9392eb0d7705d968a2193274e5704dd017b776745ed83bf7692",
+      "binary": "v1/matvec",
+      "binary_sha256": "8cd710a297de03ab19a8d5a9a0649b5a645211dc002ef7094b3bb43db8c04fd9",
+      "completed_at": "2026-12-19T16:21:21-03:00"
+    },
+    "clean-rows-2-4": {
+      "raw_jsonl_sha256": "7d0fc00b2068b710c4f17e630f132c55392f2e346d7b2b3c2d1a312f145e9b5f",
+      "binary": "v4/matvec-rows-2-4",
+      "binary_sha256": "0448cf9ae42825f622c40777fd44a99721c5a6ee0b0caf3aef765d092321c203",
+      "completed_at": "2026-12-19T16:36:21-03:00"
+    },
+    "clean-rows-8-8": {
+      "raw_jsonl_sha256": "98df7ded7585c1865c7280a076a3b5408d4a294af9bc9f163e073896453ac5ff",
+      "binary": "v4/matvec-rows-8-8",
+      "binary_sha256": "77a63ffbaab30626fad18a9a7919a084c52d881828d4525e8cc24ef7336fdb19",
+      "completed_at": "2026-12-19T16:36:23-03:00"
+    },
+    "clean-2-8": {
+      "raw_jsonl_sha256": "f6b4b7e58147a5ecc8936b4fbdff3bffaaaab642e48541b65148db91edeed401",
+      "binary": "v4/matvec-2-8",
+      "binary_sha256": "7d7dae36b9fbf89fd99e9ba6d90090832073765178e1c09b492deb5e7f4437f1",
+      "completed_at": "2026-12-19T16:36:25-03:00"
+    },
+    "clean-rows2": {
+      "raw_jsonl_sha256": "15d317b53036f5ce71cfb3b247c0222a76d2b31457effe353be60ecee42a861d",
+      "binary": "rows2/bin/matvec",
+      "binary_sha256": "8db23208cff6d6df9947eaec367e618ad125d410a7f534ab4963c7c0e244f781",
+      "completed_at": "2026-12-19T16:36:33-03:00"
+    }
+  }
+}

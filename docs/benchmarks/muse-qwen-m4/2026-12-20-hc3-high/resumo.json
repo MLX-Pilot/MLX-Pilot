@@ -1,0 +1,7615 @@
+{
+  "mxq-chunks-hc3-high-q53-a": {
+    "all": {
+      "answer_reencoded": 402,
+      "answer_tps_wall": 0.87057,
+      "cache_hits": 0,
+      "cache_reported": 52,
+      "content": 9,
+      "correct": 5,
+      "finish": {
+        "length": 38,
+        "stop": 14
+      },
+      "n": 52,
+      "reasoning_estimate": 14409,
+      "reasoning_reported": 52,
+      "scored": 36,
+      "scored_visible": 16,
+      "stats": {
+        "answer_chars": {
+          "hi": 218,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 52
+        },
+        "decode": {
+          "hi": 45.1,
+          "lo": 35.42,
+          "mad": 0.78,
+          "median": 39.25,
+          "n": 52
+        },
+        "e2e": {
+          "hi": 42.25096,
+          "lo": 8.83899,
+          "mad": 2.71638,
+          "median": 34.52282,
+          "n": 52
+        },
+        "prefill": {
+          "hi": 283.07,
+          "lo": 122.18,
+          "mad": 6.785,
+          "median": 138.865,
+          "n": 52
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 40,
+          "mad": 16.5,
+          "median": 103.5,
+          "n": 52
+        },
+        "reason_chars": {
+          "hi": 1780,
+          "lo": 40,
+          "mad": 348.5,
+          "median": 695.5,
+          "n": 52
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 512,
+          "lo": 23,
+          "mad": 175.5,
+          "median": 256.0,
+          "n": 52
+        },
+        "total_ms": {
+          "hi": 15361.56687,
+          "lo": 1478.40946,
+          "mad": 4142.69173,
+          "median": 9973.37479,
+          "n": 52
+        },
+        "ttft": {
+          "hi": 11012.36554,
+          "lo": 328.25304,
+          "mad": 112.26588,
+          "median": 749.48308,
+          "n": 52
+        },
+        "visible_ms": {
+          "hi": 13423.92533,
+          "lo": 1422.69429,
+          "mad": 3812.8854,
+          "median": 6729.53979,
+          "n": 18
+        }
+      },
+      "stopped_visible": 14,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 14835,
+        "total_ms": 461764.601208
+      },
+      "thinking_requests": 52,
+      "visible": 18,
+      "wait_after_first_ms": {
+        "hi": 12645.82483,
+        "lo": 552.84408,
+        "mad": 3803.10788,
+        "median": 6100.82121,
+        "n": 18
+      }
+    },
+    "long": {
+      "answer_reencoded": 0,
+      "answer_tps_wall": 0.0,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 5
+      },
+      "n": 5,
+      "reasoning_estimate": 638,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "decode": {
+          "hi": 37.78,
+          "lo": 36.9,
+          "mad": 0.14,
+          "median": 37.44,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 9.70436,
+          "lo": 8.83899,
+          "mad": 0.02975,
+          "median": 9.25923,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 283.07,
+          "lo": 260.47,
+          "mad": 0.96,
+          "median": 266.64,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 2772,
+          "mad": 0,
+          "median": 2773,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 613,
+          "lo": 504,
+          "mad": 31,
+          "median": 582,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 128,
+          "lo": 128,
+          "mad": 0,
+          "median": 128,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 14481.29712,
+          "lo": 13189.94504,
+          "mad": 44.27642,
+          "median": 13824.03654,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 11012.36554,
+          "lo": 9801.58942,
+          "mad": 25.25858,
+          "median": 10400.85221,
+          "n": 5
+        },
+        "visible_ms": null
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 640,
+        "total_ms": 69107.225499
+      },
+      "thinking_requests": 5,
+      "visible": 0,
+      "wait_after_first_ms": null
+    },
+    "new": {
+      "answer_reencoded": 402,
+      "answer_tps_wall": 0.88156,
+      "cache_hits": 0,
+      "cache_reported": 49,
+      "content": 9,
+      "correct": 5,
+      "finish": {
+        "length": 35,
+        "stop": 14
+      },
+      "n": 49,
+      "reasoning_estimate": 14217,
+      "reasoning_reported": 49,
+      "scored": 36,
+      "scored_visible": 16,
+      "stats": {
+        "answer_chars": {
+          "hi": 218,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 49
+        },
+        "decode": {
+          "hi": 45.1,
+          "lo": 35.42,
+          "mad": 0.6,
+          "median": 39.18,
+          "n": 49
+        },
+        "e2e": {
+          "hi": 42.25096,
+          "lo": 8.83899,
+          "mad": 2.37788,
+          "median": 35.04824,
+          "n": 49
+        },
+        "prefill": {
+          "hi": 283.07,
+          "lo": 127.63,
+          "mad": 6.42,
+          "median": 139.33,
+          "n": 49
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 56,
+          "mad": 17,
+          "median": 107,
+          "n": 49
+        },
+        "reason_chars": {
+          "hi": 1780,
+          "lo": 40,
+          "mad": 321,
+          "median": 773,
+          "n": 49
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 512,
+          "lo": 23,
+          "mad": 149,
+          "median": 256,
+          "n": 49
+        },
+        "total_ms": {
+          "hi": 15361.56687,
+          "lo": 1478.40946,
+          "mad": 3009.72746,
+          "median": 11906.46112,
+          "n": 49
+        },
+        "ttft": {
+          "hi": 11012.36554,
+          "lo": 420.98771,
+          "mad": 111.19563,
+          "median": 755.60067,
+          "n": 49
+        },
+        "visible_ms": {
+          "hi": 13423.92533,
+          "lo": 1422.69429,
+          "mad": 3812.8854,
+          "median": 6729.53979,
+          "n": 18
+        }
+      },
+      "stopped_visible": 14,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 14643,
+        "total_ms": 456010.983458
+      },
+      "thinking_requests": 49,
+      "visible": 18,
+      "wait_after_first_ms": {
+        "hi": 12645.82483,
+        "lo": 552.84408,
+        "mad": 3803.10788,
+        "median": 6100.82121,
+        "n": 18
+      }
+    },
+    "open": {
+      "answer_reencoded": 66,
+      "answer_tps_wall": 3.04386,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "length": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 700,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 218,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 3
+        },
+        "decode": {
+          "hi": 39.73,
+          "lo": 38.85,
+          "mad": 0.04,
+          "median": 39.69,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 35.55999,
+          "lo": 35.31498,
+          "mad": 0.06928,
+          "median": 35.38426,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 137.25,
+          "lo": 135.62,
+          "mad": 0.2,
+          "median": 137.05,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 109,
+          "lo": 88,
+          "mad": 7,
+          "median": 102,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 1114,
+          "lo": 773,
+          "mad": 58,
+          "median": 1056,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 256,
+          "lo": 256,
+          "mad": 0,
+          "median": 256,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 7249.04854,
+          "lo": 7199.10304,
+          "mad": 14.19312,
+          "median": 7234.85542,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 798.96979,
+          "lo": 644.40504,
+          "mad": 43.36912,
+          "median": 755.60067,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 5602.57287,
+          "lo": 5602.57287,
+          "mad": 0.0,
+          "median": 5602.57287,
+          "n": 1
+        }
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 768,
+        "total_ms": 21683.006998999997
+      },
+      "thinking_requests": 3,
+      "visible": 1,
+      "wait_after_first_ms": {
+        "hi": 4803.60308,
+        "lo": 4803.60308,
+        "mad": 0.0,
+        "median": 4803.60308,
+        "n": 1
+      }
+    },
+    "quality": {
+      "answer_reencoded": 282,
+      "answer_tps_wall": 0.92055,
+      "cache_hits": 0,
+      "cache_reported": 24,
+      "content": 3,
+      "correct": 1,
+      "finish": {
+        "length": 16,
+        "stop": 8
+      },
+      "n": 24,
+      "reasoning_estimate": 11126,
+      "reasoning_reported": 24,
+      "scored": 24,
+      "scored_visible": 10,
+      "stats": {
+        "answer_chars": {
+          "hi": 177,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 24
+        },
+        "decode": {
+          "hi": 45.1,
+          "lo": 35.42,
+          "mad": 0.75,
+          "median": 39.4,
+          "n": 24
+        },
+        "e2e": {
+          "hi": 42.25096,
+          "lo": 33.32993,
+          "mad": 0.94681,
+          "median": 37.17306,
+          "n": 24
+        },
+        "prefill": {
+          "hi": 210.02,
+          "lo": 127.63,
+          "mad": 7.215,
+          "median": 140.125,
+          "n": 24
+        },
+        "prompt_tokens": {
+          "hi": 156,
+          "lo": 80,
+          "mad": 10.5,
+          "median": 100.5,
+          "n": 24
+        },
+        "reason_chars": {
+          "hi": 1780,
+          "lo": 612,
+          "mad": 214.0,
+          "median": 1119.5,
+          "n": 24
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 512,
+          "lo": 256,
+          "mad": 0.0,
+          "median": 512.0,
+          "n": 24
+        },
+        "total_ms": {
+          "hi": 15361.56687,
+          "lo": 6416.65896,
+          "mad": 638.74583,
+          "median": 13678.12612,
+          "n": 24
+        },
+        "ttft": {
+          "hi": 976.79083,
+          "lo": 546.31687,
+          "mad": 63.4364,
+          "median": 734.52844,
+          "n": 24
+        },
+        "visible_ms": {
+          "hi": 13423.92533,
+          "lo": 6221.50625,
+          "mad": 1762.50777,
+          "median": 11260.19504,
+          "n": 10
+        }
+      },
+      "stopped_visible": 8,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 11420,
+        "total_ms": 306338.757544
+      },
+      "thinking_requests": 24,
+      "visible": 10,
+      "wait_after_first_ms": {
+        "hi": 12645.82483,
+        "lo": 5598.78671,
+        "mad": 1675.82617,
+        "median": 10512.97698,
+        "n": 10
+      }
+    },
+    "repeat": {
+      "answer_reencoded": 0,
+      "answer_tps_wall": 0.0,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "length": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 192,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 3
+        },
+        "decode": {
+          "hi": 40.56,
+          "lo": 40.05,
+          "mad": 0.23,
+          "median": 40.28,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 33.54964,
+          "lo": 33.22806,
+          "mad": 0.10676,
+          "median": 33.33483,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 123.14,
+          "lo": 122.18,
+          "mad": 0.25,
+          "median": 122.43,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 40,
+          "lo": 40,
+          "mad": 0,
+          "median": 40,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 324,
+          "lo": 324,
+          "mad": 0,
+          "median": 324,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 64,
+          "lo": 64,
+          "mad": 0,
+          "median": 64,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 1926.08267,
+          "lo": 1907.621,
+          "mad": 6.16858,
+          "median": 1919.91408,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 331.07538,
+          "lo": 328.25304,
+          "mad": 1.05538,
+          "median": 330.02,
+          "n": 3
+        },
+        "visible_ms": null
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 192,
+        "total_ms": 5753.61775
+      },
+      "thinking_requests": 3,
+      "visible": 0,
+      "wait_after_first_ms": null
+    },
+    "routine": {
+      "answer_reencoded": 18,
+      "answer_tps_wall": 0.45135,
+      "cache_hits": 0,
+      "cache_reported": 12,
+      "content": 6,
+      "correct": 4,
+      "finish": {
+        "length": 6,
+        "stop": 6
+      },
+      "n": 12,
+      "reasoning_estimate": 1150,
+      "reasoning_reported": 12,
+      "scored": 12,
+      "scored_visible": 6,
+      "stats": {
+        "answer_chars": {
+          "hi": 8,
+          "lo": 0,
+          "mad": 0.5,
+          "median": 0.5,
+          "n": 12
+        },
+        "decode": {
+          "hi": 39.78,
+          "lo": 36.51,
+          "mad": 0.41,
+          "median": 39.25,
+          "n": 12
+        },
+        "e2e": {
+          "hi": 33.11433,
+          "lo": 15.55726,
+          "mad": 1.44013,
+          "median": 30.4851,
+          "n": 12
+        },
+        "prefill": {
+          "hi": 146.27,
+          "lo": 131.09,
+          "mad": 4.89,
+          "median": 139.81,
+          "n": 12
+        },
+        "prompt_tokens": {
+          "hi": 127,
+          "lo": 85,
+          "mad": 6.0,
+          "median": 117.5,
+          "n": 12
+        },
+        "reason_chars": {
+          "hi": 543,
+          "lo": 40,
+          "mad": 94.0,
+          "median": 349.0,
+          "n": 12
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 128,
+          "lo": 23,
+          "mad": 8.0,
+          "median": 120.0,
+          "n": 12
+        },
+        "total_ms": {
+          "hi": 4396.62913,
+          "lo": 1478.40946,
+          "mad": 414.10352,
+          "median": 3781.2385,
+          "n": 12
+        },
+        "ttft": {
+          "hi": 921.91196,
+          "lo": 622.34312,
+          "mad": 40.28888,
+          "median": 835.26642,
+          "n": 12
+        },
+        "visible_ms": {
+          "hi": 3519.58071,
+          "lo": 1422.69429,
+          "mad": 948.08004,
+          "median": 2470.97708,
+          "n": 6
+        }
+      },
+      "stopped_visible": 6,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 1175,
+        "total_ms": 39880.050084
+      },
+      "thinking_requests": 12,
+      "visible": 6,
+      "wait_after_first_ms": {
+        "hi": 2721.22033,
+        "lo": 552.84408,
+        "mad": 985.8894,
+        "median": 1649.11737,
+        "n": 6
+      }
+    },
+    "short": {
+      "answer_reencoded": 36,
+      "answer_tps_wall": 1.89454,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 5
+      },
+      "n": 5,
+      "reasoning_estimate": 603,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 143,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "decode": {
+          "hi": 39.61,
+          "lo": 36.71,
+          "mad": 0.99,
+          "median": 37.7,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 35.04824,
+          "lo": 32.6569,
+          "mad": 0.73108,
+          "median": 33.38798,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 136.49,
+          "lo": 131.01,
+          "mad": 0.87,
+          "median": 131.88,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 57,
+          "lo": 56,
+          "mad": 0,
+          "median": 57,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 646,
+          "lo": 452,
+          "mad": 25,
+          "median": 621,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 128,
+          "lo": 128,
+          "mad": 0,
+          "median": 128,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 3919.53879,
+          "lo": 3652.10942,
+          "mad": 85.82392,
+          "median": 3833.71488,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 438.36308,
+          "lo": 420.98771,
+          "mad": 5.54979,
+          "median": 432.06071,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 2724.26946,
+          "lo": 2724.26946,
+          "mad": 0.0,
+          "median": 2724.26946,
+          "n": 1
+        }
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 640,
+        "total_ms": 19001.943332
+      },
+      "thinking_requests": 5,
+      "visible": 1,
+      "wait_after_first_ms": {
+        "hi": 2303.28175,
+        "lo": 2303.28175,
+        "mad": 0.0,
+        "median": 2303.28175,
+        "n": 1
+      }
+    }
+  },
+  "mxq-chunks-hc3-high-q53-b": {
+    "all": {
+      "answer_reencoded": 402,
+      "answer_tps_wall": 1.11304,
+      "cache_hits": 0,
+      "cache_reported": 52,
+      "content": 9,
+      "correct": 5,
+      "finish": {
+        "length": 38,
+        "stop": 14
+      },
+      "n": 52,
+      "reasoning_estimate": 14410,
+      "reasoning_reported": 52,
+      "scored": 36,
+      "scored_visible": 16,
+      "stats": {
+        "answer_chars": {
+          "hi": 218,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 52
+        },
+        "decode": {
+          "hi": 53.21,
+          "lo": 47.36,
+          "mad": 0.47,
+          "median": 51.125,
+          "n": 52
+        },
+        "e2e": {
+          "hi": 48.75487,
+          "lo": 10.82647,
+          "mad": 2.43933,
+          "median": 45.6761,
+          "n": 52
+        },
+        "prefill": {
+          "hi": 345.98,
+          "lo": 146.77,
+          "mad": 3.92,
+          "median": 169.72,
+          "n": 52
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 40,
+          "mad": 16.5,
+          "median": 103.5,
+          "n": 52
+        },
+        "reason_chars": {
+          "hi": 1780,
+          "lo": 40,
+          "mad": 348.5,
+          "median": 695.5,
+          "n": 52
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 512,
+          "lo": 23,
+          "mad": 175.5,
+          "median": 256.0,
+          "n": 52
+        },
+        "total_ms": {
+          "hi": 11822.87533,
+          "lo": 1165.81871,
+          "mad": 3127.39194,
+          "median": 7706.58708,
+          "n": 52
+        },
+        "ttft": {
+          "hi": 9157.78713,
+          "lo": 274.85,
+          "mad": 81.03896,
+          "median": 598.25402,
+          "n": 52
+        },
+        "visible_ms": {
+          "hi": 10325.48475,
+          "lo": 1120.04212,
+          "mad": 3583.26252,
+          "median": 5909.03156,
+          "n": 18
+        }
+      },
+      "stopped_visible": 14,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 14835,
+        "total_ms": 361172.261996
+      },
+      "thinking_requests": 52,
+      "visible": 18,
+      "wait_after_first_ms": {
+        "hi": 9700.10954,
+        "lo": 463.79317,
+        "mad": 3545.90767,
+        "median": 5363.62233,
+        "n": 18
+      }
+    },
+    "long": {
+      "answer_reencoded": 0,
+      "answer_tps_wall": 0.0,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 5
+      },
+      "n": 5,
+      "reasoning_estimate": 639,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "decode": {
+          "hi": 49.73,
+          "lo": 47.36,
+          "mad": 0.82,
+          "median": 48.62,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 12.0834,
+          "lo": 10.82647,
+          "mad": 0.35679,
+          "median": 11.23343,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 345.98,
+          "lo": 312.76,
+          "mad": 6.44,
+          "median": 319.2,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 2772,
+          "mad": 0,
+          "median": 2773,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 613,
+          "lo": 569,
+          "mad": 16,
+          "median": 597,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 128,
+          "lo": 128,
+          "mad": 0,
+          "median": 128,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 11822.87533,
+          "lo": 10593.04546,
+          "mad": 350.769,
+          "median": 11394.55983,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 9157.78713,
+          "lo": 8019.30942,
+          "mad": 236.98808,
+          "median": 8691.83875,
+          "n": 5
+        },
+        "visible_ms": null
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 640,
+        "total_ms": 56354.471876
+      },
+      "thinking_requests": 5,
+      "visible": 0,
+      "wait_after_first_ms": null
+    },
+    "new": {
+      "answer_reencoded": 402,
+      "answer_tps_wall": 1.12689,
+      "cache_hits": 0,
+      "cache_reported": 49,
+      "content": 9,
+      "correct": 5,
+      "finish": {
+        "length": 35,
+        "stop": 14
+      },
+      "n": 49,
+      "reasoning_estimate": 14218,
+      "reasoning_reported": 49,
+      "scored": 36,
+      "scored_visible": 16,
+      "stats": {
+        "answer_chars": {
+          "hi": 218,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 49
+        },
+        "decode": {
+          "hi": 52.55,
+          "lo": 47.36,
+          "mad": 0.41,
+          "median": 51.07,
+          "n": 49
+        },
+        "e2e": {
+          "hi": 48.75487,
+          "lo": 10.82647,
+          "mad": 2.05694,
+          "median": 46.12567,
+          "n": 49
+        },
+        "prefill": {
+          "hi": 345.98,
+          "lo": 150.61,
+          "mad": 3.94,
+          "median": 170.17,
+          "n": 49
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 56,
+          "mad": 17,
+          "median": 107,
+          "n": 49
+        },
+        "reason_chars": {
+          "hi": 1780,
+          "lo": 40,
+          "mad": 321,
+          "median": 773,
+          "n": 49
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 512,
+          "lo": 23,
+          "mad": 149,
+          "median": 256,
+          "n": 49
+        },
+        "total_ms": {
+          "hi": 11822.87533,
+          "lo": 1165.81871,
+          "mad": 2016.83008,
+          "median": 9377.72975,
+          "n": 49
+        },
+        "ttft": {
+          "hi": 9157.78713,
+          "lo": 339.25667,
+          "mad": 76.87562,
+          "median": 603.77737,
+          "n": 49
+        },
+        "visible_ms": {
+          "hi": 10325.48475,
+          "lo": 1120.04212,
+          "mad": 3583.26252,
+          "median": 5909.03156,
+          "n": 18
+        }
+      },
+      "stopped_visible": 14,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 14643,
+        "total_ms": 356734.32137099997
+      },
+      "thinking_requests": 49,
+      "visible": 18,
+      "wait_after_first_ms": {
+        "hi": 9700.10954,
+        "lo": 463.79317,
+        "mad": 3545.90767,
+        "median": 5363.62233,
+        "n": 18
+      }
+    },
+    "open": {
+      "answer_reencoded": 66,
+      "answer_tps_wall": 3.94582,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "length": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 700,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 218,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 3
+        },
+        "decode": {
+          "hi": 51.43,
+          "lo": 51.4,
+          "mad": 0.01,
+          "median": 51.41,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 46.4872,
+          "lo": 45.54536,
+          "mad": 0.17785,
+          "median": 45.72321,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 170.45,
+          "lo": 165.89,
+          "mad": 2.09,
+          "median": 167.98,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 109,
+          "lo": 88,
+          "mad": 7,
+          "median": 102,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 1114,
+          "lo": 773,
+          "mad": 58,
+          "median": 1056,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 256,
+          "lo": 256,
+          "mad": 0,
+          "median": 256,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 5620.77017,
+          "lo": 5506.89208,
+          "mad": 21.86354,
+          "median": 5598.90662,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 642.70458,
+          "lo": 527.46883,
+          "mad": 24.85288,
+          "median": 617.85171,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 4400.82658,
+          "lo": 4400.82658,
+          "mad": 0.0,
+          "median": 4400.82658,
+          "n": 1
+        }
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 768,
+        "total_ms": 16726.568875
+      },
+      "thinking_requests": 3,
+      "visible": 1,
+      "wait_after_first_ms": {
+        "hi": 3758.122,
+        "lo": 3758.122,
+        "mad": 0.0,
+        "median": 3758.122,
+        "n": 1
+      }
+    },
+    "quality": {
+      "answer_reencoded": 282,
+      "answer_tps_wall": 1.18094,
+      "cache_hits": 0,
+      "cache_reported": 24,
+      "content": 3,
+      "correct": 1,
+      "finish": {
+        "length": 16,
+        "stop": 8
+      },
+      "n": 24,
+      "reasoning_estimate": 11126,
+      "reasoning_reported": 24,
+      "scored": 24,
+      "scored_visible": 10,
+      "stats": {
+        "answer_chars": {
+          "hi": 177,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 24
+        },
+        "decode": {
+          "hi": 51.61,
+          "lo": 49.92,
+          "mad": 0.4,
+          "median": 50.845,
+          "n": 24
+        },
+        "e2e": {
+          "hi": 48.75487,
+          "lo": 45.14668,
+          "mad": 0.5554,
+          "median": 47.92224,
+          "n": 24
+        },
+        "prefill": {
+          "hi": 280.05,
+          "lo": 159.73,
+          "mad": 2.4,
+          "median": 168.545,
+          "n": 24
+        },
+        "prompt_tokens": {
+          "hi": 156,
+          "lo": 80,
+          "mad": 10.5,
+          "median": 100.5,
+          "n": 24
+        },
+        "reason_chars": {
+          "hi": 1780,
+          "lo": 612,
+          "mad": 214.0,
+          "median": 1119.5,
+          "n": 24
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 512,
+          "lo": 256,
+          "mad": 0.0,
+          "median": 512.0,
+          "n": 24
+        },
+        "total_ms": {
+          "hi": 10956.57567,
+          "lo": 5670.40612,
+          "mad": 131.99533,
+          "median": 10559.7115,
+          "n": 24
+        },
+        "ttft": {
+          "hi": 721.72492,
+          "lo": 508.23888,
+          "mad": 35.3869,
+          "median": 558.86883,
+          "n": 24
+        },
+        "visible_ms": {
+          "hi": 10325.48475,
+          "lo": 5440.24383,
+          "mad": 1279.49692,
+          "median": 8728.13329,
+          "n": 10
+        }
+      },
+      "stopped_visible": 8,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 11420,
+        "total_ms": 238792.194289
+      },
+      "thinking_requests": 24,
+      "visible": 10,
+      "wait_after_first_ms": {
+        "hi": 9700.10954,
+        "lo": 4897.69158,
+        "mad": 1224.19669,
+        "median": 8155.66042,
+        "n": 10
+      }
+    },
+    "repeat": {
+      "answer_reencoded": 0,
+      "answer_tps_wall": 0.0,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "length": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 192,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 3
+        },
+        "decode": {
+          "hi": 53.21,
+          "lo": 53.11,
+          "mad": 0.03,
+          "median": 53.14,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 43.31649,
+          "lo": 43.23618,
+          "mad": 0.00118,
+          "median": 43.23736,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 147.07,
+          "lo": 146.77,
+          "mad": 0.15,
+          "median": 146.92,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 40,
+          "lo": 40,
+          "mad": 0,
+          "median": 40,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 324,
+          "lo": 324,
+          "mad": 0,
+          "median": 324,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 64,
+          "lo": 64,
+          "mad": 0,
+          "median": 64,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 1480.24187,
+          "lo": 1477.49721,
+          "mad": 0.04033,
+          "median": 1480.20154,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 275.78608,
+          "lo": 274.85,
+          "mad": 0.35046,
+          "median": 275.20046,
+          "n": 3
+        },
+        "visible_ms": null
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 192,
+        "total_ms": 4437.940625
+      },
+      "thinking_requests": 3,
+      "visible": 0,
+      "wait_after_first_ms": null
+    },
+    "routine": {
+      "answer_reencoded": 18,
+      "answer_tps_wall": 0.58652,
+      "cache_hits": 0,
+      "cache_reported": 12,
+      "content": 6,
+      "correct": 4,
+      "finish": {
+        "length": 6,
+        "stop": 6
+      },
+      "n": 12,
+      "reasoning_estimate": 1150,
+      "reasoning_reported": 12,
+      "scored": 12,
+      "scored_visible": 6,
+      "stats": {
+        "answer_chars": {
+          "hi": 8,
+          "lo": 0,
+          "mad": 0.5,
+          "median": 0.5,
+          "n": 12
+        },
+        "decode": {
+          "hi": 51.72,
+          "lo": 49.5,
+          "mad": 0.44,
+          "median": 51.25,
+          "n": 12
+        },
+        "e2e": {
+          "hi": 42.75307,
+          "lo": 19.72862,
+          "mad": 1.23873,
+          "median": 39.87202,
+          "n": 12
+        },
+        "prefill": {
+          "hi": 180.51,
+          "lo": 167.81,
+          "mad": 2.895,
+          "median": 173.425,
+          "n": 12
+        },
+        "prompt_tokens": {
+          "hi": 127,
+          "lo": 85,
+          "mad": 6.0,
+          "median": 117.5,
+          "n": 12
+        },
+        "reason_chars": {
+          "hi": 543,
+          "lo": 40,
+          "mad": 94.0,
+          "median": 349.0,
+          "n": 12
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 128,
+          "lo": 23,
+          "mad": 8.0,
+          "median": 120.0,
+          "n": 12
+        },
+        "total_ms": {
+          "hi": 3235.38608,
+          "lo": 1165.81871,
+          "mad": 288.20225,
+          "median": 2922.26273,
+          "n": 12
+        },
+        "ttft": {
+          "hi": 729.18054,
+          "lo": 504.52308,
+          "mad": 26.85873,
+          "median": 675.7611,
+          "n": 12
+        },
+        "visible_ms": {
+          "hi": 2800.49404,
+          "lo": 1120.04212,
+          "mad": 714.3179,
+          "median": 1962.735,
+          "n": 6
+        }
+      },
+      "stopped_visible": 6,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 1175,
+        "total_ms": 30689.686416
+      },
+      "thinking_requests": 12,
+      "visible": 6,
+      "wait_after_first_ms": {
+        "hi": 2133.25567,
+        "lo": 463.79317,
+        "mad": 784.02598,
+        "median": 1286.1945,
+        "n": 6
+      }
+    },
+    "short": {
+      "answer_reencoded": 36,
+      "answer_tps_wall": 2.54033,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 5
+      },
+      "n": 5,
+      "reasoning_estimate": 603,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 143,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "decode": {
+          "hi": 52.55,
+          "lo": 50.91,
+          "mad": 0.62,
+          "median": 51.6,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 46.12567,
+          "lo": 44.30404,
+          "mad": 0.6725,
+          "median": 45.23521,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 169.47,
+          "lo": 150.61,
+          "mad": 4.72,
+          "median": 164.75,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 57,
+          "lo": 56,
+          "mad": 0,
+          "median": 57,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 646,
+          "lo": 452,
+          "mad": 25,
+          "median": 621,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 128,
+          "lo": 128,
+          "mad": 0,
+          "median": 128,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 2889.127,
+          "lo": 2775.02754,
+          "mad": 42.70271,
+          "median": 2829.65425,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 375.01217,
+          "lo": 339.25667,
+          "mad": 9.86912,
+          "median": 349.12579,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 2222.02946,
+          "lo": 2222.02946,
+          "mad": 0.0,
+          "median": 2222.02946,
+          "n": 1
+        }
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 640,
+        "total_ms": 14171.399915000002
+      },
+      "thinking_requests": 5,
+      "visible": 1,
+      "wait_after_first_ms": {
+        "hi": 1876.22312,
+        "lo": 1876.22312,
+        "mad": 0.0,
+        "median": 1876.22312,
+        "n": 1
+      }
+    }
+  },
+  "mxq-chunks-hc3-high-q53-room-a": {
+    "all": {
+      "answer_reencoded": 7501,
+      "answer_tps_wall": 9.65258,
+      "cache_hits": 0,
+      "cache_reported": 52,
+      "content": 11,
+      "correct": 5,
+      "finish": {
+        "length": 24,
+        "stop": 28
+      },
+      "n": 52,
+      "reasoning_estimate": 28340,
+      "reasoning_reported": 52,
+      "scored": 36,
+      "scored_visible": 21,
+      "stats": {
+        "answer_chars": {
+          "hi": 3377,
+          "lo": 0,
+          "mad": 8.0,
+          "median": 8.0,
+          "n": 52
+        },
+        "decode": {
+          "hi": 52.8,
+          "lo": 47.29,
+          "mad": 0.155,
+          "median": 51.3,
+          "n": 52
+        },
+        "e2e": {
+          "hi": 50.51484,
+          "lo": 19.47783,
+          "mad": 1.12119,
+          "median": 48.84466,
+          "n": 52
+        },
+        "prefill": {
+          "hi": 326.63,
+          "lo": 145.1,
+          "mad": 6.065,
+          "median": 172.095,
+          "n": 52
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 40,
+          "mad": 16.5,
+          "median": 103.5,
+          "n": 52
+        },
+        "reason_chars": {
+          "hi": 4506,
+          "lo": 40,
+          "mad": 584.0,
+          "median": 1150.0,
+          "n": 52
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 23,
+          "mad": 150.5,
+          "median": 873.5,
+          "n": 52
+        },
+        "total_ms": {
+          "hi": 30680.51629,
+          "lo": 1180.82983,
+          "mad": 7466.50633,
+          "median": 19859.82254,
+          "n": 52
+        },
+        "ttft": {
+          "hi": 9481.87354,
+          "lo": 276.71667,
+          "mad": 75.15088,
+          "median": 602.43315,
+          "n": 52
+        },
+        "visible_ms": {
+          "hi": 19325.03337,
+          "lo": 1135.06013,
+          "mad": 3415.99985,
+          "median": 6190.20292,
+          "n": 34
+        }
+      },
+      "stopped_visible": 28,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 35884,
+        "total_ms": 777098.229875
+      },
+      "thinking_requests": 52,
+      "visible": 34,
+      "wait_after_first_ms": {
+        "hi": 18788.78829,
+        "lo": 466.34963,
+        "mad": 2372.27633,
+        "median": 4222.86217,
+        "n": 34
+      }
+    },
+    "long": {
+      "answer_reencoded": 2340,
+      "answer_tps_wall": 16.07838,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 4,
+        "stop": 1
+      },
+      "n": 5,
+      "reasoning_estimate": 2550,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 3377,
+          "lo": 0,
+          "mad": 1384,
+          "median": 1993,
+          "n": 5
+        },
+        "decode": {
+          "hi": 49.01,
+          "lo": 47.29,
+          "mad": 0.43,
+          "median": 48.33,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 34.6167,
+          "lo": 31.05646,
+          "mad": 0.22001,
+          "median": 34.3967,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 326.63,
+          "lo": 302.73,
+          "mad": 3.47,
+          "median": 316.39,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 2772,
+          "mad": 0,
+          "median": 2773,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 2368,
+          "lo": 697,
+          "mad": 132,
+          "median": 829,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 802,
+          "mad": 0,
+          "median": 1024,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 30680.51629,
+          "lo": 25823.93642,
+          "mad": 100.09621,
+          "median": 29681.19321,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 9481.87354,
+          "lo": 8494.17354,
+          "mad": 98.69779,
+          "median": 8767.70646,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 12648.00604,
+          "lo": 11748.89238,
+          "mad": 314.21946,
+          "median": 12333.78658,
+          "n": 3
+        }
+      },
+      "stopped_visible": 1,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 4898,
+        "total_ms": 145537.044375
+      },
+      "thinking_requests": 5,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 3839.61304,
+        "lo": 3061.60767,
+        "mad": 58.01125,
+        "median": 3781.60179,
+        "n": 3
+      }
+    },
+    "new": {
+      "answer_reencoded": 7060,
+      "answer_tps_wall": 9.28546,
+      "cache_hits": 0,
+      "cache_reported": 49,
+      "content": 11,
+      "correct": 5,
+      "finish": {
+        "length": 24,
+        "stop": 25
+      },
+      "n": 49,
+      "reasoning_estimate": 27944,
+      "reasoning_reported": 49,
+      "scored": 36,
+      "scored_visible": 21,
+      "stats": {
+        "answer_chars": {
+          "hi": 3377,
+          "lo": 0,
+          "mad": 7,
+          "median": 7,
+          "n": 49
+        },
+        "decode": {
+          "hi": 51.79,
+          "lo": 47.29,
+          "mad": 0.15,
+          "median": 51.28,
+          "n": 49
+        },
+        "e2e": {
+          "hi": 50.51484,
+          "lo": 19.47783,
+          "mad": 1.1325,
+          "median": 48.65157,
+          "n": 49
+        },
+        "prefill": {
+          "hi": 326.63,
+          "lo": 156.4,
+          "mad": 5.62,
+          "median": 172.28,
+          "n": 49
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 56,
+          "mad": 17,
+          "median": 107,
+          "n": 49
+        },
+        "reason_chars": {
+          "hi": 4506,
+          "lo": 40,
+          "mad": 633,
+          "median": 1330,
+          "n": 49
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 23,
+          "mad": 33,
+          "median": 991,
+          "n": 49
+        },
+        "total_ms": {
+          "hi": 30680.51629,
+          "lo": 1180.82983,
+          "mad": 5552.66487,
+          "median": 20271.27154,
+          "n": 49
+        },
+        "ttft": {
+          "hi": 9481.87354,
+          "lo": 346.6475,
+          "mad": 75.22775,
+          "median": 618.59221,
+          "n": 49
+        },
+        "visible_ms": {
+          "hi": 19325.03337,
+          "lo": 1135.06013,
+          "mad": 3245.76821,
+          "median": 7170.30275,
+          "n": 31
+        }
+      },
+      "stopped_visible": 25,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 35044,
+        "total_ms": 760328.398292
+      },
+      "thinking_requests": 49,
+      "visible": 31,
+      "wait_after_first_ms": {
+        "hi": 18788.78829,
+        "lo": 466.34963,
+        "mad": 2698.38879,
+        "median": 4830.78888,
+        "n": 31
+      }
+    },
+    "open": {
+      "answer_reencoded": 186,
+      "answer_tps_wall": 4.99068,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "length": 1,
+        "stop": 2
+      },
+      "n": 3,
+      "reasoning_estimate": 1631,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 480,
+          "lo": 0,
+          "mad": 236,
+          "median": 236,
+          "n": 3
+        },
+        "decode": {
+          "hi": 51.41,
+          "lo": 51.19,
+          "mad": 0.01,
+          "median": 51.4,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 49.81823,
+          "lo": 45.48052,
+          "mad": 1.16666,
+          "median": 48.65157,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 165.89,
+          "lo": 161.81,
+          "mad": 0.79,
+          "median": 162.6,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 109,
+          "lo": 88,
+          "mad": 7,
+          "median": 102,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 4170,
+          "lo": 773,
+          "mad": 1038,
+          "median": 1811,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 261,
+          "mad": 273,
+          "median": 534,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 20554.72437,
+          "lo": 5738.72083,
+          "mad": 5237.28633,
+          "median": 10976.00717,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 660.99125,
+          "lo": 544.27742,
+          "mad": 27.34604,
+          "median": 633.64521,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 8795.59604,
+          "lo": 4421.12317,
+          "mad": 2187.23644,
+          "median": 6608.3596,
+          "n": 2
+        }
+      },
+      "stopped_visible": 2,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 1819,
+        "total_ms": 37269.452375
+      },
+      "thinking_requests": 3,
+      "visible": 2,
+      "wait_after_first_ms": {
+        "hi": 8251.31862,
+        "lo": 3760.13192,
+        "mad": 2245.59335,
+        "median": 6005.72527,
+        "n": 2
+      }
+    },
+    "quality": {
+      "answer_reencoded": 583,
+      "answer_tps_wall": 1.53093,
+      "cache_hits": 0,
+      "cache_reported": 24,
+      "content": 3,
+      "correct": 1,
+      "finish": {
+        "length": 14,
+        "stop": 10
+      },
+      "n": 24,
+      "reasoning_estimate": 18234,
+      "reasoning_reported": 24,
+      "scored": 24,
+      "scored_visible": 11,
+      "stats": {
+        "answer_chars": {
+          "hi": 538,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 24
+        },
+        "decode": {
+          "hi": 51.79,
+          "lo": 50.83,
+          "mad": 0.11,
+          "median": 51.33,
+          "n": 24
+        },
+        "e2e": {
+          "hi": 50.26624,
+          "lo": 46.31613,
+          "mad": 0.58971,
+          "median": 49.5775,
+          "n": 24
+        },
+        "prefill": {
+          "hi": 279.65,
+          "lo": 160.45,
+          "mad": 4.09,
+          "median": 172.25,
+          "n": 24
+        },
+        "prompt_tokens": {
+          "hi": 156,
+          "lo": 80,
+          "mad": 10.5,
+          "median": 100.5,
+          "n": 24
+        },
+        "reason_chars": {
+          "hi": 3667,
+          "lo": 745,
+          "mad": 742.0,
+          "median": 1734.0,
+          "n": 24
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 256,
+          "mad": 0.0,
+          "median": 1024.0,
+          "n": 24
+        },
+        "total_ms": {
+          "hi": 20684.66833,
+          "lo": 5527.23267,
+          "mad": 242.78873,
+          "median": 20411.74394,
+          "n": 24
+        },
+        "ttft": {
+          "hi": 708.62396,
+          "lo": 489.29371,
+          "mad": 41.30773,
+          "median": 556.3706,
+          "n": 24
+        },
+        "visible_ms": {
+          "hi": 19325.03337,
+          "lo": 5380.30004,
+          "mad": 1970.30708,
+          "median": 9587.93696,
+          "n": 11
+        }
+      },
+      "stopped_visible": 10,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 18830,
+        "total_ms": 380815.392708
+      },
+      "thinking_requests": 24,
+      "visible": 11,
+      "wait_after_first_ms": {
+        "hi": 18788.78829,
+        "lo": 4830.78888,
+        "mad": 1814.61225,
+        "median": 8910.24163,
+        "n": 11
+      }
+    },
+    "repeat": {
+      "answer_reencoded": 441,
+      "answer_tps_wall": 26.29722,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "stop": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 396,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 819,
+          "lo": 819,
+          "mad": 0,
+          "median": 819,
+          "n": 3
+        },
+        "decode": {
+          "hi": 52.8,
+          "lo": 52.57,
+          "mad": 0.04,
+          "median": 52.76,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 50.15655,
+          "lo": 49.96786,
+          "mad": 0.01065,
+          "median": 50.14589,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 146.06,
+          "lo": 145.1,
+          "mad": 0.27,
+          "median": 145.79,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 40,
+          "lo": 40,
+          "mad": 0,
+          "median": 40,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 642,
+          "lo": 642,
+          "mad": 0,
+          "median": 642,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 280,
+          "lo": 280,
+          "mad": 0,
+          "median": 280,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 5603.60254,
+          "lo": 5582.5215,
+          "mad": 1.18604,
+          "median": 5583.70754,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 279.34546,
+          "lo": 276.71667,
+          "mad": 0.58742,
+          "median": 277.30408,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 2775.58367,
+          "lo": 2773.40733,
+          "mad": 0.58488,
+          "median": 2774.99879,
+          "n": 3
+        }
+      },
+      "stopped_visible": 3,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 840,
+        "total_ms": 16769.831583
+      },
+      "thinking_requests": 3,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 2497.69471,
+        "lo": 2496.23821,
+        "mad": 0.45246,
+        "median": 2496.69067,
+        "n": 3
+      }
+    },
+    "routine": {
+      "answer_reencoded": 155,
+      "answer_tps_wall": 1.53786,
+      "cache_hits": 0,
+      "cache_reported": 12,
+      "content": 8,
+      "correct": 4,
+      "finish": {
+        "length": 2,
+        "stop": 10
+      },
+      "n": 12,
+      "reasoning_estimate": 4587,
+      "reasoning_reported": 12,
+      "scored": 12,
+      "scored_visible": 10,
+      "stats": {
+        "answer_chars": {
+          "hi": 185,
+          "lo": 0,
+          "mad": 4.0,
+          "median": 4.0,
+          "n": 12
+        },
+        "decode": {
+          "hi": 51.74,
+          "lo": 49.22,
+          "mad": 0.15,
+          "median": 51.26,
+          "n": 12
+        },
+        "e2e": {
+          "hi": 49.65953,
+          "lo": 19.47783,
+          "mad": 7.25321,
+          "median": 41.68631,
+          "n": 12
+        },
+        "prefill": {
+          "hi": 179.86,
+          "lo": 162.71,
+          "mad": 2.87,
+          "median": 175.285,
+          "n": 12
+        },
+        "prompt_tokens": {
+          "hi": 127,
+          "lo": 85,
+          "mad": 6.0,
+          "median": 117.5,
+          "n": 12
+        },
+        "reason_chars": {
+          "hi": 4506,
+          "lo": 40,
+          "mad": 461.5,
+          "median": 529.5,
+          "n": 12
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 23,
+          "mad": 111.5,
+          "median": 140.0,
+          "n": 12
+        },
+        "total_ms": {
+          "hi": 20636.88958,
+          "lo": 1180.82983,
+          "mad": 2176.52175,
+          "median": 3401.73335,
+          "n": 12
+        },
+        "ttft": {
+          "hi": 713.91175,
+          "lo": 523.51267,
+          "mad": 32.72335,
+          "median": 677.26792,
+          "n": 12
+        },
+        "visible_ms": {
+          "hi": 18724.94317,
+          "lo": 1135.06013,
+          "mad": 1377.10242,
+          "median": 2710.37398,
+          "n": 10
+        }
+      },
+      "stopped_visible": 10,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 4752,
+        "total_ms": 100789.082666
+      },
+      "thinking_requests": 12,
+      "visible": 10,
+      "wait_after_first_ms": {
+        "hi": 18201.4305,
+        "lo": 466.34963,
+        "mad": 1438.76802,
+        "median": 2111.76885,
+        "n": 10
+      }
+    },
+    "short": {
+      "answer_reencoded": 3796,
+      "answer_tps_wall": 39.57571,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 3,
+        "stop": 2
+      },
+      "n": 5,
+      "reasoning_estimate": 942,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 3127,
+          "lo": 1491,
+          "mad": 91,
+          "median": 3036,
+          "n": 5
+        },
+        "decode": {
+          "hi": 51.39,
+          "lo": 49.46,
+          "mad": 0.74,
+          "median": 50.65,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 50.51484,
+          "lo": 48.60014,
+          "mad": 0.73648,
+          "median": 49.65165,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 165.89,
+          "lo": 156.4,
+          "mad": 1.13,
+          "median": 158.6,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 57,
+          "lo": 56,
+          "mad": 0,
+          "median": 57,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 1167,
+          "lo": 452,
+          "mad": 264,
+          "median": 716,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 682,
+          "mad": 0,
+          "median": 1024,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 21069.89917,
+          "lo": 13735.69783,
+          "mad": 309.72025,
+          "median": 20271.27154,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 366.05638,
+          "lo": 346.6475,
+          "mad": 1.58229,
+          "median": 362.707,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 6036.741,
+          "lo": 2214.49371,
+          "mad": 898.60663,
+          "median": 4070.21167,
+          "n": 5
+        }
+      },
+      "stopped_visible": 2,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 4745,
+        "total_ms": 95917.426168
+      },
+      "thinking_requests": 5,
+      "visible": 5,
+      "wait_after_first_ms": {
+        "hi": 5672.45171,
+        "lo": 1867.84621,
+        "mad": 901.956,
+        "median": 3704.15529,
+        "n": 5
+      }
+    }
+  },
+  "mxq-chunks-hc3-high-q53-room-b": {
+    "all": {
+      "answer_reencoded": 7501,
+      "answer_tps_wall": 9.70583,
+      "cache_hits": 0,
+      "cache_reported": 52,
+      "content": 11,
+      "correct": 5,
+      "finish": {
+        "length": 24,
+        "stop": 28
+      },
+      "n": 52,
+      "reasoning_estimate": 28340,
+      "reasoning_reported": 52,
+      "scored": 36,
+      "scored_visible": 21,
+      "stats": {
+        "answer_chars": {
+          "hi": 3377,
+          "lo": 0,
+          "mad": 8.0,
+          "median": 8.0,
+          "n": 52
+        },
+        "decode": {
+          "hi": 52.84,
+          "lo": 47.57,
+          "mad": 0.21,
+          "median": 51.59,
+          "n": 52
+        },
+        "e2e": {
+          "hi": 50.50422,
+          "lo": 19.6565,
+          "mad": 1.05613,
+          "median": 49.13206,
+          "n": 52
+        },
+        "prefill": {
+          "hi": 326.62,
+          "lo": 130.96,
+          "mad": 5.34,
+          "median": 171.45,
+          "n": 52
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 40,
+          "mad": 16.5,
+          "median": 103.5,
+          "n": 52
+        },
+        "reason_chars": {
+          "hi": 4506,
+          "lo": 40,
+          "mad": 584.0,
+          "median": 1150.0,
+          "n": 52
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 23,
+          "mad": 150.5,
+          "median": 873.5,
+          "n": 52
+        },
+        "total_ms": {
+          "hi": 30479.27675,
+          "lo": 1170.09654,
+          "mad": 7366.55781,
+          "median": 19588.51169,
+          "n": 52
+        },
+        "ttft": {
+          "hi": 9297.02067,
+          "lo": 276.38983,
+          "mad": 79.6956,
+          "median": 596.62521,
+          "n": 52
+        },
+        "visible_ms": {
+          "hi": 19257.11746,
+          "lo": 1109.56596,
+          "mad": 3395.10937,
+          "median": 6177.56265,
+          "n": 34
+        }
+      },
+      "stopped_visible": 28,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 35884,
+        "total_ms": 772834.382835
+      },
+      "thinking_requests": 52,
+      "visible": 34,
+      "wait_after_first_ms": {
+        "hi": 18717.59479,
+        "lo": 464.61412,
+        "mad": 2342.83242,
+        "median": 4223.33065,
+        "n": 34
+      }
+    },
+    "long": {
+      "answer_reencoded": 2340,
+      "answer_tps_wall": 16.12669,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 4,
+        "stop": 1
+      },
+      "n": 5,
+      "reasoning_estimate": 2550,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 3377,
+          "lo": 0,
+          "mad": 1384,
+          "median": 1993,
+          "n": 5
+        },
+        "decode": {
+          "hi": 48.93,
+          "lo": 47.57,
+          "mad": 0.27,
+          "median": 48.61,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 34.63994,
+          "lo": 31.14024,
+          "mad": 0.14858,
+          "median": 34.49136,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 326.62,
+          "lo": 308.53,
+          "mad": 5.69,
+          "median": 317.66,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 2772,
+          "mad": 0,
+          "median": 2773,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 2368,
+          "lo": 697,
+          "mad": 132,
+          "median": 829,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 802,
+          "mad": 0,
+          "median": 1024,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 30479.27675,
+          "lo": 25754.45708,
+          "mad": 71.13046,
+          "median": 29617.46117,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 9297.02067,
+          "lo": 8494.87413,
+          "mad": 153.58408,
+          "median": 8739.87867,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 12643.66571,
+          "lo": 11684.41575,
+          "mad": 313.62367,
+          "median": 12330.04204,
+          "n": 3
+        }
+      },
+      "stopped_visible": 1,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 4898,
+        "total_ms": 145101.03824999998
+      },
+      "thinking_requests": 5,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 3835.16792,
+        "lo": 2997.00196,
+        "mad": 84.96496,
+        "median": 3750.20296,
+        "n": 3
+      }
+    },
+    "new": {
+      "answer_reencoded": 7060,
+      "answer_tps_wall": 9.33939,
+      "cache_hits": 0,
+      "cache_reported": 49,
+      "content": 11,
+      "correct": 5,
+      "finish": {
+        "length": 24,
+        "stop": 25
+      },
+      "n": 49,
+      "reasoning_estimate": 27944,
+      "reasoning_reported": 49,
+      "scored": 36,
+      "scored_visible": 21,
+      "stats": {
+        "answer_chars": {
+          "hi": 3377,
+          "lo": 0,
+          "mad": 7,
+          "median": 7,
+          "n": 49
+        },
+        "decode": {
+          "hi": 52.07,
+          "lo": 47.57,
+          "mad": 0.2,
+          "median": 51.58,
+          "n": 49
+        },
+        "e2e": {
+          "hi": 50.50422,
+          "lo": 19.6565,
+          "mad": 1.07692,
+          "median": 49.11635,
+          "n": 49
+        },
+        "prefill": {
+          "hi": 326.62,
+          "lo": 141.51,
+          "mad": 5.03,
+          "median": 172.17,
+          "n": 49
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 56,
+          "mad": 17,
+          "median": 107,
+          "n": 49
+        },
+        "reason_chars": {
+          "hi": 4506,
+          "lo": 40,
+          "mad": 633,
+          "median": 1330,
+          "n": 49
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 23,
+          "mad": 33,
+          "median": 991,
+          "n": 49
+        },
+        "total_ms": {
+          "hi": 30479.27675,
+          "lo": 1170.09654,
+          "mad": 5623.79179,
+          "median": 20275.53204,
+          "n": 49
+        },
+        "ttft": {
+          "hi": 9297.02067,
+          "lo": 346.59858,
+          "mad": 74.92075,
+          "median": 607.53587,
+          "n": 49
+        },
+        "visible_ms": {
+          "hi": 19257.11746,
+          "lo": 1109.56596,
+          "mad": 3177.07658,
+          "median": 7131.4645,
+          "n": 31
+        }
+      },
+      "stopped_visible": 25,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 35044,
+        "total_ms": 755938.359126
+      },
+      "thinking_requests": 49,
+      "visible": 31,
+      "wait_after_first_ms": {
+        "hi": 18717.59479,
+        "lo": 464.61412,
+        "mad": 2697.90229,
+        "median": 4819.60229,
+        "n": 31
+      }
+    },
+    "open": {
+      "answer_reencoded": 186,
+      "answer_tps_wall": 5.03273,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "length": 1,
+        "stop": 2
+      },
+      "n": 3,
+      "reasoning_estimate": 1631,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 480,
+          "lo": 0,
+          "mad": 236,
+          "median": 236,
+          "n": 3
+        },
+        "decode": {
+          "hi": 51.75,
+          "lo": 51.65,
+          "mad": 0.02,
+          "median": 51.73,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 50.17779,
+          "lo": 45.90665,
+          "mad": 1.03003,
+          "median": 49.14776,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 170.85,
+          "lo": 167.48,
+          "mad": 1.19,
+          "median": 168.67,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 109,
+          "lo": 88,
+          "mad": 7,
+          "median": 102,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 4170,
+          "lo": 773,
+          "mad": 1038,
+          "median": 1811,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 261,
+          "mad": 273,
+          "median": 534,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 20407.43408,
+          "lo": 5685.45096,
+          "mad": 5179.7435,
+          "median": 10865.19446,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 641.42196,
+          "lo": 524.87875,
+          "mad": 29.27563,
+          "median": 612.14633,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 8602.18154,
+          "lo": 4377.816,
+          "mad": 2112.18277,
+          "median": 6489.99877,
+          "n": 2
+        }
+      },
+      "stopped_visible": 2,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 1819,
+        "total_ms": 36958.0795
+      },
+      "thinking_requests": 3,
+      "visible": 2,
+      "wait_after_first_ms": {
+        "hi": 8077.30279,
+        "lo": 3736.39404,
+        "mad": 2170.45438,
+        "median": 5906.84842,
+        "n": 2
+      }
+    },
+    "quality": {
+      "answer_reencoded": 583,
+      "answer_tps_wall": 1.539,
+      "cache_hits": 0,
+      "cache_reported": 24,
+      "content": 3,
+      "correct": 1,
+      "finish": {
+        "length": 14,
+        "stop": 10
+      },
+      "n": 24,
+      "reasoning_estimate": 18234,
+      "reasoning_reported": 24,
+      "scored": 24,
+      "scored_visible": 11,
+      "stats": {
+        "answer_chars": {
+          "hi": 538,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 24
+        },
+        "decode": {
+          "hi": 52.07,
+          "lo": 50.95,
+          "mad": 0.12,
+          "median": 51.595,
+          "n": 24
+        },
+        "e2e": {
+          "hi": 50.44084,
+          "lo": 46.60997,
+          "mad": 0.53863,
+          "median": 49.83284,
+          "n": 24
+        },
+        "prefill": {
+          "hi": 277.1,
+          "lo": 162.22,
+          "mad": 4.035,
+          "median": 171.45,
+          "n": 24
+        },
+        "prompt_tokens": {
+          "hi": 156,
+          "lo": 80,
+          "mad": 10.5,
+          "median": 100.5,
+          "n": 24
+        },
+        "reason_chars": {
+          "hi": 3667,
+          "lo": 745,
+          "mad": 742.0,
+          "median": 1734.0,
+          "n": 24
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 256,
+          "mad": 0.0,
+          "median": 1024.0,
+          "n": 24
+        },
+        "total_ms": {
+          "hi": 20643.73529,
+          "lo": 5492.38725,
+          "mad": 219.84146,
+          "median": 20328.99017,
+          "n": 24
+        },
+        "ttft": {
+          "hi": 711.7025,
+          "lo": 489.09938,
+          "mad": 40.63771,
+          "median": 562.66569,
+          "n": 24
+        },
+        "visible_ms": {
+          "hi": 19257.11746,
+          "lo": 5363.15212,
+          "mad": 1990.08746,
+          "median": 9561.36292,
+          "n": 11
+        }
+      },
+      "stopped_visible": 10,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 18830,
+        "total_ms": 378818.37646
+      },
+      "thinking_requests": 24,
+      "visible": 11,
+      "wait_after_first_ms": {
+        "hi": 18717.59479,
+        "lo": 4819.60229,
+        "mad": 1826.39437,
+        "median": 8878.90629,
+        "n": 11
+      }
+    },
+    "repeat": {
+      "answer_reencoded": 441,
+      "answer_tps_wall": 26.10082,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "stop": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 396,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 819,
+          "lo": 819,
+          "mad": 0,
+          "median": 819,
+          "n": 3
+        },
+        "decode": {
+          "hi": 52.84,
+          "lo": 51.77,
+          "mad": 0.26,
+          "median": 52.58,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 50.20166,
+          "lo": 48.97665,
+          "mad": 0.21512,
+          "median": 49.98654,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 146.22,
+          "lo": 130.96,
+          "mad": 0.78,
+          "median": 145.44,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 40,
+          "lo": 40,
+          "mad": 0,
+          "median": 40,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 642,
+          "lo": 642,
+          "mad": 0,
+          "median": 642,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 280,
+          "lo": 280,
+          "mad": 0,
+          "median": 280,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 5717.01025,
+          "lo": 5577.50512,
+          "mad": 24.00321,
+          "median": 5601.50833,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 309.21092,
+          "lo": 276.38983,
+          "mad": 1.93383,
+          "median": 278.32367,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 3020.24358,
+          "lo": 2772.15325,
+          "mad": 5.78817,
+          "median": 2777.94142,
+          "n": 3
+        }
+      },
+      "stopped_visible": 3,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 840,
+        "total_ms": 16896.023709
+      },
+      "thinking_requests": 3,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 2711.03267,
+        "lo": 2493.82958,
+        "mad": 7.722,
+        "median": 2501.55158,
+        "n": 3
+      }
+    },
+    "routine": {
+      "answer_reencoded": 155,
+      "answer_tps_wall": 1.55578,
+      "cache_hits": 0,
+      "cache_reported": 12,
+      "content": 8,
+      "correct": 4,
+      "finish": {
+        "length": 2,
+        "stop": 10
+      },
+      "n": 12,
+      "reasoning_estimate": 4587,
+      "reasoning_reported": 12,
+      "scored": 12,
+      "scored_visible": 10,
+      "stats": {
+        "answer_chars": {
+          "hi": 185,
+          "lo": 0,
+          "mad": 4.0,
+          "median": 4.0,
+          "n": 12
+        },
+        "decode": {
+          "hi": 52.01,
+          "lo": 49.42,
+          "mad": 0.235,
+          "median": 51.59,
+          "n": 12
+        },
+        "e2e": {
+          "hi": 50.13902,
+          "lo": 19.6565,
+          "mad": 7.68846,
+          "median": 42.06694,
+          "n": 12
+        },
+        "prefill": {
+          "hi": 181.9,
+          "lo": 167.75,
+          "mad": 3.04,
+          "median": 175.175,
+          "n": 12
+        },
+        "prompt_tokens": {
+          "hi": 127,
+          "lo": 85,
+          "mad": 6.0,
+          "median": 117.5,
+          "n": 12
+        },
+        "reason_chars": {
+          "hi": 4506,
+          "lo": 40,
+          "mad": 461.5,
+          "median": 529.5,
+          "n": 12
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 23,
+          "mad": 111.5,
+          "median": 140.0,
+          "n": 12
+        },
+        "total_ms": {
+          "hi": 20466.31592,
+          "lo": 1170.09654,
+          "mad": 2167.7285,
+          "median": 3384.06444,
+          "n": 12
+        },
+        "ttft": {
+          "hi": 711.95246,
+          "lo": 509.97867,
+          "mad": 29.78996,
+          "median": 672.54052,
+          "n": 12
+        },
+        "visible_ms": {
+          "hi": 18208.56767,
+          "lo": 1109.56596,
+          "mad": 1358.20198,
+          "median": 2685.08283,
+          "n": 10
+        }
+      },
+      "stopped_visible": 10,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 4752,
+        "total_ms": 99628.697125
+      },
+      "thinking_requests": 12,
+      "visible": 10,
+      "wait_after_first_ms": {
+        "hi": 17692.37642,
+        "lo": 464.61412,
+        "mad": 1436.62158,
+        "median": 2097.46094,
+        "n": 10
+      }
+    },
+    "short": {
+      "answer_reencoded": 3796,
+      "answer_tps_wall": 39.77694,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 3,
+        "stop": 2
+      },
+      "n": 5,
+      "reasoning_estimate": 942,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 3127,
+          "lo": 1491,
+          "mad": 91,
+          "median": 3036,
+          "n": 5
+        },
+        "decode": {
+          "hi": 51.38,
+          "lo": 49.91,
+          "mad": 0.5,
+          "median": 50.88,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 50.50422,
+          "lo": 48.90921,
+          "mad": 0.47278,
+          "median": 49.86325,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 165.87,
+          "lo": 141.51,
+          "mad": 0.46,
+          "median": 158.66,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 57,
+          "lo": 56,
+          "mad": 0,
+          "median": 57,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 1167,
+          "lo": 452,
+          "mad": 264,
+          "median": 716,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 682,
+          "mad": 0,
+          "median": 1024,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 20732.74492,
+          "lo": 13677.40746,
+          "mad": 208.91896,
+          "median": 20275.53204,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 406.54237,
+          "lo": 346.59858,
+          "mad": 5.96846,
+          "median": 362.8915,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 6016.91246,
+          "lo": 2232.27288,
+          "mad": 895.05371,
+          "median": 4122.98204,
+          "n": 5
+        }
+      },
+      "stopped_visible": 2,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 4745,
+        "total_ms": 95432.167791
+      },
+      "thinking_requests": 5,
+      "visible": 5,
+      "wait_after_first_ms": {
+        "hi": 5652.90871,
+        "lo": 1885.67429,
+        "mad": 851.40283,
+        "median": 3760.09054,
+        "n": 5
+      }
+    }
+  },
+  "mxq-chunks-hc3-high-q53-wide-a": {
+    "all": {
+      "answer_reencoded": 14707,
+      "answer_tps_wall": 9.99555,
+      "cache_hits": 0,
+      "cache_reported": 52,
+      "content": 14,
+      "correct": 5,
+      "finish": {
+        "length": 20,
+        "stop": 32
+      },
+      "n": 52,
+      "reasoning_estimate": 56006,
+      "reasoning_reported": 52,
+      "scored": 36,
+      "scored_visible": 24,
+      "stats": {
+        "answer_chars": {
+          "hi": 9593,
+          "lo": 0,
+          "mad": 26.5,
+          "median": 26.5,
+          "n": 52
+        },
+        "decode": {
+          "hi": 53.08,
+          "lo": 46.0,
+          "mad": 0.44,
+          "median": 50.965,
+          "n": 52
+        },
+        "e2e": {
+          "hi": 50.6183,
+          "lo": 18.76766,
+          "mad": 1.10625,
+          "median": 49.13999,
+          "n": 52
+        },
+        "prefill": {
+          "hi": 322.9,
+          "lo": 140.27,
+          "mad": 7.805,
+          "median": 165.635,
+          "n": 52
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 40,
+          "mad": 16.5,
+          "median": 103.5,
+          "n": 52
+        },
+        "reason_chars": {
+          "hi": 13873,
+          "lo": 40,
+          "mad": 679.5,
+          "median": 1150.0,
+          "n": 52
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 3072,
+          "lo": 23,
+          "mad": 603.0,
+          "median": 873.5,
+          "n": 52
+        },
+        "total_ms": {
+          "hi": 61943.31308,
+          "lo": 1225.51229,
+          "mad": 14152.59983,
+          "median": 19655.86931,
+          "n": 52
+        },
+        "ttft": {
+          "hi": 9286.54308,
+          "lo": 276.56,
+          "mad": 96.67698,
+          "median": 642.62194,
+          "n": 52
+        },
+        "visible_ms": {
+          "hi": 32259.60979,
+          "lo": 1167.70192,
+          "mad": 4250.17425,
+          "median": 7185.99717,
+          "n": 37
+        }
+      },
+      "stopped_visible": 32,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 70761,
+        "total_ms": 1471354.217707
+      },
+      "thinking_requests": 52,
+      "visible": 37,
+      "wait_after_first_ms": {
+        "hi": 31615.68658,
+        "lo": 468.9205,
+        "mad": 2675.32621,
+        "median": 4815.57013,
+        "n": 37
+      }
+    },
+    "long": {
+      "answer_reencoded": 2692,
+      "answer_tps_wall": 16.81091,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 4,
+        "stop": 1
+      },
+      "n": 5,
+      "reasoning_estimate": 2901,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 3997,
+          "lo": 0,
+          "mad": 1993,
+          "median": 1993,
+          "n": 5
+        },
+        "decode": {
+          "hi": 49.54,
+          "lo": 46.0,
+          "mad": 0.68,
+          "median": 48.85,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 36.385,
+          "lo": 31.31303,
+          "mad": 0.91856,
+          "median": 35.44341,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 322.9,
+          "lo": 309.01,
+          "mad": 6.49,
+          "median": 316.04,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 2772,
+          "mad": 0,
+          "median": 2773,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 2612,
+          "lo": 697,
+          "mad": 132,
+          "median": 829,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1200,
+          "lo": 802,
+          "mad": 0,
+          "median": 1200,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 34682.85188,
+          "lo": 25612.341,
+          "mad": 855.27496,
+          "median": 33001.51154,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 9286.54308,
+          "lo": 8594.29708,
+          "mad": 184.5245,
+          "median": 8778.82158,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 12727.77729,
+          "lo": 11691.08171,
+          "mad": 209.94238,
+          "median": 12517.83492,
+          "n": 3
+        }
+      },
+      "stopped_visible": 1,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 5602,
+        "total_ms": 160134.117417
+      },
+      "thinking_requests": 5,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 3923.53783,
+        "lo": 2978.86925,
+        "mad": 159.85775,
+        "median": 3763.68008,
+        "n": 3
+      }
+    },
+    "new": {
+      "answer_reencoded": 14266,
+      "answer_tps_wall": 9.80742,
+      "cache_hits": 0,
+      "cache_reported": 49,
+      "content": 14,
+      "correct": 5,
+      "finish": {
+        "length": 20,
+        "stop": 29
+      },
+      "n": 49,
+      "reasoning_estimate": 55610,
+      "reasoning_reported": 49,
+      "scored": 36,
+      "scored_visible": 24,
+      "stats": {
+        "answer_chars": {
+          "hi": 9593,
+          "lo": 0,
+          "mad": 8,
+          "median": 8,
+          "n": 49
+        },
+        "decode": {
+          "hi": 51.94,
+          "lo": 46.0,
+          "mad": 0.42,
+          "median": 50.84,
+          "n": 49
+        },
+        "e2e": {
+          "hi": 50.6183,
+          "lo": 18.76766,
+          "mad": 1.26302,
+          "median": 48.97707,
+          "n": 49
+        },
+        "prefill": {
+          "hi": 322.9,
+          "lo": 140.27,
+          "mad": 7.57,
+          "median": 166.47,
+          "n": 49
+        },
+        "prompt_tokens": {
+          "hi": 2867,
+          "lo": 56,
+          "mad": 17,
+          "median": 107,
+          "n": 49
+        },
+        "reason_chars": {
+          "hi": 13873,
+          "lo": 40,
+          "mad": 906,
+          "median": 1330,
+          "n": 49
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 3072,
+          "lo": 23,
+          "mad": 735,
+          "median": 991,
+          "n": 49
+        },
+        "total_ms": {
+          "hi": 61943.31308,
+          "lo": 1225.51229,
+          "mad": 15983.08221,
+          "median": 21551.83054,
+          "n": 49
+        },
+        "ttft": {
+          "hi": 9286.54308,
+          "lo": 345.9475,
+          "mad": 95.50171,
+          "median": 643.92321,
+          "n": 49
+        },
+        "visible_ms": {
+          "hi": 32259.60979,
+          "lo": 1167.70192,
+          "mad": 3853.6424,
+          "median": 7548.60477,
+          "n": 34
+        }
+      },
+      "stopped_visible": 29,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 69921,
+        "total_ms": 1454613.384082
+      },
+      "thinking_requests": 49,
+      "visible": 34,
+      "wait_after_first_ms": {
+        "hi": 31615.68658,
+        "lo": 468.9205,
+        "mad": 3189.41185,
+        "median": 5692.01765,
+        "n": 34
+      }
+    },
+    "open": {
+      "answer_reencoded": 186,
+      "answer_tps_wall": 2.37191,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "length": 1,
+        "stop": 2
+      },
+      "n": 3,
+      "reasoning_estimate": 3678,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 480,
+          "lo": 0,
+          "mad": 236,
+          "median": 236,
+          "n": 3
+        },
+        "decode": {
+          "hi": 51.21,
+          "lo": 50.42,
+          "mad": 0.12,
+          "median": 51.09,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 49.87811,
+          "lo": 45.10358,
+          "mad": 1.5122,
+          "median": 48.36592,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 158.72,
+          "lo": 150.72,
+          "mad": 3.9,
+          "median": 154.62,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 109,
+          "lo": 88,
+          "mad": 7,
+          "median": 102,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 11948,
+          "lo": 773,
+          "mad": 1038,
+          "median": 1811,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 3072,
+          "lo": 261,
+          "mad": 273,
+          "median": 534,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 61590.13942,
+          "lo": 5786.67975,
+          "mad": 5254.153,
+          "median": 11040.83275,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 689.89787,
+          "lo": 587.70521,
+          "mad": 27.10533,
+          "median": 662.79254,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 8840.36004,
+          "lo": 4459.40863,
+          "mad": 2190.47571,
+          "median": 6649.88433,
+          "n": 2
+        }
+      },
+      "stopped_visible": 2,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 3867,
+        "total_ms": 78417.651916
+      },
+      "thinking_requests": 3,
+      "visible": 2,
+      "wait_after_first_ms": {
+        "hi": 8252.65483,
+        "lo": 3769.51075,
+        "mad": 2241.57204,
+        "median": 6011.08279,
+        "n": 2
+      }
+    },
+    "quality": {
+      "answer_reencoded": 1294,
+      "answer_tps_wall": 1.58807,
+      "cache_hits": 0,
+      "cache_reported": 24,
+      "content": 6,
+      "correct": 1,
+      "finish": {
+        "length": 10,
+        "stop": 14
+      },
+      "n": 24,
+      "reasoning_estimate": 39406,
+      "reasoning_reported": 24,
+      "scored": 24,
+      "scored_visible": 14,
+      "stats": {
+        "answer_chars": {
+          "hi": 1021,
+          "lo": 0,
+          "mad": 6.5,
+          "median": 6.5,
+          "n": 24
+        },
+        "decode": {
+          "hi": 51.94,
+          "lo": 50.53,
+          "mad": 0.4,
+          "median": 51.1,
+          "n": 24
+        },
+        "e2e": {
+          "hi": 50.6183,
+          "lo": 45.97083,
+          "mad": 0.5643,
+          "median": 50.0118,
+          "n": 24
+        },
+        "prefill": {
+          "hi": 259.78,
+          "lo": 152.97,
+          "mad": 6.665,
+          "median": 168.325,
+          "n": 24
+        },
+        "prompt_tokens": {
+          "hi": 156,
+          "lo": 80,
+          "mad": 10.5,
+          "median": 100.5,
+          "n": 24
+        },
+        "reason_chars": {
+          "hi": 10248,
+          "lo": 745,
+          "mad": 1808.5,
+          "median": 2740.0,
+          "n": 24
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 3072,
+          "lo": 256,
+          "mad": 873.0,
+          "median": 1153.0,
+          "n": 24
+        },
+        "total_ms": {
+          "hi": 61476.64925,
+          "lo": 5568.74833,
+          "mad": 16814.17831,
+          "median": 22848.35871,
+          "n": 24
+        },
+        "ttft": {
+          "hi": 748.39621,
+          "lo": 513.54942,
+          "mad": 53.86729,
+          "median": 596.75785,
+          "n": 24
+        },
+        "visible_ms": {
+          "hi": 32259.60979,
+          "lo": 5385.18842,
+          "mad": 2347.71519,
+          "median": 9693.73394,
+          "n": 14
+        }
+      },
+      "stopped_visible": 14,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 40715,
+        "total_ms": 814826.134499
+      },
+      "thinking_requests": 24,
+      "visible": 14,
+      "wait_after_first_ms": {
+        "hi": 31615.68658,
+        "lo": 4815.57013,
+        "mad": 2231.78446,
+        "median": 9015.55421,
+        "n": 14
+      }
+    },
+    "repeat": {
+      "answer_reencoded": 441,
+      "answer_tps_wall": 26.34277,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "stop": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 396,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 819,
+          "lo": 819,
+          "mad": 0,
+          "median": 819,
+          "n": 3
+        },
+        "decode": {
+          "hi": 53.08,
+          "lo": 52.45,
+          "mad": 0.2,
+          "median": 52.88,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 50.43603,
+          "lo": 49.84758,
+          "mad": 0.18588,
+          "median": 50.25015,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 146.22,
+          "lo": 145.18,
+          "mad": 0.08,
+          "median": 146.14,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 40,
+          "lo": 40,
+          "mad": 0,
+          "median": 40,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 642,
+          "lo": 642,
+          "mad": 0,
+          "median": 642,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 280,
+          "lo": 280,
+          "mad": 0,
+          "median": 280,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 5617.12367,
+          "lo": 5551.58683,
+          "mad": 20.53629,
+          "median": 5572.12313,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 279.14333,
+          "lo": 276.56,
+          "mad": 0.17675,
+          "median": 276.73675,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 2935.82292,
+          "lo": 2759.46858,
+          "mad": 5.88821,
+          "median": 2765.35679,
+          "n": 3
+        }
+      },
+      "stopped_visible": 3,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 840,
+        "total_ms": 16740.833625
+      },
+      "thinking_requests": 3,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 2656.67958,
+        "lo": 2482.90858,
+        "mad": 5.71146,
+        "median": 2488.62004,
+        "n": 3
+      }
+    },
+    "routine": {
+      "answer_reencoded": 155,
+      "answer_tps_wall": 0.84644,
+      "cache_hits": 0,
+      "cache_reported": 12,
+      "content": 8,
+      "correct": 4,
+      "finish": {
+        "length": 2,
+        "stop": 10
+      },
+      "n": 12,
+      "reasoning_estimate": 8683,
+      "reasoning_reported": 12,
+      "scored": 12,
+      "scored_visible": 10,
+      "stats": {
+        "answer_chars": {
+          "hi": 185,
+          "lo": 0,
+          "mad": 4.0,
+          "median": 4.0,
+          "n": 12
+        },
+        "decode": {
+          "hi": 51.69,
+          "lo": 48.95,
+          "mad": 0.385,
+          "median": 50.995,
+          "n": 12
+        },
+        "e2e": {
+          "hi": 49.78799,
+          "lo": 18.76766,
+          "mad": 8.1852,
+          "median": 41.12594,
+          "n": 12
+        },
+        "prefill": {
+          "hi": 171.59,
+          "lo": 153.46,
+          "mad": 3.07,
+          "median": 165.7,
+          "n": 12
+        },
+        "prompt_tokens": {
+          "hi": 127,
+          "lo": 85,
+          "mad": 6.0,
+          "median": 117.5,
+          "n": 12
+        },
+        "reason_chars": {
+          "hi": 13873,
+          "lo": 40,
+          "mad": 461.5,
+          "median": 529.5,
+          "n": 12
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 3072,
+          "lo": 23,
+          "mad": 111.5,
+          "median": 140.0,
+          "n": 12
+        },
+        "total_ms": {
+          "hi": 61845.60604,
+          "lo": 1225.51229,
+          "mad": 2205.07148,
+          "median": 3469.22138,
+          "n": 12
+        },
+        "ttft": {
+          "hi": 761.991,
+          "lo": 541.81475,
+          "mad": 37.37298,
+          "median": 714.37883,
+          "n": 12
+        },
+        "visible_ms": {
+          "hi": 18317.77925,
+          "lo": 1167.70192,
+          "mad": 1379.531,
+          "median": 2742.91044,
+          "n": 10
+        }
+      },
+      "stopped_visible": 10,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 8848,
+        "total_ms": 183120.613292
+      },
+      "thinking_requests": 12,
+      "visible": 10,
+      "wait_after_first_ms": {
+        "hi": 17769.35775,
+        "lo": 468.9205,
+        "mad": 1441.49673,
+        "median": 2115.68354,
+        "n": 10
+      }
+    },
+    "short": {
+      "answer_reencoded": 9939,
+      "answer_tps_wall": 45.56773,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 3,
+        "stop": 2
+      },
+      "n": 5,
+      "reasoning_estimate": 942,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 9593,
+          "lo": 1491,
+          "mad": 3108,
+          "median": 6144,
+          "n": 5
+        },
+        "decode": {
+          "hi": 50.83,
+          "lo": 49.87,
+          "mad": 0.4,
+          "median": 50.4,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 50.52864,
+          "lo": 48.97707,
+          "mad": 0.49661,
+          "median": 49.59373,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 166.21,
+          "lo": 140.27,
+          "mad": 3.5,
+          "median": 154.17,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 57,
+          "lo": 56,
+          "mad": 0,
+          "median": 57,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 1167,
+          "lo": 452,
+          "mad": 264,
+          "median": 716,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 3072,
+          "lo": 682,
+          "mad": 0,
+          "median": 3072,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 61943.31308,
+          "lo": 13811.19696,
+          "mad": 1146.10442,
+          "median": 60797.20867,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 412.98325,
+          "lo": 345.9475,
+          "mad": 11.28025,
+          "median": 373.47638,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 5960.6255,
+          "lo": 2220.0965,
+          "mad": 1055.68867,
+          "median": 4049.74333,
+          "n": 5
+        }
+      },
+      "stopped_visible": 2,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 10889,
+        "total_ms": 218114.866958
+      },
+      "thinking_requests": 5,
+      "visible": 5,
+      "wait_after_first_ms": {
+        "hi": 5578.58904,
+        "lo": 1874.149,
+        "mad": 1016.18179,
+        "median": 3676.26696,
+        "n": 5
+      }
+    }
+  },
+  "mxq-chunks-hc3-q53-a2": {
+    "all": {
+      "answer_reencoded": 7631,
+      "answer_tps_wall": 33.9791,
+      "cache_hits": 0,
+      "cache_reported": 52,
+      "content": 14,
+      "correct": 8,
+      "finish": {
+        "length": 21,
+        "stop": 31
+      },
+      "n": 52,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 52,
+      "scored": 36,
+      "scored_visible": 36,
+      "stats": {
+        "answer_chars": {
+          "hi": 1643,
+          "lo": 1,
+          "mad": 350.5,
+          "median": 401.0,
+          "n": 52
+        },
+        "decode": {
+          "hi": 51.55,
+          "lo": 26.74,
+          "mad": 1.745,
+          "median": 49.105,
+          "n": 52
+        },
+        "e2e": {
+          "hi": 48.69735,
+          "lo": 1.32266,
+          "mad": 15.0888,
+          "median": 32.02055,
+          "n": 52
+        },
+        "prefill": {
+          "hi": 331.29,
+          "lo": 119.32,
+          "mad": 4.79,
+          "median": 168.22,
+          "n": 52
+        },
+        "prompt_tokens": {
+          "hi": 2868,
+          "lo": 41,
+          "mad": 16.5,
+          "median": 104.5,
+          "n": 52
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 52
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 512,
+          "lo": 1,
+          "mad": 100.0,
+          "median": 113.5,
+          "n": 52
+        },
+        "total_ms": {
+          "hi": 11748.23513,
+          "lo": 554.93287,
+          "mad": 2072.33054,
+          "median": 2842.63854,
+          "n": 52
+        },
+        "ttft": {
+          "hi": 9075.82058,
+          "lo": 334.71713,
+          "mad": 81.67992,
+          "median": 609.18067,
+          "n": 52
+        },
+        "visible_ms": {
+          "hi": 9075.82058,
+          "lo": 334.71713,
+          "mad": 81.67992,
+          "median": 609.18067,
+          "n": 52
+        }
+      },
+      "stopped_visible": 31,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 7636,
+        "total_ms": 224579.202335
+      },
+      "thinking_requests": 0,
+      "visible": 52,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 52
+      }
+    },
+    "long": {
+      "answer_reencoded": 640,
+      "answer_tps_wall": 11.23085,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 5
+      },
+      "n": 5,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 632,
+          "lo": 507,
+          "mad": 19,
+          "median": 613,
+          "n": 5
+        },
+        "decode": {
+          "hi": 48.78,
+          "lo": 47.49,
+          "mad": 0.27,
+          "median": 47.89,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 11.63396,
+          "lo": 10.89525,
+          "mad": 0.15924,
+          "median": 11.19881,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 331.29,
+          "lo": 313.17,
+          "mad": 4.48,
+          "median": 317.65,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 2868,
+          "lo": 2773,
+          "mad": 0,
+          "median": 2774,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 128,
+          "lo": 128,
+          "mad": 0,
+          "median": 128,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 11748.23513,
+          "lo": 11002.2755,
+          "mad": 160.24208,
+          "median": 11429.78108,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 9075.82058,
+          "lo": 8378.67708,
+          "mad": 126.88642,
+          "median": 8739.062,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 9075.82058,
+          "lo": 8378.67708,
+          "mad": 126.88642,
+          "median": 8739.062,
+          "n": 5
+        }
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 640,
+        "total_ms": 56985.886833
+      },
+      "thinking_requests": 0,
+      "visible": 5,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 5
+      }
+    },
+    "new": {
+      "answer_reencoded": 7439,
+      "answer_tps_wall": 34.01849,
+      "cache_hits": 0,
+      "cache_reported": 49,
+      "content": 14,
+      "correct": 8,
+      "finish": {
+        "length": 18,
+        "stop": 31
+      },
+      "n": 49,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 49,
+      "scored": 36,
+      "scored_visible": 36,
+      "stats": {
+        "answer_chars": {
+          "hi": 1643,
+          "lo": 1,
+          "mad": 425,
+          "median": 477,
+          "n": 49
+        },
+        "decode": {
+          "hi": 51.55,
+          "lo": 26.74,
+          "mad": 1.51,
+          "median": 49.6,
+          "n": 49
+        },
+        "e2e": {
+          "hi": 48.69735,
+          "lo": 1.32266,
+          "mad": 17.40219,
+          "median": 29.03614,
+          "n": 49
+        },
+        "prefill": {
+          "hi": 331.29,
+          "lo": 135.12,
+          "mad": 4.71,
+          "median": 168.74,
+          "n": 49
+        },
+        "prompt_tokens": {
+          "hi": 2868,
+          "lo": 57,
+          "mad": 17,
+          "median": 108,
+          "n": 49
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 49
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 512,
+          "lo": 1,
+          "mad": 115,
+          "median": 128,
+          "n": 49
+        },
+        "total_ms": {
+          "hi": 11748.23513,
+          "lo": 554.93287,
+          "mad": 2115.01075,
+          "median": 2879.07975,
+          "n": 49
+        },
+        "ttft": {
+          "hi": 9075.82058,
+          "lo": 346.11896,
+          "mad": 80.89287,
+          "median": 615.52908,
+          "n": 49
+        },
+        "visible_ms": {
+          "hi": 9075.82058,
+          "lo": 346.11896,
+          "mad": 80.89287,
+          "median": 615.52908,
+          "n": 49
+        }
+      },
+      "stopped_visible": 31,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 7444,
+        "total_ms": 218675.196627
+      },
+      "thinking_requests": 0,
+      "visible": 49,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 49
+      }
+    },
+    "open": {
+      "answer_reencoded": 363,
+      "answer_tps_wall": 40.63637,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "stop": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 698,
+          "lo": 193,
+          "mad": 174,
+          "median": 524,
+          "n": 3
+        },
+        "decode": {
+          "hi": 51.24,
+          "lo": 50.74,
+          "mad": 0.2,
+          "median": 51.04,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 43.60868,
+          "lo": 32.42762,
+          "mad": 2.27603,
+          "median": 41.33265,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 168.23,
+          "lo": 166.56,
+          "mad": 0.58,
+          "median": 167.65,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 110,
+          "lo": 89,
+          "mad": 7,
+          "median": 103,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 186,
+          "lo": 58,
+          "mad": 61,
+          "median": 119,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 4265.20625,
+          "lo": 1788.59863,
+          "mad": 1090.48112,
+          "median": 2879.07975,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 656.98679,
+          "lo": 533.93046,
+          "mad": 35.5675,
+          "median": 621.41929,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 656.98679,
+          "lo": 533.93046,
+          "mad": 35.5675,
+          "median": 621.41929,
+          "n": 3
+        }
+      },
+      "stopped_visible": 3,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 363,
+        "total_ms": 8932.884625
+      },
+      "thinking_requests": 0,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 3
+      }
+    },
+    "quality": {
+      "answer_reencoded": 5354,
+      "answer_tps_wall": 44.35286,
+      "cache_hits": 0,
+      "cache_reported": 24,
+      "content": 4,
+      "correct": 3,
+      "finish": {
+        "length": 6,
+        "stop": 18
+      },
+      "n": 24,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 24,
+      "scored": 24,
+      "scored_visible": 24,
+      "stats": {
+        "answer_chars": {
+          "hi": 1643,
+          "lo": 2,
+          "mad": 239.0,
+          "median": 242.5,
+          "n": 24
+        },
+        "decode": {
+          "hi": 51.18,
+          "lo": 26.74,
+          "mad": 1.015,
+          "median": 49.835,
+          "n": 24
+        },
+        "e2e": {
+          "hi": 48.69735,
+          "lo": 1.62998,
+          "mad": 10.41601,
+          "median": 38.27456,
+          "n": 24
+        },
+        "prefill": {
+          "hi": 277.34,
+          "lo": 161.65,
+          "mad": 2.94,
+          "median": 167.46,
+          "n": 24
+        },
+        "prompt_tokens": {
+          "hi": 157,
+          "lo": 81,
+          "mad": 10.5,
+          "median": 101.5,
+          "n": 24
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 24
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 512,
+          "lo": 1,
+          "mad": 132.0,
+          "median": 135.0,
+          "n": 24
+        },
+        "total_ms": {
+          "hi": 10880.69646,
+          "lo": 613.50321,
+          "mad": 2620.55275,
+          "median": 3264.30329,
+          "n": 24
+        },
+        "ttft": {
+          "hi": 730.54479,
+          "lo": 499.17092,
+          "mad": 40.93452,
+          "median": 568.92269,
+          "n": 24
+        },
+        "visible_ms": {
+          "hi": 730.54479,
+          "lo": 499.17092,
+          "mad": 40.93452,
+          "median": 568.92269,
+          "n": 24
+        }
+      },
+      "stopped_visible": 18,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 5358,
+        "total_ms": 120713.755334
+      },
+      "thinking_requests": 0,
+      "visible": 24,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 24
+      }
+    },
+    "repeat": {
+      "answer_reencoded": 192,
+      "answer_tps_wall": 32.52029,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "length": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 380,
+          "lo": 380,
+          "mad": 0,
+          "median": 380,
+          "n": 3
+        },
+        "decode": {
+          "hi": 40.79,
+          "lo": 38.29,
+          "mad": 0.68,
+          "median": 38.97,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 33.56899,
+          "lo": 31.90547,
+          "mad": 0.23016,
+          "median": 32.13564,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 123.79,
+          "lo": 119.32,
+          "mad": 1.1,
+          "median": 122.69,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 41,
+          "lo": 41,
+          "mad": 0,
+          "median": 41,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 64,
+          "lo": 64,
+          "mad": 0,
+          "median": 64,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 2005.92554,
+          "lo": 1906.52162,
+          "mad": 14.367,
+          "median": 1991.55854,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 349.67746,
+          "lo": 334.71713,
+          "mad": 3.0585,
+          "median": 337.77563,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 349.67746,
+          "lo": 334.71713,
+          "mad": 3.0585,
+          "median": 337.77563,
+          "n": 3
+        }
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 192,
+        "total_ms": 5904.005708
+      },
+      "thinking_requests": 0,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 3
+      }
+    },
+    "routine": {
+      "answer_reencoded": 443,
+      "answer_tps_wall": 26.39645,
+      "cache_hits": 0,
+      "cache_reported": 12,
+      "content": 10,
+      "correct": 5,
+      "finish": {
+        "length": 2,
+        "stop": 10
+      },
+      "n": 12,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 12,
+      "scored": 12,
+      "scored_visible": 12,
+      "stats": {
+        "answer_chars": {
+          "hi": 548,
+          "lo": 1,
+          "mad": 11.5,
+          "median": 12.5,
+          "n": 12
+        },
+        "decode": {
+          "hi": 51.26,
+          "lo": 27.26,
+          "mad": 6.48,
+          "median": 44.735,
+          "n": 12
+        },
+        "e2e": {
+          "hi": 42.26954,
+          "lo": 1.32266,
+          "mad": 7.33212,
+          "median": 8.70608,
+          "n": 12
+        },
+        "prefill": {
+          "hi": 179.43,
+          "lo": 166.79,
+          "mad": 2.31,
+          "median": 171.955,
+          "n": 12
+        },
+        "prompt_tokens": {
+          "hi": 128,
+          "lo": 86,
+          "mad": 6.0,
+          "median": 118.5,
+          "n": 12
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 12
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 128,
+          "lo": 1,
+          "mad": 6.0,
+          "median": 7.0,
+          "n": 12
+        },
+        "total_ms": {
+          "hi": 3211.92471,
+          "lo": 554.93287,
+          "mad": 88.45194,
+          "median": 806.24202,
+          "n": 12
+        },
+        "ttft": {
+          "hi": 721.91892,
+          "lo": 518.55242,
+          "mad": 23.07323,
+          "median": 689.22025,
+          "n": 12
+        },
+        "visible_ms": {
+          "hi": 721.91892,
+          "lo": 518.55242,
+          "mad": 23.07323,
+          "median": 689.22025,
+          "n": 12
+        }
+      },
+      "stopped_visible": 10,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 443,
+        "total_ms": 16782.562167
+      },
+      "thinking_requests": 0,
+      "visible": 12,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 12
+      }
+    },
+    "short": {
+      "answer_reencoded": 639,
+      "answer_tps_wall": 41.87389,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 5
+      },
+      "n": 5,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 606,
+          "lo": 542,
+          "mad": 11,
+          "median": 588,
+          "n": 5
+        },
+        "decode": {
+          "hi": 51.55,
+          "lo": 39.55,
+          "mad": 0.25,
+          "median": 50.5,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 45.24986,
+          "lo": 34.97595,
+          "mad": 1.063,
+          "median": 44.033,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 169.04,
+          "lo": 135.12,
+          "mad": 10.25,
+          "median": 158.79,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 58,
+          "lo": 57,
+          "mad": 0,
+          "median": 58,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 128,
+          "lo": 128,
+          "mad": 0,
+          "median": 128,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 3659.65742,
+          "lo": 2828.73783,
+          "mad": 71.91163,
+          "median": 2906.91042,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 434.18417,
+          "lo": 346.11896,
+          "mad": 26.263,
+          "median": 372.38196,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 434.18417,
+          "lo": 346.11896,
+          "mad": 26.263,
+          "median": 372.38196,
+          "n": 5
+        }
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 640,
+        "total_ms": 15260.107667999999
+      },
+      "thinking_requests": 0,
+      "visible": 5,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 5
+      }
+    }
+  },
+  "mxq-chunks-hc3-q53-b": {
+    "all": {
+      "answer_reencoded": 7631,
+      "answer_tps_wall": 34.52652,
+      "cache_hits": 0,
+      "cache_reported": 52,
+      "content": 14,
+      "correct": 8,
+      "finish": {
+        "length": 21,
+        "stop": 31
+      },
+      "n": 52,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 52,
+      "scored": 36,
+      "scored_visible": 36,
+      "stats": {
+        "answer_chars": {
+          "hi": 1643,
+          "lo": 1,
+          "mad": 350.5,
+          "median": 401.0,
+          "n": 52
+        },
+        "decode": {
+          "hi": 53.17,
+          "lo": 26.51,
+          "mad": 1.21,
+          "median": 50.06,
+          "n": 52
+        },
+        "e2e": {
+          "hi": 48.71452,
+          "lo": 1.30356,
+          "mad": 15.03974,
+          "median": 32.09708,
+          "n": 52
+        },
+        "prefill": {
+          "hi": 347.24,
+          "lo": 148.98,
+          "mad": 5.14,
+          "median": 169.455,
+          "n": 52
+        },
+        "prompt_tokens": {
+          "hi": 2868,
+          "lo": 41,
+          "mad": 16.5,
+          "median": 104.5,
+          "n": 52
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 52
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 512,
+          "lo": 1,
+          "mad": 100.0,
+          "median": 113.5,
+          "n": 52
+        },
+        "total_ms": {
+          "hi": 11736.00042,
+          "lo": 556.22721,
+          "mad": 2041.8991,
+          "median": 2819.18177,
+          "n": 52
+        },
+        "ttft": {
+          "hi": 9067.81183,
+          "lo": 278.07175,
+          "mad": 77.91879,
+          "median": 617.59948,
+          "n": 52
+        },
+        "visible_ms": {
+          "hi": 9067.81183,
+          "lo": 278.07175,
+          "mad": 77.91879,
+          "median": 617.59948,
+          "n": 52
+        }
+      },
+      "stopped_visible": 31,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 7636,
+        "total_ms": 221018.498416
+      },
+      "thinking_requests": 0,
+      "visible": 52,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 52
+      }
+    },
+    "long": {
+      "answer_reencoded": 640,
+      "answer_tps_wall": 11.43848,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 5
+      },
+      "n": 5,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 632,
+          "lo": 507,
+          "mad": 19,
+          "median": 613,
+          "n": 5
+        },
+        "decode": {
+          "hi": 49.16,
+          "lo": 47.97,
+          "mad": 0.22,
+          "median": 48.19,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 12.07945,
+          "lo": 10.90661,
+          "mad": 0.27945,
+          "median": 11.33466,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 347.24,
+          "lo": 316.44,
+          "mad": 4.81,
+          "median": 321.25,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 2868,
+          "lo": 2773,
+          "mad": 0,
+          "median": 2774,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 128,
+          "lo": 128,
+          "mad": 0,
+          "median": 128,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 11736.00042,
+          "lo": 10596.51071,
+          "mad": 271.72292,
+          "median": 11292.79467,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 9067.81183,
+          "lo": 7993.22596,
+          "mad": 218.98783,
+          "median": 8636.39508,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 9067.81183,
+          "lo": 7993.22596,
+          "mad": 218.98783,
+          "median": 8636.39508,
+          "n": 5
+        }
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 640,
+        "total_ms": 55951.486
+      },
+      "thinking_requests": 0,
+      "visible": 5,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 5
+      }
+    },
+    "new": {
+      "answer_reencoded": 7439,
+      "answer_tps_wall": 34.34896,
+      "cache_hits": 0,
+      "cache_reported": 49,
+      "content": 14,
+      "correct": 8,
+      "finish": {
+        "length": 18,
+        "stop": 31
+      },
+      "n": 49,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 49,
+      "scored": 36,
+      "scored_visible": 36,
+      "stats": {
+        "answer_chars": {
+          "hi": 1643,
+          "lo": 1,
+          "mad": 425,
+          "median": 477,
+          "n": 49
+        },
+        "decode": {
+          "hi": 51.81,
+          "lo": 26.51,
+          "mad": 1.41,
+          "median": 49.62,
+          "n": 49
+        },
+        "e2e": {
+          "hi": 48.71452,
+          "lo": 1.30356,
+          "mad": 17.3426,
+          "median": 29.13875,
+          "n": 49
+        },
+        "prefill": {
+          "hi": 347.24,
+          "lo": 157.68,
+          "mad": 4.96,
+          "median": 169.94,
+          "n": 49
+        },
+        "prompt_tokens": {
+          "hi": 2868,
+          "lo": 57,
+          "mad": 17,
+          "median": 108,
+          "n": 49
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 49
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 512,
+          "lo": 1,
+          "mad": 115,
+          "median": 128,
+          "n": 49
+        },
+        "total_ms": {
+          "hi": 11736.00042,
+          "lo": 556.22721,
+          "mad": 2072.13204,
+          "median": 2839.26425,
+          "n": 49
+        },
+        "ttft": {
+          "hi": 9067.81183,
+          "lo": 344.24425,
+          "mad": 77.31871,
+          "median": 629.42737,
+          "n": 49
+        },
+        "visible_ms": {
+          "hi": 9067.81183,
+          "lo": 344.24425,
+          "mad": 77.31871,
+          "median": 629.42737,
+          "n": 49
+        }
+      },
+      "stopped_visible": 31,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 7444,
+        "total_ms": 216571.337792
+      },
+      "thinking_requests": 0,
+      "visible": 49,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 49
+      }
+    },
+    "open": {
+      "answer_reencoded": 363,
+      "answer_tps_wall": 40.55395,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "stop": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 698,
+          "lo": 193,
+          "mad": 174,
+          "median": 524,
+          "n": 3
+        },
+        "decode": {
+          "hi": 51.03,
+          "lo": 50.87,
+          "mad": 0.02,
+          "median": 50.89,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 43.40284,
+          "lo": 32.31012,
+          "mad": 1.94668,
+          "median": 41.45617,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 168.1,
+          "lo": 164.41,
+          "mad": 0.38,
+          "median": 167.72,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 110,
+          "lo": 89,
+          "mad": 7,
+          "median": 103,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 186,
+          "lo": 58,
+          "mad": 61,
+          "median": 119,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 4285.43338,
+          "lo": 1795.10338,
+          "mad": 1075.39837,
+          "median": 2870.50175,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 658.84104,
+          "lo": 532.47146,
+          "mad": 29.41367,
+          "median": 629.42737,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 658.84104,
+          "lo": 532.47146,
+          "mad": 29.41367,
+          "median": 629.42737,
+          "n": 3
+        }
+      },
+      "stopped_visible": 3,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 363,
+        "total_ms": 8951.0385
+      },
+      "thinking_requests": 0,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 3
+      }
+    },
+    "quality": {
+      "answer_reencoded": 5354,
+      "answer_tps_wall": 44.39139,
+      "cache_hits": 0,
+      "cache_reported": 24,
+      "content": 4,
+      "correct": 3,
+      "finish": {
+        "length": 6,
+        "stop": 18
+      },
+      "n": 24,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 24,
+      "scored": 24,
+      "scored_visible": 24,
+      "stats": {
+        "answer_chars": {
+          "hi": 1643,
+          "lo": 2,
+          "mad": 239.0,
+          "median": 242.5,
+          "n": 24
+        },
+        "decode": {
+          "hi": 51.26,
+          "lo": 27.58,
+          "mad": 0.97,
+          "median": 49.855,
+          "n": 24
+        },
+        "e2e": {
+          "hi": 48.71452,
+          "lo": 1.65543,
+          "mad": 10.62045,
+          "median": 38.03827,
+          "n": 24
+        },
+        "prefill": {
+          "hi": 278.17,
+          "lo": 157.68,
+          "mad": 4.12,
+          "median": 168.62,
+          "n": 24
+        },
+        "prompt_tokens": {
+          "hi": 157,
+          "lo": 81,
+          "mad": 10.5,
+          "median": 101.5,
+          "n": 24
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 24
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 512,
+          "lo": 1,
+          "mad": 132.0,
+          "median": 135.0,
+          "n": 24
+        },
+        "total_ms": {
+          "hi": 10863.66008,
+          "lo": 604.07267,
+          "mad": 2641.98773,
+          "median": 3277.56873,
+          "n": 24
+        },
+        "ttft": {
+          "hi": 737.10271,
+          "lo": 507.635,
+          "mad": 39.76802,
+          "median": 571.38721,
+          "n": 24
+        },
+        "visible_ms": {
+          "hi": 737.10271,
+          "lo": 507.635,
+          "mad": 39.76802,
+          "median": 571.38721,
+          "n": 24
+        }
+      },
+      "stopped_visible": 18,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 5358,
+        "total_ms": 120608.976543
+      },
+      "thinking_requests": 0,
+      "visible": 24,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 24
+      }
+    },
+    "repeat": {
+      "answer_reencoded": 192,
+      "answer_tps_wall": 43.17361,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "length": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 380,
+          "lo": 380,
+          "mad": 0,
+          "median": 380,
+          "n": 3
+        },
+        "decode": {
+          "hi": 53.17,
+          "lo": 53.08,
+          "mad": 0.01,
+          "median": 53.16,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 43.19612,
+          "lo": 43.13308,
+          "mad": 0.00442,
+          "median": 43.1917,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 148.99,
+          "lo": 148.98,
+          "mad": 0.0,
+          "median": 148.99,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 41,
+          "lo": 41,
+          "mad": 0,
+          "median": 41,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 64,
+          "lo": 64,
+          "mad": 0,
+          "median": 64,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 1483.77992,
+          "lo": 1481.61462,
+          "mad": 0.15146,
+          "median": 1481.76608,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 278.35208,
+          "lo": 278.07175,
+          "mad": 0.06908,
+          "median": 278.14083,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 278.35208,
+          "lo": 278.07175,
+          "mad": 0.06908,
+          "median": 278.14083,
+          "n": 3
+        }
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 192,
+        "total_ms": 4447.160624
+      },
+      "thinking_requests": 0,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 3
+      }
+    },
+    "routine": {
+      "answer_reencoded": 443,
+      "answer_tps_wall": 26.34893,
+      "cache_hits": 0,
+      "cache_reported": 12,
+      "content": 10,
+      "correct": 5,
+      "finish": {
+        "length": 2,
+        "stop": 10
+      },
+      "n": 12,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 12,
+      "scored": 12,
+      "scored_visible": 12,
+      "stats": {
+        "answer_chars": {
+          "hi": 548,
+          "lo": 1,
+          "mad": 11.5,
+          "median": 12.5,
+          "n": 12
+        },
+        "decode": {
+          "hi": 51.24,
+          "lo": 26.51,
+          "mad": 6.215,
+          "median": 44.9,
+          "n": 12
+        },
+        "e2e": {
+          "hi": 42.23516,
+          "lo": 1.30356,
+          "mad": 7.29533,
+          "median": 8.66637,
+          "n": 12
+        },
+        "prefill": {
+          "hi": 178.0,
+          "lo": 165.88,
+          "mad": 3.43,
+          "median": 171.7,
+          "n": 12
+        },
+        "prompt_tokens": {
+          "hi": 128,
+          "lo": 86,
+          "mad": 6.0,
+          "median": 118.5,
+          "n": 12
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 12
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 128,
+          "lo": 1,
+          "mad": 6.0,
+          "median": 7.0,
+          "n": 12
+        },
+        "total_ms": {
+          "hi": 3226.72246,
+          "lo": 556.22721,
+          "mad": 93.11956,
+          "median": 809.89431,
+          "n": 12
+        },
+        "ttft": {
+          "hi": 733.82271,
+          "lo": 519.83925,
+          "mad": 25.53471,
+          "median": 691.5589,
+          "n": 12
+        },
+        "visible_ms": {
+          "hi": 733.82271,
+          "lo": 519.83925,
+          "mad": 25.53471,
+          "median": 691.5589,
+          "n": 12
+        }
+      },
+      "stopped_visible": 10,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 443,
+        "total_ms": 16812.827666
+      },
+      "thinking_requests": 0,
+      "visible": 12,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 12
+      }
+    },
+    "short": {
+      "answer_reencoded": 639,
+      "answer_tps_wall": 44.85152,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 5
+      },
+      "n": 5,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 606,
+          "lo": 542,
+          "mad": 11,
+          "median": 588,
+          "n": 5
+        },
+        "decode": {
+          "hi": 51.81,
+          "lo": 50.75,
+          "mad": 0.36,
+          "median": 51.45,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 45.43805,
+          "lo": 44.33547,
+          "mad": 0.35595,
+          "median": 45.0821,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 169.94,
+          "lo": 159.51,
+          "mad": 3.6,
+          "median": 166.34,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 58,
+          "lo": 57,
+          "mad": 0,
+          "median": 58,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 128,
+          "lo": 128,
+          "mad": 0,
+          "median": 128,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 2887.07908,
+          "lo": 2817.02229,
+          "mad": 22.24196,
+          "median": 2839.26425,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 366.23188,
+          "lo": 344.24425,
+          "mad": 7.48358,
+          "median": 351.72783,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 366.23188,
+          "lo": 344.24425,
+          "mad": 7.48358,
+          "median": 351.72783,
+          "n": 5
+        }
+      },
+      "stopped_visible": 0,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 640,
+        "total_ms": 14247.009083
+      },
+      "thinking_requests": 0,
+      "visible": 5,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 5
+      }
+    }
+  },
+  "mxq-chunks-hc3-q53-room-a": {
+    "all": {
+      "answer_reencoded": 18536,
+      "answer_tps_wall": 42.16282,
+      "cache_hits": 0,
+      "cache_reported": 52,
+      "content": 14,
+      "correct": 8,
+      "finish": {
+        "length": 11,
+        "stop": 41
+      },
+      "n": 52,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 52,
+      "scored": 36,
+      "scored_visible": 36,
+      "stats": {
+        "answer_chars": {
+          "hi": 4995,
+          "lo": 1,
+          "mad": 559.5,
+          "median": 567.5,
+          "n": 52
+        },
+        "decode": {
+          "hi": 52.57,
+          "lo": 27.0,
+          "mad": 1.145,
+          "median": 50.4,
+          "n": 52
+        },
+        "e2e": {
+          "hi": 50.55532,
+          "lo": 1.35696,
+          "mad": 13.91831,
+          "median": 34.49196,
+          "n": 52
+        },
+        "prefill": {
+          "hi": 329.23,
+          "lo": 145.91,
+          "mad": 5.88,
+          "median": 173.13,
+          "n": 52
+        },
+        "prompt_tokens": {
+          "hi": 2868,
+          "lo": 41,
+          "mad": 16.5,
+          "median": 104.5,
+          "n": 52
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 52
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 1,
+          "mad": 147.5,
+          "median": 150.5,
+          "n": 52
+        },
+        "total_ms": {
+          "hi": 30498.39654,
+          "lo": 544.56717,
+          "mad": 2545.73352,
+          "median": 3248.51971,
+          "n": 52
+        },
+        "ttft": {
+          "hi": 9400.85233,
+          "lo": 279.37983,
+          "mad": 75.32021,
+          "median": 596.03704,
+          "n": 52
+        },
+        "visible_ms": {
+          "hi": 9400.85233,
+          "lo": 279.37983,
+          "mad": 75.32021,
+          "median": 596.03704,
+          "n": 52
+        }
+      },
+      "stopped_visible": 41,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 18559,
+        "total_ms": 439628.994586
+      },
+      "thinking_requests": 0,
+      "visible": 52,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 52
+      }
+    },
+    "long": {
+      "answer_reencoded": 4858,
+      "answer_tps_wall": 33.42036,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 3,
+        "stop": 2
+      },
+      "n": 5,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 4075,
+          "lo": 2461,
+          "mad": 339,
+          "median": 3736,
+          "n": 5
+        },
+        "decode": {
+          "hi": 48.95,
+          "lo": 47.37,
+          "mad": 0.53,
+          "median": 47.9,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 34.65515,
+          "lo": 31.84241,
+          "mad": 0.75323,
+          "median": 33.57554,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 329.23,
+          "lo": 305.28,
+          "mad": 6.48,
+          "median": 315.09,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 2868,
+          "lo": 2773,
+          "mad": 0,
+          "median": 2774,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 893,
+          "mad": 0,
+          "median": 1024,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 30498.39654,
+          "lo": 27440.23858,
+          "mad": 950.11779,
+          "median": 29548.27875,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 9400.85233,
+          "lo": 8430.1935,
+          "mad": 182.17433,
+          "median": 8813.08067,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 9400.85233,
+          "lo": 8430.1935,
+          "mad": 182.17433,
+          "median": 8813.08067,
+          "n": 5
+        }
+      },
+      "stopped_visible": 2,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 4874,
+        "total_ms": 145360.476584
+      },
+      "thinking_requests": 0,
+      "visible": 5,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 5
+      }
+    },
+    "new": {
+      "answer_reencoded": 18068,
+      "answer_tps_wall": 42.03074,
+      "cache_hits": 0,
+      "cache_reported": 49,
+      "content": 14,
+      "correct": 8,
+      "finish": {
+        "length": 11,
+        "stop": 38
+      },
+      "n": 49,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 49,
+      "scored": 36,
+      "scored_visible": 36,
+      "stats": {
+        "answer_chars": {
+          "hi": 4995,
+          "lo": 1,
+          "mad": 479,
+          "median": 484,
+          "n": 49
+        },
+        "decode": {
+          "hi": 51.57,
+          "lo": 27.0,
+          "mad": 1.18,
+          "median": 50.35,
+          "n": 49
+        },
+        "e2e": {
+          "hi": 50.55532,
+          "lo": 1.35696,
+          "mad": 15.33704,
+          "median": 33.57554,
+          "n": 49
+        },
+        "prefill": {
+          "hi": 329.23,
+          "lo": 145.91,
+          "mad": 5.44,
+          "median": 173.33,
+          "n": 49
+        },
+        "prompt_tokens": {
+          "hi": 2868,
+          "lo": 57,
+          "mad": 17,
+          "median": 108,
+          "n": 49
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 49
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 1,
+          "mad": 130,
+          "median": 131,
+          "n": 49
+        },
+        "total_ms": {
+          "hi": 30498.39654,
+          "lo": 544.56717,
+          "mad": 2549.74704,
+          "median": 3244.089,
+          "n": 49
+        },
+        "ttft": {
+          "hi": 9400.85233,
+          "lo": 351.92671,
+          "mad": 72.95792,
+          "median": 600.21683,
+          "n": 49
+        },
+        "visible_ms": {
+          "hi": 9400.85233,
+          "lo": 351.92671,
+          "mad": 72.95792,
+          "median": 600.21683,
+          "n": 49
+        }
+      },
+      "stopped_visible": 38,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 18091,
+        "total_ms": 429875.813794
+      },
+      "thinking_requests": 0,
+      "visible": 49,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 49
+      }
+    },
+    "open": {
+      "answer_reencoded": 363,
+      "answer_tps_wall": 41.11885,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "stop": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 698,
+          "lo": 193,
+          "mad": 174,
+          "median": 524,
+          "n": 3
+        },
+        "decode": {
+          "hi": 51.52,
+          "lo": 51.35,
+          "mad": 0.05,
+          "median": 51.47,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 44.04927,
+          "lo": 32.84737,
+          "mad": 2.14461,
+          "median": 41.90466,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 172.63,
+          "lo": 169.93,
+          "mad": 1.34,
+          "median": 171.29,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 110,
+          "lo": 89,
+          "mad": 7,
+          "median": 103,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 186,
+          "lo": 58,
+          "mad": 61,
+          "median": 119,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 4222.54471,
+          "lo": 1765.74275,
+          "mad": 1074.03708,
+          "median": 2839.77983,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 640.2755,
+          "lo": 522.59817,
+          "mad": 31.13321,
+          "median": 609.14229,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 640.2755,
+          "lo": 522.59817,
+          "mad": 31.13321,
+          "median": 609.14229,
+          "n": 3
+        }
+      },
+      "stopped_visible": 3,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 363,
+        "total_ms": 8828.067291000001
+      },
+      "thinking_requests": 0,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 3
+      }
+    },
+    "quality": {
+      "answer_reencoded": 7685,
+      "answer_tps_wall": 46.88826,
+      "cache_hits": 0,
+      "cache_reported": 24,
+      "content": 4,
+      "correct": 3,
+      "finish": {
+        "length": 4,
+        "stop": 20
+      },
+      "n": 24,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 24,
+      "scored": 24,
+      "scored_visible": 24,
+      "stats": {
+        "answer_chars": {
+          "hi": 3389,
+          "lo": 2,
+          "mad": 239.0,
+          "median": 242.5,
+          "n": 24
+        },
+        "decode": {
+          "hi": 51.57,
+          "lo": 27.86,
+          "mad": 0.9,
+          "median": 50.645,
+          "n": 24
+        },
+        "e2e": {
+          "hi": 50.30664,
+          "lo": 1.69099,
+          "mad": 11.48299,
+          "median": 38.714,
+          "n": 24
+        },
+        "prefill": {
+          "hi": 285.01,
+          "lo": 166.01,
+          "mad": 3.635,
+          "median": 173.035,
+          "n": 24
+        },
+        "prompt_tokens": {
+          "hi": 157,
+          "lo": 81,
+          "mad": 10.5,
+          "median": 101.5,
+          "n": 24
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 24
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 1,
+          "mad": 132.0,
+          "median": 135.0,
+          "n": 24
+        },
+        "total_ms": {
+          "hi": 20620.32254,
+          "lo": 591.36992,
+          "mad": 2597.02723,
+          "median": 3224.83485,
+          "n": 24
+        },
+        "ttft": {
+          "hi": 704.63717,
+          "lo": 486.10329,
+          "mad": 43.8155,
+          "median": 554.8645,
+          "n": 24
+        },
+        "visible_ms": {
+          "hi": 704.63717,
+          "lo": 486.10329,
+          "mad": 43.8155,
+          "median": 554.8645,
+          "n": 24
+        }
+      },
+      "stopped_visible": 20,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 7689,
+        "total_ms": 163900.304207
+      },
+      "thinking_requests": 0,
+      "visible": 24,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 24
+      }
+    },
+    "repeat": {
+      "answer_reencoded": 468,
+      "answer_tps_wall": 47.98435,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "stop": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 982,
+          "lo": 982,
+          "mad": 0,
+          "median": 982,
+          "n": 3
+        },
+        "decode": {
+          "hi": 52.57,
+          "lo": 52.4,
+          "mad": 0.01,
+          "median": 52.56,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 48.0326,
+          "lo": 47.90947,
+          "mad": 0.02144,
+          "median": 48.01115,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 148.31,
+          "lo": 146.93,
+          "mad": 0.43,
+          "median": 147.88,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 41,
+          "lo": 41,
+          "mad": 0,
+          "median": 41,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 156,
+          "lo": 156,
+          "mad": 0,
+          "median": 156,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 3256.14137,
+          "lo": 3247.79437,
+          "mad": 1.45067,
+          "median": 3249.24504,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 282.26638,
+          "lo": 279.37983,
+          "mad": 0.90471,
+          "median": 280.28454,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 282.26638,
+          "lo": 279.37983,
+          "mad": 0.90471,
+          "median": 280.28454,
+          "n": 3
+        }
+      },
+      "stopped_visible": 3,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 468,
+        "total_ms": 9753.180792
+      },
+      "thinking_requests": 0,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 3
+      }
+    },
+    "routine": {
+      "answer_reencoded": 463,
+      "answer_tps_wall": 27.45794,
+      "cache_hits": 0,
+      "cache_reported": 12,
+      "content": 10,
+      "correct": 5,
+      "finish": {
+        "stop": 12
+      },
+      "n": 12,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 12,
+      "scored": 12,
+      "scored_visible": 12,
+      "stats": {
+        "answer_chars": {
+          "hi": 611,
+          "lo": 1,
+          "mad": 11.5,
+          "median": 12.5,
+          "n": 12
+        },
+        "decode": {
+          "hi": 51.53,
+          "lo": 27.0,
+          "mad": 5.745,
+          "median": 45.71,
+          "n": 12
+        },
+        "e2e": {
+          "hi": 43.46281,
+          "lo": 1.35696,
+          "mad": 7.49867,
+          "median": 8.9158,
+          "n": 12
+        },
+        "prefill": {
+          "hi": 183.58,
+          "lo": 170.12,
+          "mad": 3.845,
+          "median": 177.89,
+          "n": 12
+        },
+        "prompt_tokens": {
+          "hi": 128,
+          "lo": 86,
+          "mad": 6.0,
+          "median": 118.5,
+          "n": 12
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 12
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 145,
+          "lo": 1,
+          "mad": 6.0,
+          "median": 7.0,
+          "n": 12
+        },
+        "total_ms": {
+          "hi": 3336.18567,
+          "lo": 544.56717,
+          "mad": 88.34494,
+          "median": 787.36856,
+          "n": 12
+        },
+        "ttft": {
+          "hi": 702.95688,
+          "lo": 508.59279,
+          "mad": 26.66044,
+          "median": 669.21298,
+          "n": 12
+        },
+        "visible_ms": {
+          "hi": 702.95688,
+          "lo": 508.59279,
+          "mad": 26.66044,
+          "median": 669.21298,
+          "n": 12
+        }
+      },
+      "stopped_visible": 12,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 463,
+        "total_ms": 16862.153377
+      },
+      "thinking_requests": 0,
+      "visible": 12,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 12
+      }
+    },
+    "short": {
+      "answer_reencoded": 4699,
+      "answer_tps_wall": 49.50234,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 4,
+        "stop": 1
+      },
+      "n": 5,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 4995,
+          "lo": 3004,
+          "mad": 525,
+          "median": 4421,
+          "n": 5
+        },
+        "decode": {
+          "hi": 51.45,
+          "lo": 49.85,
+          "mad": 0.15,
+          "median": 50.44,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 50.55532,
+          "lo": 48.91257,
+          "mad": 0.45174,
+          "median": 49.41551,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 166.21,
+          "lo": 145.91,
+          "mad": 3.31,
+          "median": 154.19,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 58,
+          "lo": 57,
+          "mad": 0,
+          "median": 58,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 606,
+          "mad": 0,
+          "median": 1024,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 20913.42338,
+          "lo": 12389.45254,
+          "mad": 268.76629,
+          "median": 20644.65708,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 403.70725,
+          "lo": 351.92671,
+          "mad": 12.16821,
+          "median": 375.05233,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 403.70725,
+          "lo": 351.92671,
+          "mad": 12.16821,
+          "median": 375.05233,
+          "n": 5
+        }
+      },
+      "stopped_visible": 1,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 4702,
+        "total_ms": 94924.812335
+      },
+      "thinking_requests": 0,
+      "visible": 5,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 5
+      }
+    }
+  },
+  "mxq-chunks-hc3-q53-room-b2": {
+    "all": {
+      "answer_reencoded": 18536,
+      "answer_tps_wall": 42.3507,
+      "cache_hits": 0,
+      "cache_reported": 52,
+      "content": 14,
+      "correct": 8,
+      "finish": {
+        "length": 11,
+        "stop": 41
+      },
+      "n": 52,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 52,
+      "scored": 36,
+      "scored_visible": 36,
+      "stats": {
+        "answer_chars": {
+          "hi": 4995,
+          "lo": 1,
+          "mad": 559.5,
+          "median": 567.5,
+          "n": 52
+        },
+        "decode": {
+          "hi": 52.99,
+          "lo": 26.95,
+          "mad": 1.08,
+          "median": 50.785,
+          "n": 52
+        },
+        "e2e": {
+          "hi": 50.83405,
+          "lo": 1.35111,
+          "mad": 14.27502,
+          "median": 34.40878,
+          "n": 52
+        },
+        "prefill": {
+          "hi": 334.62,
+          "lo": 148.18,
+          "mad": 6.995,
+          "median": 173.34,
+          "n": 52
+        },
+        "prompt_tokens": {
+          "hi": 2868,
+          "lo": 41,
+          "mad": 16.5,
+          "median": 104.5,
+          "n": 52
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 52
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 1,
+          "mad": 147.5,
+          "median": 150.5,
+          "n": 52
+        },
+        "total_ms": {
+          "hi": 30107.02479,
+          "lo": 540.74946,
+          "mad": 2526.29744,
+          "median": 3230.60902,
+          "n": 52
+        },
+        "ttft": {
+          "hi": 9432.54088,
+          "lo": 278.46821,
+          "mad": 74.95106,
+          "median": 598.22931,
+          "n": 52
+        },
+        "visible_ms": {
+          "hi": 9432.54088,
+          "lo": 278.46821,
+          "mad": 74.95106,
+          "median": 598.22931,
+          "n": 52
+        }
+      },
+      "stopped_visible": 41,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 18559,
+        "total_ms": 437678.742256
+      },
+      "thinking_requests": 0,
+      "visible": 52,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 52
+      }
+    },
+    "long": {
+      "answer_reencoded": 4858,
+      "answer_tps_wall": 33.59583,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 3,
+        "stop": 2
+      },
+      "n": 5,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 4075,
+          "lo": 2461,
+          "mad": 339,
+          "median": 3736,
+          "n": 5
+        },
+        "decode": {
+          "hi": 48.9,
+          "lo": 47.9,
+          "mad": 0.19,
+          "median": 48.47,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 34.41919,
+          "lo": 31.97583,
+          "mad": 0.40408,
+          "median": 34.012,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 334.62,
+          "lo": 304.29,
+          "mad": 3.13,
+          "median": 318.02,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 2868,
+          "lo": 2773,
+          "mad": 0,
+          "median": 2774,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 893,
+          "mad": 0,
+          "median": 1024,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 30107.02479,
+          "lo": 27047.20054,
+          "mad": 356.17946,
+          "median": 29750.84533,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 9432.54088,
+          "lo": 8294.41729,
+          "mad": 86.04342,
+          "median": 8727.64354,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 9432.54088,
+          "lo": 8294.41729,
+          "mad": 86.04342,
+          "median": 8727.64354,
+          "n": 5
+        }
+      },
+      "stopped_visible": 2,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 4874,
+        "total_ms": 144601.272499
+      },
+      "thinking_requests": 0,
+      "visible": 5,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 5
+      }
+    },
+    "new": {
+      "answer_reencoded": 18068,
+      "answer_tps_wall": 42.21614,
+      "cache_hits": 0,
+      "cache_reported": 49,
+      "content": 14,
+      "correct": 8,
+      "finish": {
+        "length": 11,
+        "stop": 38
+      },
+      "n": 49,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 49,
+      "scored": 36,
+      "scored_visible": 36,
+      "stats": {
+        "answer_chars": {
+          "hi": 4995,
+          "lo": 1,
+          "mad": 479,
+          "median": 484,
+          "n": 49
+        },
+        "decode": {
+          "hi": 52.01,
+          "lo": 26.95,
+          "mad": 1.04,
+          "median": 50.73,
+          "n": 49
+        },
+        "e2e": {
+          "hi": 50.83405,
+          "lo": 1.35111,
+          "mad": 14.99536,
+          "median": 34.012,
+          "n": 49
+        },
+        "prefill": {
+          "hi": 334.62,
+          "lo": 155.07,
+          "mad": 5.89,
+          "median": 174.43,
+          "n": 49
+        },
+        "prompt_tokens": {
+          "hi": 2868,
+          "lo": 57,
+          "mad": 17,
+          "median": 108,
+          "n": 49
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 49
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 1,
+          "mad": 130,
+          "median": 131,
+          "n": 49
+        },
+        "total_ms": {
+          "hi": 30107.02479,
+          "lo": 540.74946,
+          "mad": 2529.85842,
+          "median": 3228.52246,
+          "n": 49
+        },
+        "ttft": {
+          "hi": 9432.54088,
+          "lo": 356.16975,
+          "mad": 69.97854,
+          "median": 604.00862,
+          "n": 49
+        },
+        "visible_ms": {
+          "hi": 9432.54088,
+          "lo": 356.16975,
+          "mad": 69.97854,
+          "median": 604.00862,
+          "n": 49
+        }
+      },
+      "stopped_visible": 38,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 18091,
+        "total_ms": 427987.998923
+      },
+      "thinking_requests": 0,
+      "visible": 49,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 49
+      }
+    },
+    "open": {
+      "answer_reencoded": 363,
+      "answer_tps_wall": 41.11412,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "stop": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 698,
+          "lo": 193,
+          "mad": 174,
+          "median": 524,
+          "n": 3
+        },
+        "decode": {
+          "hi": 51.67,
+          "lo": 51.52,
+          "mad": 0.0,
+          "median": 51.67,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 44.08813,
+          "lo": 32.58041,
+          "mad": 2.03939,
+          "median": 42.04874,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 169.77,
+          "lo": 167.18,
+          "mad": 0.95,
+          "median": 168.82,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 110,
+          "lo": 89,
+          "mad": 7,
+          "median": 103,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 186,
+          "lo": 58,
+          "mad": 61,
+          "median": 119,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 4218.82296,
+          "lo": 1780.21083,
+          "mad": 1049.83862,
+          "median": 2830.04946,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 654.69225,
+          "lo": 527.19425,
+          "mad": 35.49525,
+          "median": 619.197,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 654.69225,
+          "lo": 527.19425,
+          "mad": 35.49525,
+          "median": 619.197,
+          "n": 3
+        }
+      },
+      "stopped_visible": 3,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 363,
+        "total_ms": 8829.08325
+      },
+      "thinking_requests": 0,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 3
+      }
+    },
+    "quality": {
+      "answer_reencoded": 7685,
+      "answer_tps_wall": 47.06057,
+      "cache_hits": 0,
+      "cache_reported": 24,
+      "content": 4,
+      "correct": 3,
+      "finish": {
+        "length": 4,
+        "stop": 20
+      },
+      "n": 24,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 24,
+      "scored": 24,
+      "scored_visible": 24,
+      "stats": {
+        "answer_chars": {
+          "hi": 3389,
+          "lo": 2,
+          "mad": 239.0,
+          "median": 242.5,
+          "n": 24
+        },
+        "decode": {
+          "hi": 52.01,
+          "lo": 27.5,
+          "mad": 0.74,
+          "median": 50.995,
+          "n": 24
+        },
+        "e2e": {
+          "hi": 50.77027,
+          "lo": 1.70992,
+          "mad": 11.5837,
+          "median": 38.70941,
+          "n": 24
+        },
+        "prefill": {
+          "hi": 287.27,
+          "lo": 164.72,
+          "mad": 3.76,
+          "median": 172.985,
+          "n": 24
+        },
+        "prompt_tokens": {
+          "hi": 157,
+          "lo": 81,
+          "mad": 10.5,
+          "median": 101.5,
+          "n": 24
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 24
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 1,
+          "mad": 132.0,
+          "median": 135.0,
+          "n": 24
+        },
+        "total_ms": {
+          "hi": 20695.15775,
+          "lo": 584.82179,
+          "mad": 2601.00015,
+          "median": 3222.66377,
+          "n": 24
+        },
+        "ttft": {
+          "hi": 701.48883,
+          "lo": 481.81208,
+          "mad": 47.26219,
+          "median": 549.18338,
+          "n": 24
+        },
+        "visible_ms": {
+          "hi": 701.48883,
+          "lo": 481.81208,
+          "mad": 47.26219,
+          "median": 549.18338,
+          "n": 24
+        }
+      },
+      "stopped_visible": 20,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 7689,
+        "total_ms": 163300.188754
+      },
+      "thinking_requests": 0,
+      "visible": 24,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 24
+      }
+    },
+    "repeat": {
+      "answer_reencoded": 468,
+      "answer_tps_wall": 48.29351,
+      "cache_hits": 0,
+      "cache_reported": 3,
+      "correct": 0,
+      "finish": {
+        "stop": 3
+      },
+      "n": 3,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 3,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 982,
+          "lo": 982,
+          "mad": 0,
+          "median": 982,
+          "n": 3
+        },
+        "decode": {
+          "hi": 52.99,
+          "lo": 52.76,
+          "mad": 0.06,
+          "median": 52.82,
+          "n": 3
+        },
+        "e2e": {
+          "hi": 48.39909,
+          "lo": 48.22485,
+          "mad": 0.03209,
+          "median": 48.25694,
+          "n": 3
+        },
+        "prefill": {
+          "hi": 148.85,
+          "lo": 148.18,
+          "mad": 0.2,
+          "median": 148.38,
+          "n": 3
+        },
+        "prompt_tokens": {
+          "hi": 41,
+          "lo": 41,
+          "mad": 0,
+          "median": 41,
+          "n": 3
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 3
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 156,
+          "lo": 156,
+          "mad": 0,
+          "median": 156,
+          "n": 3
+        },
+        "total_ms": {
+          "hi": 3234.84671,
+          "lo": 3223.20104,
+          "mad": 2.15113,
+          "median": 3232.69558,
+          "n": 3
+        },
+        "ttft": {
+          "hi": 279.63796,
+          "lo": 278.46821,
+          "mad": 0.02,
+          "median": 279.61796,
+          "n": 3
+        },
+        "visible_ms": {
+          "hi": 279.63796,
+          "lo": 278.46821,
+          "mad": 0.02,
+          "median": 279.61796,
+          "n": 3
+        }
+      },
+      "stopped_visible": 3,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 468,
+        "total_ms": 9690.743332999999
+      },
+      "thinking_requests": 0,
+      "visible": 3,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 3
+      }
+    },
+    "routine": {
+      "answer_reencoded": 463,
+      "answer_tps_wall": 27.495,
+      "cache_hits": 0,
+      "cache_reported": 12,
+      "content": 10,
+      "correct": 5,
+      "finish": {
+        "stop": 12
+      },
+      "n": 12,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 12,
+      "scored": 12,
+      "scored_visible": 12,
+      "stats": {
+        "answer_chars": {
+          "hi": 611,
+          "lo": 1,
+          "mad": 11.5,
+          "median": 12.5,
+          "n": 12
+        },
+        "decode": {
+          "hi": 51.69,
+          "lo": 26.95,
+          "mad": 5.8,
+          "median": 45.88,
+          "n": 12
+        },
+        "e2e": {
+          "hi": 43.60875,
+          "lo": 1.35111,
+          "mad": 7.4913,
+          "median": 8.90471,
+          "n": 12
+        },
+        "prefill": {
+          "hi": 183.71,
+          "lo": 170.63,
+          "mad": 3.285,
+          "median": 177.17,
+          "n": 12
+        },
+        "prompt_tokens": {
+          "hi": 128,
+          "lo": 86,
+          "mad": 6.0,
+          "median": 118.5,
+          "n": 12
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 12
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 145,
+          "lo": 1,
+          "mad": 6.0,
+          "median": 7.0,
+          "n": 12
+        },
+        "total_ms": {
+          "hi": 3325.02046,
+          "lo": 540.74946,
+          "mad": 86.26767,
+          "median": 788.24385,
+          "n": 12
+        },
+        "ttft": {
+          "hi": 707.96158,
+          "lo": 504.92067,
+          "mad": 26.20769,
+          "median": 671.19969,
+          "n": 12
+        },
+        "visible_ms": {
+          "hi": 707.96158,
+          "lo": 504.92067,
+          "mad": 26.20769,
+          "median": 671.19969,
+          "n": 12
+        }
+      },
+      "stopped_visible": 12,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 463,
+        "total_ms": 16839.424001
+      },
+      "thinking_requests": 0,
+      "visible": 12,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 12
+      }
+    },
+    "short": {
+      "answer_reencoded": 4699,
+      "answer_tps_wall": 49.76804,
+      "cache_hits": 0,
+      "cache_reported": 5,
+      "correct": 0,
+      "finish": {
+        "length": 4,
+        "stop": 1
+      },
+      "n": 5,
+      "reasoning_estimate": 0,
+      "reasoning_reported": 5,
+      "scored": 0,
+      "scored_visible": 0,
+      "stats": {
+        "answer_chars": {
+          "hi": 4995,
+          "lo": 3004,
+          "mad": 525,
+          "median": 4421,
+          "n": 5
+        },
+        "decode": {
+          "hi": 51.75,
+          "lo": 49.84,
+          "mad": 0.14,
+          "median": 50.75,
+          "n": 5
+        },
+        "e2e": {
+          "hi": 50.83405,
+          "lo": 48.9685,
+          "mad": 0.57115,
+          "median": 49.7953,
+          "n": 5
+        },
+        "prefill": {
+          "hi": 164.17,
+          "lo": 155.07,
+          "mad": 3.72,
+          "median": 159.89,
+          "n": 5
+        },
+        "prompt_tokens": {
+          "hi": 58,
+          "lo": 57,
+          "mad": 0,
+          "median": 58,
+          "n": 5
+        },
+        "reason_chars": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "retokenized_visible_tokens": null,
+        "tokens": {
+          "hi": 1024,
+          "lo": 606,
+          "mad": 0,
+          "median": 1024,
+          "n": 5
+        },
+        "total_ms": {
+          "hi": 20911.40029,
+          "lo": 12311.03246,
+          "mad": 343.45092,
+          "median": 20487.42837,
+          "n": 5
+        },
+        "ttft": {
+          "hi": 378.46833,
+          "lo": 356.16975,
+          "mad": 4.35279,
+          "median": 366.39454,
+          "n": 5
+        },
+        "visible_ms": {
+          "hi": 378.46833,
+          "lo": 356.16975,
+          "mad": 4.35279,
+          "median": 366.39454,
+          "n": 5
+        }
+      },
+      "stopped_visible": 1,
+      "sums": {
+        "cache_n": 0,
+        "draft_n": null,
+        "draft_n_accepted": null,
+        "tokens": 4702,
+        "total_ms": 94418.03041899999
+      },
+      "thinking_requests": 0,
+      "visible": 5,
+      "wait_after_first_ms": {
+        "hi": 0.0,
+        "lo": 0.0,
+        "mad": 0.0,
+        "median": 0.0,
+        "n": 5
+      }
+    }
+  }
+}

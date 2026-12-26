@@ -1,0 +1,22 @@
+{
+  "sha256": {
+    "muse-fixture": "35afed34950d36986fbc5c7aba8c5a8d7dd4977504baaaa8db2d2918742fca38",
+    "muse-native": "53c1ed054dcd4e77b6d1fd63a11377ae4d29fffb2dfaadbcc67f701d26d6d5ca",
+    "lib/libmlx.dylib": "93e9d411d03d27c45884f2f3a5e8939e2989d09baf8ba8cc47b298976d30e942",
+    "lib/libjaccl.dylib": "4ba837bbddb94db8a1e6735c00b2670d99871d76d608f720cf58a5e3c9ad8313",
+    "lib/mlx.metallib": "2623f038a7d41fac6e5554328d8a10f783727b9738bad254b698cc9854ab9630"
+  },
+  "fixture_sha256": "b02fc964f355a7df06cb6a0378497766585ecd6df54eca6178bf4e628c279dbc",
+  "prompt_lengths": [
+    1,
+    7,
+    8,
+    9,
+    10,
+    14,
+    24,
+    42
+  ],
+  "standalone_sequences": 8,
+  "standalone_outputs": "b299768994c7cff25793449c52d81c8923fe8fdc106abbc82d9a553cdd063c3d"
+}

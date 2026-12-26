@@ -55,6 +55,18 @@ pub struct Case {
     expected: Option<&'static str>,
 }
 
+impl Case {
+    /// Grade visible text using the same rules for live and offline measurements.
+    /// Throughput-only prompts have no reference answer.
+    pub fn grade(&self, answer: &str) -> Option<bool> {
+        if LISTS.iter().any(|(g, _)| *g == self.group) {
+            Some(products_valid(answer))
+        } else {
+            self.expected.map(|expected| correct(answer, expected))
+        }
+    }
+}
+
 fn fleet(i: usize, count: usize) -> String {
     let label = LABELS[i];
     let mut text = format!("{label}\nUse os dados a seguir como referência.\n");
@@ -283,7 +295,8 @@ pub struct Sample {
     pub ok: Option<bool>,
 }
 
-fn sha256(text: &str) -> String {
+/// Hash the exact UTF-8 text before any answer normalization.
+pub fn sha256(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
@@ -343,12 +356,7 @@ impl Capture {
                     e2e: tokens as f64 * 1000.0 / elapsed,
                     drafts: event["draft_tokens"].as_u64(),
                     accepted: event["accepted_draft_tokens"].as_u64(),
-                    ok: if LISTS.iter().any(|(g, _)| *g == case.group) {
-                        Some(products_valid(&self.answer))
-                    } else {
-                        case.expected
-                            .map(|expected| correct(&self.answer, expected))
-                    },
+                    ok: case.grade(&self.answer),
                 };
                 row.validate()?;
                 return Ok(Some(row));

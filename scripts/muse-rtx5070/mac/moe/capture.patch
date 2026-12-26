@@ -1,0 +1,78 @@
+--- a/capture.cpp
++++ b/capture.cpp
+@@ -8,4 +8,5 @@
+ #include <fstream>
+ #include <iostream>
++#include <map>
+ #include <set>
+ #include <stdexcept>
+@@ -18,4 +19,7 @@
+ static void check(bool ok, const std::string & msg) { if(!ok) throw std::runtime_error(msg); }
+ struct Capture {
++    using Key = std::pair<std::string, std::string>;
++    std::map<Key, size_t> nodes;
++    Capture *also = nullptr;
+     bool post = false;
+     int file_count() const {return post ? layers : 2*layers;}
+@@ -67,6 +71,6 @@
+     std::vector<float> raw, reduced;
+     std::string error;
+-    void open(const fs::path & dir) {
+-        check(fs::create_directory(dir), "Destination already exists: "+dir.string());
++    void open(const fs::path & dir, bool append=false) {
++        check(append || fs::create_directory(dir), "Destination already exists: "+dir.string());
+         counts.fill(0);
+         for(int i=0;i<file_count();++i) {
+@@ -125,7 +129,10 @@
+         auto & state=*static_cast<Capture*>(user);
+         int i=index(t->name,state.post);
+-        if(ask) return i>=0;
+-        if(i<0) return true;
+         try {
++            if(ask) {
++                if(t->buffer) ++state.nodes[{ggml_op_name(t->op),ggml_backend_buffer_name(t->buffer)}];
++                return i>=0 || (state.also && index(t->name,true)>=0);
++            }
++            if(i<0) return !state.also || callback(t,false,state.also);
+             if(state.post && i>=layers) state.record(i-layers,t);
+             else state.emit(i,t);
+@@ -139,6 +146,8 @@
+           Capture::index("ffn_post_norm-3",true)==3 && Capture::index("ffn_norm-3",true)==-1 &&
+           Capture::index("ffn_norm-1 (view)")==-1 && Capture::index("ffn_swiglu-52")==-1, "Name self-check");
+-    Capture cap;
++    Capture cap, post;
+     cap.post=post_corpus!=nullptr;
++    post.post=true;
++    if(!cap.post) cap.also=&post;
+     auto mp=llama_model_default_params();
+     mp.n_gpu_layers=53;
+@@ -160,4 +169,5 @@
+         int docs=std::string_view(phase)=="train"?8:2;
+         cap.open(std::string(phase)+".pending");
++        if(cap.also) post.open(std::string(phase)+".pending",true);
+         for(int d=0;d<docs;++d) {
+             std::string path=std::string(post_corpus?post_corpus:"corpus")+"/"+phase+"-"+std::to_string(d)+".txt";
+@@ -182,4 +192,5 @@
+                 llama_synchronize(ctx.get());
+                 check(cap.error.empty(), cap.error);
++                check(post.error.empty(), post.error);
+                 check(status==0,"Decode error "+std::to_string(status));
+                 for(int k=0;k<cap.file_count();++k) check(cap.counts[k]==d*seq+start+batch_size,"Missing/duplicate callback at index "+std::to_string(k)+" rows "+std::to_string(cap.counts[k]));
+@@ -188,9 +199,16 @@
+         }
+         cap.finish(docs*seq);
++        if(cap.also) post.finish(docs*seq);
+         if(cap.post) cap.report(phase,docs*seq);
+     }
++    std::ofstream stats;
++    stats.exceptions(std::ios::badbit|std::ios::failbit);
++    stats.open("buffers.csv");
++    stats << "operation,output_buffer,nodes\n";
++    for(const auto &[key,n]:cap.nodes) stats << key.first << ',' << key.second << ',' << n << '\n';
++    stats.close();
+     fs::rename("train.pending","train");
+     fs::rename("test.pending","test");
+-    std::cout<<"OK train=4096 test=1024 FFN=52 "<<(cap.post?"Z=6656":"X=6656 Y=78")<<std::endl;
++    std::cout<<"OK train=4096 test=1024 FFN=52 "<<(cap.post?"Z=6656":"X=6656 Y=78 Z=6656")<<std::endl;
+ }
+ int main(int argc,char **argv) {

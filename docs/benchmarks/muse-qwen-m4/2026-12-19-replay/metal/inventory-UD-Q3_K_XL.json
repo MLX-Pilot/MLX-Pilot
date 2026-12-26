@@ -1,0 +1,91 @@
+{
+  "architecture": "muse-glimmer",
+  "chat_template_bytes": 17034,
+  "chat_template_sha256": "ea996e9c9830d740c1527fbd51a3dd88ef2633bbfce9a6e969b2d617af5f5be3",
+  "data_offset": 13138208,
+  "dense_matrix_bytes": 13339928576,
+  "dense_matrix_params": 26508558336,
+  "file_bytes": 14115152160,
+  "groups": [
+    {
+      "bytes": 234291200,
+      "group": "attention",
+      "tensors": 20,
+      "type": "IQ3_S"
+    },
+    {
+      "bytes": 459210752,
+      "group": "attention",
+      "tensors": 44,
+      "type": "IQ3_XXS"
+    },
+    {
+      "bytes": 1058144256,
+      "group": "attention",
+      "tensors": 144,
+      "type": "Q4_K"
+    },
+    {
+      "bytes": 384237568,
+      "group": "attention",
+      "tensors": 28,
+      "type": "Q5_K"
+    },
+    {
+      "bytes": 201277440,
+      "group": "attention",
+      "tensors": 24,
+      "type": "Q6_K"
+    },
+    {
+      "bytes": 756467712,
+      "group": "embedding",
+      "tensors": 1,
+      "type": "Q4_K"
+    },
+    {
+      "bytes": 1599037440,
+      "group": "ffn_down",
+      "tensors": 28,
+      "type": "IQ3_S"
+    },
+    {
+      "bytes": 1495203840,
+      "group": "ffn_down",
+      "tensors": 20,
+      "type": "Q4_K"
+    },
+    {
+      "bytes": 365494272,
+      "group": "ffn_down",
+      "tensors": 4,
+      "type": "Q5_K"
+    },
+    {
+      "bytes": 3198074880,
+      "group": "ffn_gate_up",
+      "tensors": 56,
+      "type": "IQ3_S"
+    },
+    {
+      "bytes": 3588489216,
+      "group": "ffn_gate_up",
+      "tensors": 48,
+      "type": "Q4_K"
+    },
+    {
+      "bytes": 5617664,
+      "group": "norm",
+      "tensors": 313,
+      "type": "F32"
+    },
+    {
+      "bytes": 756467712,
+      "group": "output",
+      "tensors": 1,
+      "type": "Q4_K"
+    }
+  ],
+  "payload_bytes": 14102013952,
+  "tensors": 731
+}

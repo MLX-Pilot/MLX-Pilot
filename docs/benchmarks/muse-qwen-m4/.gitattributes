@@ -1,0 +1,2 @@
+# The exported plan is checked by its exact UTF-8 digest on macOS and Windows.
+plan.json text eol=lf

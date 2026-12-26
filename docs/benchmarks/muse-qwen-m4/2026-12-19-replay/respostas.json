@@ -1,0 +1,1847 @@
+{
+  "common_ids": [
+    "short-0",
+    "long-0",
+    "short-1",
+    "long-1",
+    "short-2",
+    "long-2",
+    "short-3",
+    "short-4"
+  ],
+  "iq2": {
+    "bytes": 10740580128,
+    "name": "Muse-Glimmer-1.5-30B-UD-IQ2_XXS.gguf",
+    "sha256": "e47bd96abd79f277b86a73869b8cdcd29236b8a3a292940aff608cf5ea921339"
+  },
+  "n": 24,
+  "runs": {
+    "iq-d7-p4-main-a": {
+      "correct": 9,
+      "groups": {
+        "code": {
+          "decode_tps": 12.698602,
+          "median_total_s": 43.773917,
+          "n": 1,
+          "prefill_tps": 51.528704,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 43.773917,
+          "tokens": 512,
+          "ttft_s": 3.777083,
+          "visible_s": 10.207008
+        },
+        "long": {
+          "decode_tps": 11.261852,
+          "median_total_s": 49.886595,
+          "n": 5,
+          "prefill_tps": 56.722935,
+          "scores": {},
+          "shown": 4,
+          "stop": 0,
+          "sum_total_s": 248.027716,
+          "tokens": 640,
+          "ttft_s": 38.916972,
+          "visible_s": 42.401083
+        },
+        "novo": {
+          "decode_tps": 9.01052,
+          "median_total_s": 60.770148,
+          "n": 1,
+          "prefill_tps": 44.116259,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 60.770148,
+          "tokens": 512,
+          "ttft_s": 4.303307,
+          "visible_s": 12.873405
+        },
+        "produtos": {
+          "decode_tps": 17.856486,
+          "median_total_s": 26.840171,
+          "n": 3,
+          "prefill_tps": 44.233933,
+          "scores": {
+            "produtos-0": true,
+            "produtos-1": true,
+            "produtos-2": true
+          },
+          "shown": 3,
+          "stop": 3,
+          "sum_total_s": 82.444477,
+          "tokens": 1242,
+          "ttft_s": 4.832112,
+          "visible_s": 10.901857
+        },
+        "quality": {
+          "decode_tps": 22.690193,
+          "median_total_s": 15.247209,
+          "n": 9,
+          "prefill_tps": 46.49897,
+          "scores": {
+            "caixas": true,
+            "consulta": true,
+            "ordem": true,
+            "portugues": true,
+            "python": true,
+            "recuperacao": true,
+            "registros": true,
+            "reserva": true,
+            "rust": true
+          },
+          "shown": 9,
+          "stop": 9,
+          "sum_total_s": 142.861498,
+          "tokens": 1704,
+          "ttft_s": 5.363502,
+          "visible_s": 14.520705
+        },
+        "short": {
+          "decode_tps": 15.424088,
+          "median_total_s": 12.283478,
+          "n": 5,
+          "prefill_tps": 45.625974,
+          "scores": {},
+          "shown": 4,
+          "stop": 0,
+          "sum_total_s": 63.517193,
+          "tokens": 640,
+          "ttft_s": 4.290978,
+          "visible_s": 8.015457
+        }
+      },
+      "missing": [
+        "short-1",
+        "long-3"
+      ],
+      "total_s": 641.394947,
+      "valid_lists": 3,
+      "visible_hash_matches_xxs_main": [
+        "short-0",
+        "long-0",
+        "short-2",
+        "produtos-0",
+        "rust",
+        "python",
+        "consulta",
+        "reserva",
+        "caixas",
+        "ordem",
+        "registros",
+        "recuperacao",
+        "portugues"
+      ]
+    },
+    "iq-d7-p4-main-b": {
+      "correct": 9,
+      "groups": {
+        "code": {
+          "decode_tps": 12.711263,
+          "median_total_s": 43.73516,
+          "n": 1,
+          "prefill_tps": 51.51861,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 43.73516,
+          "tokens": 512,
+          "ttft_s": 3.777007,
+          "visible_s": 10.203547
+        },
+        "long": {
+          "decode_tps": 11.243497,
+          "median_total_s": 49.842344,
+          "n": 5,
+          "prefill_tps": 56.829144,
+          "scores": {},
+          "shown": 4,
+          "stop": 0,
+          "sum_total_s": 247.65547,
+          "tokens": 640,
+          "ttft_s": 38.797972,
+          "visible_s": 42.27845
+        },
+        "novo": {
+          "decode_tps": 9.017315,
+          "median_total_s": 60.727948,
+          "n": 1,
+          "prefill_tps": 44.119847,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 60.727948,
+          "tokens": 512,
+          "ttft_s": 4.301917,
+          "visible_s": 12.877706
+        },
+        "produtos": {
+          "decode_tps": 17.872234,
+          "median_total_s": 26.813114,
+          "n": 3,
+          "prefill_tps": 44.267993,
+          "scores": {
+            "produtos-0": true,
+            "produtos-1": true,
+            "produtos-2": true
+          },
+          "shown": 3,
+          "stop": 3,
+          "sum_total_s": 82.399552,
+          "tokens": 1242,
+          "ttft_s": 4.830796,
+          "visible_s": 10.898304
+        },
+        "quality": {
+          "decode_tps": 22.688089,
+          "median_total_s": 15.24741,
+          "n": 9,
+          "prefill_tps": 46.49916,
+          "scores": {
+            "caixas": true,
+            "consulta": true,
+            "ordem": true,
+            "portugues": true,
+            "python": true,
+            "recuperacao": true,
+            "registros": true,
+            "reserva": true,
+            "rust": true
+          },
+          "shown": 9,
+          "stop": 9,
+          "sum_total_s": 143.463826,
+          "tokens": 1704,
+          "ttft_s": 5.363183,
+          "visible_s": 14.520389
+        },
+        "short": {
+          "decode_tps": 15.424851,
+          "median_total_s": 12.28819,
+          "n": 5,
+          "prefill_tps": 45.815792,
+          "scores": {},
+          "shown": 4,
+          "stop": 0,
+          "sum_total_s": 63.520149,
+          "tokens": 640,
+          "ttft_s": 4.282758,
+          "visible_s": 8.00421
+        }
+      },
+      "missing": [
+        "short-1",
+        "long-3"
+      ],
+      "total_s": 641.502106,
+      "valid_lists": 3,
+      "visible_hash_matches_xxs_main": [
+        "short-0",
+        "long-0",
+        "short-2",
+        "produtos-0",
+        "rust",
+        "python",
+        "consulta",
+        "reserva",
+        "caixas",
+        "ordem",
+        "registros",
+        "recuperacao",
+        "portugues"
+      ]
+    },
+    "iq-main-a": {
+      "correct": 9,
+      "groups": {
+        "code": {
+          "decode_tps": 7.588388,
+          "median_total_s": 70.80529,
+          "n": 1,
+          "prefill_tps": 52.532909,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 70.80529,
+          "tokens": 512,
+          "ttft_s": 3.865483,
+          "visible_s": 15.933572
+        },
+        "long": {
+          "decode_tps": 7.504675,
+          "median_total_s": 55.253009,
+          "n": 5,
+          "prefill_tps": 57.613633,
+          "scores": {},
+          "shown": 2,
+          "stop": 0,
+          "sum_total_s": 275.595349,
+          "tokens": 640,
+          "ttft_s": 38.488423,
+          "visible_s": 45.381233
+        },
+        "novo": {
+          "decode_tps": 7.565437,
+          "median_total_s": 71.512183,
+          "n": 1,
+          "prefill_tps": 45.122816,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 71.512183,
+          "tokens": 512,
+          "ttft_s": 4.368768,
+          "visible_s": 18.690036
+        },
+        "produtos": {
+          "decode_tps": 7.571335,
+          "median_total_s": 50.470977,
+          "n": 3,
+          "prefill_tps": 45.005818,
+          "scores": {
+            "produtos-0": true,
+            "produtos-1": true,
+            "produtos-2": true
+          },
+          "shown": 3,
+          "stop": 3,
+          "sum_total_s": 162.535136,
+          "tokens": 1132,
+          "ttft_s": 4.90767,
+          "visible_s": 17.266451
+        },
+        "quality": {
+          "decode_tps": 7.562303,
+          "median_total_s": 29.437169,
+          "n": 9,
+          "prefill_tps": 47.202536,
+          "scores": {
+            "caixas": true,
+            "consulta": true,
+            "ordem": true,
+            "portugues": true,
+            "python": true,
+            "recuperacao": true,
+            "registros": true,
+            "reserva": true,
+            "rust": true
+          },
+          "shown": 9,
+          "stop": 9,
+          "sum_total_s": 270.407331,
+          "tokens": 1606,
+          "ttft_s": 5.43537,
+          "visible_s": 28.250615
+        },
+        "short": {
+          "decode_tps": 7.555012,
+          "median_total_s": 20.79735,
+          "n": 5,
+          "prefill_tps": 46.381515,
+          "scores": {},
+          "shown": 5,
+          "stop": 0,
+          "sum_total_s": 104.184253,
+          "tokens": 640,
+          "ttft_s": 4.389292,
+          "visible_s": 14.981995
+        }
+      },
+      "missing": [
+        "long-1",
+        "long-2",
+        "long-3"
+      ],
+      "total_s": 955.039542,
+      "valid_lists": 3,
+      "visible_hash_matches_xxs_main": [
+        "short-0",
+        "long-0",
+        "short-1",
+        "short-2",
+        "rust",
+        "python",
+        "consulta",
+        "reserva",
+        "caixas",
+        "ordem",
+        "registros",
+        "recuperacao",
+        "portugues"
+      ]
+    },
+    "iq-main-b": {
+      "correct": 9,
+      "groups": {
+        "code": {
+          "decode_tps": 7.573333,
+          "median_total_s": 70.938029,
+          "n": 1,
+          "prefill_tps": 52.561401,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 70.938029,
+          "tokens": 512,
+          "ttft_s": 3.861293,
+          "visible_s": 16.043892
+        },
+        "long": {
+          "decode_tps": 7.530361,
+          "median_total_s": 54.847903,
+          "n": 5,
+          "prefill_tps": 57.648945,
+          "scores": {},
+          "shown": 2,
+          "stop": 0,
+          "sum_total_s": 274.747956,
+          "tokens": 640,
+          "ttft_s": 38.455858,
+          "visible_s": 45.290285
+        },
+        "novo": {
+          "decode_tps": 7.558816,
+          "median_total_s": 71.574869,
+          "n": 1,
+          "prefill_tps": 45.095795,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 71.574869,
+          "tokens": 512,
+          "ttft_s": 4.369646,
+          "visible_s": 18.730149
+        },
+        "produtos": {
+          "decode_tps": 7.554427,
+          "median_total_s": 50.610573,
+          "n": 3,
+          "prefill_tps": 45.003154,
+          "scores": {
+            "produtos-0": true,
+            "produtos-1": true,
+            "produtos-2": true
+          },
+          "shown": 3,
+          "stop": 3,
+          "sum_total_s": 162.854436,
+          "tokens": 1132,
+          "ttft_s": 4.909504,
+          "visible_s": 17.318732
+        },
+        "quality": {
+          "decode_tps": 7.57144,
+          "median_total_s": 29.523369,
+          "n": 9,
+          "prefill_tps": 47.189227,
+          "scores": {
+            "caixas": true,
+            "consulta": true,
+            "ordem": true,
+            "portugues": true,
+            "python": true,
+            "recuperacao": true,
+            "registros": true,
+            "reserva": true,
+            "rust": true
+          },
+          "shown": 9,
+          "stop": 9,
+          "sum_total_s": 270.377671,
+          "tokens": 1606,
+          "ttft_s": 5.443897,
+          "visible_s": 28.327616
+        },
+        "short": {
+          "decode_tps": 7.624728,
+          "median_total_s": 20.611594,
+          "n": 5,
+          "prefill_tps": 46.793566,
+          "scores": {},
+          "shown": 5,
+          "stop": 0,
+          "sum_total_s": 103.104637,
+          "tokens": 640,
+          "ttft_s": 4.352142,
+          "visible_s": 14.821177
+        }
+      },
+      "missing": [
+        "long-1",
+        "long-2",
+        "long-3"
+      ],
+      "total_s": 953.597599,
+      "valid_lists": 3,
+      "visible_hash_matches_xxs_main": [
+        "short-0",
+        "long-0",
+        "short-1",
+        "short-2",
+        "rust",
+        "python",
+        "consulta",
+        "reserva",
+        "caixas",
+        "ordem",
+        "registros",
+        "recuperacao",
+        "portugues"
+      ]
+    },
+    "mx3-native-fused-ssd-dflash2-main-a": {
+      "correct": 9,
+      "groups": {
+        "code": {
+          "decode_tps": 12.449508,
+          "median_total_s": 44.321671,
+          "n": 1,
+          "prefill_tps": 55.576593,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 44.321671,
+          "tokens": 512,
+          "ttft_s": 3.502813,
+          "visible_s": 15.581972
+        },
+        "long": {
+          "decode_tps": 12.189129,
+          "median_total_s": 47.707538,
+          "n": 5,
+          "prefill_tps": 59.468676,
+          "scores": {},
+          "shown": 5,
+          "stop": 0,
+          "sum_total_s": 237.327475,
+          "tokens": 640,
+          "ttft_s": 37.072973,
+          "visible_s": 45.075245
+        },
+        "novo": {
+          "decode_tps": 11.386251,
+          "median_total_s": 48.156328,
+          "n": 1,
+          "prefill_tps": 54.630608,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 48.156328,
+          "tokens": 512,
+          "ttft_s": 3.508139,
+          "visible_s": 12.382205
+        },
+        "produtos": {
+          "decode_tps": 22.878319,
+          "median_total_s": 19.485455,
+          "n": 3,
+          "prefill_tps": 53.261388,
+          "scores": {
+            "produtos-0": true,
+            "produtos-1": true,
+            "produtos-2": true
+          },
+          "shown": 3,
+          "stop": 3,
+          "sum_total_s": 58.640878,
+          "tokens": 1125,
+          "ttft_s": 4.04661,
+          "visible_s": 5.615313
+        },
+        "quality": {
+          "decode_tps": 25.804738,
+          "median_total_s": 12.183468,
+          "n": 9,
+          "prefill_tps": 55.62697,
+          "scores": {
+            "caixas": true,
+            "consulta": true,
+            "ordem": true,
+            "portugues": true,
+            "python": true,
+            "recuperacao": true,
+            "registros": true,
+            "reserva": true,
+            "rust": true
+          },
+          "shown": 9,
+          "stop": 9,
+          "sum_total_s": 133.653404,
+          "tokens": 1811,
+          "ttft_s": 4.565757,
+          "visible_s": 11.595443
+        },
+        "short": {
+          "decode_tps": 15.156794,
+          "median_total_s": 11.670714,
+          "n": 5,
+          "prefill_tps": 56.224856,
+          "scores": {},
+          "shown": 5,
+          "stop": 0,
+          "sum_total_s": 54.788753,
+          "tokens": 640,
+          "ttft_s": 3.504066,
+          "visible_s": 10.498913
+        }
+      },
+      "missing": [],
+      "total_s": 576.888509,
+      "valid_lists": 3,
+      "visible_hash_matches_xxs_main": [
+        "rust",
+        "python",
+        "consulta",
+        "reserva",
+        "caixas",
+        "ordem",
+        "registros",
+        "recuperacao",
+        "portugues"
+      ]
+    },
+    "mx3-native-fused-ssd-dflash2-main-b": {
+      "correct": 9,
+      "groups": {
+        "code": {
+          "decode_tps": 12.452648,
+          "median_total_s": 44.312882,
+          "n": 1,
+          "prefill_tps": 55.547834,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 44.312882,
+          "tokens": 512,
+          "ttft_s": 3.50382,
+          "visible_s": 15.565834
+        },
+        "long": {
+          "decode_tps": 12.58748,
+          "median_total_s": 47.235001,
+          "n": 5,
+          "prefill_tps": 60.242118,
+          "scores": {},
+          "shown": 5,
+          "stop": 0,
+          "sum_total_s": 235.429697,
+          "tokens": 640,
+          "ttft_s": 37.079275,
+          "visible_s": 44.448309
+        },
+        "novo": {
+          "decode_tps": 11.454337,
+          "median_total_s": 47.88244,
+          "n": 1,
+          "prefill_tps": 54.750167,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 47.88244,
+          "tokens": 512,
+          "ttft_s": 3.492701,
+          "visible_s": 12.333688
+        },
+        "produtos": {
+          "decode_tps": 22.921342,
+          "median_total_s": 19.420102,
+          "n": 3,
+          "prefill_tps": 53.590774,
+          "scores": {
+            "produtos-0": true,
+            "produtos-1": true,
+            "produtos-2": true
+          },
+          "shown": 3,
+          "stop": 3,
+          "sum_total_s": 58.449337,
+          "tokens": 1125,
+          "ttft_s": 4.025066,
+          "visible_s": 5.584752
+        },
+        "quality": {
+          "decode_tps": 25.693737,
+          "median_total_s": 12.214637,
+          "n": 9,
+          "prefill_tps": 55.760428,
+          "scores": {
+            "caixas": true,
+            "consulta": true,
+            "ordem": true,
+            "portugues": true,
+            "python": true,
+            "recuperacao": true,
+            "registros": true,
+            "reserva": true,
+            "rust": true
+          },
+          "shown": 9,
+          "stop": 9,
+          "sum_total_s": 133.746325,
+          "tokens": 1811,
+          "ttft_s": 4.571627,
+          "visible_s": 11.627934
+        },
+        "short": {
+          "decode_tps": 15.434492,
+          "median_total_s": 11.46365,
+          "n": 5,
+          "prefill_tps": 57.199426,
+          "scores": {},
+          "shown": 5,
+          "stop": 0,
+          "sum_total_s": 54.070726,
+          "tokens": 640,
+          "ttft_s": 3.460687,
+          "visible_s": 10.315008
+        }
+      },
+      "missing": [],
+      "total_s": 573.891407,
+      "valid_lists": 3,
+      "visible_hash_matches_xxs_main": [
+        "rust",
+        "python",
+        "consulta",
+        "reserva",
+        "caixas",
+        "ordem",
+        "registros",
+        "recuperacao",
+        "portugues"
+      ]
+    },
+    "mx4-native-fused-ssd-dflash2-main-a": {
+      "correct": 9,
+      "groups": {
+        "code": {
+          "decode_tps": 15.619584,
+          "median_total_s": 35.974536,
+          "n": 1,
+          "prefill_tps": 55.874133,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 35.974536,
+          "tokens": 512,
+          "ttft_s": 3.491466,
+          "visible_s": 10.057499
+        },
+        "long": {
+          "decode_tps": 14.834429,
+          "median_total_s": 46.245012,
+          "n": 5,
+          "prefill_tps": 59.378093,
+          "scores": {},
+          "shown": 0,
+          "stop": 0,
+          "sum_total_s": 228.732186,
+          "tokens": 640,
+          "ttft_s": 37.156214,
+          "visible_s": null
+        },
+        "novo": {
+          "decode_tps": 10.054553,
+          "median_total_s": 54.1308,
+          "n": 1,
+          "prefill_tps": 54.129174,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 54.1308,
+          "tokens": 512,
+          "ttft_s": 3.543581,
+          "visible_s": 13.167405
+        },
+        "produtos": {
+          "decode_tps": 21.740897,
+          "median_total_s": 25.193851,
+          "n": 3,
+          "prefill_tps": 53.180739,
+          "scores": {
+            "produtos-0": true,
+            "produtos-1": true,
+            "produtos-2": true
+          },
+          "shown": 3,
+          "stop": 3,
+          "sum_total_s": 73.179945,
+          "tokens": 1362,
+          "ttft_s": 4.059469,
+          "visible_s": 8.431624
+        },
+        "quality": {
+          "decode_tps": 26.386948,
+          "median_total_s": 10.983964,
+          "n": 9,
+          "prefill_tps": 55.248727,
+          "scores": {
+            "caixas": true,
+            "consulta": true,
+            "ordem": true,
+            "portugues": true,
+            "python": true,
+            "recuperacao": true,
+            "registros": true,
+            "reserva": true,
+            "rust": true
+          },
+          "shown": 9,
+          "stop": 9,
+          "sum_total_s": 108.430386,
+          "tokens": 1450,
+          "ttft_s": 4.566037,
+          "visible_s": 10.777745
+        },
+        "short": {
+          "decode_tps": 18.53088,
+          "median_total_s": 10.183336,
+          "n": 5,
+          "prefill_tps": 55.939305,
+          "scores": {},
+          "shown": 3,
+          "stop": 0,
+          "sum_total_s": 50.985241,
+          "tokens": 640,
+          "ttft_s": 3.547494,
+          "visible_s": 8.981103
+        }
+      },
+      "missing": [
+        "long-0",
+        "long-1",
+        "short-2",
+        "long-2",
+        "short-3",
+        "long-3",
+        "long-4"
+      ],
+      "total_s": 551.433093,
+      "valid_lists": 3,
+      "visible_hash_matches_xxs_main": [
+        "rust",
+        "python",
+        "consulta",
+        "reserva",
+        "caixas",
+        "ordem",
+        "registros",
+        "recuperacao",
+        "portugues"
+      ]
+    },
+    "mx4-native-fused-ssd-dflash2-main-b": {
+      "correct": 9,
+      "groups": {
+        "code": {
+          "decode_tps": 15.633468,
+          "median_total_s": 36.010825,
+          "n": 1,
+          "prefill_tps": 54.765869,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 36.010825,
+          "tokens": 512,
+          "ttft_s": 3.558063,
+          "visible_s": 10.117715
+        },
+        "long": {
+          "decode_tps": 14.654604,
+          "median_total_s": 45.580926,
+          "n": 5,
+          "prefill_tps": 59.333534,
+          "scores": {},
+          "shown": 0,
+          "stop": 0,
+          "sum_total_s": 228.436788,
+          "tokens": 640,
+          "ttft_s": 37.170285,
+          "visible_s": null
+        },
+        "novo": {
+          "decode_tps": 10.016124,
+          "median_total_s": 54.336566,
+          "n": 1,
+          "prefill_tps": 53.960891,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 54.336566,
+          "tokens": 512,
+          "ttft_s": 3.557575,
+          "visible_s": 13.197803
+        },
+        "produtos": {
+          "decode_tps": 21.958427,
+          "median_total_s": 25.091944,
+          "n": 3,
+          "prefill_tps": 52.816607,
+          "scores": {
+            "produtos-0": true,
+            "produtos-1": true,
+            "produtos-2": true
+          },
+          "shown": 3,
+          "stop": 3,
+          "sum_total_s": 72.851827,
+          "tokens": 1362,
+          "ttft_s": 4.065258,
+          "visible_s": 8.403114
+        },
+        "quality": {
+          "decode_tps": 26.552074,
+          "median_total_s": 10.682066,
+          "n": 9,
+          "prefill_tps": 55.153663,
+          "scores": {
+            "caixas": true,
+            "consulta": true,
+            "ordem": true,
+            "portugues": true,
+            "python": true,
+            "recuperacao": true,
+            "registros": true,
+            "reserva": true,
+            "rust": true
+          },
+          "shown": 9,
+          "stop": 9,
+          "sum_total_s": 107.778296,
+          "tokens": 1450,
+          "ttft_s": 4.610524,
+          "visible_s": 10.481562
+        },
+        "short": {
+          "decode_tps": 18.688159,
+          "median_total_s": 9.899933,
+          "n": 5,
+          "prefill_tps": 55.778982,
+          "scores": {},
+          "shown": 3,
+          "stop": 0,
+          "sum_total_s": 50.495483,
+          "tokens": 640,
+          "ttft_s": 3.554761,
+          "visible_s": 9.047978
+        }
+      },
+      "missing": [
+        "long-0",
+        "long-1",
+        "short-2",
+        "long-2",
+        "short-3",
+        "long-3",
+        "long-4"
+      ],
+      "total_s": 549.909785,
+      "valid_lists": 3,
+      "visible_hash_matches_xxs_main": [
+        "rust",
+        "python",
+        "consulta",
+        "reserva",
+        "caixas",
+        "ordem",
+        "registros",
+        "recuperacao",
+        "portugues"
+      ]
+    },
+    "qwen-low": {
+      "correct": 4,
+      "groups": {
+        "code": {
+          "decode_tps": 130.0,
+          "median_total_s": 4.272148,
+          "n": 1,
+          "prefill_tps": 163.6,
+          "scores": {},
+          "shown": 0,
+          "stop": 0,
+          "sum_total_s": 4.272148,
+          "tokens": 512,
+          "ttft_s": 0.34615,
+          "visible_s": null
+        },
+        "long": {
+          "decode_tps": 152.8,
+          "median_total_s": 4.533962,
+          "n": 5,
+          "prefill_tps": 756.4,
+          "scores": {},
+          "shown": 0,
+          "stop": 0,
+          "sum_total_s": 22.680948,
+          "tokens": 640,
+          "ttft_s": 3.681706,
+          "visible_s": null
+        },
+        "novo": {
+          "decode_tps": 111.3,
+          "median_total_s": 4.951359,
+          "n": 1,
+          "prefill_tps": 142.9,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 4.951359,
+          "tokens": 512,
+          "ttft_s": 0.365377,
+          "visible_s": 1.368211
+        },
+        "produtos": {
+          "decode_tps": 164.0,
+          "median_total_s": 2.743288,
+          "n": 3,
+          "prefill_tps": 116.2,
+          "scores": {
+            "produtos-0": true,
+            "produtos-1": true,
+            "produtos-2": true
+          },
+          "shown": 3,
+          "stop": 3,
+          "sum_total_s": 8.760909,
+          "tokens": 1035,
+          "ttft_s": 0.667059,
+          "visible_s": 0.935769
+        },
+        "quality": {
+          "decode_tps": 129.1,
+          "median_total_s": 2.020322,
+          "n": 9,
+          "prefill_tps": 112.2,
+          "scores": {
+            "caixas": true,
+            "consulta": false,
+            "ordem": false,
+            "portugues": true,
+            "python": false,
+            "recuperacao": true,
+            "registros": false,
+            "reserva": false,
+            "rust": true
+          },
+          "shown": 8,
+          "stop": 8,
+          "sum_total_s": 22.391603,
+          "tokens": 1516,
+          "ttft_s": 0.862867,
+          "visible_s": 1.730988
+        },
+        "short": {
+          "decode_tps": 130.6,
+          "median_total_s": 1.229441,
+          "n": 5,
+          "prefill_tps": 231.2,
+          "scores": {},
+          "shown": 5,
+          "stop": 0,
+          "sum_total_s": 6.545977,
+          "tokens": 640,
+          "ttft_s": 0.257167,
+          "visible_s": 0.981333
+        }
+      },
+      "missing": [
+        "long-0",
+        "long-1",
+        "long-2",
+        "long-3",
+        "long-4",
+        "code-0",
+        "python"
+      ],
+      "total_s": 69.602944,
+      "valid_lists": 3,
+      "visible_hash_matches_xxs_main": [
+        "rust",
+        "caixas",
+        "recuperacao",
+        "portugues"
+      ]
+    },
+    "qwen-main": {
+      "correct": 2,
+      "groups": {
+        "code": {
+          "decode_tps": 114.5,
+          "median_total_s": 4.851782,
+          "n": 1,
+          "prefill_tps": 145.6,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 4.851782,
+          "tokens": 512,
+          "ttft_s": 0.392095,
+          "visible_s": 0.392095
+        },
+        "long": {
+          "decode_tps": 121.9,
+          "median_total_s": 4.771779,
+          "n": 5,
+          "prefill_tps": 760.7,
+          "scores": {},
+          "shown": 5,
+          "stop": 0,
+          "sum_total_s": 23.654094,
+          "tokens": 640,
+          "ttft_s": 3.759059,
+          "visible_s": 3.759059
+        },
+        "novo": {
+          "decode_tps": 97.8,
+          "median_total_s": 5.679244,
+          "n": 1,
+          "prefill_tps": 115.0,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 5.679244,
+          "tokens": 512,
+          "ttft_s": 0.460299,
+          "visible_s": 0.460299
+        },
+        "produtos": {
+          "decode_tps": 184.2,
+          "median_total_s": 2.770825,
+          "n": 3,
+          "prefill_tps": 115.7,
+          "scores": {
+            "produtos-0": true,
+            "produtos-1": true,
+            "produtos-2": true
+          },
+          "shown": 3,
+          "stop": 3,
+          "sum_total_s": 8.565489,
+          "tokens": 1129,
+          "ttft_s": 0.676839,
+          "visible_s": 0.676839
+        },
+        "quality": {
+          "decode_tps": 122.1,
+          "median_total_s": 1.25199,
+          "n": 9,
+          "prefill_tps": 117.4,
+          "scores": {
+            "caixas": false,
+            "consulta": false,
+            "ordem": false,
+            "portugues": true,
+            "python": true,
+            "recuperacao": false,
+            "registros": false,
+            "reserva": false,
+            "rust": false
+          },
+          "shown": 9,
+          "stop": 9,
+          "sum_total_s": 13.826568,
+          "tokens": 642,
+          "ttft_s": 0.88283,
+          "visible_s": 0.88283
+        },
+        "short": {
+          "decode_tps": 119.8,
+          "median_total_s": 1.294299,
+          "n": 5,
+          "prefill_tps": 248.7,
+          "scores": {},
+          "shown": 5,
+          "stop": 0,
+          "sum_total_s": 7.169811,
+          "tokens": 640,
+          "ttft_s": 0.243417,
+          "visible_s": 0.243417
+        }
+      },
+      "missing": [],
+      "total_s": 63.746989,
+      "valid_lists": 3,
+      "visible_hash_matches_xxs_main": [
+        "python",
+        "portugues"
+      ]
+    },
+    "xxs-main": {
+      "correct": 9,
+      "groups": {
+        "code": {
+          "decode_tps": 47.381829,
+          "median_total_s": 11.051245,
+          "n": 1,
+          "prefill_tps": 689.890451,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 11.051245,
+          "tokens": 512,
+          "ttft_s": 0.333937,
+          "visible_s": 2.164234
+        },
+        "long": {
+          "decode_tps": 46.302103,
+          "median_total_s": 4.523752,
+          "n": 5,
+          "prefill_tps": 1225.575224,
+          "scores": {},
+          "shown": 2,
+          "stop": 0,
+          "sum_total_s": 22.667978,
+          "tokens": 640,
+          "ttft_s": 1.845341,
+          "visible_s": 3.001889
+        },
+        "novo": {
+          "decode_tps": 47.407796,
+          "median_total_s": 11.034876,
+          "n": 1,
+          "prefill_tps": 706.574299,
+          "scores": {},
+          "shown": 1,
+          "stop": 0,
+          "sum_total_s": 11.034876,
+          "tokens": 512,
+          "ttft_s": 0.323768,
+          "visible_s": 2.614481
+        },
+        "produtos": {
+          "decode_tps": 47.356575,
+          "median_total_s": 8.294477,
+          "n": 3,
+          "prefill_tps": 751.958069,
+          "scores": {
+            "produtos-0": true,
+            "produtos-1": true,
+            "produtos-2": true
+          },
+          "shown": 3,
+          "stop": 3,
+          "sum_total_s": 25.63264,
+          "tokens": 1178,
+          "ttft_s": 0.339202,
+          "visible_s": 2.363756
+        },
+        "quality": {
+          "decode_tps": 47.227534,
+          "median_total_s": 3.86026,
+          "n": 9,
+          "prefill_tps": 829.553465,
+          "scores": {
+            "caixas": true,
+            "consulta": true,
+            "ordem": true,
+            "portugues": true,
+            "python": true,
+            "recuperacao": true,
+            "registros": true,
+            "reserva": true,
+            "rust": true
+          },
+          "shown": 9,
+          "stop": 9,
+          "sum_total_s": 37.07025,
+          "tokens": 1604,
+          "ttft_s": 0.350761,
+          "visible_s": 3.796651
+        },
+        "short": {
+          "decode_tps": 47.627048,
+          "median_total_s": 2.934372,
+          "n": 5,
+          "prefill_tps": 705.911239,
+          "scores": {},
+          "shown": 5,
+          "stop": 0,
+          "sum_total_s": 14.669453,
+          "tokens": 640,
+          "ttft_s": 0.333409,
+          "visible_s": 2.010927
+        }
+      },
+      "missing": [
+        "long-1",
+        "long-2",
+        "long-3"
+      ],
+      "total_s": 122.126442,
+      "valid_lists": 3,
+      "visible_hash_matches_xxs_main": [
+        "short-0",
+        "long-0",
+        "short-1",
+        "short-2",
+        "short-3",
+        "short-4",
+        "long-4",
+        "code-0",
+        "novo-0",
+        "produtos-0",
+        "produtos-1",
+        "produtos-2",
+        "rust",
+        "python",
+        "consulta",
+        "reserva",
+        "caixas",
+        "ordem",
+        "registros",
+        "recuperacao",
+        "portugues"
+      ]
+    }
+  },
+  "shared": {
+    "iq-d7-p4-main-a": {
+      "long": {
+        "decode_tps": 10.980819,
+        "median_total_s": 50.250665,
+        "n": 3,
+        "prefill_tps": 56.041448,
+        "scores": {},
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 151.073528,
+        "tokens": 384,
+        "ttft_s": 38.931966,
+        "visible_s": 42.41279
+      },
+      "short": {
+        "decode_tps": 15.424088,
+        "median_total_s": 12.283478,
+        "n": 5,
+        "prefill_tps": 45.625974,
+        "scores": {},
+        "shown": 4,
+        "stop": 0,
+        "sum_total_s": 63.517193,
+        "tokens": 640,
+        "ttft_s": 4.290978,
+        "visible_s": 8.015457
+      }
+    },
+    "iq-d7-p4-main-b": {
+      "long": {
+        "decode_tps": 10.986608,
+        "median_total_s": 50.143288,
+        "n": 3,
+        "prefill_tps": 56.212632,
+        "scores": {},
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 150.783618,
+        "tokens": 384,
+        "ttft_s": 38.830421,
+        "visible_s": 42.285245
+      },
+      "short": {
+        "decode_tps": 15.424851,
+        "median_total_s": 12.28819,
+        "n": 5,
+        "prefill_tps": 45.815792,
+        "scores": {},
+        "shown": 4,
+        "stop": 0,
+        "sum_total_s": 63.520149,
+        "tokens": 640,
+        "ttft_s": 4.282758,
+        "visible_s": 8.00421
+      }
+    },
+    "iq-main-a": {
+      "long": {
+        "decode_tps": 7.399917,
+        "median_total_s": 55.288241,
+        "n": 3,
+        "prefill_tps": 56.912023,
+        "scores": {},
+        "shown": 1,
+        "stop": 0,
+        "sum_total_s": 166.685409,
+        "tokens": 384,
+        "ttft_s": 38.497609,
+        "visible_s": 45.802177
+      },
+      "short": {
+        "decode_tps": 7.555012,
+        "median_total_s": 20.79735,
+        "n": 5,
+        "prefill_tps": 46.381515,
+        "scores": {},
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 104.184253,
+        "tokens": 640,
+        "ttft_s": 4.389292,
+        "visible_s": 14.981995
+      }
+    },
+    "iq-main-b": {
+      "long": {
+        "decode_tps": 7.54887,
+        "median_total_s": 54.889938,
+        "n": 3,
+        "prefill_tps": 56.950557,
+        "scores": {},
+        "shown": 1,
+        "stop": 0,
+        "sum_total_s": 165.852946,
+        "tokens": 384,
+        "ttft_s": 38.470663,
+        "visible_s": 45.584768
+      },
+      "short": {
+        "decode_tps": 7.624728,
+        "median_total_s": 20.611594,
+        "n": 5,
+        "prefill_tps": 46.793566,
+        "scores": {},
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 103.104637,
+        "tokens": 640,
+        "ttft_s": 4.352142,
+        "visible_s": 14.821177
+      }
+    },
+    "mlx-a1": {
+      "long": {
+        "decode_tps": 29.757336,
+        "median_total_s": 12.723711,
+        "n": 3,
+        "prefill_tps": 341.193532,
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 38.405877,
+        "tokens": 384,
+        "visible_s": 8.409735
+      },
+      "short": {
+        "decode_tps": 32.37882,
+        "median_total_s": 4.352142,
+        "n": 5,
+        "prefill_tps": 147.804765,
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 21.96542,
+        "tokens": 640,
+        "visible_s": 0.394294
+      }
+    },
+    "mlx-a2": {
+      "long": {
+        "decode_tps": 31.914941,
+        "median_total_s": 12.326245,
+        "n": 3,
+        "prefill_tps": 337.398877,
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 36.854151,
+        "tokens": 384,
+        "visible_s": 8.240789
+      },
+      "short": {
+        "decode_tps": 35.402431,
+        "median_total_s": 4.017089,
+        "n": 5,
+        "prefill_tps": 146.832918,
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 20.111411,
+        "tokens": 640,
+        "visible_s": 0.395224
+      }
+    },
+    "mlx-b1": {
+      "long": {
+        "decode_tps": 33.082854,
+        "median_total_s": 12.044522,
+        "n": 3,
+        "prefill_tps": 340.942939,
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 36.303086,
+        "tokens": 384,
+        "visible_s": 8.16831
+      },
+      "short": {
+        "decode_tps": 36.488202,
+        "median_total_s": 3.890194,
+        "n": 5,
+        "prefill_tps": 147.731619,
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 19.621811,
+        "tokens": 640,
+        "visible_s": 0.388204
+      }
+    },
+    "mlx-b2": {
+      "long": {
+        "decode_tps": 33.255899,
+        "median_total_s": 12.276398,
+        "n": 3,
+        "prefill_tps": 339.702039,
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 36.771203,
+        "tokens": 384,
+        "visible_s": 8.39625
+      },
+      "short": {
+        "decode_tps": 36.093305,
+        "median_total_s": 3.939731,
+        "n": 5,
+        "prefill_tps": 150.328633,
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 19.842869,
+        "tokens": 640,
+        "visible_s": 0.387624
+      }
+    },
+    "mx3-native-fused-ssd-dflash2-main-a": {
+      "long": {
+        "decode_tps": 12.189129,
+        "median_total_s": 47.707538,
+        "n": 3,
+        "prefill_tps": 59.496967,
+        "scores": {},
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 142.866465,
+        "tokens": 384,
+        "ttft_s": 37.082837,
+        "visible_s": 45.075245
+      },
+      "short": {
+        "decode_tps": 15.156794,
+        "median_total_s": 11.670714,
+        "n": 5,
+        "prefill_tps": 56.224856,
+        "scores": {},
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 54.788753,
+        "tokens": 640,
+        "ttft_s": 3.504066,
+        "visible_s": 10.498913
+      }
+    },
+    "mx3-native-fused-ssd-dflash2-main-b": {
+      "long": {
+        "decode_tps": 12.58748,
+        "median_total_s": 47.235001,
+        "n": 3,
+        "prefill_tps": 60.332683,
+        "scores": {},
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 140.678476,
+        "tokens": 384,
+        "ttft_s": 36.558497,
+        "visible_s": 44.448309
+      },
+      "short": {
+        "decode_tps": 15.434492,
+        "median_total_s": 11.46365,
+        "n": 5,
+        "prefill_tps": 57.199426,
+        "scores": {},
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 54.070726,
+        "tokens": 640,
+        "ttft_s": 3.460687,
+        "visible_s": 10.315008
+      }
+    },
+    "mx4-native-fused-ssd-dflash2-main-a": {
+      "long": {
+        "decode_tps": 13.02967,
+        "median_total_s": 46.478984,
+        "n": 3,
+        "prefill_tps": 59.272245,
+        "scores": {},
+        "shown": 0,
+        "stop": 0,
+        "sum_total_s": 139.257167,
+        "tokens": 384,
+        "ttft_s": 37.234877,
+        "visible_s": null
+      },
+      "short": {
+        "decode_tps": 18.53088,
+        "median_total_s": 10.183336,
+        "n": 5,
+        "prefill_tps": 55.939305,
+        "scores": {},
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 50.985241,
+        "tokens": 640,
+        "ttft_s": 3.547494,
+        "visible_s": 8.981103
+      }
+    },
+    "mx4-native-fused-ssd-dflash2-main-b": {
+      "long": {
+        "decode_tps": 13.311306,
+        "median_total_s": 46.220156,
+        "n": 3,
+        "prefill_tps": 59.318788,
+        "scores": {},
+        "shown": 0,
+        "stop": 0,
+        "sum_total_s": 138.180956,
+        "tokens": 384,
+        "ttft_s": 37.189856,
+        "visible_s": null
+      },
+      "short": {
+        "decode_tps": 18.688159,
+        "median_total_s": 9.899933,
+        "n": 5,
+        "prefill_tps": 55.778982,
+        "scores": {},
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 50.495483,
+        "tokens": 640,
+        "ttft_s": 3.554761,
+        "visible_s": 9.047978
+      }
+    },
+    "omlx-base": {
+      "long": {
+        "decode_tps": 43.32,
+        "median_total_s": 12.297111,
+        "n": 3,
+        "prefill_tps": 295.92,
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 37.37552,
+        "tokens": 384,
+        "visible_s": 9.380185
+      },
+      "short": {
+        "decode_tps": 44.89,
+        "median_total_s": 3.226683,
+        "n": 5,
+        "prefill_tps": 155.3,
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 16.230518,
+        "tokens": 640,
+        "visible_s": 0.372968
+      }
+    },
+    "omlx-draft": {
+      "long": {
+        "decode_tps": 40.36,
+        "median_total_s": 12.917284,
+        "n": 3,
+        "prefill_tps": 284.4,
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 39.321055,
+        "tokens": 384,
+        "visible_s": 9.758398
+      },
+      "short": {
+        "decode_tps": 41.28,
+        "median_total_s": 3.484531,
+        "n": 5,
+        "prefill_tps": 153.87,
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 17.402918,
+        "tokens": 640,
+        "visible_s": 0.380515
+      }
+    },
+    "qwen-low": {
+      "long": {
+        "decode_tps": 145.7,
+        "median_total_s": 4.63052,
+        "n": 3,
+        "prefill_tps": 756.4,
+        "scores": {},
+        "shown": 0,
+        "stop": 0,
+        "sum_total_s": 13.696276,
+        "tokens": 384,
+        "ttft_s": 3.681706,
+        "visible_s": null
+      },
+      "short": {
+        "decode_tps": 130.6,
+        "median_total_s": 1.229441,
+        "n": 5,
+        "prefill_tps": 231.2,
+        "scores": {},
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 6.545977,
+        "tokens": 640,
+        "ttft_s": 0.257167,
+        "visible_s": 0.981333
+      }
+    },
+    "qwen-main": {
+      "long": {
+        "decode_tps": 119.1,
+        "median_total_s": 4.826768,
+        "n": 3,
+        "prefill_tps": 760.7,
+        "scores": {},
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 14.436297,
+        "tokens": 384,
+        "ttft_s": 3.759059,
+        "visible_s": 3.759059
+      },
+      "short": {
+        "decode_tps": 119.8,
+        "median_total_s": 1.294299,
+        "n": 5,
+        "prefill_tps": 248.7,
+        "scores": {},
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 7.169811,
+        "tokens": 640,
+        "ttft_s": 0.243417,
+        "visible_s": 0.243417
+      }
+    },
+    "qwen2-base": {
+      "long": {
+        "decode_tps": 25.809305,
+        "median_total_s": 14.03813,
+        "n": 3,
+        "prefill_tps": 304.304972,
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 42.677602,
+        "tokens": 384,
+        "visible_s": 9.11737
+      },
+      "short": {
+        "decode_tps": 26.497301,
+        "median_total_s": 5.206197,
+        "n": 5,
+        "prefill_tps": 140.297237,
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 26.244544,
+        "tokens": 640,
+        "visible_s": 0.413242
+      }
+    },
+    "qwen2-draft": {
+      "long": {
+        "decode_tps": 24.164296,
+        "median_total_s": 15.303772,
+        "n": 3,
+        "prefill_tps": 276.061928,
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 45.605677,
+        "tokens": 384,
+        "visible_s": 10.0497
+      },
+      "short": {
+        "decode_tps": 23.464078,
+        "median_total_s": 5.85914,
+        "n": 5,
+        "prefill_tps": 129.253671,
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 29.560361,
+        "tokens": 640,
+        "visible_s": 0.44957
+      }
+    },
+    "qwen2-mtp": {
+      "long": {
+        "decode_tps": 30.270643,
+        "median_total_s": 14.514833,
+        "n": 3,
+        "prefill_tps": 267.441082,
+        "shown": 3,
+        "stop": 0,
+        "sum_total_s": 43.226431,
+        "tokens": 384,
+        "visible_s": 10.373527
+      },
+      "short": {
+        "decode_tps": 28.296813,
+        "median_total_s": 4.941153,
+        "n": 5,
+        "prefill_tps": 127.430237,
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 24.965751,
+        "tokens": 640,
+        "visible_s": 0.456149
+      }
+    },
+    "xxs-main": {
+      "long": {
+        "decode_tps": 46.337935,
+        "median_total_s": 4.527797,
+        "n": 3,
+        "prefill_tps": 1225.575224,
+        "scores": {},
+        "shown": 1,
+        "stop": 0,
+        "sum_total_s": 13.638954,
+        "tokens": 384,
+        "ttft_s": 1.855708,
+        "visible_s": 3.015966
+      },
+      "short": {
+        "decode_tps": 47.627048,
+        "median_total_s": 2.934372,
+        "n": 5,
+        "prefill_tps": 705.911239,
+        "scores": {},
+        "shown": 5,
+        "stop": 0,
+        "sum_total_s": 14.669453,
+        "tokens": 640,
+        "ttft_s": 0.333409,
+        "visible_s": 2.010927
+      }
+    }
+  },
+  "windows_content_correct": {
+    "qwen-low": 8,
+    "qwen-main": 6
+  },
+  "windows_manual_exceptions": {
+    "qwen-low": {
+      "consulta": "extra",
+      "ordem": "extra",
+      "python": "invisible",
+      "registros": "extra",
+      "reserva": "extra"
+    },
+    "qwen-main": {
+      "caixas": "extra",
+      "consulta": "extra",
+      "ordem": "contradiction",
+      "recuperacao": "wrong",
+      "registros": "wrong",
+      "reserva": "extra",
+      "rust": "extra"
+    }
+  }
+}

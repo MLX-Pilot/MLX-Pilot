@@ -18,10 +18,14 @@ sysinfo = "0.32"
 mlx-hardware-fit = { path = "../hardware-fit" }
 mlx-ollama-core = { path = "../core" }
 
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+objc2-metal = { version = "0.3.2", default-features = false, features = ["std", "MTLDevice"] }
+
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.57", features = ["Win32_System_LibraryLoader", "Win32_Foundation", "Win32_Graphics_Dxgi", "Win32_System_ProcessStatus"] }
 
 [dev-dependencies]
+chrono.workspace = true
 tempfile = "3.25.0"
 
 [build-dependencies]

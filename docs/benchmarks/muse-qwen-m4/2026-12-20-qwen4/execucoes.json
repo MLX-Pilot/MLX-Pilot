@@ -1,0 +1,6291 @@
+{
+  "mxq-base-probe": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "base"
+    ],
+    "block_read_bytes": {
+      "load": 395362304,
+      "overall": 17308205056,
+      "test": null
+    },
+    "critical_sigterm": true,
+    "end": "2026-12-20T02:22:28-03:00",
+    "error": "RuntimeError",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 84.5,
+          "lo": 51.8,
+          "mad": 2.8,
+          "median": 60.6,
+          "n": 5
+        },
+        "gpu_pct": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 5
+        },
+        "rss_kib": {
+          "hi": 1417376,
+          "lo": 359824,
+          "mad": 14016,
+          "median": 373840,
+          "n": 5
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 1417376,
+      "peak_swap_mib": 5247.38,
+      "pressure_counts": {
+        "1": 10,
+        "2": 1,
+        "4": 1
+      },
+      "samples": 12,
+      "swap_delta_mib": 564.75,
+      "swapin_pages": 1274,
+      "swapout_pages": 23552,
+      "system": {
+        "compressor_pages": {
+          "hi": 946596,
+          "lo": 24950,
+          "mad": 10.5,
+          "median": 25284.5,
+          "n": 12
+        },
+        "free_pages": {
+          "hi": 30424,
+          "lo": 2895,
+          "mad": 348.5,
+          "median": 3819.5,
+          "n": 12
+        },
+        "gpu_used_bytes": {
+          "hi": 351404032,
+          "lo": 293912576,
+          "mad": 0.0,
+          "median": 293912576.0,
+          "n": 12
+        },
+        "inactive_pages": {
+          "hi": 824252,
+          "lo": 221328,
+          "mad": 15765.0,
+          "median": 807974.0,
+          "n": 12
+        },
+        "wired_pages": {
+          "hi": 109938,
+          "lo": 105816,
+          "mad": 454.0,
+          "median": 106325.5,
+          "n": 12
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-base",
+    "ready_s": 6.073,
+    "records": 0,
+    "start": "2026-12-20T02:22:08-03:00",
+    "status": "critical",
+    "swap_end_mib": 5453.44,
+    "swap_peak_above_start_mib": 358.69,
+    "swap_start_mib": 4888.69,
+    "watch_exit": 42,
+    "watch_target": "server"
+  },
+  "mxq-base-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "base"
+    ],
+    "block_read_bytes": {
+      "load": 306237440,
+      "overall": 15734312960,
+      "test": 15416856576
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:30:33-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 127.0,
+          "lo": 1.1,
+          "mad": 3.15,
+          "median": 50.8,
+          "n": 216
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 98.0,
+          "n": 216
+        },
+        "rss_kib": {
+          "hi": 8813440,
+          "lo": 1773056,
+          "mad": 463256.0,
+          "median": 2782280.0,
+          "n": 216
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 8813440,
+      "peak_swap_mib": 6737.19,
+      "pressure_counts": {
+        "1": 224,
+        "2": 1
+      },
+      "samples": 225,
+      "swap_delta_mib": -670.25,
+      "swapin_pages": 54537,
+      "swapout_pages": 13016,
+      "system": {
+        "compressor_pages": {
+          "hi": 681549,
+          "lo": 5195,
+          "mad": 1481,
+          "median": 38469,
+          "n": 225
+        },
+        "free_pages": {
+          "hi": 969309,
+          "lo": 3376,
+          "mad": 35550,
+          "median": 49759,
+          "n": 225
+        },
+        "gpu_used_bytes": {
+          "hi": 18072666112,
+          "lo": 293912576,
+          "mad": 6455296,
+          "median": 16006479872,
+          "n": 225
+        },
+        "inactive_pages": {
+          "hi": 644792,
+          "lo": 145263,
+          "mad": 23309,
+          "median": 182018,
+          "n": 225
+        },
+        "wired_pages": {
+          "hi": 1193374,
+          "lo": 103981,
+          "mad": 669,
+          "median": 1064508,
+          "n": 225
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-base",
+    "ready_s": 6.078,
+    "records": 53,
+    "start": "2026-12-20T02:26:45-03:00",
+    "status": "ok",
+    "swap_end_mib": 6066.94,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 6737.19,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-base-q53-b": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "base"
+    ],
+    "block_read_bytes": {
+      "load": 176877568,
+      "overall": 15747297280,
+      "test": null
+    },
+    "critical_sigterm": true,
+    "end": "2026-12-20T04:26:16-03:00",
+    "error": "RuntimeError",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 94.2,
+          "lo": 41.1,
+          "mad": 10.45,
+          "median": 51.65,
+          "n": 6
+        },
+        "gpu_pct": {
+          "hi": 20,
+          "lo": 16,
+          "mad": 0.5,
+          "median": 17.0,
+          "n": 6
+        },
+        "rss_kib": {
+          "hi": 7241152,
+          "lo": 789168,
+          "mad": 2954600.0,
+          "median": 4119824.0,
+          "n": 6
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 7241152,
+      "peak_swap_mib": 8291.0,
+      "pressure_counts": {
+        "1": 12,
+        "4": 1
+      },
+      "samples": 13,
+      "swap_delta_mib": 1878.13,
+      "swapin_pages": 108,
+      "swapout_pages": 73216,
+      "system": {
+        "compressor_pages": {
+          "hi": 896151,
+          "lo": 101414,
+          "mad": 587,
+          "median": 102115,
+          "n": 13
+        },
+        "free_pages": {
+          "hi": 994133,
+          "lo": 3188,
+          "mad": 22207,
+          "median": 971926,
+          "n": 13
+        },
+        "gpu_used_bytes": {
+          "hi": 1581465600,
+          "lo": 376684544,
+          "mad": 49152,
+          "median": 376733696,
+          "n": 13
+        },
+        "inactive_pages": {
+          "hi": 586989,
+          "lo": 159593,
+          "mad": 3796,
+          "median": 163389,
+          "n": 13
+        },
+        "wired_pages": {
+          "hi": 194856,
+          "lo": 113410,
+          "mad": 551,
+          "median": 114078,
+          "n": 13
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-base",
+    "ready_s": 6.066,
+    "records": 0,
+    "start": "2026-12-20T04:25:58-03:00",
+    "status": "critical",
+    "swap_end_mib": 9063.19,
+    "swap_peak_above_start_mib": 1105.94,
+    "swap_start_mib": 7185.06,
+    "watch_exit": 42,
+    "watch_target": "server"
+  },
+  "mxq-bit4-experts-probe": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx4",
+      "--port",
+      "$PORT",
+      "--profile",
+      "experts"
+    ],
+    "block_read_bytes": {
+      "load": 186482688,
+      "overall": 17013469184,
+      "test": 16820568064
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T03:18:52-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 94.0,
+          "lo": 36.5,
+          "mad": 6.8,
+          "median": 44.4,
+          "n": 27
+        },
+        "gpu_pct": {
+          "hi": 81,
+          "lo": 0,
+          "mad": 9,
+          "median": 67,
+          "n": 27
+        },
+        "rss_kib": {
+          "hi": 701648,
+          "lo": 261696,
+          "mad": 63584,
+          "median": 614992,
+          "n": 27
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 701648,
+      "peak_swap_mib": 5968.19,
+      "pressure_counts": {
+        "1": 35
+      },
+      "samples": 35,
+      "swap_delta_mib": -8.0,
+      "swapin_pages": 360,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 127544,
+          "lo": 21358,
+          "mad": 1599,
+          "median": 73216,
+          "n": 35
+        },
+        "free_pages": {
+          "hi": 950483,
+          "lo": 945,
+          "mad": 229,
+          "median": 3920,
+          "n": 35
+        },
+        "gpu_used_bytes": {
+          "hi": 15993864192,
+          "lo": 293912576,
+          "mad": 16777216,
+          "median": 15826518016,
+          "n": 35
+        },
+        "inactive_pages": {
+          "hi": 1084561,
+          "lo": 179333,
+          "mad": 4969,
+          "median": 188603,
+          "n": 35
+        },
+        "wired_pages": {
+          "hi": 1065978,
+          "lo": 105831,
+          "mad": 1044,
+          "median": 1056036,
+          "n": 35
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-bit4-experts",
+    "ready_s": 6.068,
+    "records": 4,
+    "start": "2026-12-20T03:18:14-03:00",
+    "status": "ok",
+    "swap_end_mib": 5960.19,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 5968.19,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-bit4-experts-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx4",
+      "--port",
+      "$PORT",
+      "--profile",
+      "experts"
+    ],
+    "block_read_bytes": {
+      "load": 143552512,
+      "overall": 65837887488,
+      "test": 65687547904
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T03:24:10-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 103.4,
+          "lo": 6.1,
+          "mad": 1.8,
+          "median": 38.2,
+          "n": 308
+        },
+        "gpu_pct": {
+          "hi": 97,
+          "lo": 0,
+          "mad": 2.0,
+          "median": 76.0,
+          "n": 308
+        },
+        "rss_kib": {
+          "hi": 1669856,
+          "lo": 301280,
+          "mad": 255224.0,
+          "median": 1189848.0,
+          "n": 308
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 1669856,
+      "peak_swap_mib": 5960.19,
+      "pressure_counts": {
+        "1": 315
+      },
+      "samples": 315,
+      "swap_delta_mib": -408.25,
+      "swapin_pages": 25938,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 152195,
+          "lo": 65213,
+          "mad": 3588,
+          "median": 97758,
+          "n": 315
+        },
+        "free_pages": {
+          "hi": 984499,
+          "lo": 3510,
+          "mad": 425,
+          "median": 4164,
+          "n": 315
+        },
+        "gpu_used_bytes": {
+          "hi": 18070028288,
+          "lo": 293912576,
+          "mad": 11845632,
+          "median": 15836479488,
+          "n": 315
+        },
+        "inactive_pages": {
+          "hi": 282184,
+          "lo": 105669,
+          "mad": 8831,
+          "median": 175714,
+          "n": 315
+        },
+        "wired_pages": {
+          "hi": 1191556,
+          "lo": 106200,
+          "mad": 1365,
+          "median": 1054434,
+          "n": 315
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-bit4-experts",
+    "ready_s": 5.872,
+    "records": 53,
+    "start": "2026-12-20T03:18:52-03:00",
+    "status": "ok",
+    "swap_end_mib": 5551.94,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 5960.19,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-bit4-experts-q53-b": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx4",
+      "--port",
+      "$PORT",
+      "--profile",
+      "experts"
+    ],
+    "block_read_bytes": {
+      "load": 235421696,
+      "overall": 72267759616,
+      "test": 72019849216
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T04:21:16-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 95.7,
+          "lo": 4.3,
+          "mad": 2.3,
+          "median": 35.6,
+          "n": 369
+        },
+        "gpu_pct": {
+          "hi": 97,
+          "lo": 30,
+          "mad": 2,
+          "median": 83,
+          "n": 369
+        },
+        "rss_kib": {
+          "hi": 2327792,
+          "lo": 520160,
+          "mad": 178192,
+          "median": 1809760,
+          "n": 369
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 2327792,
+      "peak_swap_mib": 7604.38,
+      "pressure_counts": {
+        "1": 374,
+        "2": 3
+      },
+      "samples": 377,
+      "swap_delta_mib": -112.19,
+      "swapin_pages": 7725,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 169826,
+          "lo": 112943,
+          "mad": 9175,
+          "median": 141808,
+          "n": 377
+        },
+        "free_pages": {
+          "hi": 130538,
+          "lo": 3096,
+          "mad": 535,
+          "median": 4218,
+          "n": 377
+        },
+        "gpu_used_bytes": {
+          "hi": 18199248896,
+          "lo": 376684544,
+          "mad": 15663104,
+          "median": 15921512448,
+          "n": 377
+        },
+        "inactive_pages": {
+          "hi": 1025565,
+          "lo": 72464,
+          "mad": 11579,
+          "median": 148575,
+          "n": 377
+        },
+        "wired_pages": {
+          "hi": 1200552,
+          "lo": 114093,
+          "mad": 1102,
+          "median": 1063777,
+          "n": 377
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-bit4-experts",
+    "ready_s": 6.268,
+    "records": 53,
+    "start": "2026-12-20T04:14:55-03:00",
+    "status": "ok",
+    "swap_end_mib": 7492.19,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 7604.38,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-bit4-experts-r160-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx4",
+      "--port",
+      "$PORT",
+      "--profile",
+      "experts",
+      "--resident",
+      "0.625"
+    ],
+    "block_read_bytes": {
+      "load": 498552832,
+      "overall": 143030951936,
+      "test": 142516494336
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T03:58:46-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 132.6,
+          "lo": 11.0,
+          "mad": 5.1,
+          "median": 35.8,
+          "n": 476
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 39,
+          "mad": 6.0,
+          "median": 86.0,
+          "n": 476
+        },
+        "rss_kib": {
+          "hi": 935312,
+          "lo": 162288,
+          "mad": 101848.0,
+          "median": 675616.0,
+          "n": 476
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 935312,
+      "peak_swap_mib": 6876.88,
+      "pressure_counts": {
+        "1": 448,
+        "2": 36
+      },
+      "samples": 484,
+      "swap_delta_mib": 931.19,
+      "swapin_pages": 55085,
+      "swapout_pages": 116709,
+      "system": {
+        "compressor_pages": {
+          "hi": 338033,
+          "lo": 153874,
+          "mad": 9569.0,
+          "median": 197745.0,
+          "n": 484
+        },
+        "free_pages": {
+          "hi": 809997,
+          "lo": 906,
+          "mad": 295.5,
+          "median": 4048.5,
+          "n": 484
+        },
+        "gpu_used_bytes": {
+          "hi": 17550114816,
+          "lo": 345620480,
+          "mad": 57245696.0,
+          "median": 13701578752.0,
+          "n": 484
+        },
+        "inactive_pages": {
+          "hi": 879022,
+          "lo": 66952,
+          "mad": 12209.5,
+          "median": 185343.0,
+          "n": 484
+        },
+        "wired_pages": {
+          "hi": 1165720,
+          "lo": 113564,
+          "mad": 5212.5,
+          "median": 931567.5,
+          "n": 484
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-bit4-experts-r160",
+    "ready_s": 6.264,
+    "records": 53,
+    "start": "2026-12-20T03:50:38-03:00",
+    "status": "ok",
+    "swap_end_mib": 6382.94,
+    "swap_peak_above_start_mib": 1425.13,
+    "swap_start_mib": 5451.75,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-bit4-experts-r204-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx4",
+      "--port",
+      "$PORT",
+      "--profile",
+      "experts",
+      "--resident",
+      "0.796875"
+    ],
+    "block_read_bytes": {
+      "load": 176680960,
+      "overall": 76689858560,
+      "test": 76496928768
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T03:30:03-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 117.0,
+          "lo": 1.8,
+          "mad": 3.15,
+          "median": 37.45,
+          "n": 326
+        },
+        "gpu_pct": {
+          "hi": 97,
+          "lo": 0,
+          "mad": 4.0,
+          "median": 77.0,
+          "n": 326
+        },
+        "rss_kib": {
+          "hi": 1239264,
+          "lo": 357696,
+          "mad": 113176.0,
+          "median": 929536.0,
+          "n": 326
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 1239264,
+      "peak_swap_mib": 5551.94,
+      "pressure_counts": {
+        "1": 335
+      },
+      "samples": 335,
+      "swap_delta_mib": -24.0,
+      "swapin_pages": 1056,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 188285,
+          "lo": 69199,
+          "mad": 6047,
+          "median": 127831,
+          "n": 335
+        },
+        "free_pages": {
+          "hi": 999523,
+          "lo": 939,
+          "mad": 320,
+          "median": 4035,
+          "n": 335
+        },
+        "gpu_used_bytes": {
+          "hi": 18284150784,
+          "lo": 293912576,
+          "mad": 13959168,
+          "median": 16678420480,
+          "n": 335
+        },
+        "inactive_pages": {
+          "hi": 273861,
+          "lo": 85431,
+          "mad": 4302,
+          "median": 139452,
+          "n": 335
+        },
+        "wired_pages": {
+          "hi": 1203857,
+          "lo": 102922,
+          "mad": 660,
+          "median": 1104700,
+          "n": 335
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-bit4-experts-r204",
+    "ready_s": 6.065,
+    "records": 53,
+    "start": "2026-12-20T03:24:24-03:00",
+    "status": "ok",
+    "swap_end_mib": 5527.94,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 5551.94,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-chunks-dflash-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "dflash",
+      "--chunked-load",
+      "--draft",
+      "qdraft"
+    ],
+    "block_read_bytes": {
+      "load": 803590144,
+      "overall": 20601118720,
+      "test": 19785752576
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T03:06:08-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 101.8,
+          "lo": 1.2,
+          "mad": 10.0,
+          "median": 42.2,
+          "n": 203
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 0,
+          "mad": 1,
+          "median": 98,
+          "n": 203
+        },
+        "rss_kib": {
+          "hi": 8261968,
+          "lo": 309504,
+          "mad": 436496,
+          "median": 2148624,
+          "n": 203
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 8261968,
+      "peak_swap_mib": 6060.0,
+      "pressure_counts": {
+        "1": 207,
+        "2": 4
+      },
+      "samples": 211,
+      "swap_delta_mib": -481.56,
+      "swapin_pages": 63855,
+      "swapout_pages": 33204,
+      "system": {
+        "compressor_pages": {
+          "hi": 734576,
+          "lo": 48639,
+          "mad": 10522,
+          "median": 110808,
+          "n": 211
+        },
+        "free_pages": {
+          "hi": 1012947,
+          "lo": 906,
+          "mad": 11750,
+          "median": 15639,
+          "n": 211
+        },
+        "gpu_used_bytes": {
+          "hi": 18136924160,
+          "lo": 293912576,
+          "mad": 71827456,
+          "median": 16541499392,
+          "n": 211
+        },
+        "inactive_pages": {
+          "hi": 552375,
+          "lo": 106725,
+          "mad": 17395,
+          "median": 143048,
+          "n": 211
+        },
+        "wired_pages": {
+          "hi": 1196907,
+          "lo": 102805,
+          "mad": 4090,
+          "median": 1097322,
+          "n": 211
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-chunks-dflash",
+    "ready_s": 5.732,
+    "records": 53,
+    "start": "2026-12-20T03:02:33-03:00",
+    "status": "ok",
+    "swap_end_mib": 5578.44,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 6060.0,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-chunks-hc3-dflash-probe": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "hc3-dflash",
+      "--chunked-load",
+      "--draft",
+      "qdraft"
+    ],
+    "block_read_bytes": {
+      "load": 224231424,
+      "overall": 16720400384,
+      "test": 16485560320
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:58:36-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 97.4,
+          "lo": 13.4,
+          "mad": 15.25,
+          "median": 39.05,
+          "n": 20
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 0,
+          "mad": 44.5,
+          "median": 54.0,
+          "n": 20
+        },
+        "rss_kib": {
+          "hi": 7917440,
+          "lo": 500224,
+          "mad": 160144.0,
+          "median": 1948032.0,
+          "n": 20
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 7917440,
+      "peak_swap_mib": 6396.06,
+      "pressure_counts": {
+        "1": 25,
+        "2": 2
+      },
+      "samples": 27,
+      "swap_delta_mib": 287.68,
+      "swapin_pages": 5716,
+      "swapout_pages": 25068,
+      "system": {
+        "compressor_pages": {
+          "hi": 734779,
+          "lo": 26072,
+          "mad": 22682,
+          "median": 49748,
+          "n": 27
+        },
+        "free_pages": {
+          "hi": 971699,
+          "lo": 898,
+          "mad": 5886,
+          "median": 9353,
+          "n": 27
+        },
+        "gpu_used_bytes": {
+          "hi": 16636903424,
+          "lo": 293912576,
+          "mad": 3455451136,
+          "median": 3749363712,
+          "n": 27
+        },
+        "inactive_pages": {
+          "hi": 566720,
+          "lo": 180444,
+          "mad": 23716,
+          "median": 213906,
+          "n": 27
+        },
+        "wired_pages": {
+          "hi": 1102561,
+          "lo": 102521,
+          "mad": 199436,
+          "median": 301957,
+          "n": 27
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-chunks-hc3-dflash",
+    "ready_s": 5.441,
+    "records": 4,
+    "start": "2026-12-20T02:58:07-03:00",
+    "status": "ok",
+    "swap_end_mib": 6332.06,
+    "swap_peak_above_start_mib": 351.68,
+    "swap_start_mib": 6044.38,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-chunks-hc3-dflash-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "hc3-dflash",
+      "--chunked-load",
+      "--draft",
+      "qdraft"
+    ],
+    "block_read_bytes": {
+      "load": 141975552,
+      "overall": 19191963648,
+      "test": 18950606848
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T03:02:33-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 101.2,
+          "lo": 1.0,
+          "mad": 7.45,
+          "median": 30.9,
+          "n": 226
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 0,
+          "mad": 1.0,
+          "median": 98.0,
+          "n": 226
+        },
+        "rss_kib": {
+          "hi": 9644896,
+          "lo": 1210832,
+          "mad": 539208.0,
+          "median": 2757872.0,
+          "n": 226
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 9644896,
+      "peak_swap_mib": 6332.06,
+      "pressure_counts": {
+        "1": 231,
+        "2": 2
+      },
+      "samples": 233,
+      "swap_delta_mib": -264.06,
+      "swapin_pages": 10855,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 637298,
+          "lo": 45272,
+          "mad": 3395,
+          "median": 55625,
+          "n": 233
+        },
+        "free_pages": {
+          "hi": 1028372,
+          "lo": 943,
+          "mad": 21113,
+          "median": 26686,
+          "n": 233
+        },
+        "gpu_used_bytes": {
+          "hi": 18135613440,
+          "lo": 293912576,
+          "mad": 96223232,
+          "median": 16593551360,
+          "n": 233
+        },
+        "inactive_pages": {
+          "hi": 622239,
+          "lo": 134707,
+          "mad": 14196,
+          "median": 175083,
+          "n": 233
+        },
+        "wired_pages": {
+          "hi": 1197917,
+          "lo": 103414,
+          "mad": 5552,
+          "median": 1099753,
+          "n": 233
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-chunks-hc3-dflash",
+    "ready_s": 5.05,
+    "records": 53,
+    "start": "2026-12-20T02:58:36-03:00",
+    "status": "ok",
+    "swap_end_mib": 6068.0,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 6332.06,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-chunks-hc3-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "hc3",
+      "--chunked-load"
+    ],
+    "block_read_bytes": {
+      "load": 204062720,
+      "overall": 15743631360,
+      "test": null
+    },
+    "critical_sigterm": true,
+    "end": "2026-12-20T04:10:11-03:00",
+    "error": "RuntimeError",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 91.1,
+          "lo": 29.3,
+          "mad": 13.8,
+          "median": 61.9,
+          "n": 6
+        },
+        "gpu_pct": {
+          "hi": 34,
+          "lo": 30,
+          "mad": 0.5,
+          "median": 31.0,
+          "n": 6
+        },
+        "rss_kib": {
+          "hi": 6976032,
+          "lo": 712736,
+          "mad": 1362032.0,
+          "median": 4423752.0,
+          "n": 6
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 6976032,
+      "peak_swap_mib": 6475.62,
+      "pressure_counts": {
+        "1": 11,
+        "2": 1,
+        "4": 1
+      },
+      "samples": 13,
+      "swap_delta_mib": 1941.57,
+      "swapin_pages": 32,
+      "swapout_pages": 30560,
+      "system": {
+        "compressor_pages": {
+          "hi": 871441,
+          "lo": 150982,
+          "mad": 1533,
+          "median": 154507,
+          "n": 13
+        },
+        "free_pages": {
+          "hi": 700927,
+          "lo": 1885,
+          "mad": 39732,
+          "median": 661195,
+          "n": 13
+        },
+        "gpu_used_bytes": {
+          "hi": 3845996544,
+          "lo": 376684544,
+          "mad": 10715136,
+          "median": 387399680,
+          "n": 13
+        },
+        "inactive_pages": {
+          "hi": 590210,
+          "lo": 175671,
+          "mad": 8130,
+          "median": 283141,
+          "n": 13
+        },
+        "wired_pages": {
+          "hi": 312593,
+          "lo": 114241,
+          "mad": 772,
+          "median": 115013,
+          "n": 13
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-chunks-hc3",
+    "ready_s": 6.119,
+    "records": 0,
+    "start": "2026-12-20T04:09:53-03:00",
+    "status": "critical",
+    "swap_end_mib": 7956.38,
+    "swap_peak_above_start_mib": 460.81,
+    "swap_start_mib": 6014.81,
+    "watch_exit": 42,
+    "watch_target": "server"
+  },
+  "mxq-dflash-probe": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "dflash",
+      "--draft",
+      "qdraft"
+    ],
+    "block_read_bytes": {
+      "load": 144736256,
+      "overall": 16568664064,
+      "test": 16413417472
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:23:47-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 92.2,
+          "lo": 17.6,
+          "mad": 9.3,
+          "median": 49.15,
+          "n": 20
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 0,
+          "mad": 31.5,
+          "median": 67.0,
+          "n": 20
+        },
+        "rss_kib": {
+          "hi": 8047920,
+          "lo": 289888,
+          "mad": 200528.0,
+          "median": 1517440.0,
+          "n": 20
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 8047920,
+      "peak_swap_mib": 7361.62,
+      "pressure_counts": {
+        "1": 26,
+        "2": 1
+      },
+      "samples": 27,
+      "swap_delta_mib": -136.0,
+      "swapin_pages": 7655,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 703602,
+          "lo": 8843,
+          "mad": 12876,
+          "median": 22010,
+          "n": 27
+        },
+        "free_pages": {
+          "hi": 1042355,
+          "lo": 898,
+          "mad": 9824,
+          "median": 12154,
+          "n": 27
+        },
+        "gpu_used_bytes": {
+          "hi": 16527425536,
+          "lo": 293912576,
+          "mad": 4266622976,
+          "median": 4560535552,
+          "n": 27
+        },
+        "inactive_pages": {
+          "hi": 667955,
+          "lo": 192497,
+          "mad": 3260,
+          "median": 204161,
+          "n": 27
+        },
+        "wired_pages": {
+          "hi": 1103091,
+          "lo": 107593,
+          "mad": 271252,
+          "median": 378887,
+          "n": 27
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-dflash",
+    "ready_s": 5.863,
+    "records": 4,
+    "start": "2026-12-20T02:23:17-03:00",
+    "status": "ok",
+    "swap_end_mib": 7225.62,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 7361.62,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-dflash-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "dflash",
+      "--draft",
+      "qdraft"
+    ],
+    "block_read_bytes": {
+      "load": 184274944,
+      "overall": 16448929792,
+      "test": null
+    },
+    "critical_sigterm": true,
+    "end": "2026-12-20T02:47:17-03:00",
+    "error": "RuntimeError",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 89.9,
+          "lo": 38.2,
+          "mad": 10.9,
+          "median": 56.75,
+          "n": 6
+        },
+        "gpu_pct": {
+          "hi": 14,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 6
+        },
+        "rss_kib": {
+          "hi": 7374352,
+          "lo": 942368,
+          "mad": 2664144.0,
+          "median": 3637016.0,
+          "n": 6
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 7374352,
+      "peak_swap_mib": 7164.19,
+      "pressure_counts": {
+        "1": 11,
+        "2": 1,
+        "4": 1
+      },
+      "samples": 13,
+      "swap_delta_mib": 1227.62,
+      "swapin_pages": 2281,
+      "swapout_pages": 82776,
+      "system": {
+        "compressor_pages": {
+          "hi": 785114,
+          "lo": 82048,
+          "mad": 275,
+          "median": 82343,
+          "n": 13
+        },
+        "free_pages": {
+          "hi": 1037040,
+          "lo": 3392,
+          "mad": 41566,
+          "median": 995474,
+          "n": 13
+        },
+        "gpu_used_bytes": {
+          "hi": 2421440512,
+          "lo": 293912576,
+          "mad": 49152,
+          "median": 293961728,
+          "n": 13
+        },
+        "inactive_pages": {
+          "hi": 596961,
+          "lo": 161830,
+          "mad": 5911,
+          "median": 167741,
+          "n": 13
+        },
+        "wired_pages": {
+          "hi": 239995,
+          "lo": 102910,
+          "mad": 320,
+          "median": 103230,
+          "n": 13
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-dflash",
+    "ready_s": 6.068,
+    "records": 0,
+    "start": "2026-12-20T02:46:59-03:00",
+    "status": "critical",
+    "swap_end_mib": 7163.62,
+    "swap_peak_above_start_mib": 1228.19,
+    "swap_start_mib": 5936.0,
+    "watch_exit": 42,
+    "watch_target": "server"
+  },
+  "mxq-experts-probe": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "experts"
+    ],
+    "block_read_bytes": {
+      "load": 144125952,
+      "overall": 11735490560,
+      "test": 11578130432
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:25:47-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 97.7,
+          "lo": 23.1,
+          "mad": 3.65,
+          "median": 49.9,
+          "n": 24
+        },
+        "gpu_pct": {
+          "hi": 82,
+          "lo": 0,
+          "mad": 7.0,
+          "median": 66.0,
+          "n": 24
+        },
+        "rss_kib": {
+          "hi": 2003040,
+          "lo": 296800,
+          "mad": 65496.0,
+          "median": 1814848.0,
+          "n": 24
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 2003040,
+      "peak_swap_mib": 6865.5,
+      "pressure_counts": {
+        "1": 31
+      },
+      "samples": 31,
+      "swap_delta_mib": -88.0,
+      "swapin_pages": 4812,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 9458,
+          "lo": 3139,
+          "mad": 848,
+          "median": 8607,
+          "n": 31
+        },
+        "free_pages": {
+          "hi": 1001140,
+          "lo": 3685,
+          "mad": 516,
+          "median": 4206,
+          "n": 31
+        },
+        "gpu_used_bytes": {
+          "hi": 12507529216,
+          "lo": 293912576,
+          "mad": 7159808,
+          "median": 12456247296,
+          "n": 31
+        },
+        "inactive_pages": {
+          "hi": 403702,
+          "lo": 211702,
+          "mad": 22445,
+          "median": 363173,
+          "n": 31
+        },
+        "wired_pages": {
+          "hi": 849880,
+          "lo": 105629,
+          "mad": 651,
+          "median": 848854,
+          "n": 31
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-experts",
+    "ready_s": 5.873,
+    "records": 4,
+    "start": "2026-12-20T02:25:14-03:00",
+    "status": "ok",
+    "swap_end_mib": 6777.5,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 6865.5,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-experts-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "experts"
+    ],
+    "block_read_bytes": {
+      "load": 222511104,
+      "overall": 41582022656,
+      "test": 41349525504
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T03:11:44-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 95.3,
+          "lo": 3.6,
+          "mad": 1.3,
+          "median": 45.4,
+          "n": 324
+        },
+        "gpu_pct": {
+          "hi": 97,
+          "lo": 40,
+          "mad": 2.5,
+          "median": 75.0,
+          "n": 324
+        },
+        "rss_kib": {
+          "hi": 3142848,
+          "lo": 516992,
+          "mad": 352848.0,
+          "median": 2513008.0,
+          "n": 324
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 3142848,
+      "peak_swap_mib": 5578.44,
+      "pressure_counts": {
+        "1": 332
+      },
+      "samples": 332,
+      "swap_delta_mib": -80.0,
+      "swapin_pages": 4863,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 118315,
+          "lo": 96422,
+          "mad": 6260.0,
+          "median": 105820.5,
+          "n": 332
+        },
+        "free_pages": {
+          "hi": 1025951,
+          "lo": 3492,
+          "mad": 1983.5,
+          "median": 5677.0,
+          "n": 332
+        },
+        "gpu_used_bytes": {
+          "hi": 16022011904,
+          "lo": 293912576,
+          "mad": 7905280.0,
+          "median": 12462137344.0,
+          "n": 332
+        },
+        "inactive_pages": {
+          "hi": 356250,
+          "lo": 154088,
+          "mad": 25384.5,
+          "median": 260953.0,
+          "n": 332
+        },
+        "wired_pages": {
+          "hi": 1064044,
+          "lo": 102993,
+          "mad": 614.0,
+          "median": 846732.0,
+          "n": 332
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-experts",
+    "ready_s": 6.061,
+    "records": 53,
+    "start": "2026-12-20T03:06:08-03:00",
+    "status": "ok",
+    "swap_end_mib": 5498.44,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 5578.44,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-experts-r232-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "experts",
+      "--resident",
+      "0.90625"
+    ],
+    "block_read_bytes": {
+      "load": 202248192,
+      "overall": 28443136000,
+      "test": 28233756672
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T03:35:32-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 97.3,
+          "lo": 2.5,
+          "mad": 1.4,
+          "median": 44.5,
+          "n": 317
+        },
+        "gpu_pct": {
+          "hi": 98,
+          "lo": 37,
+          "mad": 2,
+          "median": 76,
+          "n": 317
+        },
+        "rss_kib": {
+          "hi": 3139952,
+          "lo": 519200,
+          "mad": 343168,
+          "median": 2474160,
+          "n": 317
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 3139952,
+      "peak_swap_mib": 5527.94,
+      "pressure_counts": {
+        "1": 325
+      },
+      "samples": 325,
+      "swap_delta_mib": -56.0,
+      "swapin_pages": 3347,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 127298,
+          "lo": 105487,
+          "mad": 4156,
+          "median": 115333,
+          "n": 325
+        },
+        "free_pages": {
+          "hi": 1034317,
+          "lo": 3447,
+          "mad": 685,
+          "median": 4290,
+          "n": 325
+        },
+        "gpu_used_bytes": {
+          "hi": 18050433024,
+          "lo": 293912576,
+          "mad": 8060928,
+          "median": 14663254016,
+          "n": 325
+        },
+        "inactive_pages": {
+          "hi": 270108,
+          "lo": 102060,
+          "mad": 10577,
+          "median": 203452,
+          "n": 325
+        },
+        "wired_pages": {
+          "hi": 1188623,
+          "lo": 102736,
+          "mad": 596,
+          "median": 981307,
+          "n": 325
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-experts-r232",
+    "ready_s": 6.054,
+    "records": 53,
+    "start": "2026-12-20T03:30:03-03:00",
+    "status": "ok",
+    "swap_end_mib": 5471.94,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 5527.94,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-grouped-probe": {
+    "args": [
+      "qenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "grouped"
+    ],
+    "block_read_bytes": {
+      "load": 15419068416,
+      "overall": 16221663232,
+      "test": 793432064
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:26:37-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 62.2,
+          "lo": 33.7,
+          "mad": 1.25,
+          "median": 55.1,
+          "n": 16
+        },
+        "gpu_pct": {
+          "hi": 92,
+          "lo": 0,
+          "mad": 1.0,
+          "median": 89.0,
+          "n": 16
+        },
+        "rss_kib": {
+          "hi": 904896,
+          "lo": 685968,
+          "mad": 49832.0,
+          "median": 789264.0,
+          "n": 16
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 7225568,
+      "peak_swap_mib": 7569.19,
+      "pressure_counts": {
+        "1": 20,
+        "2": 3
+      },
+      "samples": 23,
+      "swap_delta_mib": 100.07,
+      "swapin_pages": 47890,
+      "swapout_pages": 54532,
+      "system": {
+        "compressor_pages": {
+          "hi": 725083,
+          "lo": 4573,
+          "mad": 803,
+          "median": 5376,
+          "n": 23
+        },
+        "free_pages": {
+          "hi": 965317,
+          "lo": 3033,
+          "mad": 9818,
+          "median": 14657,
+          "n": 23
+        },
+        "gpu_used_bytes": {
+          "hi": 15968026624,
+          "lo": 293912576,
+          "mad": 150454272,
+          "median": 15817572352,
+          "n": 23
+        },
+        "inactive_pages": {
+          "hi": 652855,
+          "lo": 218375,
+          "mad": 1739,
+          "median": 230536,
+          "n": 23
+        },
+        "wired_pages": {
+          "hi": 1063216,
+          "lo": 104432,
+          "mad": 9789,
+          "median": 1053427,
+          "n": 23
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-grouped",
+    "ready_s": 6.722,
+    "records": 4,
+    "start": "2026-12-20T02:26:12-03:00",
+    "status": "ok",
+    "swap_end_mib": 6849.19,
+    "swap_peak_above_start_mib": 820.07,
+    "swap_start_mib": 6749.12,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-grouped-q53-a": {
+    "args": [
+      "qenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "grouped"
+    ],
+    "block_read_bytes": {
+      "load": null,
+      "overall": 15488106496,
+      "test": null
+    },
+    "critical_sigterm": true,
+    "end": "2026-12-20T02:52:24-03:00",
+    "error": "RuntimeError",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 91.9,
+          "lo": 0.0,
+          "mad": 12.5,
+          "median": 46.3,
+          "n": 8
+        },
+        "gpu_pct": {
+          "hi": 66,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 8
+        },
+        "rss_kib": {
+          "hi": 6833968,
+          "lo": 5280,
+          "mad": 1798616.0,
+          "median": 1905688.0,
+          "n": 8
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 6833968,
+      "peak_swap_mib": 6537.12,
+      "pressure_counts": {
+        "1": 7,
+        "4": 1
+      },
+      "samples": 8,
+      "swap_delta_mib": 397.0,
+      "swapin_pages": 918,
+      "swapout_pages": 23836,
+      "system": {
+        "compressor_pages": {
+          "hi": 945538,
+          "lo": 38643,
+          "mad": 1106.0,
+          "median": 39765.0,
+          "n": 8
+        },
+        "free_pages": {
+          "hi": 973970,
+          "lo": 2037,
+          "mad": 321591.0,
+          "median": 324397.0,
+          "n": 8
+        },
+        "gpu_used_bytes": {
+          "hi": 304955392,
+          "lo": 293912576,
+          "mad": 0.0,
+          "median": 293945344.0,
+          "n": 8
+        },
+        "inactive_pages": {
+          "hi": 614908,
+          "lo": 205422,
+          "mad": 85715.5,
+          "median": 291994.0,
+          "n": 8
+        },
+        "wired_pages": {
+          "hi": 105104,
+          "lo": 102423,
+          "mad": 370.0,
+          "median": 103041.0,
+          "n": 8
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-grouped",
+    "records": 0,
+    "start": "2026-12-20T02:52:15-03:00",
+    "status": "critical",
+    "swap_end_mib": 6572.69,
+    "swap_peak_above_start_mib": 361.43,
+    "swap_start_mib": 6175.69,
+    "watch_exit": 42,
+    "watch_target": "server"
+  },
+  "mxq-hc3-dflash-probe": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "hc3-dflash",
+      "--draft",
+      "qdraft"
+    ],
+    "block_read_bytes": {
+      "load": 157061120,
+      "overall": 16634036224,
+      "test": 16460922880
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:24:16-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 97.6,
+          "lo": 18.3,
+          "mad": 11.9,
+          "median": 39.1,
+          "n": 20
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 0,
+          "mad": 29.0,
+          "median": 69.5,
+          "n": 20
+        },
+        "rss_kib": {
+          "hi": 7434864,
+          "lo": 632752,
+          "mad": 180984.0,
+          "median": 1191672.0,
+          "n": 20
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 7434864,
+      "peak_swap_mib": 7480.31,
+      "pressure_counts": {
+        "1": 26,
+        "2": 1
+      },
+      "samples": 27,
+      "swap_delta_mib": 198.69,
+      "swapin_pages": 4691,
+      "swapout_pages": 17836,
+      "system": {
+        "compressor_pages": {
+          "hi": 712006,
+          "lo": 6033,
+          "mad": 16172,
+          "median": 22887,
+          "n": 27
+        },
+        "free_pages": {
+          "hi": 1037102,
+          "lo": 905,
+          "mad": 7646,
+          "median": 10826,
+          "n": 27
+        },
+        "gpu_used_bytes": {
+          "hi": 16644800512,
+          "lo": 293912576,
+          "mad": 1293123584,
+          "median": 1587036160,
+          "n": 27
+        },
+        "inactive_pages": {
+          "hi": 605210,
+          "lo": 183459,
+          "mad": 17538,
+          "median": 209319,
+          "n": 27
+        },
+        "wired_pages": {
+          "hi": 1106653,
+          "lo": 106883,
+          "mad": 62823,
+          "median": 169706,
+          "n": 27
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-hc3-dflash",
+    "ready_s": 5.234,
+    "records": 4,
+    "start": "2026-12-20T02:23:47-03:00",
+    "status": "ok",
+    "swap_end_mib": 7424.31,
+    "swap_peak_above_start_mib": 254.69,
+    "swap_start_mib": 7225.62,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-hc3-probe": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "hc3"
+    ],
+    "block_read_bytes": {
+      "load": 149573632,
+      "overall": 15758839808,
+      "test": null
+    },
+    "critical_sigterm": true,
+    "end": "2026-12-20T02:22:44-03:00",
+    "error": "RuntimeError",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 94.2,
+          "lo": 37.8,
+          "mad": 12.1,
+          "median": 56.6,
+          "n": 6
+        },
+        "gpu_pct": {
+          "hi": 16,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 6
+        },
+        "rss_kib": {
+          "hi": 7215600,
+          "lo": 489920,
+          "mad": 2148448.0,
+          "median": 2979136.0,
+          "n": 6
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 7215600,
+      "peak_swap_mib": 6866.69,
+      "pressure_counts": {
+        "1": 10,
+        "2": 1,
+        "4": 1
+      },
+      "samples": 12,
+      "swap_delta_mib": 1761.68,
+      "swapin_pages": 188,
+      "swapout_pages": 91836,
+      "system": {
+        "compressor_pages": {
+          "hi": 848765,
+          "lo": 115122,
+          "mad": 1474.0,
+          "median": 116763.0,
+          "n": 12
+        },
+        "free_pages": {
+          "hi": 937299,
+          "lo": 2849,
+          "mad": 56450.5,
+          "median": 874163.0,
+          "n": 12
+        },
+        "gpu_used_bytes": {
+          "hi": 2320777216,
+          "lo": 293912576,
+          "mad": 24576.0,
+          "median": 293937152.0,
+          "n": 12
+        },
+        "inactive_pages": {
+          "hi": 618097,
+          "lo": 174371,
+          "mad": 16671.0,
+          "median": 195473.0,
+          "n": 12
+        },
+        "wired_pages": {
+          "hi": 241924,
+          "lo": 108272,
+          "mad": 257.5,
+          "median": 108539.5,
+          "n": 12
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-hc3",
+    "ready_s": 5.23,
+    "records": 0,
+    "start": "2026-12-20T02:22:28-03:00",
+    "status": "critical",
+    "swap_end_mib": 7215.12,
+    "swap_peak_above_start_mib": 1413.25,
+    "swap_start_mib": 5453.44,
+    "watch_exit": 42,
+    "watch_target": "server"
+  },
+  "mxq-hc3-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "hc3"
+    ],
+    "block_read_bytes": {
+      "load": 185266176,
+      "overall": 18211676160,
+      "test": 18017845248
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:34:34-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 96.3,
+          "lo": 0.9,
+          "mad": 1.8,
+          "median": 38.1,
+          "n": 231
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 0,
+          "mad": 0,
+          "median": 98,
+          "n": 231
+        },
+        "rss_kib": {
+          "hi": 7513280,
+          "lo": 521840,
+          "mad": 490384,
+          "median": 2263504,
+          "n": 231
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 7513280,
+      "peak_swap_mib": 7097.81,
+      "pressure_counts": {
+        "1": 236,
+        "2": 2
+      },
+      "samples": 238,
+      "swap_delta_mib": 181.06,
+      "swapin_pages": 61987,
+      "swapout_pages": 74168,
+      "system": {
+        "compressor_pages": {
+          "hi": 912163,
+          "lo": 9870,
+          "mad": 3970.5,
+          "median": 30079.5,
+          "n": 238
+        },
+        "free_pages": {
+          "hi": 1004827,
+          "lo": 3240,
+          "mad": 42955.0,
+          "median": 57955.0,
+          "n": 238
+        },
+        "gpu_used_bytes": {
+          "hi": 18118672384,
+          "lo": 293912576,
+          "mad": 6275072.0,
+          "median": 16037650432.0,
+          "n": 238
+        },
+        "inactive_pages": {
+          "hi": 600734,
+          "lo": 151928,
+          "mad": 22261.0,
+          "median": 184703.0,
+          "n": 238
+        },
+        "wired_pages": {
+          "hi": 1193976,
+          "lo": 103293,
+          "mad": 606.5,
+          "median": 1066202.5,
+          "n": 238
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-hc3",
+    "ready_s": 5.434,
+    "records": 53,
+    "start": "2026-12-20T02:30:33-03:00",
+    "status": "ok",
+    "swap_end_mib": 6248.0,
+    "swap_peak_above_start_mib": 1030.87,
+    "swap_start_mib": 6066.94,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-hc3-q53-b": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "hc3"
+    ],
+    "block_read_bytes": {
+      "load": 234582016,
+      "overall": 20223971328,
+      "test": 19961217024
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T04:25:58-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 98.9,
+          "lo": 1.1,
+          "mad": 2.3,
+          "median": 38.5,
+          "n": 271
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 30,
+          "mad": 0,
+          "median": 98,
+          "n": 271
+        },
+        "rss_kib": {
+          "hi": 8831344,
+          "lo": 540416,
+          "mad": 160224,
+          "median": 2604768,
+          "n": 271
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 8831344,
+      "peak_swap_mib": 8095.5,
+      "pressure_counts": {
+        "1": 277,
+        "2": 2
+      },
+      "samples": 279,
+      "swap_delta_mib": -299.13,
+      "swapin_pages": 46360,
+      "swapout_pages": 40148,
+      "system": {
+        "compressor_pages": {
+          "hi": 890008,
+          "lo": 70339,
+          "mad": 14740,
+          "median": 100443,
+          "n": 279
+        },
+        "free_pages": {
+          "hi": 980118,
+          "lo": 2463,
+          "mad": 13100,
+          "median": 17201,
+          "n": 279
+        },
+        "gpu_used_bytes": {
+          "hi": 18213175296,
+          "lo": 376684544,
+          "mad": 13205504,
+          "median": 16127508480,
+          "n": 279
+        },
+        "inactive_pages": {
+          "hi": 592723,
+          "lo": 112156,
+          "mad": 14999,
+          "median": 155898,
+          "n": 279
+        },
+        "wired_pages": {
+          "hi": 1203927,
+          "lo": 113674,
+          "mad": 976,
+          "median": 1076922,
+          "n": 279
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-hc3",
+    "ready_s": 6.189,
+    "records": 53,
+    "start": "2026-12-20T04:21:16-03:00",
+    "status": "ok",
+    "swap_end_mib": 7185.06,
+    "swap_peak_above_start_mib": 611.31,
+    "swap_start_mib": 7484.19,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-heads-probe": {
+    "args": [
+      "qenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "heads"
+    ],
+    "block_read_bytes": {
+      "load": 12152303616,
+      "overall": 12955729920,
+      "test": 796348416
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:26:12-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 74.5,
+          "lo": 24.4,
+          "mad": 4.95,
+          "median": 51.85,
+          "n": 16
+        },
+        "gpu_pct": {
+          "hi": 93,
+          "lo": 0,
+          "mad": 4.0,
+          "median": 87.5,
+          "n": 16
+        },
+        "rss_kib": {
+          "hi": 1022912,
+          "lo": 781168,
+          "mad": 46768.0,
+          "median": 946032.0,
+          "n": 16
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 7423440,
+      "peak_swap_mib": 7101.12,
+      "pressure_counts": {
+        "1": 21,
+        "2": 2
+      },
+      "samples": 23,
+      "swap_delta_mib": -28.38,
+      "swapin_pages": 32457,
+      "swapout_pages": 31464,
+      "system": {
+        "compressor_pages": {
+          "hi": 886528,
+          "lo": 8132,
+          "mad": 690,
+          "median": 8906,
+          "n": 23
+        },
+        "free_pages": {
+          "hi": 791665,
+          "lo": 3152,
+          "mad": 3529,
+          "median": 12067,
+          "n": 23
+        },
+        "gpu_used_bytes": {
+          "hi": 16013164544,
+          "lo": 293912576,
+          "mad": 1179648,
+          "median": 15817654272,
+          "n": 23
+        },
+        "inactive_pages": {
+          "hi": 627317,
+          "lo": 214006,
+          "mad": 5122,
+          "median": 222179,
+          "n": 23
+        },
+        "wired_pages": {
+          "hi": 1065480,
+          "lo": 104895,
+          "mad": 1012,
+          "median": 1053897,
+          "n": 23
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-heads",
+    "ready_s": 6.111,
+    "records": 4,
+    "start": "2026-12-20T02:25:47-03:00",
+    "status": "ok",
+    "swap_end_mib": 6749.12,
+    "swap_peak_above_start_mib": 323.62,
+    "swap_start_mib": 6777.5,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-heads-q53-a": {
+    "args": [
+      "qenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "heads"
+    ],
+    "block_read_bytes": {
+      "load": 13273669632,
+      "overall": 18629959680,
+      "test": 5352722432
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:52:15-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 94.4,
+          "lo": 2.8,
+          "mad": 2.5,
+          "median": 52.8,
+          "n": 283
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 0,
+          "mad": 2,
+          "median": 88,
+          "n": 283
+        },
+        "rss_kib": {
+          "hi": 5949024,
+          "lo": 3711792,
+          "mad": 596192,
+          "median": 5073152,
+          "n": 283
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 8701264,
+      "peak_swap_mib": 7051.62,
+      "pressure_counts": {
+        "1": 290
+      },
+      "samples": 290,
+      "swap_delta_mib": -875.93,
+      "swapin_pages": 53119,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 696235,
+          "lo": 4266,
+          "mad": 7402.5,
+          "median": 24648.5,
+          "n": 290
+        },
+        "free_pages": {
+          "hi": 1008492,
+          "lo": 2376,
+          "mad": 7146.5,
+          "median": 15547.5,
+          "n": 290
+        },
+        "gpu_used_bytes": {
+          "hi": 16810278912,
+          "lo": 293912576,
+          "mad": 13697024.0,
+          "median": 15831384064.0,
+          "n": 290
+        },
+        "inactive_pages": {
+          "hi": 663290,
+          "lo": 189243,
+          "mad": 6706.0,
+          "median": 205439.0,
+          "n": 290
+        },
+        "wired_pages": {
+          "hi": 1112839,
+          "lo": 103918,
+          "mad": 868.0,
+          "median": 1052701.0,
+          "n": 290
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-heads",
+    "ready_s": 6.13,
+    "records": 53,
+    "start": "2026-12-20T02:47:21-03:00",
+    "status": "ok",
+    "swap_end_mib": 6175.69,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 7051.62,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-kv4-probe": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "kv4"
+    ],
+    "block_read_bytes": {
+      "load": 143994880,
+      "overall": 16242757632,
+      "test": 16089071616
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:25:14-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 93.8,
+          "lo": 35.9,
+          "mad": 4.5,
+          "median": 57.45,
+          "n": 20
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 0,
+          "mad": 49.0,
+          "median": 49.0,
+          "n": 20
+        },
+        "rss_kib": {
+          "hi": 8335264,
+          "lo": 303568,
+          "mad": 94472.0,
+          "median": 992624.0,
+          "n": 20
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 8335264,
+      "peak_swap_mib": 7924.56,
+      "pressure_counts": {
+        "1": 24,
+        "2": 3
+      },
+      "samples": 27,
+      "swap_delta_mib": -486.81,
+      "swapin_pages": 34826,
+      "swapout_pages": 40208,
+      "system": {
+        "compressor_pages": {
+          "hi": 819222,
+          "lo": 3517,
+          "mad": 3041,
+          "median": 9300,
+          "n": 27
+        },
+        "free_pages": {
+          "hi": 1004560,
+          "lo": 3361,
+          "mad": 9526,
+          "median": 13703,
+          "n": 27
+        },
+        "gpu_used_bytes": {
+          "hi": 15907586048,
+          "lo": 293912576,
+          "mad": 3805249536,
+          "median": 4099162112,
+          "n": 27
+        },
+        "inactive_pages": {
+          "hi": 696558,
+          "lo": 206863,
+          "mad": 12757,
+          "median": 228021,
+          "n": 27
+        },
+        "wired_pages": {
+          "hi": 1060272,
+          "lo": 106165,
+          "mad": 233502,
+          "median": 339711,
+          "n": 27
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-kv4",
+    "ready_s": 5.86,
+    "records": 4,
+    "start": "2026-12-20T02:24:44-03:00",
+    "status": "ok",
+    "swap_end_mib": 6865.5,
+    "swap_peak_above_start_mib": 572.25,
+    "swap_start_mib": 7352.31,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-kv4-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "kv4"
+    ],
+    "block_read_bytes": {
+      "load": 168435712,
+      "overall": 18713927680,
+      "test": 18543722496
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:42:57-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 87.6,
+          "lo": 1.2,
+          "mad": 2.3,
+          "median": 54.5,
+          "n": 230
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 98.0,
+          "n": 230
+        },
+        "rss_kib": {
+          "hi": 7467312,
+          "lo": 785664,
+          "mad": 395056.0,
+          "median": 2179112.0,
+          "n": 230
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 7467312,
+      "peak_swap_mib": 7257.25,
+      "pressure_counts": {
+        "1": 235,
+        "2": 3
+      },
+      "samples": 238,
+      "swap_delta_mib": -479.44,
+      "swapin_pages": 95558,
+      "swapout_pages": 65156,
+      "system": {
+        "compressor_pages": {
+          "hi": 783497,
+          "lo": 16900,
+          "mad": 5347.0,
+          "median": 48833.0,
+          "n": 238
+        },
+        "free_pages": {
+          "hi": 1001469,
+          "lo": 1376,
+          "mad": 14029.5,
+          "median": 21000.0,
+          "n": 238
+        },
+        "gpu_used_bytes": {
+          "hi": 18107580416,
+          "lo": 293912576,
+          "mad": 6455296.0,
+          "median": 15898820608.0,
+          "n": 238
+        },
+        "inactive_pages": {
+          "hi": 649113,
+          "lo": 138691,
+          "mad": 22616.0,
+          "median": 199560.5,
+          "n": 238
+        },
+        "wired_pages": {
+          "hi": 1196008,
+          "lo": 102988,
+          "mad": 550.0,
+          "median": 1057217.5,
+          "n": 238
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-kv4",
+    "ready_s": 6.06,
+    "records": 53,
+    "start": "2026-12-20T02:38:56-03:00",
+    "status": "ok",
+    "swap_end_mib": 5791.75,
+    "swap_peak_above_start_mib": 986.06,
+    "swap_start_mib": 6271.19,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-kv8-probe": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "kv8"
+    ],
+    "block_read_bytes": {
+      "load": 151355392,
+      "overall": 15753826304,
+      "test": 15591497728
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:24:44-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 94.5,
+          "lo": 29.4,
+          "mad": 3.8,
+          "median": 56.7,
+          "n": 19
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 0,
+          "mad": 16,
+          "median": 83,
+          "n": 19
+        },
+        "rss_kib": {
+          "hi": 8132160,
+          "lo": 303168,
+          "mad": 129872,
+          "median": 1425824,
+          "n": 19
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 8132160,
+      "peak_swap_mib": 7424.31,
+      "pressure_counts": {
+        "1": 24,
+        "2": 2
+      },
+      "samples": 26,
+      "swap_delta_mib": -72.0,
+      "swapin_pages": 3894,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 724597,
+          "lo": 6561,
+          "mad": 2107.5,
+          "median": 9107.0,
+          "n": 26
+        },
+        "free_pages": {
+          "hi": 1033093,
+          "lo": 2618,
+          "mad": 10935.5,
+          "median": 16808.0,
+          "n": 26
+        },
+        "gpu_used_bytes": {
+          "hi": 15934160896,
+          "lo": 293912576,
+          "mad": 4962877440.0,
+          "median": 5256790016.0,
+          "n": 26
+        },
+        "inactive_pages": {
+          "hi": 679589,
+          "lo": 193459,
+          "mad": 21658.0,
+          "median": 222847.0,
+          "n": 26
+        },
+        "wired_pages": {
+          "hi": 1062676,
+          "lo": 106409,
+          "mad": 302255.5,
+          "median": 408693.0,
+          "n": 26
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-kv8",
+    "ready_s": 5.87,
+    "records": 4,
+    "start": "2026-12-20T02:24:16-03:00",
+    "status": "ok",
+    "swap_end_mib": 7352.31,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 7424.31,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-kv8-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "kv8"
+    ],
+    "block_read_bytes": {
+      "load": 146526208,
+      "overall": 17879949312,
+      "test": 17732886528
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:38:56-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 93.2,
+          "lo": 1.1,
+          "mad": 1.65,
+          "median": 55.05,
+          "n": 252
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 0,
+          "mad": 0.0,
+          "median": 98.0,
+          "n": 252
+        },
+        "rss_kib": {
+          "hi": 7983264,
+          "lo": 284272,
+          "mad": 488864.0,
+          "median": 2358080.0,
+          "n": 252
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 7983264,
+      "peak_swap_mib": 7135.19,
+      "pressure_counts": {
+        "1": 255,
+        "2": 3
+      },
+      "samples": 258,
+      "swap_delta_mib": 23.19,
+      "swapin_pages": 55997,
+      "swapout_pages": 58316,
+      "system": {
+        "compressor_pages": {
+          "hi": 769200,
+          "lo": 17308,
+          "mad": 1469.0,
+          "median": 43722.5,
+          "n": 258
+        },
+        "free_pages": {
+          "hi": 1004231,
+          "lo": 3470,
+          "mad": 45145.5,
+          "median": 61205.5,
+          "n": 258
+        },
+        "gpu_used_bytes": {
+          "hi": 18163269632,
+          "lo": 293912576,
+          "mad": 7536640.0,
+          "median": 15938084864.0,
+          "n": 258
+        },
+        "inactive_pages": {
+          "hi": 675701,
+          "lo": 143311,
+          "mad": 23147.0,
+          "median": 173368.5,
+          "n": 258
+        },
+        "wired_pages": {
+          "hi": 1195787,
+          "lo": 103119,
+          "mad": 511.0,
+          "median": 1059576.0,
+          "n": 258
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-kv8",
+    "ready_s": 4.929,
+    "records": 53,
+    "start": "2026-12-20T02:34:34-03:00",
+    "status": "ok",
+    "swap_end_mib": 6271.19,
+    "swap_peak_above_start_mib": 887.19,
+    "swap_start_mib": 6248.0,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-mtp-probe": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmtp",
+      "--port",
+      "$PORT",
+      "--profile",
+      "mtp"
+    ],
+    "block_read_bytes": {
+      "load": 688054272,
+      "overall": 17595699200,
+      "test": 16892977152
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:23:17-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 96.9,
+          "lo": 13.8,
+          "mad": 1.7,
+          "median": 34.4,
+          "n": 23
+        },
+        "gpu_pct": {
+          "hi": 98,
+          "lo": 0,
+          "mad": 12,
+          "median": 86,
+          "n": 23
+        },
+        "rss_kib": {
+          "hi": 7346640,
+          "lo": 534912,
+          "mad": 170624,
+          "median": 1152896,
+          "n": 23
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 7346640,
+      "peak_swap_mib": 7670.56,
+      "pressure_counts": {
+        "1": 28,
+        "2": 2
+      },
+      "samples": 30,
+      "swap_delta_mib": 146.5,
+      "swapin_pages": 34081,
+      "swapout_pages": 43168,
+      "system": {
+        "compressor_pages": {
+          "hi": 842927,
+          "lo": 5470,
+          "mad": 1710.5,
+          "median": 19210.5,
+          "n": 30
+        },
+        "free_pages": {
+          "hi": 1053591,
+          "lo": 2933,
+          "mad": 5231.0,
+          "median": 8876.0,
+          "n": 30
+        },
+        "gpu_used_bytes": {
+          "hi": 17142595584,
+          "lo": 293912576,
+          "mad": 5700493312.0,
+          "median": 11432337408.0,
+          "n": 30
+        },
+        "inactive_pages": {
+          "hi": 598078,
+          "lo": 165803,
+          "mad": 7165.5,
+          "median": 199963.0,
+          "n": 30
+        },
+        "wired_pages": {
+          "hi": 1137772,
+          "lo": 108035,
+          "mad": 352100.5,
+          "median": 785012.5,
+          "n": 30
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-mtp",
+    "ready_s": 5.262,
+    "records": 4,
+    "start": "2026-12-20T02:22:44-03:00",
+    "status": "ok",
+    "swap_end_mib": 7361.62,
+    "swap_peak_above_start_mib": 455.44,
+    "swap_start_mib": 7215.12,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-mtp-q53-a": {
+    "args": [
+      "oenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmtp",
+      "--port",
+      "$PORT",
+      "--profile",
+      "mtp"
+    ],
+    "block_read_bytes": {
+      "load": 695533568,
+      "overall": 20905684992,
+      "test": 20171997184
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:46:59-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 96.2,
+          "lo": 1.1,
+          "mad": 3.0,
+          "median": 32.7,
+          "n": 231
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 0,
+          "mad": 0,
+          "median": 98,
+          "n": 231
+        },
+        "rss_kib": {
+          "hi": 6307840,
+          "lo": 321248,
+          "mad": 490896,
+          "median": 2158640,
+          "n": 231
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 6307840,
+      "peak_swap_mib": 7501.44,
+      "pressure_counts": {
+        "1": 235,
+        "2": 3
+      },
+      "samples": 238,
+      "swap_delta_mib": 168.25,
+      "swapin_pages": 103004,
+      "swapout_pages": 114540,
+      "system": {
+        "compressor_pages": {
+          "hi": 937512,
+          "lo": 41154,
+          "mad": 13255.5,
+          "median": 65918.0,
+          "n": 238
+        },
+        "free_pages": {
+          "hi": 986840,
+          "lo": 908,
+          "mad": 13365.0,
+          "median": 17985.0,
+          "n": 238
+        },
+        "gpu_used_bytes": {
+          "hi": 18302205952,
+          "lo": 293912576,
+          "mad": 82231296.0,
+          "median": 16848224256.0,
+          "n": 238
+        },
+        "inactive_pages": {
+          "hi": 596178,
+          "lo": 135476,
+          "mad": 12583.0,
+          "median": 157187.5,
+          "n": 238
+        },
+        "wired_pages": {
+          "hi": 1204461,
+          "lo": 102918,
+          "mad": 5153.5,
+          "median": 1115420.5,
+          "n": 238
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-mtp",
+    "ready_s": 5.468,
+    "records": 53,
+    "start": "2026-12-20T02:42:57-03:00",
+    "status": "ok",
+    "swap_end_mib": 5936.0,
+    "swap_peak_above_start_mib": 1733.69,
+    "swap_start_mib": 5767.75,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-staged-probe": {
+    "args": [
+      "qenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "staged"
+    ],
+    "block_read_bytes": {
+      "load": 12787023872,
+      "overall": 13328977920,
+      "test": 528011264
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:53:14-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 92.6,
+          "lo": 10.7,
+          "mad": 2.2,
+          "median": 49.4,
+          "n": 15
+        },
+        "gpu_pct": {
+          "hi": 92,
+          "lo": 0,
+          "mad": 3,
+          "median": 86,
+          "n": 15
+        },
+        "rss_kib": {
+          "hi": 4481824,
+          "lo": 4176800,
+          "mad": 58624,
+          "median": 4403376,
+          "n": 15
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 9220496,
+      "peak_swap_mib": 6452.69,
+      "pressure_counts": {
+        "1": 21,
+        "2": 1
+      },
+      "samples": 22,
+      "swap_delta_mib": -136.13,
+      "swapin_pages": 7298,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 719995,
+          "lo": 27467,
+          "mad": 574.5,
+          "median": 43352.0,
+          "n": 22
+        },
+        "free_pages": {
+          "hi": 912126,
+          "lo": 3523,
+          "mad": 4175.0,
+          "median": 7861.5,
+          "n": 22
+        },
+        "gpu_used_bytes": {
+          "hi": 15818670080,
+          "lo": 293912576,
+          "mad": 180224.0,
+          "median": 15817621504.0,
+          "n": 22
+        },
+        "inactive_pages": {
+          "hi": 573507,
+          "lo": 195778,
+          "mad": 7809.5,
+          "median": 206652.5,
+          "n": 22
+        },
+        "wired_pages": {
+          "hi": 1052859,
+          "lo": 103385,
+          "mad": 35.0,
+          "median": 1052321.0,
+          "n": 22
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "probe",
+    "profile": "mxq-staged",
+    "ready_s": 6.14,
+    "records": 4,
+    "start": "2026-12-20T02:52:50-03:00",
+    "status": "ok",
+    "swap_end_mib": 6316.56,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 6452.69,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "mxq-staged-q53-a": {
+    "args": [
+      "qenv/bin/python",
+      "$REPO/scripts/muse-rtx5070/mac/apple-qwen/serve.py",
+      "--weights",
+      "qmlx",
+      "--port",
+      "$PORT",
+      "--profile",
+      "staged"
+    ],
+    "block_read_bytes": {
+      "load": 15483686912,
+      "overall": 20354998272,
+      "test": 4859572224
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:58:07-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 100.0,
+          "lo": 2.6,
+          "mad": 3.25,
+          "median": 51.2,
+          "n": 282
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 0,
+          "mad": 3.0,
+          "median": 89.0,
+          "n": 282
+        },
+        "rss_kib": {
+          "hi": 7101184,
+          "lo": 4728096,
+          "mad": 608624.0,
+          "median": 6186688.0,
+          "n": 282
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 9631472,
+      "peak_swap_mib": 6308.56,
+      "pressure_counts": {
+        "1": 288,
+        "2": 1
+      },
+      "samples": 289,
+      "swap_delta_mib": -272.18,
+      "swapin_pages": 18197,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 648409,
+          "lo": 28243,
+          "mad": 6219,
+          "median": 40243,
+          "n": 289
+        },
+        "free_pages": {
+          "hi": 968369,
+          "lo": 2758,
+          "mad": 6143,
+          "median": 16454,
+          "n": 289
+        },
+        "gpu_used_bytes": {
+          "hi": 16819765248,
+          "lo": 293912576,
+          "mad": 7634944,
+          "median": 15824158720,
+          "n": 289
+        },
+        "inactive_pages": {
+          "hi": 622809,
+          "lo": 171224,
+          "mad": 11059,
+          "median": 201714,
+          "n": 289
+        },
+        "wired_pages": {
+          "hi": 1113420,
+          "lo": 102798,
+          "mad": 614,
+          "median": 1052400,
+          "n": 289
+        }
+      }
+    },
+    "mode": "qwen-omlx",
+    "plan": "q53",
+    "profile": "mxq-staged",
+    "ready_s": 6.903,
+    "records": 53,
+    "start": "2026-12-20T02:53:14-03:00",
+    "status": "ok",
+    "swap_end_mib": 6044.38,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 6316.56,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "qwen-gsq-b1024-kv8-d3-p5-probe": {
+    "args": [
+      "ll19/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "$PORT",
+      "--alias",
+      "qwen",
+      "--no-agent",
+      "--no-ui",
+      "--jinja",
+      "--no-mmproj",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "-fa",
+      "on",
+      "-t",
+      "6",
+      "-tb",
+      "6",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--fit",
+      "off",
+      "-ngl",
+      "99",
+      "--load-mode",
+      "mmap",
+      "-ctk",
+      "q8_0",
+      "-ctv",
+      "q8_0",
+      "--perf",
+      "-b",
+      "1024",
+      "-ub",
+      "256",
+      "-lv",
+      "4",
+      "-m",
+      "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf",
+      "--lazy-mode",
+      "on",
+      "--reasoning",
+      "off",
+      "--spec-type",
+      "draft-mtp",
+      "--spec-draft-n-max",
+      "3",
+      "--spec-draft-p-min",
+      "0.5"
+    ],
+    "block_read_bytes": {
+      "load": 31969280,
+      "overall": 78983168,
+      "test": 46780416
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T01:58:38-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 10.6,
+          "lo": 6.1,
+          "mad": 1.1,
+          "median": 8.15,
+          "n": 14
+        },
+        "gpu_pct": {
+          "hi": 97,
+          "lo": 95,
+          "mad": 0.5,
+          "median": 96.5,
+          "n": 14
+        },
+        "rss_kib": {
+          "hi": 16924480,
+          "lo": 16820736,
+          "mad": 21232.0,
+          "median": 16896328.0,
+          "n": 14
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 16924480,
+      "peak_swap_mib": 4128.12,
+      "pressure_counts": {
+        "1": 16
+      },
+      "samples": 16,
+      "swap_delta_mib": 0.0,
+      "swapin_pages": 7,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 125527,
+          "lo": 122624,
+          "mad": 90.5,
+          "median": 125290.5,
+          "n": 16
+        },
+        "free_pages": {
+          "hi": 42116,
+          "lo": 3556,
+          "mad": 166.5,
+          "median": 4062.0,
+          "n": 16
+        },
+        "gpu_used_bytes": {
+          "hi": 16613785600,
+          "lo": 293126144,
+          "mad": 1875968.0,
+          "median": 16611909632.0,
+          "n": 16
+        },
+        "inactive_pages": {
+          "hi": 1090615,
+          "lo": 165238,
+          "mad": 587.5,
+          "median": 166537.0,
+          "n": 16
+        },
+        "wired_pages": {
+          "hi": 1073450,
+          "lo": 100588,
+          "mad": 103.0,
+          "median": 1073306.0,
+          "n": 16
+        }
+      }
+    },
+    "mode": "qwen-llama",
+    "plan": "probe",
+    "profile": "qwen-gsq-b1024-kv8-d3-p5",
+    "ready_s": 1.029,
+    "records": 4,
+    "render_sha256": "a4e5aa638b3e29377d0132ddd1d97aa5f06185712afdb90e58e9deb6f28dc05f",
+    "start": "2026-12-20T01:58:20-03:00",
+    "status": "ok",
+    "swap_end_mib": 4128.12,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 4128.12,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "qwen-gsq-b1024-kv8-d3-p5-q53-a": {
+    "args": [
+      "ll19/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "$PORT",
+      "--alias",
+      "qwen",
+      "--no-agent",
+      "--no-ui",
+      "--jinja",
+      "--no-mmproj",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "-fa",
+      "on",
+      "-t",
+      "6",
+      "-tb",
+      "6",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--fit",
+      "off",
+      "-ngl",
+      "99",
+      "--load-mode",
+      "mmap",
+      "-ctk",
+      "q8_0",
+      "-ctv",
+      "q8_0",
+      "--perf",
+      "-b",
+      "1024",
+      "-ub",
+      "256",
+      "-lv",
+      "4",
+      "-m",
+      "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf",
+      "--lazy-mode",
+      "on",
+      "--reasoning",
+      "off",
+      "--spec-type",
+      "draft-mtp",
+      "--spec-draft-n-max",
+      "3",
+      "--spec-draft-p-min",
+      "0.5"
+    ],
+    "block_read_bytes": {
+      "load": 2623057920,
+      "overall": 5024661504,
+      "test": 2400141312
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:09:03-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 25.6,
+          "lo": 0.0,
+          "mad": 1.2,
+          "median": 7.15,
+          "n": 256
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 90,
+          "mad": 1.0,
+          "median": 97.0,
+          "n": 256
+        },
+        "rss_kib": {
+          "hi": 16536048,
+          "lo": 15372880,
+          "mad": 283688.0,
+          "median": 15870824.0,
+          "n": 256
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 16536048,
+      "peak_swap_mib": 4096.12,
+      "pressure_counts": {
+        "1": 259
+      },
+      "samples": 259,
+      "swap_delta_mib": -16.0,
+      "swapin_pages": 1144,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 191018,
+          "lo": 149617,
+          "mad": 1010,
+          "median": 174804,
+          "n": 259
+        },
+        "free_pages": {
+          "hi": 39013,
+          "lo": 953,
+          "mad": 348,
+          "median": 4119,
+          "n": 259
+        },
+        "gpu_used_bytes": {
+          "hi": 16675520512,
+          "lo": 293126144,
+          "mad": 1376256,
+          "median": 16609886208,
+          "n": 259
+        },
+        "inactive_pages": {
+          "hi": 1090213,
+          "lo": 121616,
+          "mad": 1057,
+          "median": 139580,
+          "n": 259
+        },
+        "wired_pages": {
+          "hi": 1082610,
+          "lo": 103709,
+          "mad": 1805,
+          "median": 1076024,
+          "n": 259
+        }
+      }
+    },
+    "mode": "qwen-llama",
+    "plan": "q53",
+    "profile": "qwen-gsq-b1024-kv8-d3-p5",
+    "ready_s": 2.656,
+    "records": 53,
+    "render_sha256": "a4e5aa638b3e29377d0132ddd1d97aa5f06185712afdb90e58e9deb6f28dc05f",
+    "start": "2026-12-20T02:04:41-03:00",
+    "status": "ok",
+    "swap_end_mib": 4080.12,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 4096.12,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "qwen-gsq-b1024-kv8-d3-p5-q53-b": {
+    "args": [
+      "ll19/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "$PORT",
+      "--alias",
+      "qwen",
+      "--no-agent",
+      "--no-ui",
+      "--jinja",
+      "--no-mmproj",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "-fa",
+      "on",
+      "-t",
+      "6",
+      "-tb",
+      "6",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--fit",
+      "off",
+      "-ngl",
+      "99",
+      "--load-mode",
+      "mmap",
+      "-ctk",
+      "q8_0",
+      "-ctv",
+      "q8_0",
+      "--perf",
+      "-b",
+      "1024",
+      "-ub",
+      "256",
+      "-lv",
+      "4",
+      "-m",
+      "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf",
+      "--lazy-mode",
+      "on",
+      "--reasoning",
+      "off",
+      "--spec-type",
+      "draft-mtp",
+      "--spec-draft-n-max",
+      "3",
+      "--spec-draft-p-min",
+      "0.5"
+    ],
+    "block_read_bytes": {
+      "load": 17067974656,
+      "overall": 25914957824,
+      "test": 8835903488
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T04:31:31-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 20.1,
+          "lo": 0.0,
+          "mad": 1.3,
+          "median": 6.9,
+          "n": 297
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 71,
+          "mad": 1,
+          "median": 98,
+          "n": 297
+        },
+        "rss_kib": {
+          "hi": 16897456,
+          "lo": 15407984,
+          "mad": 324320,
+          "median": 15980400,
+          "n": 297
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 16897456,
+      "peak_swap_mib": 8975.19,
+      "pressure_counts": {
+        "1": 307
+      },
+      "samples": 307,
+      "swap_delta_mib": -1092.25,
+      "swapin_pages": 59573,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 138201,
+          "lo": 3233,
+          "mad": 3362,
+          "median": 50320,
+          "n": 307
+        },
+        "free_pages": {
+          "hi": 1058922,
+          "lo": 902,
+          "mad": 23145,
+          "median": 32112,
+          "n": 307
+        },
+        "gpu_used_bytes": {
+          "hi": 16886497280,
+          "lo": 376684544,
+          "mad": 4833280,
+          "median": 16703700992,
+          "n": 307
+        },
+        "inactive_pages": {
+          "hi": 1069527,
+          "lo": 88468,
+          "mad": 9691,
+          "median": 181588,
+          "n": 307
+        },
+        "wired_pages": {
+          "hi": 1098385,
+          "lo": 114870,
+          "mad": 335,
+          "median": 1086834,
+          "n": 307
+        }
+      }
+    },
+    "mode": "qwen-llama",
+    "plan": "q53",
+    "profile": "qwen-gsq-b1024-kv8-d3-p5",
+    "ready_s": 8.796,
+    "records": 53,
+    "render_sha256": "a4e5aa638b3e29377d0132ddd1d97aa5f06185712afdb90e58e9deb6f28dc05f",
+    "start": "2026-12-20T04:26:21-03:00",
+    "status": "ok",
+    "swap_end_mib": 7882.94,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 8975.19,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "qwen-gsq-b1024-kv8-probe": {
+    "args": [
+      "ll19/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "$PORT",
+      "--alias",
+      "qwen",
+      "--no-agent",
+      "--no-ui",
+      "--jinja",
+      "--no-mmproj",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "-fa",
+      "on",
+      "-t",
+      "6",
+      "-tb",
+      "6",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--fit",
+      "off",
+      "-ngl",
+      "99",
+      "--load-mode",
+      "mmap",
+      "-ctk",
+      "q8_0",
+      "-ctv",
+      "q8_0",
+      "--perf",
+      "-b",
+      "1024",
+      "-ub",
+      "256",
+      "-lv",
+      "4",
+      "-m",
+      "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf",
+      "--lazy-mode",
+      "on",
+      "--reasoning",
+      "off"
+    ],
+    "block_read_bytes": {
+      "load": 16861315072,
+      "overall": 17008128000,
+      "test": 146386944
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T01:58:20-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 9.4,
+          "lo": 4.6,
+          "mad": 0.3,
+          "median": 7.9,
+          "n": 17
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 92,
+          "mad": 0,
+          "median": 98,
+          "n": 17
+        },
+        "rss_kib": {
+          "hi": 16087536,
+          "lo": 15919488,
+          "mad": 15760,
+          "median": 16067664,
+          "n": 17
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 16087536,
+      "peak_swap_mib": 4128.12,
+      "pressure_counts": {
+        "1": 27
+      },
+      "samples": 27,
+      "swap_delta_mib": 0.0,
+      "swapin_pages": 16,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 126504,
+          "lo": 120420,
+          "mad": 502,
+          "median": 122168,
+          "n": 27
+        },
+        "free_pages": {
+          "hi": 1024814,
+          "lo": 3750,
+          "mad": 1021,
+          "median": 4788,
+          "n": 27
+        },
+        "gpu_used_bytes": {
+          "hi": 16072867840,
+          "lo": 293126144,
+          "mad": 1277952,
+          "median": 16071131136,
+          "n": 27
+        },
+        "inactive_pages": {
+          "hi": 1074765,
+          "lo": 140409,
+          "mad": 2847,
+          "median": 184394,
+          "n": 27
+        },
+        "wired_pages": {
+          "hi": 1040551,
+          "lo": 100687,
+          "mad": 99,
+          "median": 1040344,
+          "n": 27
+        }
+      }
+    },
+    "mode": "qwen-llama",
+    "plan": "probe",
+    "profile": "qwen-gsq-b1024-kv8",
+    "ready_s": 9.566,
+    "records": 4,
+    "render_sha256": "a4e5aa638b3e29377d0132ddd1d97aa5f06185712afdb90e58e9deb6f28dc05f",
+    "start": "2026-12-20T01:57:51-03:00",
+    "status": "ok",
+    "swap_end_mib": 4128.12,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 4128.12,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "qwen-gsq-b1024-kv8-q53-a": {
+    "args": [
+      "ll19/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "$PORT",
+      "--alias",
+      "qwen",
+      "--no-agent",
+      "--no-ui",
+      "--jinja",
+      "--no-mmproj",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "-fa",
+      "on",
+      "-t",
+      "6",
+      "-tb",
+      "6",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--fit",
+      "off",
+      "-ngl",
+      "99",
+      "--load-mode",
+      "mmap",
+      "-ctk",
+      "q8_0",
+      "-ctv",
+      "q8_0",
+      "--perf",
+      "-b",
+      "1024",
+      "-ub",
+      "256",
+      "-lv",
+      "4",
+      "-m",
+      "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf",
+      "--lazy-mode",
+      "on",
+      "--reasoning",
+      "off"
+    ],
+    "block_read_bytes": {
+      "load": 14758420480,
+      "overall": 17102311424,
+      "test": 2341187584
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:04:41-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 24.0,
+          "lo": 0.0,
+          "mad": 0.4,
+          "median": 7.6,
+          "n": 304
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 97,
+          "mad": 0.0,
+          "median": 98.0,
+          "n": 304
+        },
+        "rss_kib": {
+          "hi": 16253888,
+          "lo": 15557744,
+          "mad": 63624.0,
+          "median": 16023872.0,
+          "n": 304
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 16253888,
+      "peak_swap_mib": 4112.12,
+      "pressure_counts": {
+        "1": 313
+      },
+      "samples": 313,
+      "swap_delta_mib": -16.0,
+      "swapin_pages": 794,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 155162,
+          "lo": 119355,
+          "mad": 6491,
+          "median": 136359,
+          "n": 313
+        },
+        "free_pages": {
+          "hi": 48211,
+          "lo": 3232,
+          "mad": 296,
+          "median": 4115,
+          "n": 313
+        },
+        "gpu_used_bytes": {
+          "hi": 16150396928,
+          "lo": 293126144,
+          "mad": 524288,
+          "median": 16071131136,
+          "n": 313
+        },
+        "inactive_pages": {
+          "hi": 1096791,
+          "lo": 150851,
+          "mad": 4118,
+          "median": 177397,
+          "n": 313
+        },
+        "wired_pages": {
+          "hi": 1049182,
+          "lo": 100290,
+          "mad": 146,
+          "median": 1039925,
+          "n": 313
+        }
+      }
+    },
+    "mode": "qwen-llama",
+    "plan": "q53",
+    "profile": "qwen-gsq-b1024-kv8",
+    "ready_s": 8.146,
+    "records": 53,
+    "render_sha256": "a4e5aa638b3e29377d0132ddd1d97aa5f06185712afdb90e58e9deb6f28dc05f",
+    "start": "2026-12-20T01:59:24-03:00",
+    "status": "ok",
+    "swap_end_mib": 4096.12,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 4112.12,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "qwen-wide-d3-q53-a": {
+    "args": [
+      "ll19/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "$PORT",
+      "--alias",
+      "qwen",
+      "--no-agent",
+      "--no-ui",
+      "--jinja",
+      "--no-mmproj",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "-fa",
+      "on",
+      "-t",
+      "6",
+      "-tb",
+      "6",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--fit",
+      "off",
+      "-ngl",
+      "99",
+      "--load-mode",
+      "mmap",
+      "-ctk",
+      "f16",
+      "-ctv",
+      "f16",
+      "--perf",
+      "-b",
+      "512",
+      "-ub",
+      "256",
+      "-lv",
+      "4",
+      "-m",
+      "Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf",
+      "--lazy-mode",
+      "on",
+      "--reasoning",
+      "off",
+      "--spec-type",
+      "draft-mtp",
+      "-ngld",
+      "all",
+      "-md",
+      "mtp-Qwen4-35B-A3B-Q4_0.gguf",
+      "--spec-draft-n-max",
+      "3",
+      "--spec-draft-p-min",
+      "0"
+    ],
+    "block_read_bytes": {
+      "load": 1576898560,
+      "overall": 4746190848,
+      "test": 3132403712
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T03:50:25-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 21.6,
+          "lo": 0.0,
+          "mad": 0.6,
+          "median": 7.2,
+          "n": 228
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 94,
+          "mad": 0.0,
+          "median": 97.0,
+          "n": 228
+        },
+        "rss_kib": {
+          "hi": 17873952,
+          "lo": 16871200,
+          "mad": 194216.0,
+          "median": 17587840.0,
+          "n": 228
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 17873952,
+      "peak_swap_mib": 5715.75,
+      "pressure_counts": {
+        "1": 218,
+        "2": 13
+      },
+      "samples": 231,
+      "swap_delta_mib": -136.0,
+      "swapin_pages": 8987,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 219175,
+          "lo": 41334,
+          "mad": 8321,
+          "median": 102078,
+          "n": 231
+        },
+        "free_pages": {
+          "hi": 56814,
+          "lo": 3513,
+          "mad": 493,
+          "median": 4228,
+          "n": 231
+        },
+        "gpu_used_bytes": {
+          "hi": 17330241536,
+          "lo": 293912576,
+          "mad": 2211840,
+          "median": 17218142208,
+          "n": 231
+        },
+        "inactive_pages": {
+          "hi": 1157575,
+          "lo": 85546,
+          "mad": 5226,
+          "median": 145222,
+          "n": 231
+        },
+        "wired_pages": {
+          "hi": 1146130,
+          "lo": 103459,
+          "mad": 382,
+          "median": 1138294,
+          "n": 231
+        }
+      }
+    },
+    "mode": "qwen-llama",
+    "plan": "q53",
+    "profile": "qwen-wide-d3",
+    "ready_s": 2.244,
+    "records": 53,
+    "render_sha256": "a4e5aa638b3e29377d0132ddd1d97aa5f06185712afdb90e58e9deb6f28dc05f",
+    "start": "2026-12-20T03:46:30-03:00",
+    "status": "ok",
+    "swap_end_mib": 5579.75,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 5715.75,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "qwen-wide-d3-q53-b": {
+    "args": [
+      "ll19/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "$PORT",
+      "--alias",
+      "qwen",
+      "--no-agent",
+      "--no-ui",
+      "--jinja",
+      "--no-mmproj",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "-fa",
+      "on",
+      "-t",
+      "6",
+      "-tb",
+      "6",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--fit",
+      "off",
+      "-ngl",
+      "99",
+      "--load-mode",
+      "mmap",
+      "-ctk",
+      "f16",
+      "-ctv",
+      "f16",
+      "--perf",
+      "-b",
+      "512",
+      "-ub",
+      "256",
+      "-lv",
+      "4",
+      "-m",
+      "Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf",
+      "--lazy-mode",
+      "on",
+      "--reasoning",
+      "off",
+      "--spec-type",
+      "draft-mtp",
+      "-ngld",
+      "all",
+      "-md",
+      "mtp-Qwen4-35B-A3B-Q4_0.gguf",
+      "--spec-draft-n-max",
+      "3",
+      "--spec-draft-p-min",
+      "0"
+    ],
+    "block_read_bytes": {
+      "load": 17599979520,
+      "overall": 20453330944,
+      "test": 2848210944
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T04:14:55-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 27.2,
+          "lo": 0.1,
+          "mad": 0.6,
+          "median": 7.1,
+          "n": 260
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 82,
+          "mad": 1.0,
+          "median": 98.0,
+          "n": 260
+        },
+        "rss_kib": {
+          "hi": 17747680,
+          "lo": 16989328,
+          "mad": 166768.0,
+          "median": 17412016.0,
+          "n": 260
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 17747680,
+      "peak_swap_mib": 7892.38,
+      "pressure_counts": {
+        "1": 270
+      },
+      "samples": 270,
+      "swap_delta_mib": -288.0,
+      "swapin_pages": 18242,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 129943,
+          "lo": 75201,
+          "mad": 3767.0,
+          "median": 105307.0,
+          "n": 270
+        },
+        "free_pages": {
+          "hi": 1034576,
+          "lo": 3290,
+          "mad": 2473.0,
+          "median": 6350.0,
+          "n": 270
+        },
+        "gpu_used_bytes": {
+          "hi": 17437442048,
+          "lo": 382926848,
+          "mad": 5210112.0,
+          "median": 17308614656.0,
+          "n": 270
+        },
+        "inactive_pages": {
+          "hi": 907604,
+          "lo": 114019,
+          "mad": 3234.0,
+          "median": 136196.5,
+          "n": 270
+        },
+        "wired_pages": {
+          "hi": 1157787,
+          "lo": 116378,
+          "mad": 457.5,
+          "median": 1149269.0,
+          "n": 270
+        }
+      }
+    },
+    "mode": "qwen-llama",
+    "plan": "q53",
+    "profile": "qwen-wide-d3",
+    "ready_s": 9.574,
+    "records": 53,
+    "render_sha256": "a4e5aa638b3e29377d0132ddd1d97aa5f06185712afdb90e58e9deb6f28dc05f",
+    "start": "2026-12-20T04:10:21-03:00",
+    "status": "ok",
+    "swap_end_mib": 7604.38,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 7892.38,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "qwen-wide-q53-a": {
+    "args": [
+      "ll19/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "$PORT",
+      "--alias",
+      "qwen",
+      "--no-agent",
+      "--no-ui",
+      "--jinja",
+      "--no-mmproj",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "-fa",
+      "on",
+      "-t",
+      "6",
+      "-tb",
+      "6",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--fit",
+      "off",
+      "-ngl",
+      "99",
+      "--load-mode",
+      "mmap",
+      "-ctk",
+      "f16",
+      "-ctv",
+      "f16",
+      "--perf",
+      "-b",
+      "512",
+      "-ub",
+      "256",
+      "-lv",
+      "4",
+      "-m",
+      "Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf",
+      "--lazy-mode",
+      "on",
+      "--reasoning",
+      "off"
+    ],
+    "block_read_bytes": {
+      "load": 16559079424,
+      "overall": 18166099968,
+      "test": 1605484544
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T03:46:30-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 28.1,
+          "lo": 0.0,
+          "mad": 0.4,
+          "median": 7.6,
+          "n": 297
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 93,
+          "mad": 0,
+          "median": 98,
+          "n": 297
+        },
+        "rss_kib": {
+          "hi": 17166224,
+          "lo": 16202208,
+          "mad": 285648,
+          "median": 16681792,
+          "n": 297
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 17166224,
+      "peak_swap_mib": 5755.75,
+      "pressure_counts": {
+        "1": 307
+      },
+      "samples": 307,
+      "swap_delta_mib": -40.0,
+      "swapin_pages": 2047,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 59487,
+          "lo": 35279,
+          "mad": 2529,
+          "median": 42067,
+          "n": 307
+        },
+        "free_pages": {
+          "hi": 15916,
+          "lo": 3236,
+          "mad": 427,
+          "median": 4253,
+          "n": 307
+        },
+        "gpu_used_bytes": {
+          "hi": 16393240576,
+          "lo": 293912576,
+          "mad": 0,
+          "median": 16391503872,
+          "n": 307
+        },
+        "inactive_pages": {
+          "hi": 1047518,
+          "lo": 191722,
+          "mad": 1489,
+          "median": 199769,
+          "n": 307
+        },
+        "wired_pages": {
+          "hi": 1091045,
+          "lo": 106709,
+          "mad": 878,
+          "median": 1088968,
+          "n": 307
+        }
+      }
+    },
+    "mode": "qwen-llama",
+    "plan": "q53",
+    "profile": "qwen-wide",
+    "ready_s": 9.622,
+    "records": 53,
+    "render_sha256": "a4e5aa638b3e29377d0132ddd1d97aa5f06185712afdb90e58e9deb6f28dc05f",
+    "start": "2026-12-20T03:41:19-03:00",
+    "status": "ok",
+    "swap_end_mib": 5715.75,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 5755.75,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "qwen-xxs-b1024-kv8-d3-p5-probe": {
+    "args": [
+      "ll19/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "$PORT",
+      "--alias",
+      "qwen",
+      "--no-agent",
+      "--no-ui",
+      "--jinja",
+      "--no-mmproj",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "-fa",
+      "on",
+      "-t",
+      "6",
+      "-tb",
+      "6",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--fit",
+      "off",
+      "-ngl",
+      "99",
+      "--load-mode",
+      "mmap",
+      "-ctk",
+      "q8_0",
+      "-ctv",
+      "q8_0",
+      "--perf",
+      "-b",
+      "1024",
+      "-ub",
+      "256",
+      "-lv",
+      "4",
+      "-m",
+      "Qwen4-35B-A3B-GSQ-RCO-Q3_K_XXS-00001-of-00002.gguf",
+      "--lazy-mode",
+      "on",
+      "--reasoning",
+      "off",
+      "--spec-type",
+      "draft-mtp",
+      "--spec-draft-n-max",
+      "3",
+      "--spec-draft-p-min",
+      "0.5"
+    ],
+    "block_read_bytes": {
+      "load": 39624704,
+      "overall": 62410752,
+      "test": 21979136
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T01:59:22-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 44.1,
+          "lo": 5.4,
+          "mad": 0.9,
+          "median": 9.2,
+          "n": 13
+        },
+        "gpu_pct": {
+          "hi": 97,
+          "lo": 91,
+          "mad": 1,
+          "median": 96,
+          "n": 13
+        },
+        "rss_kib": {
+          "hi": 14825648,
+          "lo": 14633760,
+          "mad": 25776,
+          "median": 14787040,
+          "n": 13
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 14825648,
+      "peak_swap_mib": 4120.12,
+      "pressure_counts": {
+        "1": 14
+      },
+      "samples": 14,
+      "swap_delta_mib": -8.0,
+      "swapin_pages": 0,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 125957,
+          "lo": 124354,
+          "mad": 422.0,
+          "median": 125054.5,
+          "n": 14
+        },
+        "free_pages": {
+          "hi": 40340,
+          "lo": 3701,
+          "mad": 187.0,
+          "median": 4084.5,
+          "n": 14
+        },
+        "gpu_used_bytes": {
+          "hi": 14040989696,
+          "lo": 293126144,
+          "mad": 1630208.0,
+          "median": 14038679552.0,
+          "n": 14
+        },
+        "inactive_pages": {
+          "hi": 1030144,
+          "lo": 253953,
+          "mad": 1101.5,
+          "median": 255901.0,
+          "n": 14
+        },
+        "wired_pages": {
+          "hi": 941498,
+          "lo": 100356,
+          "mad": 71.5,
+          "median": 941256.5,
+          "n": 14
+        }
+      }
+    },
+    "mode": "qwen-llama",
+    "plan": "probe",
+    "profile": "qwen-xxs-b1024-kv8-d3-p5",
+    "ready_s": 0.815,
+    "records": 4,
+    "render_sha256": "a4e5aa638b3e29377d0132ddd1d97aa5f06185712afdb90e58e9deb6f28dc05f",
+    "start": "2026-12-20T01:59:06-03:00",
+    "status": "ok",
+    "swap_end_mib": 4112.12,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 4120.12,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "qwen-xxs-b1024-kv8-d3-p5-q53-a": {
+    "args": [
+      "ll19/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "$PORT",
+      "--alias",
+      "qwen",
+      "--no-agent",
+      "--no-ui",
+      "--jinja",
+      "--no-mmproj",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "-fa",
+      "on",
+      "-t",
+      "6",
+      "-tb",
+      "6",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--fit",
+      "off",
+      "-ngl",
+      "99",
+      "--load-mode",
+      "mmap",
+      "-ctk",
+      "q8_0",
+      "-ctv",
+      "q8_0",
+      "--perf",
+      "-b",
+      "1024",
+      "-ub",
+      "256",
+      "-lv",
+      "4",
+      "-m",
+      "Qwen4-35B-A3B-GSQ-RCO-Q3_K_XXS-00001-of-00002.gguf",
+      "--lazy-mode",
+      "on",
+      "--reasoning",
+      "off",
+      "--spec-type",
+      "draft-mtp",
+      "--spec-draft-n-max",
+      "3",
+      "--spec-draft-p-min",
+      "0.5"
+    ],
+    "block_read_bytes": {
+      "load": 37392384,
+      "overall": 329826304,
+      "test": 289931264
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:16:32-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 50.3,
+          "lo": 0.0,
+          "mad": 1.9,
+          "median": 7.6,
+          "n": 195
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 87,
+          "mad": 1,
+          "median": 97,
+          "n": 195
+        },
+        "rss_kib": {
+          "hi": 15941568,
+          "lo": 14633328,
+          "mad": 157312,
+          "median": 14940496,
+          "n": 195
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 15941568,
+      "peak_swap_mib": 4064.12,
+      "pressure_counts": {
+        "1": 197
+      },
+      "samples": 197,
+      "swap_delta_mib": 0.0,
+      "swapin_pages": 395,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 145161,
+          "lo": 140055,
+          "mad": 1320,
+          "median": 142560,
+          "n": 197
+        },
+        "free_pages": {
+          "hi": 38625,
+          "lo": 3512,
+          "mad": 1126,
+          "median": 4828,
+          "n": 197
+        },
+        "gpu_used_bytes": {
+          "hi": 14119256064,
+          "lo": 293126144,
+          "mad": 1261568,
+          "median": 14039138304,
+          "n": 197
+        },
+        "inactive_pages": {
+          "hi": 1024273,
+          "lo": 214832,
+          "mad": 1747,
+          "median": 221465,
+          "n": 197
+        },
+        "wired_pages": {
+          "hi": 947157,
+          "lo": 101339,
+          "mad": 103,
+          "median": 942263,
+          "n": 197
+        }
+      }
+    },
+    "mode": "qwen-llama",
+    "plan": "q53",
+    "profile": "qwen-xxs-b1024-kv8-d3-p5",
+    "ready_s": 0.816,
+    "records": 53,
+    "render_sha256": "a4e5aa638b3e29377d0132ddd1d97aa5f06185712afdb90e58e9deb6f28dc05f",
+    "start": "2026-12-20T02:13:12-03:00",
+    "status": "ok",
+    "swap_end_mib": 4064.12,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 4064.12,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "qwen-xxs-b1024-kv8-probe": {
+    "args": [
+      "ll19/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "$PORT",
+      "--alias",
+      "qwen",
+      "--no-agent",
+      "--no-ui",
+      "--jinja",
+      "--no-mmproj",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "-fa",
+      "on",
+      "-t",
+      "6",
+      "-tb",
+      "6",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--fit",
+      "off",
+      "-ngl",
+      "99",
+      "--load-mode",
+      "mmap",
+      "-ctk",
+      "q8_0",
+      "-ctv",
+      "q8_0",
+      "--perf",
+      "-b",
+      "1024",
+      "-ub",
+      "256",
+      "-lv",
+      "4",
+      "-m",
+      "Qwen4-35B-A3B-GSQ-RCO-Q3_K_XXS-00001-of-00002.gguf",
+      "--lazy-mode",
+      "on",
+      "--reasoning",
+      "off"
+    ],
+    "block_read_bytes": {
+      "load": 14725005312,
+      "overall": 14787629056,
+      "test": 62619648
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T01:59:06-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 12.5,
+          "lo": 7.1,
+          "mad": 0.25,
+          "median": 8.2,
+          "n": 16
+        },
+        "gpu_pct": {
+          "hi": 98,
+          "lo": 93,
+          "mad": 0.0,
+          "median": 98.0,
+          "n": 16
+        },
+        "rss_kib": {
+          "hi": 13963520,
+          "lo": 13807088,
+          "mad": 15808.0,
+          "median": 13937232.0,
+          "n": 16
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 14015008,
+      "peak_swap_mib": 4128.12,
+      "pressure_counts": {
+        "1": 25
+      },
+      "samples": 25,
+      "swap_delta_mib": -8.0,
+      "swapin_pages": 36,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 129524,
+          "lo": 124684,
+          "mad": 931,
+          "median": 127614,
+          "n": 25
+        },
+        "free_pages": {
+          "hi": 50907,
+          "lo": 3571,
+          "mad": 190,
+          "median": 3917,
+          "n": 25
+        },
+        "gpu_used_bytes": {
+          "hi": 13502316544,
+          "lo": 293126144,
+          "mad": 950272,
+          "median": 13499727872,
+          "n": 25
+        },
+        "inactive_pages": {
+          "hi": 1100444,
+          "lo": 244954,
+          "mad": 1016,
+          "median": 248520,
+          "n": 25
+        },
+        "wired_pages": {
+          "hi": 908512,
+          "lo": 100553,
+          "mad": 109,
+          "median": 908364,
+          "n": 25
+        }
+      }
+    },
+    "mode": "qwen-llama",
+    "plan": "probe",
+    "profile": "qwen-xxs-b1024-kv8",
+    "ready_s": 8.785,
+    "records": 4,
+    "render_sha256": "a4e5aa638b3e29377d0132ddd1d97aa5f06185712afdb90e58e9deb6f28dc05f",
+    "start": "2026-12-20T01:58:38-03:00",
+    "status": "ok",
+    "swap_end_mib": 4120.12,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 4128.12,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "qwen-xxs-b1024-kv8-q53-a": {
+    "args": [
+      "ll19/llama-server",
+      "--host",
+      "127.0.0.1",
+      "--port",
+      "$PORT",
+      "--alias",
+      "qwen",
+      "--no-agent",
+      "--no-ui",
+      "--jinja",
+      "--no-mmproj",
+      "-c",
+      "4096",
+      "-np",
+      "1",
+      "-fa",
+      "on",
+      "-t",
+      "6",
+      "-tb",
+      "6",
+      "--cache-ram",
+      "0",
+      "--no-cache-prompt",
+      "--fit",
+      "off",
+      "-ngl",
+      "99",
+      "--load-mode",
+      "mmap",
+      "-ctk",
+      "q8_0",
+      "-ctv",
+      "q8_0",
+      "--perf",
+      "-b",
+      "1024",
+      "-ub",
+      "256",
+      "-lv",
+      "4",
+      "-m",
+      "Qwen4-35B-A3B-GSQ-RCO-Q3_K_XXS-00001-of-00002.gguf",
+      "--lazy-mode",
+      "on",
+      "--reasoning",
+      "off"
+    ],
+    "block_read_bytes": {
+      "load": 14829010944,
+      "overall": 15397519360,
+      "test": 567603200
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T02:13:12-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 21.2,
+          "lo": 0.0,
+          "mad": 0.6,
+          "median": 8.0,
+          "n": 236
+        },
+        "gpu_pct": {
+          "hi": 100,
+          "lo": 87,
+          "mad": 0.0,
+          "median": 98.0,
+          "n": 236
+        },
+        "rss_kib": {
+          "hi": 15008272,
+          "lo": 13700240,
+          "mad": 180704.0,
+          "median": 14202944.0,
+          "n": 236
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 15008272,
+      "peak_swap_mib": 4080.12,
+      "pressure_counts": {
+        "1": 245
+      },
+      "samples": 245,
+      "swap_delta_mib": -16.0,
+      "swapin_pages": 834,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 171814,
+          "lo": 141335,
+          "mad": 6455,
+          "median": 149309,
+          "n": 245
+        },
+        "free_pages": {
+          "hi": 37980,
+          "lo": 3320,
+          "mad": 800,
+          "median": 4690,
+          "n": 245
+        },
+        "gpu_used_bytes": {
+          "hi": 13577175040,
+          "lo": 293175296,
+          "mad": 524288,
+          "median": 13500252160,
+          "n": 245
+        },
+        "inactive_pages": {
+          "hi": 1027034,
+          "lo": 208680,
+          "mad": 3119,
+          "median": 235508,
+          "n": 245
+        },
+        "wired_pages": {
+          "hi": 914358,
+          "lo": 102549,
+          "mad": 117,
+          "median": 909495,
+          "n": 245
+        }
+      }
+    },
+    "mode": "qwen-llama",
+    "plan": "q53",
+    "profile": "qwen-xxs-b1024-kv8",
+    "ready_s": 8.948,
+    "records": 53,
+    "render_sha256": "a4e5aa638b3e29377d0132ddd1d97aa5f06185712afdb90e58e9deb6f28dc05f",
+    "start": "2026-12-20T02:09:03-03:00",
+    "status": "ok",
+    "swap_end_mib": 4064.12,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 4080.12,
+    "watch_exit": 0,
+    "watch_target": "server"
+  },
+  "strata-gsq-c64-probe": {
+    "args": [
+      "python3",
+      "$REPO/scripts/muse-rtx5070/mac/q53/strata_m4.py",
+      "serve",
+      "gsq",
+      "--port",
+      "$PORT",
+      "--expert-cache",
+      "64"
+    ],
+    "block_read_bytes": {
+      "load": 12270215168,
+      "overall": 21810970624,
+      "test": 9527918592
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T01:36:09-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 102.2,
+          "lo": 89.8,
+          "mad": 2.0,
+          "median": 93.1,
+          "n": 22
+        },
+        "gpu_pct": {
+          "hi": 92,
+          "lo": 68,
+          "mad": 2.5,
+          "median": 87.5,
+          "n": 22
+        },
+        "rss_kib": {
+          "hi": 15648144,
+          "lo": 15342000,
+          "mad": 39248.0,
+          "median": 15604216.0,
+          "n": 22
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 15650080,
+      "peak_swap_mib": 5760.19,
+      "pressure_counts": {
+        "1": 31
+      },
+      "samples": 31,
+      "swap_delta_mib": -80.0,
+      "swapin_pages": 4358,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 58812,
+          "lo": 24251,
+          "mad": 739,
+          "median": 55623,
+          "n": 31
+        },
+        "free_pages": {
+          "hi": 1040227,
+          "lo": 898,
+          "mad": 362,
+          "median": 4463,
+          "n": 31
+        },
+        "gpu_used_bytes": {
+          "hi": 17977245696,
+          "lo": 335216640,
+          "mad": 196608,
+          "median": 13930020864,
+          "n": 31
+        },
+        "inactive_pages": {
+          "hi": 310973,
+          "lo": 150981,
+          "mad": 2030,
+          "median": 262047,
+          "n": 31
+        },
+        "wired_pages": {
+          "hi": 1125651,
+          "lo": 142544,
+          "mad": 361,
+          "median": 940753,
+          "n": 31
+        }
+      }
+    },
+    "mode": "qwen-local",
+    "plan": "probe",
+    "profile": "strata-gsq-c64",
+    "ready_s": 8.51,
+    "records": 4,
+    "start": "2026-12-20T01:35:35-03:00",
+    "status": "ok",
+    "swap_end_mib": 5680.19,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 5760.19,
+    "watch_exit": 0,
+    "watch_target": "metal-worker"
+  },
+  "strata-gsq-c64-q53-a": {
+    "args": [
+      "python3",
+      "$REPO/scripts/muse-rtx5070/mac/q53/strata_m4.py",
+      "serve",
+      "gsq",
+      "--port",
+      "$PORT",
+      "--expert-cache",
+      "64"
+    ],
+    "block_read_bytes": {
+      "load": 13631234048,
+      "overall": 223982915584,
+      "test": 210347249664
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T01:47:56-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 122.6,
+          "lo": 89.0,
+          "mad": 1.7,
+          "median": 93.6,
+          "n": 352
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 0,
+          "mad": 2.0,
+          "median": 88.0,
+          "n": 352
+        },
+        "rss_kib": {
+          "hi": 15467712,
+          "lo": 12602368,
+          "mad": 22464.0,
+          "median": 12680240.0,
+          "n": 352
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 15467712,
+      "peak_swap_mib": 4366.0,
+      "pressure_counts": {
+        "1": 28,
+        "2": 334
+      },
+      "samples": 362,
+      "swap_delta_mib": 22.74,
+      "swapin_pages": 8955,
+      "swapout_pages": 10672,
+      "system": {
+        "compressor_pages": {
+          "hi": 337109,
+          "lo": 136315,
+          "mad": 1253.0,
+          "median": 319163.5,
+          "n": 362
+        },
+        "free_pages": {
+          "hi": 1020507,
+          "lo": 1186,
+          "mad": 220.5,
+          "median": 4209.5,
+          "n": 362
+        },
+        "gpu_used_bytes": {
+          "hi": 17978032128,
+          "lo": 287670272,
+          "mad": 81920.0,
+          "median": 13930758144.0,
+          "n": 362
+        },
+        "inactive_pages": {
+          "hi": 334921,
+          "lo": 97840,
+          "mad": 11342.5,
+          "median": 134541.0,
+          "n": 362
+        },
+        "wired_pages": {
+          "hi": 1088354,
+          "lo": 101653,
+          "mad": 772.5,
+          "median": 934302.5,
+          "n": 362
+        }
+      }
+    },
+    "mode": "qwen-local",
+    "plan": "q53",
+    "profile": "strata-gsq-c64",
+    "ready_s": 9.687,
+    "records": 53,
+    "start": "2026-12-20T01:41:49-03:00",
+    "status": "ok",
+    "swap_end_mib": 4252.12,
+    "swap_peak_above_start_mib": 136.62,
+    "swap_start_mib": 4229.38,
+    "watch_exit": 0,
+    "watch_target": "metal-worker"
+  },
+  "strata-gsq-mtp-c64-mmap-q53-a": {
+    "args": [
+      "python3",
+      "$REPO/scripts/muse-rtx5070/mac/q53/strata_m4.py",
+      "serve",
+      "gsq",
+      "--port",
+      "$PORT",
+      "--mtp",
+      "--ple-io",
+      "mmap",
+      "--expert-cache",
+      "64"
+    ],
+    "block_read_bytes": {
+      "load": 6307266560,
+      "overall": 1767929384960,
+      "test": 1761620287488
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T04:09:53-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 140.0,
+          "lo": 43.9,
+          "mad": 5.7,
+          "median": 88.8,
+          "n": 652
+        },
+        "gpu_pct": {
+          "hi": 97,
+          "lo": 0,
+          "mad": 3.0,
+          "median": 68.0,
+          "n": 652
+        },
+        "rss_kib": {
+          "hi": 9255232,
+          "lo": 6645424,
+          "mad": 248032.0,
+          "median": 7267776.0,
+          "n": 652
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 9255232,
+      "peak_swap_mib": 6382.94,
+      "pressure_counts": {
+        "1": 660
+      },
+      "samples": 660,
+      "swap_delta_mib": -368.13,
+      "swapin_pages": 23183,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 354994,
+          "lo": 181895,
+          "mad": 6611.0,
+          "median": 333467.0,
+          "n": 660
+        },
+        "free_pages": {
+          "hi": 780117,
+          "lo": 3576,
+          "mad": 5938.5,
+          "median": 10152.5,
+          "n": 660
+        },
+        "gpu_used_bytes": {
+          "hi": 11146051584,
+          "lo": 435732480,
+          "mad": 9822208.0,
+          "median": 7601020928.0,
+          "n": 660
+        },
+        "inactive_pages": {
+          "hi": 395645,
+          "lo": 188718,
+          "mad": 19048.0,
+          "median": 308033.0,
+          "n": 660
+        },
+        "wired_pages": {
+          "hi": 774644,
+          "lo": 117983,
+          "mad": 1208.0,
+          "median": 557107.5,
+          "n": 660
+        }
+      }
+    },
+    "mode": "qwen-local",
+    "plan": "q53",
+    "profile": "strata-gsq-mtp-c64-mmap",
+    "ready_s": 8.347,
+    "records": 53,
+    "start": "2026-12-20T03:58:46-03:00",
+    "status": "ok",
+    "swap_end_mib": 6014.81,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 6382.94,
+    "watch_exit": 0,
+    "watch_target": "metal-worker"
+  },
+  "strata-gsq-mtp-c64-probe": {
+    "args": [
+      "python3",
+      "$REPO/scripts/muse-rtx5070/mac/q53/strata_m4.py",
+      "serve",
+      "gsq",
+      "--port",
+      "$PORT",
+      "--mtp",
+      "--expert-cache",
+      "64"
+    ],
+    "block_read_bytes": {
+      "load": 10317934592,
+      "overall": 22029733888,
+      "test": 11700236288
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T01:35:35-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 103.5,
+          "lo": 70.9,
+          "mad": 1.55,
+          "median": 93.75,
+          "n": 20
+        },
+        "gpu_pct": {
+          "hi": 92,
+          "lo": 66,
+          "mad": 3.0,
+          "median": 87.5,
+          "n": 20
+        },
+        "rss_kib": {
+          "hi": 15151744,
+          "lo": 14984848,
+          "mad": 46232.0,
+          "median": 15099912.0,
+          "n": 20
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 15155840,
+      "peak_swap_mib": 5832.19,
+      "pressure_counts": {
+        "1": 28
+      },
+      "samples": 28,
+      "swap_delta_mib": -80.0,
+      "swapin_pages": 4093,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 66450,
+          "lo": 21439,
+          "mad": 276.5,
+          "median": 52414.5,
+          "n": 28
+        },
+        "free_pages": {
+          "hi": 984326,
+          "lo": 3624,
+          "mad": 212.5,
+          "median": 4254.5,
+          "n": 28
+        },
+        "gpu_used_bytes": {
+          "hi": 14141292544,
+          "lo": 286883840,
+          "mad": 524288.0,
+          "median": 14033616896.0,
+          "n": 28
+        },
+        "inactive_pages": {
+          "hi": 313377,
+          "lo": 247018,
+          "mad": 1803.0,
+          "median": 261415.0,
+          "n": 28
+        },
+        "wired_pages": {
+          "hi": 954500,
+          "lo": 107259,
+          "mad": 70.0,
+          "median": 947582.5,
+          "n": 28
+        }
+      }
+    },
+    "mode": "qwen-local",
+    "plan": "probe",
+    "profile": "strata-gsq-mtp-c64",
+    "ready_s": 7.596,
+    "records": 4,
+    "start": "2026-12-20T01:35:04-03:00",
+    "status": "ok",
+    "swap_end_mib": 5760.19,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 5840.19,
+    "watch_exit": 0,
+    "watch_target": "metal-worker"
+  },
+  "strata-gsq-mtp-c64-q53-a": {
+    "args": [
+      "python3",
+      "$REPO/scripts/muse-rtx5070/mac/q53/strata_m4.py",
+      "serve",
+      "gsq",
+      "--port",
+      "$PORT",
+      "--mtp",
+      "--expert-cache",
+      "64"
+    ],
+    "block_read_bytes": {
+      "load": 12426723328,
+      "overall": 313118404608,
+      "test": 300687233024
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T01:41:49-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 130.5,
+          "lo": 10.0,
+          "mad": 2.4,
+          "median": 93.3,
+          "n": 326
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 0,
+          "mad": 2.5,
+          "median": 89.5,
+          "n": 326
+        },
+        "rss_kib": {
+          "hi": 15189920,
+          "lo": 12211936,
+          "mad": 25368.0,
+          "median": 12378504.0,
+          "n": 326
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 15189920,
+      "peak_swap_mib": 5680.19,
+      "pressure_counts": {
+        "1": 139,
+        "2": 195
+      },
+      "samples": 334,
+      "swap_delta_mib": -1450.81,
+      "swapin_pages": 103588,
+      "swapout_pages": 15853,
+      "system": {
+        "compressor_pages": {
+          "hi": 318247,
+          "lo": 35063,
+          "mad": 28775.0,
+          "median": 282136.5,
+          "n": 334
+        },
+        "free_pages": {
+          "hi": 1048587,
+          "lo": 3535,
+          "mad": 253.0,
+          "median": 4297.0,
+          "n": 334
+        },
+        "gpu_used_bytes": {
+          "hi": 18188419072,
+          "lo": 872087552,
+          "mad": 786432.0,
+          "median": 14034583552.0,
+          "n": 334
+        },
+        "inactive_pages": {
+          "hi": 302880,
+          "lo": 117391,
+          "mad": 6982.5,
+          "median": 142884.0,
+          "n": 334
+        },
+        "wired_pages": {
+          "hi": 1200175,
+          "lo": 141827,
+          "mad": 1465.0,
+          "median": 943969.0,
+          "n": 334
+        }
+      }
+    },
+    "mode": "qwen-local",
+    "plan": "q53",
+    "profile": "strata-gsq-mtp-c64",
+    "ready_s": 8.327,
+    "records": 53,
+    "start": "2026-12-20T01:36:10-03:00",
+    "status": "ok",
+    "swap_end_mib": 4229.38,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 5680.19,
+    "watch_exit": 0,
+    "watch_target": "metal-worker"
+  },
+  "strata-gsq-mtp-c64-q53-b": {
+    "args": [
+      "python3",
+      "$REPO/scripts/muse-rtx5070/mac/q53/strata_m4.py",
+      "serve",
+      "gsq",
+      "--port",
+      "$PORT",
+      "--mtp",
+      "--expert-cache",
+      "64"
+    ],
+    "block_read_bytes": {
+      "load": 15425261568,
+      "overall": 331021942784,
+      "test": 315583942656
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T04:38:01-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 133.7,
+          "lo": 56.4,
+          "mad": 2.5,
+          "median": 94.45,
+          "n": 372
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 75,
+          "mad": 2.0,
+          "median": 93.0,
+          "n": 372
+        },
+        "rss_kib": {
+          "hi": 12298832,
+          "lo": 11253600,
+          "mad": 44208.0,
+          "median": 12102360.0,
+          "n": 372
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 12298832,
+      "peak_swap_mib": 7882.94,
+      "pressure_counts": {
+        "1": 9,
+        "2": 375
+      },
+      "samples": 384,
+      "swap_delta_mib": -511.32,
+      "swapin_pages": 59524,
+      "swapout_pages": 30239,
+      "system": {
+        "compressor_pages": {
+          "hi": 369805,
+          "lo": 60516,
+          "mad": 11145.5,
+          "median": 268884.0,
+          "n": 384
+        },
+        "free_pages": {
+          "hi": 99197,
+          "lo": 906,
+          "mad": 4691.0,
+          "median": 8692.5,
+          "n": 384
+        },
+        "gpu_used_bytes": {
+          "hi": 15408627712,
+          "lo": 376684544,
+          "mad": 97607680.0,
+          "median": 14232379392.0,
+          "n": 384
+        },
+        "inactive_pages": {
+          "hi": 1046357,
+          "lo": 93670,
+          "mad": 10637.5,
+          "median": 140895.0,
+          "n": 384
+        },
+        "wired_pages": {
+          "hi": 974579,
+          "lo": 114089,
+          "mad": 4962.5,
+          "median": 959253.5,
+          "n": 384
+        }
+      }
+    },
+    "mode": "qwen-local",
+    "plan": "q53",
+    "profile": "strata-gsq-mtp-c64",
+    "ready_s": 11.939,
+    "records": 53,
+    "start": "2026-12-20T04:31:31-03:00",
+    "status": "ok",
+    "swap_end_mib": 7371.62,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 7882.94,
+    "watch_exit": 0,
+    "watch_target": "metal-worker"
+  },
+  "strata-gsq-mtp-probe": {
+    "args": [
+      "python3",
+      "$REPO/scripts/muse-rtx5070/mac/q53/strata_m4.py",
+      "serve",
+      "gsq",
+      "--port",
+      "$PORT",
+      "--mtp"
+    ],
+    "block_read_bytes": {
+      "load": null,
+      "overall": 1065398272,
+      "test": null
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T01:34:55-03:00",
+    "error": "RuntimeError",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 0.0,
+          "lo": 0.0,
+          "mad": 0.0,
+          "median": 0.0,
+          "n": 1
+        },
+        "gpu_pct": {
+          "hi": 0,
+          "lo": 0,
+          "mad": 0,
+          "median": 0,
+          "n": 1
+        },
+        "rss_kib": {
+          "hi": 6880,
+          "lo": 6880,
+          "mad": 0,
+          "median": 6880,
+          "n": 1
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 6880,
+      "peak_swap_mib": 5872.19,
+      "pressure_counts": {
+        "1": 1
+      },
+      "samples": 1,
+      "swap_delta_mib": -8.0,
+      "swapin_pages": 0,
+      "swapout_pages": 0,
+      "system": {
+        "compressor_pages": {
+          "hi": 21256,
+          "lo": 21256,
+          "mad": 0,
+          "median": 21256,
+          "n": 1
+        },
+        "free_pages": {
+          "hi": 1061464,
+          "lo": 1061464,
+          "mad": 0,
+          "median": 1061464,
+          "n": 1
+        },
+        "gpu_used_bytes": {
+          "hi": 286883840,
+          "lo": 286883840,
+          "mad": 0,
+          "median": 286883840,
+          "n": 1
+        },
+        "inactive_pages": {
+          "hi": 171260,
+          "lo": 171260,
+          "mad": 0,
+          "median": 171260,
+          "n": 1
+        },
+        "wired_pages": {
+          "hi": 107353,
+          "lo": 107353,
+          "mad": 0,
+          "median": 107353,
+          "n": 1
+        }
+      }
+    },
+    "mode": "qwen-local",
+    "plan": "probe",
+    "profile": "strata-gsq-mtp",
+    "records": 0,
+    "start": "2026-12-20T01:34:51-03:00",
+    "status": "failed",
+    "swap_end_mib": 5864.19,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 5872.19,
+    "watch_exit": 0,
+    "watch_target": "metal-worker"
+  },
+  "strata-gsq-probe": {
+    "args": [
+      "python3",
+      "$REPO/scripts/muse-rtx5070/mac/q53/strata_m4.py",
+      "serve",
+      "gsq",
+      "--port",
+      "$PORT"
+    ],
+    "block_read_bytes": {
+      "load": null,
+      "overall": 4150640640,
+      "test": null
+    },
+    "end": "2026-12-20T01:33:13-03:00",
+    "error": "RuntimeError",
+    "memory": null,
+    "mode": "qwen-local",
+    "plan": "probe",
+    "profile": "strata-gsq",
+    "records": 0,
+    "start": "2026-12-20T01:33:02-03:00",
+    "status": "failed",
+    "swap_end_mib": 3628.69,
+    "swap_start_mib": 3628.69
+  },
+  "strata-gsq-probe-b": {
+    "args": [
+      "python3",
+      "$REPO/scripts/muse-rtx5070/mac/q53/strata_m4.py",
+      "serve",
+      "gsq",
+      "--port",
+      "$PORT"
+    ],
+    "block_read_bytes": {
+      "load": 29833039872,
+      "overall": 35165675520,
+      "test": 5191380992
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T01:34:51-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 101.7,
+          "lo": 88.9,
+          "mad": 1.45,
+          "median": 92.55,
+          "n": 22
+        },
+        "gpu_pct": {
+          "hi": 93,
+          "lo": 74,
+          "mad": 2.0,
+          "median": 89.0,
+          "n": 22
+        },
+        "rss_kib": {
+          "hi": 12787664,
+          "lo": 12581376,
+          "mad": 27320.0,
+          "median": 12756056.0,
+          "n": 22
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 12942240,
+      "peak_swap_mib": 8907.25,
+      "pressure_counts": {
+        "1": 56,
+        "2": 32
+      },
+      "samples": 88,
+      "swap_delta_mib": 2243.5,
+      "swapin_pages": 29687,
+      "swapout_pages": 353808,
+      "system": {
+        "compressor_pages": {
+          "hi": 905831,
+          "lo": 81382,
+          "mad": 120990.0,
+          "median": 206374.5,
+          "n": 88
+        },
+        "free_pages": {
+          "hi": 953573,
+          "lo": 3225,
+          "mad": 445.0,
+          "median": 4260.5,
+          "n": 88
+        },
+        "gpu_used_bytes": {
+          "hi": 16913235968,
+          "lo": 286982144,
+          "mad": 26574848.0,
+          "median": 313581568.0,
+          "n": 88
+        },
+        "inactive_pages": {
+          "hi": 599977,
+          "lo": 88118,
+          "mad": 57946.0,
+          "median": 213451.0,
+          "n": 88
+        },
+        "wired_pages": {
+          "hi": 1122828,
+          "lo": 106795,
+          "mad": 4765.0,
+          "median": 111927.5,
+          "n": 88
+        }
+      }
+    },
+    "mode": "qwen-local",
+    "plan": "probe",
+    "profile": "strata-gsq",
+    "ready_s": 67.029,
+    "records": 4,
+    "start": "2026-12-20T01:33:19-03:00",
+    "status": "ok",
+    "swap_end_mib": 5872.19,
+    "swap_peak_above_start_mib": 5278.56,
+    "swap_start_mib": 3628.69,
+    "watch_exit": 0,
+    "watch_target": "metal-worker"
+  },
+  "strata-xxs-c64-q53-a": {
+    "args": [
+      "python3",
+      "$REPO/scripts/muse-rtx5070/mac/q53/strata_m4.py",
+      "serve",
+      "xxs",
+      "--port",
+      "$PORT",
+      "--expert-cache",
+      "64"
+    ],
+    "block_read_bytes": {
+      "load": 12750970880,
+      "overall": 203176927232,
+      "test": 190422908928
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T01:57:51-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 123.9,
+          "lo": 89.1,
+          "mad": 2.3,
+          "median": 94.2,
+          "n": 285
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 72,
+          "mad": 2,
+          "median": 89,
+          "n": 285
+        },
+        "rss_kib": {
+          "hi": 14617392,
+          "lo": 11883552,
+          "mad": 482080,
+          "median": 12432720,
+          "n": 285
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 14617392,
+      "peak_swap_mib": 4136.12,
+      "pressure_counts": {
+        "1": 142,
+        "2": 153
+      },
+      "samples": 295,
+      "swap_delta_mib": 30.56,
+      "swapin_pages": 1547,
+      "swapout_pages": 2468,
+      "system": {
+        "compressor_pages": {
+          "hi": 325921,
+          "lo": 160171,
+          "mad": 27494,
+          "median": 294242,
+          "n": 295
+        },
+        "free_pages": {
+          "hi": 1017475,
+          "lo": 3556,
+          "mad": 235,
+          "median": 4236,
+          "n": 295
+        },
+        "gpu_used_bytes": {
+          "hi": 18011881472,
+          "lo": 293126144,
+          "mad": 180224,
+          "median": 14059454464,
+          "n": 295
+        },
+        "inactive_pages": {
+          "hi": 329668,
+          "lo": 66814,
+          "mad": 14678,
+          "median": 146712,
+          "n": 295
+        },
+        "wired_pages": {
+          "hi": 1187966,
+          "lo": 105046,
+          "mad": 464,
+          "median": 943429,
+          "n": 295
+        }
+      }
+    },
+    "mode": "qwen-local",
+    "plan": "q53",
+    "profile": "strata-xxs-c64",
+    "ready_s": 9.678,
+    "records": 53,
+    "start": "2026-12-20T01:52:51-03:00",
+    "status": "ok",
+    "swap_end_mib": 4128.12,
+    "swap_peak_above_start_mib": 38.56,
+    "swap_start_mib": 4097.56,
+    "watch_exit": 0,
+    "watch_target": "metal-worker"
+  },
+  "strata-xxs-mtp-c64-q53-a": {
+    "args": [
+      "python3",
+      "$REPO/scripts/muse-rtx5070/mac/q53/strata_m4.py",
+      "serve",
+      "xxs",
+      "--port",
+      "$PORT",
+      "--mtp",
+      "--expert-cache",
+      "64"
+    ],
+    "block_read_bytes": {
+      "load": 11150147584,
+      "overall": 165672583168,
+      "test": 154517475328
+    },
+    "critical_sigterm": false,
+    "end": "2026-12-20T01:52:51-03:00",
+    "memory": {
+      "during": {
+        "cpu_pct": {
+          "hi": 127.3,
+          "lo": 37.7,
+          "mad": 2.8,
+          "median": 90.85,
+          "n": 256
+        },
+        "gpu_pct": {
+          "hi": 99,
+          "lo": 74,
+          "mad": 2.0,
+          "median": 92.0,
+          "n": 256
+        },
+        "rss_kib": {
+          "hi": 13173648,
+          "lo": 11315328,
+          "mad": 209744.0,
+          "median": 11671312.0,
+          "n": 256
+        }
+      },
+      "page_size": 16384,
+      "peak_rss_kib": 13173648,
+      "peak_swap_mib": 4252.12,
+      "pressure_counts": {
+        "1": 24,
+        "2": 240
+      },
+      "samples": 264,
+      "swap_delta_mib": -154.56,
+      "swapin_pages": 10188,
+      "swapout_pages": 1376,
+      "system": {
+        "compressor_pages": {
+          "hi": 368359,
+          "lo": 131300,
+          "mad": 2938.0,
+          "median": 332505.5,
+          "n": 264
+        },
+        "free_pages": {
+          "hi": 33775,
+          "lo": 3623,
+          "mad": 236.5,
+          "median": 4169.5,
+          "n": 264
+        },
+        "gpu_used_bytes": {
+          "hi": 16611590144,
+          "lo": 287621120,
+          "mad": 5685248.0,
+          "median": 14164459520.0,
+          "n": 264
+        },
+        "inactive_pages": {
+          "hi": 1005064,
+          "lo": 104911,
+          "mad": 3122.0,
+          "median": 121337.5,
+          "n": 264
+        },
+        "wired_pages": {
+          "hi": 964131,
+          "lo": 100412,
+          "mad": 5122.0,
+          "median": 954888.5,
+          "n": 264
+        }
+      }
+    },
+    "mode": "qwen-local",
+    "plan": "q53",
+    "profile": "strata-xxs-mtp-c64",
+    "ready_s": 8.2,
+    "records": 53,
+    "start": "2026-12-20T01:48:22-03:00",
+    "status": "ok",
+    "swap_end_mib": 4097.56,
+    "swap_peak_above_start_mib": 0,
+    "swap_start_mib": 4252.12,
+    "watch_exit": 0,
+    "watch_target": "metal-worker"
+  }
+}
