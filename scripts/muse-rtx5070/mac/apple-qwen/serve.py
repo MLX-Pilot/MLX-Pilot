@@ -6,7 +6,6 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import time
 
 SCRIPTS = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(SCRIPTS / "mlx-comparison"))
@@ -46,6 +45,8 @@ def inventory(weights):
 
 
 def validate(args, info):
+    if getattr(args, "expected_bits", None) not in (None, info["bits"]):
+        raise ValueError("checkpoint quantization differs from selected profile")
     if not (1 <= args.port <= 65535):
         raise ValueError("invalid port")
     if (args.draft is not None) != args.profile.endswith("dflash"):
@@ -71,11 +72,13 @@ def memory_plan(args, prior=None):
         raise ValueError("choose either a fixed KV profile or --allow-kv8")
     chunk = 256 if args.chunked_load else args.chunk_mib
     request = residency.inspect(args.weights, for_plan=True)
+    if getattr(args, "expected_bits", None) not in (None, request["bits"]):
+        raise ValueError("unexpected checkpoint quantization")
     if prior:
         # oMLX can wait for a first request after /health. Settings and the
         # slot count are already bound, so re-admit the exact initial choice.
         slots, kv = prior["resident_slots"], prior["kv_bits"]
-        chunk = prior["chunk_bytes"] >> 20
+        chunk = prior["chunk_bytes"] >> 20 if prior["manual_chunk"] else None
     request.update(resident_slots=slots, context=args.context, kv_bits=kv,
                    allow_kv8=args.allow_kv8 and not prior, chunk_bytes=chunk * 2**20 if chunk else None)
     result = subprocess.run([WATCH, "--plan"], input=json.dumps(request), text=True,
@@ -83,7 +86,13 @@ def memory_plan(args, prior=None):
     decision = json.loads(result.stdout)
     if decision["action"] == "load":
         allowed_kv = (kv,) if kv else (16, 8) if args.allow_kv8 and args.context > 4096 else (16,)
-        if (not 0 < decision["estimated_peak_bytes"] <= decision["budget_bytes"]
+        numeric = ("estimated_peak_bytes", "budget_bytes", "resident_bytes", "context",
+                   "largest_tensor_bytes", "chunk_bytes", "resident_slots", "kv_bits")
+        if any(type(decision.get(k)) is not int or decision[k] <= 0 for k in numeric):
+            raise ValueError("invalid Qwen4 memory quantities")
+        resident = request["other_bytes"] + request["expert_bytes"] // 256 * decision["resident_slots"]
+        if (decision["resident_bytes"] != resident
+                or not resident < decision["estimated_peak_bytes"] <= decision["budget_bytes"]
                 or decision["context"] != args.context
                 or decision["largest_tensor_bytes"] != request["largest_tensor_bytes"]
                 or decision["manual_chunk"] is not (chunk is not None)
@@ -98,15 +107,18 @@ def memory_plan(args, prior=None):
     return decision
 
 
-def refresh_plan(args, plan, admitted):
-    if time.monotonic() - admitted <= 6:
-        return plan
+def refresh_plan(args, plan):
+    """Always repeat admission before the first MLX submission, even on fast starts."""
     fresh = memory_plan(args, plan)
-    if (fresh["action"] != "load" or fresh["resident_bytes"] != plan["resident_bytes"]
-            or fresh["largest_tensor_bytes"] != plan["largest_tensor_bytes"]):
-        raise RuntimeError("Qwen4 delayed load no longer fits the original plan")
-    # The fixed request above must not turn automatic chunks into manual ones.
+    fixed = ("resident_slots", "resident_bytes", "largest_tensor_bytes", "kv_bits", "context")
+    if (fresh["action"] != "load" or any(fresh[k] != plan[k] for k in fixed)
+            or plan["manual_chunk"] and fresh["chunk_bytes"] != plan["chunk_bytes"]
+            or fresh["estimated_peak_bytes"] > plan["budget_bytes"]):
+        raise RuntimeError("Qwen4 load no longer fits the original plan")
+    # Never increase a block after admission. Keep the conservative peak
+    # estimate even if a recovery would now permit larger transfers.
     return dict(fresh, manual_chunk=plan["manual_chunk"],
+                chunk_bytes=min(plan["chunk_bytes"], fresh["chunk_bytes"]),
                 budget_bytes=min(plan["budget_bytes"], fresh["budget_bytes"]))
 
 
@@ -136,7 +148,6 @@ def settings(base, args, plan=None):
 
 
 def launch(base, args, plan=None):
-    admitted = time.monotonic()
     settings(base, args, plan)
     sys.argv = [
         "omlx", "serve", "--headless", "--host", "127.0.0.1", "--port", str(args.port),
@@ -144,6 +155,9 @@ def launch(base, args, plan=None):
         "--no-hf-cache", "--no-cache", "--max-concurrent-requests", "1",
         "--memory-guard-gb", "18", "--sse-keepalive-mode", "off",
     ]
+    if plan:
+        import qwen_window
+        qwen_window.verify_release()
     from omlx.cli import main
     if args.profile.startswith("hc3"):
         from hc3 import register
@@ -156,7 +170,12 @@ def launch(base, args, plan=None):
         register(args.weights)
     if args.chunked_load or plan:
         from staged import register
-        register(plan, refresh=(lambda: refresh_plan(args, plan, admitted)) if plan else None)
+        if plan:
+            model_id = MODEL.replace("3bit", str(inventory(args.weights)["bits"]) + "bit")
+            cancelled = qwen_window.register(plan["context"], model_id, plan["kv_bits"])
+            register(plan, refresh=lambda: refresh_plan(args, plan), cancelled=cancelled)
+        else:
+            register()
     main()
 
 
@@ -166,6 +185,7 @@ def run():
     cli.add_argument("--port", type=int, default=18487)
     cli.add_argument("--profile", choices=MLX_LM + OMLX, required=True)
     cli.add_argument("--draft", type=Path)
+    cli.add_argument("--expected-bits", type=int, choices=(3, 4))
     cli.add_argument("--resident", type=float)
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--inspect", action="store_true")

@@ -18,7 +18,7 @@ def parse(log, requests):
         if line.startswith("Q4_STAGED "):
             data = json.loads(line[len("Q4_STAGED "):])
             meta["staged"] = {k: int(data[k]) for k in ("batches", "weight_bytes", "peak_bytes")}
-            for key in ("offload_bytes", "max_group_bytes"):
+            for key in ("offload_bytes", "max_group_bytes", "chunk_bytes", "budget_bytes", "estimated_peak_bytes"):
                 if key in data:
                     meta["staged"][key] = int(data[key])
         if line.startswith("Q4_PLE "):

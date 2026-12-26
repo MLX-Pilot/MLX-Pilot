@@ -46,7 +46,7 @@ def batches(arrays, limit):
 class _Load:
     """One loading pass, including the expert slots outside model.parameters()."""
 
-    def __init__(self, plan):
+    def __init__(self, plan, cancelled=None):
         keys = ("chunk_bytes", "largest_tensor_bytes", "resident_slots",
                 "budget_bytes", "estimated_peak_bytes")
         if (any(type(plan.get(k)) is not int or plan[k] <= 0 for k in keys)
@@ -56,19 +56,27 @@ class _Load:
                 or max(plan["chunk_bytes"], plan["largest_tensor_bytes"]) > plan["estimated_peak_bytes"]):
             raise ValueError("invalid Qwen4 load plan")
         self.plan = plan
+        self.cancelled = cancelled
         self.warnings = self.cooldown = self.total = self.largest = 0
+
+    def check_cancelled(self):
+        if self.cancelled is not None and self.cancelled.is_set():
+            raise RuntimeError("cancelled Qwen4 load")
 
     def limit(self):
         # Never issue a signal here. The independent watch-mac retains its
         # PID checks, SIGTERM and exit 42 on critical pressure.
+        self.check_cancelled()
         if self.warnings:
             time.sleep(0.25)
+            self.check_cancelled()
         level = _pressure()
         if level == 2 and self.warnings >= 2:
             # The completed HC3 trials also saw 1–2 warning samples at 1 Hz.
             # Stop submitting work and give macOS a bounded recovery window.
             for _ in range(8):
                 time.sleep(0.25)
+                self.check_cancelled()
                 level = _pressure()
                 if level != 2:
                     break
@@ -104,12 +112,14 @@ class _Load:
                 self.check_peak(mx)
 
     def check_peak(self, mx):
+        self.check_cancelled()
         if mx.get_peak_memory() > self.plan["budget_bytes"]:
             raise RuntimeError("MLX peak exceeded the approved Qwen4 budget")
 
 
 def materialize(parameters, plan=None):
-    _materialize(parameters, _Load(plan) if plan is not None else None)
+    data = _materialize(parameters, _Load(plan) if plan is not None else None)
+    print("Q4_STAGED", json.dumps(data), flush=True)
 
 
 def _materialize(parameters, guard):
@@ -129,8 +139,10 @@ def _materialize(parameters, guard):
     data = dict(batches=count, weight_bytes=total, peak_bytes=mx.get_peak_memory())
     if guard is not None:
         guard.limit()
-        data.update(offload_bytes=guard.total - total, max_group_bytes=guard.largest)
-    print("Q4_STAGED", json.dumps(data), flush=True)
+        data.update(offload_bytes=guard.total - total, max_group_bytes=guard.largest,
+                    chunk_bytes=guard.plan["chunk_bytes"], budget_bytes=guard.plan["budget_bytes"],
+                    estimated_peak_bytes=guard.plan["estimated_peak_bytes"])
+    return data
 
 
 def _verify(module, expected):
@@ -138,18 +150,24 @@ def _verify(module, expected):
         raise ValueError(f"unrecognized oMLX loader {module.__name__}")
 
 
-def register(plan=None, refresh=None):
+def register(plan=None, refresh=None, cancelled=None):
     """One private oMLX worker. Leave the original buffer walk and checks intact."""
+    from qwen_window import PINNED
     from omlx.utils import model_loading
-    _verify(model_loading, "4e11537de505423119fb2c57a6b70c7598dd028a4167a7c47f8c203671719c8e")
+    _verify(model_loading, PINNED["utils/model_loading.py"])
     original = model_loading.materialize_lazy_state
     pending = None
     if plan is not None:
         from omlx.patches import moe_expert_offload as offload
-        _verify(offload, "717703814ea13e667240dae9b33c605d0145fa994e3188dfbe3468de4e442c0e")
+        _verify(offload, PINNED["patches/moe_expert_offload.py"])
         _Load(plan)  # Validate before installing either hook.
         slots = plan["resident_slots"]
         original_offload = offload.materialize_offload_state
+
+        def admission():
+            if cancelled is not None and cancelled.is_set():
+                raise RuntimeError("cancelled Qwen4 load")
+            return _Load(refresh() if refresh else plan, cancelled)
 
         def staged_offload(model):
             nonlocal pending
@@ -163,11 +181,12 @@ def register(plan=None, refresh=None):
             arrays = [c.map for c in caches]
             arrays.extend(x for c in caches for triple in c.resident.values()
                           for x in triple if x is not None)
-            guard = _Load(refresh() if refresh else plan)
+            guard = admission()
             for group in guard.groups(arrays, mx):
                 mx.eval(*group)
             guard.limit()
             count = original_offload(model)
+            guard.check_peak(mx)
             if count != 40:
                 raise RuntimeError("incomplete Qwen4 expert cache materialization")
             # A failed load between the two callbacks must not pin the model.
@@ -190,10 +209,13 @@ def register(plan=None, refresh=None):
                 raise RuntimeError("missing Qwen4 expert offload before model load")
             guard = step[1]
         else:
-            guard = _Load(refresh() if refresh else plan)
-        _materialize(model.parameters(), guard)
+            guard = admission()
+        guard.check_cancelled()
+        data = _materialize(model.parameters(), guard)
         result = original(model)
         guard.check_peak(mx)
+        data["peak_bytes"] = mx.get_peak_memory()
+        print("Q4_STAGED", json.dumps(data), flush=True)
         return result
 
     model_loading.materialize_lazy_state = staged

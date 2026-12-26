@@ -3,6 +3,8 @@
 Run in an isolated directory outside Git, with the files from the report.
 Example: caffeinate -i python3 /path/to/mac/replay.py iq:trace iq:probe iq:main:a
 """
+import argparse
+from contextlib import ExitStack
 import fcntl
 import hashlib
 import http.client
@@ -44,7 +46,7 @@ HOST = "127.0.0.1"
 
 def state():
     def out(*args):
-        return sp.check_output(args, text=True).strip()
+        return sp.check_output(args, text=True, timeout=5).strip()
     # Bytes read from all macOS block drivers. This includes other applications.
     disk = out("/usr/sbin/ioreg", "-r", "-c", "IOBlockStorageDriver", "-l", "-d", "1")
     reads = re.findall(r'"Bytes \(Read\)"=(\d+)', disk)
@@ -141,6 +143,62 @@ def stop(p):
             p.wait()
 
 
+def stop_worker(server):
+    """Reap an isolated oMLX worker and its planner, even after a guard exit."""
+    if server.pid <= 1 or server.pid == os.getpgrp():
+        raise RuntimeError("expected a private worker session")
+
+    def signal_group(sig):
+        try:
+            group = os.getpgid(server.pid)
+        except ProcessLookupError:
+            # The leader is gone. The planner can still occupy the session.
+            pass
+        else:
+            if group != server.pid or server.returncode is not None:
+                return  # A reaped PID now names an unrelated process.
+        os.killpg(server.pid, sig)
+
+    try:
+        signal_group(signal.SIGTERM)
+        try:
+            server.wait(timeout=12)
+        except sp.TimeoutExpired:
+            pass
+        # A cancelled admission can leave a subprocess after the leader exits.
+        # Only this session was created with start_new_session for this run.
+        signal_group(signal.SIGKILL)
+    except ProcessLookupError:
+        pass
+    finally:
+        stop(server)
+
+
+def finish_watch(watch, meta):
+    try:
+        code = watch.wait(timeout=10)
+    except sp.TimeoutExpired:
+        stop(watch)
+        code = watch.returncode
+        meta["watch_timeout"] = True
+    meta["watch_exit"] = code
+    if code == 42:
+        meta["status"] = "critical"
+    elif (code != 0 or meta.get("watch_timeout")) and meta["status"] != "cancelled":
+        meta["status"] = "no guard"
+
+
+def cleanup_worker(server, client, watch, sandbox, meta):
+    # A failed stop must not skip the remaining children or the private files.
+    with ExitStack() as cleanup:
+        cleanup.callback(sandbox.cleanup)
+        if watch:
+            cleanup.callback(finish_watch, watch, meta)
+        cleanup.callback(stop_worker, server)
+        if client:
+            cleanup.callback(stop, client)
+
+
 def mlx_server(key, flags, port):
     if key == "mxq":
         adaptive = "auto" in flags
@@ -156,7 +214,7 @@ def mlx_server(key, flags, port):
         if adaptive:
             if interpreter != "oenv" or profile == "mtp" or "dflash" in flags:
                 raise ValueError("adaptive memory requires single-model oMLX")
-            cmd += ["--adaptive-memory"]
+            cmd += ["--adaptive-memory", "--expected-bits", str(bits)]
         slots = [int(f[1:]) for f in flags if f in {"r160", "r204", "r232"}]
         if slots:
             if profile != "experts" or len(slots) != 1:
@@ -225,6 +283,19 @@ def strata_metrics(port, dest):
     (dest / "metrics.json").write_text(json.dumps(records, allow_nan=False))
 
 
+def record_strata_admission(meta, log, code):
+    if code != 75 or meta["status"] != "failed":
+        return
+    prefix = "MLX Pilot Metal admission "
+    try:
+        with log.open(errors="replace") as lines:
+            decision, = [json.loads(line[len(prefix):]) for line in lines if line.startswith(prefix)]
+        if isinstance(decision, dict) and decision.get("action") == "defer" and decision.get("reason"):
+            meta.update(status="deferred", metal_admission=decision)
+    except (OSError, ValueError):
+        pass  # Preserve the failed attempt when evidence is incomplete.
+
+
 def strata_child(server):
     # The Python control process owns the API, its Metal worker owns the weights.
     for _ in range(2400):
@@ -281,6 +352,7 @@ def strata_args(flags, port):
 def record_memory(meta, log, code):
     """Keep guard failures authoritative, even if SIGTERM truncated the log."""
     staged = None
+    contexts = []
     try:
         with log.open(errors="replace") as lines:
             for line in lines:
@@ -293,26 +365,77 @@ def record_memory(meta, log, code):
                     data = json.loads(line.removeprefix("Q4_STAGED "))
                     if staged is not None:
                         raise ValueError("multiple model loads")
-                    staged = {k: int(data[k]) for k in ("batches", "weight_bytes", "peak_bytes",
-                                                       "max_group_bytes", "offload_bytes")}
+                    staged = {k: data[k] for k in ("batches", "weight_bytes", "peak_bytes",
+                                                  "max_group_bytes", "offload_bytes",
+                                                  "budget_bytes", "estimated_peak_bytes")}
+                    if "chunk_bytes" in data:
+                        staged["chunk_bytes"] = data["chunk_bytes"]
+                elif line.startswith("Q4_CONTEXT "):
+                    data = json.loads(line.removeprefix("Q4_CONTEXT "))
+                    row = {k: data[k] for k in ("prompt_tokens", "max_tokens", "context")}
+                    if (staged is None or any(type(n) is not int or n <= 0 for n in row.values())
+                            or row["prompt_tokens"] + row["max_tokens"] > row["context"]
+                            or row["context"] > meta["memory_plan"]["context"]):
+                        raise ValueError("invalid token evidence")
+                    contexts.append(row)
+                elif line.startswith("Q4_LOAD_FAILED "):
+                    raise ValueError("failed model load")
         plan = meta["memory_plan"]
         if code == 75 and meta["status"] == "failed" and plan["action"] == "defer":
             meta["status"] = "deferred"
         if meta["status"] != "ok":
             return
-        if (plan["action"] != "load" or not staged or staged["batches"] <= 0
-                or not 0 < staged["peak_bytes"] <= plan["budget_bytes"]
-                or not 0 < staged["max_group_bytes"] <= max(plan["chunk_bytes"], plan["largest_tensor_bytes"])
+        chunk = (staged or {}).get("chunk_bytes", plan["chunk_bytes"])
+        if (plan["action"] != "load" or not staged
+                or not 0 < chunk <= plan["chunk_bytes"]
+                or plan.get("manual_chunk") and chunk != plan["chunk_bytes"] or ("plan" in meta and not contexts)
+                or any(type(n) is not int or n < 0 for n in staged.values())
+                or not staged["batches"] or not staged["weight_bytes"]
+                or not 0 < staged["peak_bytes"] <= staged["budget_bytes"] <= plan["budget_bytes"]
+                or staged["weight_bytes"] + staged["offload_bytes"] > staged["estimated_peak_bytes"]
+                or staged["estimated_peak_bytes"] > staged["budget_bytes"]
+                or not 0 < staged["max_group_bytes"] <= max(chunk, plan["largest_tensor_bytes"])
                 or (staged["offload_bytes"] > 0) != (plan["resident_slots"] < 256)):
             raise ValueError("missing or inconsistent staged load")
         meta["memory_load"] = staged
+        meta["memory_context"] = contexts
     except (KeyError, OSError, ValueError, TypeError, OverflowError):
         if meta["status"] == "ok":
             meta["status"] = "invalid memory evidence"
 
 
-def run(spec):
+def preview_args(name, options):
+    """Import only preferences from the desktop. Measure the host and shards again."""
+    keys = {"bits", "context", "resident_slots", "kv_bits", "allow_kv8", "chunk_mib"}
+    if not isinstance(options, dict) or set(options) != keys:
+        raise ValueError("expected Engine Builder memory preferences")
+    bits, slots = options["bits"], options["resident_slots"]
+    chunk, kv, allow = options["chunk_mib"], options["kv_bits"], options["allow_kv8"]
+    if (any(type(options[k]) is not int for k in keys - {"allow_kv8"} if options[k] is not None)
+            or bits not in (3, 4) or type(allow) is not bool
+            or options["context"] is None or not 4096 <= options["context"] <= 32768
+            or slots is not None and not 8 <= slots <= 256
+            or chunk not in (None, 64, 128, 256) or kv not in (None, 4, 8, 16)
+            or allow and kv is not None):
+        raise ValueError("invalid memory preferences")
+    expected = "mxq-auto" + ("-bit4" if bits == 4 else "")
+    if kv in (4, 8):
+        expected += f"-kv{kv}"
+    if name != expected:
+        raise ValueError("model or KV profile differs from Engine Builder")
+    extra = ["--context", str(options["context"])]
+    if slots is not None:
+        extra += ["--resident", str(slots / 256)]
+    if chunk is not None:
+        extra += ["--chunk-mib", str(chunk)]
+    if allow:
+        extra += ["--allow-kv8"]
+    return extra
+
+
+def run(spec, options=None):
     name, plan, *suffix = spec.split(":")
+    overrides = preview_args(name, options) if options is not None else []
     key, *flags = name.split("-")
     label = "-".join([name, plan, *suffix])
     if not re.fullmatch("[a-z0-9-]+", label):
@@ -345,7 +468,7 @@ def run(spec):
     elif key.startswith("mx"):
         if not q and om:
             mode = "muse-omlx-low"
-        args = mlx_server(key, flags, port)
+        args = mlx_server(key, flags, port) + overrides
         if "v33" in flags:
             env["PYTHONPATH"] = "v33"
         if native:
@@ -372,18 +495,20 @@ def run(spec):
         # oMLX may not unwind its own TemporaryDirectory on SIGTERM.
         sandbox = tempfile.TemporaryDirectory(prefix="q4-") if key == "mxq" else None
         if sandbox is not None:
-            environ["TMPDIR"] = sandbox.name
+            environ.update(TMPDIR=sandbox.name, HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
         try:
-            server = sp.Popen(args, env=environ, stdout=log, stderr=sp.STDOUT, start_new_session=strata)
+            server = sp.Popen(args, env=environ, stdout=log, stderr=sp.STDOUT,
+                              start_new_session=strata or key == "mxq")
         except BaseException:
             if sandbox is not None:
                 sandbox.cleanup()
             raise
         watch = client = monitored = None
         try:
-            monitored = resident_process(server, dest / "resident.txt") if native else server.pid
             if strata:
                 monitored = strata_child(server)
+            else:
+                monitored = resident_process(server, dest / "resident.txt") if native else server.pid
             meta["watch_target"] = "metal-worker" if strata else "rust" if native else "server"
             watch = sp.Popen([BIN / "watch-mac", str(monitored), dest / "mem.jsonl"], stderr=out)
             while True:
@@ -391,10 +516,12 @@ def run(spec):
                     raise RuntimeError("startup")
                 try:
                     c = http.client.HTTPConnection(HOST, int(port), timeout=2)
-                    c.request("GET", "/health")
-                    r = c.getresponse()
-                    body = r.read()
-                    c.close()
+                    try:
+                        c.request("GET", "/health")
+                        r = c.getresponse()
+                        body = r.read()
+                    finally:
+                        c.close()
                     if r.status == 200 and strata:
                         health = json.loads(body)
                         if not health.get("loaded"):
@@ -436,23 +563,29 @@ def run(spec):
                     meta["finished"] = state()
                 if client.returncode:
                     raise RuntimeError("client")
+                if watch.poll() is not None or server.poll() is not None:
+                    raise RuntimeError("server or guard stopped before completion")
             if strata:
                 strata_metrics(port, dest)
             meta["status"] = "ok"
+        except (KeyboardInterrupt, SystemExit):
+            meta["status"] = "cancelled"
+            raise
         except Exception as err:
             meta["error"] = type(err).__name__
             print(label, "failed", err, flush=True)
         finally:
-            if client:
-                stop(client)
-            if strata:
-                try:
-                    os.killpg(server.pid, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-            stop(server)
             if sandbox is not None:
-                sandbox.cleanup()
+                cleanup_worker(server, client, watch, sandbox, meta)
+            else:
+                if client:
+                    stop(client)
+                if strata:
+                    try:
+                        os.killpg(server.pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+                stop(server)
             if strata and monitored and watch and watch.poll() is None:
                 # Control may launch the engine in a distinct process group.
                 try:
@@ -462,28 +595,45 @@ def run(spec):
                                  capture_output=True, text=True)
                     if cmd.stdout.strip() == str(LAB / "strata-q/q4-lite/strata"):
                         os.kill(monitored, signal.SIGTERM)
-            if watch:
-                meta["watch_exit"] = watch.wait(timeout=10)
-                if meta["watch_exit"] != 0:
-                    meta["status"] = "critical" if meta["watch_exit"] == 42 else "no guard"
+            if watch and sandbox is None:
+                finish_watch(watch, meta)
             if key == "mxq" and "auto" in flags:
                 record_memory(meta, dest / "server.log", server.returncode)
             time.sleep(2)
             if strata:
+                record_strata_admission(meta, dest / "server.log", server.returncode)
+            if strata and monitored:
                 variant = "mtp" if "mtp" in flags else "plain"
                 engine_log = LAB / "strata-q" / flags[0] / f"engine-{variant}.log"
                 if engine_log.exists():
                     engine_log.rename(dest / "engine.log")
-            meta["after"] = state()
+            try:
+                meta["after"] = state()
+            except (OSError, sp.SubprocessError, ValueError, TypeError) as error:
+                meta["after"] = {"time": datetime.now().astimezone().isoformat(timespec="seconds")}
+                meta["sample_error"] = type(error).__name__
+                if meta["status"] == "ok":
+                    meta["status"] = "missing telemetry"
             (dest / "meta.json").write_text(json.dumps(meta, indent=2) + "\n")
     print(label, meta["after"]["time"], meta["status"], flush=True)
     return meta["status"] == "ok"
 
 
+def interrupt(signum, frame):
+    raise SystemExit(128 + signum)
+
+
 if __name__ == "__main__":
+    cli = argparse.ArgumentParser(description=__doc__)
+    cli.add_argument("--omlx-plan", type=json.loads, default=argparse.SUPPRESS, help="Engine Builder preferences only")
+    cli.add_argument("spec", nargs="+")
+    args = cli.parse_args()
+    if hasattr(args, "omlx_plan") and (len(args.spec) != 1 or not isinstance(args.omlx_plan, dict)):
+        cli.error("use one Engine Builder plan with one private oMLX replay")
     os.umask(0o077)
+    signal.signal(signal.SIGTERM, interrupt)
     with open(".replay.lock", "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        for spec in sys.argv[1:]:
-            if not run(spec):
+        for spec in args.spec:
+            if not run(spec, getattr(args, "omlx_plan", None)):
                 sys.exit(1)

@@ -4,7 +4,11 @@ O modo `mxq-auto` é opcional. O Engine Builder calcula o orçamento e o laborat
 
 ## Alcance e ponto de partida
 
-A [PR 84](https://github.com/MLX-Pilot/MLX-Pilot/pull/84) termina em `2268ce9`. A base deste patch é [fix/strata-metal-cache em 50465ab](https://github.com/MLX-Pilot/MLX-Pilot/commit/50465ab613b3c6cbdb092dcc8aecc65aff3a523f), três commits adiante. Ela já inclui a proteção Metal para o Strata introduzida em `0cc31ce`. Extraí a sondagem de hardware comum e mantive os cálculos do Strata para GGUF. O índice de tensores e o ciclo de carga do oMLX são diferentes.
+No Apple Silicon, abra o Engine Builder e expanda o plano experimental do oMLX. A ação local `omlx_plan` usa o inventário de referência de 20/12 e duas amostras atuais. Ela mostra o orçamento em GiB, pico estimado, pesos residentes, slots por camada, bloco, KV, contexto e motivo da decisão. Em caso de adiamento, a linha de referência descreve as preferências iniciais. Não é uma autorização para carregar.
+
+Quando a estimativa cabe, a interface exibe um comando para o laboratório privado. Defina `MAC` como o caminho absoluto para `scripts/muse-rtx5070/mac` nesta árvore e execute a partir do laboratório já preparado. A opção `--omlx-plan` transfere apenas as seis preferências. O worker confere a quantização, lê os cabeçalhos dos pesos locais e mede a memória de novo. A interface não gerencia o ciclo de vida de um servidor oMLX, e a prévia não inicia processos de inferência nem muda os padrões.
+
+O trabalho da [PR 84](https://github.com/MLX-Pilot/MLX-Pilot/pull/84) está incorporado pela cadeia `2268ce9 → 50465ab → e1e1723`. Veja a [integração para Windows](integration/m4-engine-memory-handoff.md) e o [protocolo pareado](integration/m4-paired-benchmarks.md).
 
 O daemon em `crates/daemon/src/omlx.rs` é cliente de um servidor externo. A decisão precisa acontecer no processo que cria o perfil e materializa os pesos. O caminho coberto é `mac/replay.py → apple-qwen/serve.py → watch-mac --plan → mlx_engine_builder::omlx_memory::plan`. Só se aplica ao Qwen4-35B-A3B de texto com 3 ou 4 bits, PLE mapeada, um modelo e uma requisição por vez. Não modifica servidores externos, perfis permanentes, limites do sistema, CUDA, MTP, DFlash ou o carregador nativo MLX-LM.
 
@@ -26,9 +30,11 @@ As 12 partiram com pressão 1. Os casos críticos passaram para 4 cerca de 11–
 
 O modo manual mantém `--resident` arredondado para slots inteiros, `--profile experts` com padrão 0,75, `--profile kv4` ou `kv8`, `--context` entre 4.096 e 32.768 e `--chunk-mib` de 64, 128 ou 256. `--chunked-load` fixa 256. Um pedido incompatível falha ou é adiado. A política não corta contexto, muda esforço de raciocínio, troca modelo ou reduz o limite de resposta.
 
-O orçamento de KV cobre a sequência completa. Para clientes fora da suíte, mantenha `tokens de entrada após o template + max_tokens ≤ context`, incluindo o raciocínio na saída. No oMLX 0.8.7, `validate_context_window` verifica apenas a entrada. Os 477 pedidos da campanha reservaram no máximo 4.067 tokens no total.
+O orçamento de KV cobre a sequência completa. No oMLX 0.8.7, `validate_context_window` verifica apenas a entrada. O worker adaptativo valida `tokens após o template + max_tokens ≤ min(janela planejada, janela efetiva do oMLX)`. O raciocínio já consome parte de `max_tokens`. A verificação antecipada do chat ocorre antes dos cabeçalhos de streaming. O agendador confere os IDs definitivos antes de enfileirar qualquer geração, inclusive em chamadas diretas. Um excesso rejeita o pedido sem truncá-lo. Cada verificação aprovada pelo agendador registra em `Q4_CONTEXT` apenas as contagens e a janela. Os 477 pedidos da campanha reservaram no máximo 4.067 tokens no total.
 
-Se o início efetivo demorar mais de seis segundos, o carregador revalida a escolha antes dos blocos. `/health` pode responder antes da primeira carga. Durante a carga, verifica o pico MLX e a pressão entre blocos. No nível 2 reduz o bloco automático pela metade, espera 250 ms antes da próxima leitura e recupera o tamanho após três leituras normais. Na terceira advertência seguida suspende novas submissões por até mais dois segundos. Pressão persistente, crítica, desconhecida ou pico excessivo interrompem o carregamento. Não há sondagem adicional por token. O monitor Rust independente e o limite de 18 GiB permanecem ativos.
+Como `/health` pode responder antes da primeira carga, o carregador revalida o inventário e a admissão com novas amostras antes do primeiro bloco, inclusive quando começa pelos especialistas. Mantém a configuração aprovada e aplica o menor teto entre as duas admissões. Se o novo pico estimado não couber, a carga para. Para blocos automáticos, aceita reduções e nunca aumenta o valor original. O tamanho fixado manualmente permanece fixo. O agendador rejeita divergências entre o KV admitido e a configuração realmente ativada, inclusive retorno silencioso ao KV nativo. O worker confere a versão do oMLX e os nove hashes dos módulos usados na [revisão do laboratório](https://github.com/jundot/omlx/tree/70b48f6a02321430db2276d0fd7d0454724db2a0). `Q4_STAGED` só confirma a carga após a execução das rotinas originais e registra o teto efetivo, o bloco revalidado, o maior grupo observado e o pico MLX. Ao cancelar a aquisição, o worker sinaliza até a carga protegida pelo EnginePool e aguarda a limpeza original. Uma submissão já em curso pode terminar. Nenhum novo bloco é enviado após a detecção do cancelamento.
+
+Entre blocos, o carregador verifica cancelamento, pico MLX e pressão. No nível 2 reduz o bloco automático pela metade, espera 250 ms antes da próxima leitura e recupera o tamanho após três leituras normais. Na terceira advertência seguida suspende novas submissões por até mais dois segundos. Pressão persistente, crítica, desconhecida ou pico excessivo interrompem o carregamento. Não há sondagem adicional por token. O monitor Rust independente e o limite de 18 GiB permanecem ativos.
 
 ## Simulação reproduzível sem pesos
 
@@ -50,6 +56,7 @@ cargo clippy --locked --manifest-path "$RUNNER/Cargo.toml" --bin watch-mac -- -D
 python3 -B -m unittest discover -s "$APPLE" -p 'test_*.py'
 python3 -B "$Q53/test_q53.py"
 python3 -B "$Q53/test_high.py"
+python3 -B "$Q53/test_paired.py"
 python3 -B "$Q53/memory_replay.py"
 "$RUNNER/target/debug/compare-muse" --validate-replay "$HC3/resultados.jsonl"
 python3 -B docs/benchmarks/muse-qwen-m4/2026-12-24-strata-cache/verify.py
