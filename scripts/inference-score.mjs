@@ -98,6 +98,12 @@ export function analyze(report) {
   return { groups, issues, control_issues, failed_cases };
 }
 
+// Candidate/baseline geometric means. Native decode is optional on portable servers.
+export function measurableGain(decode, time) {
+  return time <= 0.98 + Number.EPSILON ||
+    (decode >= 1.02 - Number.EPSILON && time <= 1.03 + Number.EPSILON);
+}
+
 function pair(a, b, base, candidate) {
   const reasons = [];
   const ratios = {};
@@ -120,10 +126,12 @@ function pair(a, b, base, candidate) {
     if (r.total_ms > 1.10) reasons.push(group + "/total");
     if (group in floors) {
       if (y.correct < floors[group]) reasons.push(group + "/quality");
-    } else if (r.e2e_tps < 0.97) reasons.push(group + "/throughput");
+    } else {
+      if (r.e2e_tps < 0.97) reasons.push(group + "/throughput");
+      if (r.generation_tps != null && r.generation_tps < 0.97) reasons.push(group + "/decode");
+    }
   }
   const speedup = Math.sqrt(ratios.short.e2e_tps * ratios.long.e2e_tps);
-  if (speedup < 1.05) reasons.push("gain-below-5pct");
   for (const key of ["peak_rss_mib", "peak_vram_mib"]) {
     if (a.memory[key] === null) continue;
     peaks[key] = b.memory[key] / a.memory[key];
@@ -131,7 +139,9 @@ function pair(a, b, base, candidate) {
   }
   const generation_speedup = ratios.short.generation_tps && ratios.long.generation_tps
     ? Math.sqrt(ratios.short.generation_tps * ratios.long.generation_tps) : null;
-  return { speedup, generation_speedup, ratios, peaks, changed_answers, reasons };
+  const time = Math.sqrt(ratios.short.total_ms * ratios.long.total_ms);
+  if (!measurableGain(generation_speedup, time)) reasons.push("no-measurable-gain");
+  return { speedup, generation_speedup, total_speedup: 1 / time, ratios, peaks, changed_answers, reasons };
 }
 
 // Chronological A B [B A]. Each pair has to win separately, even when pooled

@@ -39,11 +39,13 @@ async fn private_overlay_chat_agent_fallback_and_restore() -> Result<()> {
         policy: selection::policy(&origin)?,
         drafting: crate::strata_runtime::Drafting::Mtp,
         content: identity(&origin, &path, CancellationToken::new()).await?,
-        compiler: compiler::compiler_key(),
+        executor: Executor::Cuda {
+            compiler: compiler::compiler_key(),
+            digest: digest.clone(),
+            threads: 128,
+        },
         profile_hash: profile_hash.clone(),
         profile: None,
-        digest,
-        threads: 128,
         run: id.clone(),
         context: 4096,
     };
@@ -106,7 +108,7 @@ async fn private_overlay_chat_agent_fallback_and_restore() -> Result<()> {
     );
     println!("chat and tool-capable provider {counters:?}");
     runtime.stop().await?;
-    let object = store::object(&root, &m.digest)?;
+    let object = store::object(&root, &digest)?;
     fs::write(object, b"test damage")?;
     let fallback = serde_json::to_value(start().await?)?;
     assert!(fallback["engine_run"].is_null() && fallback["engine_fallback"].is_string());
@@ -150,14 +152,22 @@ async fn replay_desktop_finalists_without_webview() -> Result<()> {
         serde_json::from_slice(&fs::read(service.run_dir(&source).join("report.json"))?)?;
     let m: Manifest = serde_json::from_value(desktop["plan"]["manifest"].clone())?;
     let spec: Build = serde_json::from_value(desktop["spec"].clone())?;
+    let Executor::Cuda {
+        compiler,
+        digest,
+        threads,
+    } = &m.executor
+    else {
+        bail!("Not a CUDA campaign")
+    };
     ensure!(
         m.run == source
             && m.model == spec.model
             && m.context == 4096
             && spec.suite == Suite::Full
             && desktop["conversation_cache_mib"] == 0
-            && m.compiler == compiler::compiler_key()
-            && matches!(m.threads, 128 | 256),
+            && *compiler == compiler::compiler_key()
+            && matches!(threads, 128 | 256),
         "A matching full campaign is required"
     );
     ensure!(
@@ -165,8 +175,8 @@ async fn replay_desktop_finalists_without_webview() -> Result<()> {
         "Use an isolated copy"
     );
     // The report is not trusted as an executable source. Reproduce the CUBIN from audited local code.
-    let bytes = compiler::compile(m.threads)?;
-    ensure!(compiler::hash(&bytes) == m.digest, "Different CUDA image");
+    let bytes = compiler::compile(*threads)?;
+    ensure!(compiler::hash(&bytes) == *digest, "Different CUDA image");
     let token = CancellationToken::new();
     let path = service.model(&m.model)?;
     let _verified = validate(&origin, &path, &m, token.clone()).await?;
@@ -195,8 +205,8 @@ async fn replay_desktop_finalists_without_webview() -> Result<()> {
     let c = Mode {
         variant: true,
         module: Some(Module {
-            threads: m.threads,
-            digest: m.digest.clone(),
+            threads: *threads,
+            digest: digest.clone(),
             bytes: bytes.len(),
             compile_ms: 0,
             reused: true,

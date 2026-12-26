@@ -16,25 +16,31 @@ class ControlLauncherTest(unittest.TestCase):
             (package / "__init__.py").touch()
             (package / "feed.py").write_text(
                 "from dataclasses import dataclass\n"
+                "class FeedError(Exception): pass\n"
                 "@dataclass\nclass Feed:\n    source: str\n"
                 "def fetch(source, *, trusted):\n"
+                "    assert source == 'local', 'tried a different feed'\n"
                 "    if not trusted: raise ValueError('bad signature')\n"
                 "    return Feed(source)\n", encoding="utf-8"
             )
-            script = Path(root, "setup.py")
-            script.write_text(
+            probe = (
                 "from strata_control import feed\n"
                 "assert feed.fetch('local', trusted=True).source == 'release'\n"
-                "assert feed.fetch('other', trusted=True).source == 'other'\n"
+                "try: feed.fetch('https://example.org/latest', trusted=True)\n"
+                "except feed.FeedError: pass\n"
+                "else: raise AssertionError('accepted an unpinned feed')\n"
                 "try: feed.fetch('local', trusted=False)\n"
                 "except ValueError: pass\n"
-                "else: raise AssertionError('accepted a bad signature')\n", encoding="utf-8"
+                "else: raise AssertionError('accepted a bad signature')\n"
             )
-            subprocess.run(
-                [sys.executable, "-c", self.shim, str(script)],
-                env={**os.environ, "STRATA_UPDATE_FEED": "local", "MLX_STRATA_FEED_URL": "release"},
-                check=True,
-            )
+            for name in ("setup.py", "strata.py"):
+                script = Path(root, name)
+                script.write_text(probe, encoding="utf-8")
+                subprocess.run(
+                    [sys.executable, "-c", self.shim, str(script)],
+                    env={**os.environ, "STRATA_UPDATE_FEED": "local", "MLX_STRATA_FEED_URL": "release"},
+                    check=True,
+                )
 
     @unittest.skipUnless(sys.platform == "win32", "Windows process flags")
     def test_strata_python_children_have_no_console(self):

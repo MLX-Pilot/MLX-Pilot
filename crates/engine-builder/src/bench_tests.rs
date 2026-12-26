@@ -8,13 +8,13 @@ fn fake(suite: Suite, decode: f64) -> Vec<Sample> {
             let prompt = if c.group == "extended" { 6010 } else { 40 };
             let graded = c.expected.is_some() || LISTS.iter().any(|(name, _)| *name == c.group);
             Sample {
+                prompt_hash: c.prompt_hash(),
+                cached: if c.group == "continuation" { 30 } else { 0 },
                 id: c.id,
                 group: c.group,
                 hash: sha256("output"),
-                prompt_hash: sha256(&c.prompt),
                 max_tokens: c.max_tokens,
                 prompt,
-                cached: 0,
                 tokens,
                 decode,
                 prefill: Some(250.0),
@@ -51,19 +51,64 @@ fn reference_corpus_and_five_trials() {
         sha256(&original),
         "d05e4148b2100a0905320a0d72e935f980c8573aea5590cb7317456768889693"
     );
-    for suite in [Suite::Probe, Suite::Full, Suite::Extended] {
+    assert_eq!(json!(Suite::Runtime), "runtime");
+    for suite in [Suite::Probe, Suite::Full, Suite::Runtime, Suite::Extended] {
         let sample = fake(suite, 100.);
         let summary = summarize(&sample);
         assert_eq!(summary["quality"].n, 8);
         assert!(!summary.contains_key("warmup"));
         assert!(summary
             .iter()
-            .filter(|(k, _)| !matches!(k.as_str(), "json60" | "quality"))
+            .filter(|(k, _)| !matches!(k.as_str(), "json60" | "quality" | "rp" | "continuation"))
             .all(|(_, s)| s.n == 5));
-        if suite == Suite::Full {
+        if matches!(suite, Suite::Full | Suite::Runtime) {
+            assert_eq!(sample.len(), if suite == Suite::Runtime { 61 } else { 59 });
             assert_eq!(summary["json60"].correct, 15);
         }
         assert!(compare(&sample, &fake(suite, 105.)).unwrap().eligible);
+    }
+}
+
+#[test]
+fn runtime_requires_correct_purchase_and_cached_follow_up() {
+    let corpus = cases(Suite::Runtime);
+    let (purchase, follow) = (&corpus[59], &corpus[60]);
+    assert_eq!(purchase.expected, Some("202"));
+    assert_eq!(follow.expected, Some("404"));
+    assert_eq!(
+        follow.messages(),
+        json!([
+            {"role":"user", "content":purchase.prompt},
+            {"role":"assistant", "content":"202"},
+            {"role":"user", "content":follow.prompt},
+        ])
+    );
+    assert_ne!(follow.prompt_hash(), sha256(&follow.prompt));
+    let probe = |speed| {
+        let mut rows = fake(Suite::Runtime, speed);
+        rows.drain(24..59);
+        rows
+    };
+    let mut run = probe(103.);
+    assert_eq!(runtime_probe().len(), 26);
+    assert!(compare(&probe(100.), &run).unwrap().eligible);
+    run[6].hash = sha256("different text");
+    assert_eq!(
+        compare(&probe(100.), &run).unwrap().reasons,
+        ["changed-answers"]
+    );
+    for index in [59, 60] {
+        let mut base = fake(Suite::Runtime, 100.);
+        let mut run = fake(Suite::Runtime, 130.);
+        base[index].ok = Some(false);
+        run[index].ok = Some(false);
+        assert_eq!(
+            compare(&base, &run).unwrap().reasons,
+            [run[index].id.clone()]
+        );
+        base[index].cached = u64::from(index == 59);
+        run[index].cached = base[index].cached;
+        assert!(compare(&base, &run).is_err());
     }
 }
 
@@ -114,6 +159,10 @@ fn only_change_unambiguous_profile_flags() {
     );
     assert_eq!(profile["drafting"], "mtp");
     assert_eq!(original["user_args"][1], "1024");
+    assert_eq!(
+        profile_with(&original, "4096", 1024).unwrap()["user_args"][1],
+        "4096"
+    );
     assert!(profile_with(&original, "2048", 1024).is_err());
     assert!(profile_with(&original, "1024", 1).is_err());
     for args in [
@@ -153,7 +202,7 @@ fn comparison_uses_medians_and_vetoes_regressions() {
     let comparison = compare(&base, &run).unwrap();
     assert_eq!(comparison.speedup, 1.05);
     assert!(comparison.eligible);
-    assert!(!compare(&base, &fake(Suite::Probe, 104.)).unwrap().eligible);
+    assert_eq!(comparison.total_speedup, 1.0);
     let mut fast = fake(Suite::Probe, 150.);
     for s in &mut fast {
         if s.group == "long" {
@@ -175,6 +224,37 @@ fn comparison_uses_medians_and_vetoes_regressions() {
     for reason in ["long-decode", "long-ttft", "long-total", "quality-3"] {
         assert!(comparison.reasons.iter().any(|v| v == reason));
     }
+}
+
+#[test]
+fn faster_prefill_or_decode_can_win_but_noise_and_regressions_cannot() {
+    let base = fake(Suite::Probe, 100.);
+    for (decode, total, expected) in [
+        (100., 1274., true),
+        (100., 1275., false),
+        (102., 1339., true),
+        (102., 1340., false),
+        (101., 1300., false),
+        (97., 1200., true),
+        (96., 1200., false),
+    ] {
+        let mut run = fake(Suite::Probe, decode);
+        for row in &mut run {
+            row.ttft = 50.;
+            row.total = total;
+        }
+        let score = compare(&base, &run).unwrap();
+        assert_eq!(score.eligible, expected, "{decode} tok/s, {total} ms");
+        assert!((score.total_speedup - 1300. / total).abs() < 1e-12);
+    }
+    let mut run = base.clone();
+    for row in run.iter_mut().filter(|s| s.group == "long") {
+        row.total *= 0.55;
+        row.ttft *= 0.38;
+    }
+    assert!(compare(&base, &run).unwrap().eligible);
+    run[16].ok = Some(false);
+    assert_eq!(compare(&base, &run).unwrap().reasons, ["quality-0"]);
 }
 
 #[test]
@@ -232,11 +312,13 @@ fn drafting_alternates_five_cold_pairs_and_scores_both_lengths() {
     assert_eq!(result.speedup, 1.05);
     assert!(result.eligible);
     for row in &mut run {
-        row.decode = if row.group == "novo" { 104. } else { 140. };
+        row.decode = if row.group == "novo" { 96. } else { 140. };
         row.decode_ms = row.tokens as f64 * 1000. / row.decode;
         if row.group == "extenso" {
             row.ttft = 111.;
             row.total = 1431.;
+        } else {
+            row.total = 1200.;
         }
     }
     let result = compare_drafting(&off, &run).unwrap();
@@ -246,6 +328,20 @@ fn drafting_alternates_five_cold_pairs_and_scores_both_lengths() {
         result.reasons,
         ["novo-decode", "extenso-ttft", "extenso-total"]
     );
+}
+
+#[test]
+fn drafting_compares_total_time_even_with_unchanged_decode() {
+    let off = drafting_off();
+    let mut run = fake(Suite::Drafting, 100.);
+    assert_eq!(
+        compare_drafting(&off, &run).unwrap().reasons,
+        ["no-measurable-gain"]
+    );
+    for row in &mut run {
+        row.total *= 0.9;
+    }
+    assert!(compare_drafting(&off, &run).unwrap().eligible);
 }
 
 #[test]

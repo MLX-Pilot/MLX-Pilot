@@ -19,6 +19,22 @@ use std::{
 
 type Job = (String, String, u32);
 
+fn external_jobs(bytes: &[u8]) -> Result<Vec<Job>> {
+    let jobs: Vec<Job> = serde_json::from_slice(bytes)?;
+    let mut ids = std::collections::HashSet::new();
+    ensure!(!jobs.is_empty(), "empty job list");
+    for (id, prompt, limit) in &jobs {
+        ensure!(
+            !id.trim().is_empty()
+                && ids.insert(id)
+                && !prompt.trim().is_empty()
+                && (1..=4096).contains(limit),
+            "duplicate or invalid job: {id:?}"
+        );
+    }
+    Ok(jobs)
+}
+
 fn plan(kind: &str) -> Result<Vec<Job>> {
     if matches!(kind, "q53" | "q53-room" | "q53-wide") {
         let mut jobs = q53::plan()?;
@@ -198,17 +214,23 @@ impl Capture {
         Ok(())
     }
 }
+#[derive(Default)]
+struct RunOptions {
+    redact: bool,
+    tokenize: bool,
+    until_stop: bool,
+}
+
 async fn call(
     client: &Client,
     port: u16,
     mode: &str,
     model: &str,
     job: &Job,
-    redact: bool,
-    tokenize: bool,
+    options: &RunOptions,
 ) -> Result<Value> {
-    let endpoint = Endpoint::parse(mode);
-    let req = endpoint.request(client, port, job, model)?;
+    let endpoint = Endpoint::parse(mode)?;
+    let req = endpoint.request(client, port, job, model, options.until_stop)?;
     let tic = Instant::now();
     let mut resp = req.send().await?;
     ensure!(resp.status().is_success(), "HTTP {}", resp.status());
@@ -229,9 +251,9 @@ async fn call(
     if !buf.is_empty() {
         cap.push(std::str::from_utf8(&buf)?, total)?;
     }
-    let mut row = result_row(&cap, mode, job, total, redact)?;
+    let mut row = result_row(&cap, mode, job, total, options.redact, options.until_stop)?;
     row["model"] = json!(model);
-    if tokenize {
+    if options.tokenize {
         row["retokenized_visible_tokens"] =
             json!(endpoint::retokenize(client, port, &cap.answer).await?);
     }
@@ -256,7 +278,14 @@ fn grade((id, _, n): &Job, answer: &str) -> Option<bool> {
     }
 }
 
-fn result_row(cap: &Capture, mode: &str, job: &Job, total: f64, redact: bool) -> Result<Value> {
+fn result_row(
+    cap: &Capture,
+    mode: &str,
+    job: &Job,
+    total: f64,
+    redact: bool,
+    until_stop: bool,
+) -> Result<Value> {
     let (id, prompt, n) = job;
     let u = &cap.usage;
     let t = &cap.timings;
@@ -272,7 +301,11 @@ fn result_row(cap: &Capture, mode: &str, job: &Job, total: f64, redact: bool) ->
         .as_u64()
         .context("missing token count")?;
     ensure!(count > 0 && total > 0., "empty completion");
-    ensure!(count <= u64::from(*n), "completion exceeds limit");
+    ensure!(
+        until_stop || count <= u64::from(*n),
+        "completion exceeds limit"
+    );
+    let limit = if until_stop { -1 } else { i64::from(*n) };
     let speed = t["predicted_per_second"]
         .as_f64()
         .or_else(|| u["generation_tps"].as_f64())
@@ -309,8 +342,8 @@ fn result_row(cap: &Capture, mode: &str, job: &Job, total: f64, redact: bool) ->
     );
     let score = grade(job, &cap.answer);
     let mut row = json!({
-        "id": id, "prompt_hash": hash(prompt.as_bytes()), "limit": n,
-        "model": Endpoint::parse(mode).model(), "effort": mode,
+        "id": id, "prompt_hash": hash(prompt.as_bytes()), "limit": limit,
+        "model": Endpoint::parse(mode)?.model(), "effort": mode,
         "ttft": cap.first, "visible_ms": cap.visible, "reason_chars": cap.reason_chars,
         "answer_hash": hash(cap.answer.as_bytes()), "answer_chars": cap.answer.chars().count(),
         "finish": cap.finish, "score": score.map(|s|s && cap.finish.as_deref()==Some("stop")),
@@ -346,10 +379,9 @@ async fn main() -> Result<()> {
     }
     ensure!(
         args.len() >= 5,
-        "port mode plan file [--model ID] [--redact] [--tokenize-visible] | --validate-replay PATH.jsonl [--context TOKENS]"
+        "port mode plan file [--model ID] [--redact] [--tokenize-visible] [--until-stop] | --validate-replay PATH.jsonl [--context TOKENS]"
     );
-    let mut redact = false;
-    let mut tokenize = false;
+    let mut run = RunOptions::default();
     let mut override_id = None;
     let mut flags = args[5..].iter();
     while let Some(flag) = flags.next() {
@@ -358,35 +390,50 @@ async fn main() -> Result<()> {
                 ensure!(override_id.is_none(), "duplicate --model");
                 override_id = Some(flags.next().context("missing model ID")?.as_str());
             }
-            "--redact" => redact = true,
-            "--tokenize-visible" => tokenize = true,
+            "--redact" => run.redact = true,
+            "--tokenize-visible" => run.tokenize = true,
+            "--until-stop" => run.until_stop = true,
             _ => bail!("unknown option"),
         }
     }
     let port = args[1].parse::<u16>()?;
     let effort = &args[2];
-    let endpoint = Endpoint::parse(effort);
+    let endpoint = Endpoint::parse(effort)?;
     let model = override_id.unwrap_or_else(|| endpoint.model());
     ensure!(endpoint.accepts_model(model), "invalid model ID");
     ensure!(port != 0, "invalid port");
     ensure!(
-        !tokenize || Endpoint::parse(effort).llama(),
+        !run.tokenize || endpoint.llama(),
         "--tokenize-visible requires llama.cpp"
     );
-    let jobs = plan(&args[3])?;
-    let client = Client::builder()
+    ensure!(
+        !run.until_stop || matches!(endpoint, Endpoint::Strata(_)),
+        "--until-stop requires Qwen on authenticated Strata"
+    );
+    ensure!(
+        !run.until_stop || !args[3].starts_with("q53"),
+        "q53 requires fixed output budgets"
+    );
+    // Only the command line may select files. Replay rows use embedded plans exclusively.
+    let jobs = match args[3].strip_prefix('@') {
+        Some(path) => external_jobs(&std::fs::read(path)?)?,
+        None => plan(&args[3])?,
+    };
+    let mut client = Client::builder()
         .no_proxy()
         .pool_max_idle_per_host(0)
-        .redirect(Policy::none())
-        .timeout(Duration::from_secs(950))
-        .build()?;
+        .redirect(Policy::none());
+    if !run.until_stop {
+        client = client.timeout(Duration::from_secs(950));
+    }
+    let client = client.build()?;
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     let mut out = options.open(&args[4])?;
     for job in jobs {
-        let row = call(&client, port, effort, model, &job, redact, tokenize)
+        let row = call(&client, port, effort, model, &job, &run)
             .await
             .with_context(|| job.0.clone())?;
         writeln!(out, "{row}")?;
@@ -406,6 +453,58 @@ async fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn qwen_until_stop_uses_the_requested_level_and_whole_context() {
+        let job = ("sample".into(), "prompt".into(), 512);
+        for (key, level) in [
+            ("qwen", "off"),
+            ("qwen-low", "low"),
+            ("qwen-high", "high"),
+            ("qwen-xhigh", "xhigh"),
+        ] {
+            let endpoint = Endpoint::parse(key).unwrap();
+            let input = endpoint.request_body(&job, endpoint.model(), true).unwrap();
+            assert_ne!(input["model"], "muse");
+            assert_eq!(input["reasoning_effort"], level);
+            assert_eq!(input["max_tokens"], -1);
+            assert_eq!(input["reasoning_budget_tokens"], 0);
+            assert_eq!(
+                input["chat_template_kwargs"]["enable_thinking"] == false,
+                level == "off"
+            );
+            assert_eq!(
+                endpoint
+                    .request_body(&job, endpoint.model(), false)
+                    .unwrap()["max_tokens"],
+                512
+            );
+        }
+        assert!(Endpoint::parse("qwen-medium").is_err());
+        assert!(Endpoint::parse("Qwen-high").is_err());
+        for mode in ["low", "qwen-omlx-high", "qwen-llama", "qwen-local"] {
+            let endpoint = Endpoint::parse(mode).unwrap();
+            assert!(endpoint.request_body(&job, endpoint.model(), true).is_err());
+        }
+        let cap = Capture {
+            usage: json!({"completion_tokens": 513}),
+            finish: Some("stop".into()),
+            done: true,
+            ..Default::default()
+        };
+        assert!(result_row(&cap, "qwen-high", &job, 30., true, false).is_err());
+        let row = result_row(&cap, "qwen-high", &job, 30., true, true).unwrap();
+        assert_eq!(row["limit"], -1);
+        assert_eq!(row["model"], "qwen4-35b-a3b-gsq-rco-q3_k");
+    }
+    #[test]
+    fn external_plan_has_only_inputs() {
+        assert!(plan("@jobs.json").is_err());
+        let jobs = external_jobs(br#"[["a","question",512]]"#).unwrap();
+        assert_eq!(jobs[0], ("a".into(), "question".into(), 512));
+        assert!(external_jobs(br#"[["a","x",1],["a","y",1]]"#).is_err());
+        assert!(external_jobs(br#"[["a","x",1,"answer"]]"#).is_err());
+        assert!(external_jobs(br#"[["a","x",0]]"#).is_err());
+    }
     #[test]
     fn streaming() {
         let mut c = Capture::default();
@@ -440,7 +539,7 @@ mod tests {
         c.push(r#"data: {"choices":[{"delta":{},"finish_reason":"stop"}],"timings":{"cache_n":3,"prompt_n":9,"prompt_ms":3,"prompt_per_second":3000,"predicted_n":3,"predicted_ms":12,"predicted_per_second":250,"draft_n":2,"draft_n_accepted":1}}"#, 16.)?;
         c.push(r#"data: {"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":3,"total_tokens":15,"prompt_tokens_details":{"cached_tokens":3},"completion_tokens_details":{"reasoning_tokens":1}}}"#, 17.)?;
         c.push("data: [DONE]", 18.)?;
-        let row = result_row(&c, "qwen-local-low", &plan("q53")?[0], 18., true)?;
+        let row = result_row(&c, "qwen-local-low", &plan("q53")?[0], 18., true, false)?;
         assert_eq!(row["ttft"], 4.);
         assert_eq!(row["visible_ms"], 12.);
         assert_eq!(row["tokens"], 3);
@@ -461,7 +560,7 @@ mod tests {
         let mut c = Capture::default();
         c.push(r#"data: {"choices":[{"delta":{"reasoning_content":"secreto"},"finish_reason":"length"}],"usage":{"completion_tokens":48,"private":"secreto"}}"#, 8.)?;
         c.push("data: [DONE]", 12.)?;
-        let row = result_row(&c, "low", &plan("main")?[0], 12., false)?;
+        let row = result_row(&c, "low", &plan("main")?[0], 12., false, false)?;
         assert_eq!(row["reason_chars"], 7);
         assert_eq!(row["ttft"], 8.);
         assert_eq!(row["answer"], "");
@@ -495,7 +594,7 @@ mod tests {
         c.push(r#"data: {"choices":[],"usage":{"prompt_tokens":9,"completion_tokens":4,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0},"generation_tokens_per_second":12.5,"prompt_tokens_per_second":130.0}}"#, 23.)?;
         c.push("data: [DONE]", 25.)?;
         let job = &plan("check")?[1];
-        let row = result_row(&c, "qwen-omlx", job, 25., true)?;
+        let row = result_row(&c, "qwen-omlx", job, 25., true, false)?;
         for field in ["answer", "usage", "timings"] {
             assert!(row.get(field).is_none());
         }
@@ -510,7 +609,10 @@ mod tests {
         assert_eq!(row["reasoning_tokens"], 0);
         assert_eq!(row["prompt_tokens"], 9);
         c.finish = Some("length".to_owned());
-        assert_eq!(result_row(&c, "qwen-omlx", job, 25., true)?["score"], false);
+        assert_eq!(
+            result_row(&c, "qwen-omlx", job, 25., true, false)?["score"],
+            false
+        );
         Ok(())
     }
 
@@ -519,7 +621,7 @@ mod tests {
         let mut c = Capture::default();
         c.push(r#"data: {"choices":[{"delta":{"content":"texto"},"finish_reason":"length"}],"usage":{"completion_tokens":48,"prompt_tokens_details":{"cached_tokens":2}},"timings":{"cache_n":2,"draft_n":14,"draft_n_accepted":9,"predicted_per_second":7.5,"prompt_per_second":32}}"#, 18.)?;
         let job = &plan("main")?[0];
-        let row = |cap: &Capture| result_row(cap, "low", job, 30., true);
+        let row = |cap: &Capture| result_row(cap, "low", job, 30., true, false);
         assert!(row(&c).is_err());
         c.push("data: [DONE]", 26.)?;
         let result = row(&c)?;

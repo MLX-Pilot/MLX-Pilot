@@ -8,24 +8,31 @@ use std::env;
 pub enum Endpoint<'a> {
     Muse(&'a str),
     MuseOmlx,
-    Strata(bool),
-    StrataLocal(bool),
+    Strata(&'static str),
+    StrataLocal(&'static str),
     QwenLlama(bool),
     QwenOmlx(&'static str),
 }
 
 impl<'a> Endpoint<'a> {
-    pub fn parse(mode: &'a str) -> Self {
-        match mode {
-            "qwen" | "qwen-low" => Self::Strata(mode == "qwen-low"),
-            "qwen-local" | "qwen-local-low" => Self::StrataLocal(mode == "qwen-local-low"),
+    pub fn parse(mode: &'a str) -> Result<Self> {
+        Ok(match mode {
+            "qwen" => Self::Strata("off"),
+            "qwen-low" => Self::Strata("low"),
+            "qwen-high" => Self::Strata("high"),
+            "qwen-xhigh" => Self::Strata("xhigh"),
+            "qwen-local" => Self::StrataLocal("off"),
+            "qwen-local-low" => Self::StrataLocal("low"),
             "qwen-llama" | "qwen-llama-low" => Self::QwenLlama(mode == "qwen-llama-low"),
             "qwen-omlx" => Self::QwenOmlx("off"),
             "qwen-omlx-low" => Self::QwenOmlx("low"),
             "qwen-omlx-high" => Self::QwenOmlx("high"),
             "muse-omlx-low" => Self::MuseOmlx,
+            other if other.to_ascii_lowercase().starts_with("qwen") => {
+                anyhow::bail!("unknown Qwen effort")
+            }
             effort => Self::Muse(effort),
-        }
+        })
     }
 
     pub fn model(self) -> &'static str {
@@ -60,8 +67,24 @@ impl<'a> Endpoint<'a> {
         port: u16,
         job: &Job,
         model: &str,
+        until_stop: bool,
     ) -> Result<RequestBuilder> {
+        let payload = self.request_body(job, model, until_stop)?;
+        let mut req = client.post(format!("http://127.0.0.1:{port}/v1/chat/completions"));
+        match self {
+            Self::Strata(_) => req = req.bearer_auth(env::var("STRATA_API_KEY")?),
+            Self::MuseOmlx | Self::QwenOmlx(_) => req = req.header("X-oMLX-Cache", "off"),
+            _ => {}
+        }
+        Ok(req.json(&payload))
+    }
+
+    pub fn request_body(self, job: &Job, model: &str, until_stop: bool) -> Result<Value> {
         ensure!(self.accepts_model(model), "invalid model ID");
+        ensure!(
+            !until_stop || matches!(self, Self::Strata(_)),
+            "--until-stop requires Qwen on authenticated Strata"
+        );
         let (_, prompt, n) = job;
         let mut payload = json!({
             "model": model,
@@ -69,7 +92,10 @@ impl<'a> Endpoint<'a> {
             "max_tokens": n, "stream": true, "stream_options": {"include_usage": true},
             "temperature": 0.0,
         });
-        let mut req = client.post(format!("http://127.0.0.1:{port}/v1/chat/completions"));
+        if until_stop {
+            payload["max_tokens"] = json!(-1);
+            payload["reasoning_budget_tokens"] = json!(0);
+        }
         if self.llama() {
             payload["cache_prompt"] = json!(false);
         }
@@ -79,21 +105,16 @@ impl<'a> Endpoint<'a> {
         match self {
             Self::Muse(effort) => payload["reasoning_effort"] = json!(effort),
             Self::MuseOmlx => {
-                req = req.header("X-oMLX-Cache", "off");
                 payload["chat_template_kwargs"] =
                     json!({"enable_thinking":true,"reasoning_effort":"low"});
             }
-            Self::Strata(low) | Self::StrataLocal(low) => {
-                if matches!(self, Self::Strata(_)) {
-                    req = req.bearer_auth(env::var("STRATA_API_KEY")?);
-                }
-                payload["reasoning_effort"] = json!(if low { "low" } else { "off" });
-                if !low {
+            Self::Strata(effort) | Self::StrataLocal(effort) => {
+                payload["reasoning_effort"] = json!(effort);
+                if effort == "off" {
                     payload["chat_template_kwargs"] = json!({"enable_thinking": false});
                 }
             }
             Self::QwenOmlx(effort) => {
-                req = req.header("X-oMLX-Cache", "off");
                 payload["chat_template_kwargs"] =
                     json!({"enable_thinking": effort != "off", "reasoning_effort": effort});
             }
@@ -104,7 +125,7 @@ impl<'a> Endpoint<'a> {
                 payload["reasoning_effort"] = json!(effort);
             }
         }
-        Ok(req.json(&payload))
+        Ok(payload)
     }
 }
 
@@ -130,12 +151,12 @@ mod tests {
     #[test]
     fn high_effort_is_confined_to_omlx_chat_template() -> Result<()> {
         let client = Client::builder().no_proxy().build()?;
-        let endpoint = Endpoint::parse("qwen-omlx-high");
+        let endpoint = Endpoint::parse("qwen-omlx-high")?;
         assert_eq!(endpoint.model(), "Qwen4-35B-A3B-3bit-text");
         for plan in ["q53", "q53-room", "q53-wide"] {
             for job in crate::plan(plan)? {
                 let req = endpoint
-                    .request(&client, 18088, &job, endpoint.model())?
+                    .request(&client, 18088, &job, endpoint.model(), false)?
                     .build()?;
                 assert_eq!(
                     req.url().as_str(),
@@ -163,13 +184,22 @@ mod tests {
     fn strata_local_uses_control_payload_without_auth() -> Result<()> {
         let client = Client::builder().no_proxy().build()?;
         for (mode, low) in [("qwen-local", false), ("qwen-local-low", true)] {
-            let endpoint = Endpoint::parse(mode);
-            assert_eq!(endpoint, Endpoint::StrataLocal(low));
+            let endpoint = Endpoint::parse(mode)?;
+            assert_eq!(
+                endpoint,
+                Endpoint::StrataLocal(if low { "low" } else { "off" })
+            );
             assert!(!endpoint.llama());
             assert_eq!(endpoint.model(), "qwen4-35b-a3b-gsq-rco-q3_k");
             for model in [endpoint.model(), "qwen4-35b-a3b-gsq-rco-q3_k_xxs"] {
                 let req = endpoint
-                    .request(&client, 19090, &("id".into(), "Teste".into(), 64), model)?
+                    .request(
+                        &client,
+                        19090,
+                        &("id".into(), "Teste".into(), 64),
+                        model,
+                        false,
+                    )?
                     .build()?;
                 assert_eq!(
                     req.url().as_str(),
@@ -195,11 +225,13 @@ mod tests {
     #[test]
     fn q53_model_override_preserves_request_and_omits_key() -> Result<()> {
         let client = Client::builder().no_proxy().build()?;
-        let endpoint = Endpoint::parse("qwen-omlx");
+        let endpoint = Endpoint::parse("qwen-omlx")?;
         let model = "Qwen4-35B-A3B-4bit-text";
         let jobs = crate::plan("q53")?;
         for job in jobs {
-            let request = endpoint.request(&client, 19090, &job, model)?.build()?;
+            let request = endpoint
+                .request(&client, 19090, &job, model, false)?
+                .build()?;
             let body: Value = serde_json::from_slice(request.body().unwrap().as_bytes().unwrap())?;
             assert_eq!(body["model"], model);
             assert_eq!(body["messages"], json!([{"role":"user","content":job.1}]));
@@ -208,7 +240,7 @@ mod tests {
             assert!(!request.headers().contains_key("Authorization"));
             assert_eq!(request.url().host_str(), Some("127.0.0.1"));
         }
-        assert!(Endpoint::Strata(false).accepts_model("qwen4-35b-a3b-gsq-rco-q3_k_xxs"));
+        assert!(Endpoint::Strata("off").accepts_model("qwen4-35b-a3b-gsq-rco-q3_k_xxs"));
         for id in [
             "",
             "http://outside",
@@ -233,13 +265,14 @@ mod tests {
             "qwen-omlx-low",
             "muse-omlx-low",
         ] {
-            let endpoint = Endpoint::parse(mode);
+            let endpoint = Endpoint::parse(mode)?;
             let req = endpoint
                 .request(
                     &client,
                     18087,
                     &("id".into(), "uma pergunta".into(), 128),
                     endpoint.model(),
+                    false,
                 )?
                 .build()?;
             assert_eq!(
@@ -284,8 +317,8 @@ mod tests {
                 }
             }
         }
-        assert_eq!(Endpoint::parse("qwen"), Endpoint::Strata(false));
-        assert_eq!(Endpoint::parse("qwen-low"), Endpoint::Strata(true));
+        assert_eq!(Endpoint::parse("qwen")?, Endpoint::Strata("off"));
+        assert_eq!(Endpoint::parse("qwen-low")?, Endpoint::Strata("low"));
         Ok(())
     }
 }

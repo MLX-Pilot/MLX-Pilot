@@ -62,17 +62,33 @@ test("A B is screening only, A B B A requires independent wins on the same weigh
   assert.deepEqual(retry.pairs[1].reasons, ["short/throughput"]);
 });
 
-test("exact bounds are inclusive, no 5% gain means no approval", () => {
+test("a 2% time saving wins even without native decode measurements", () => {
   const reports = fixture();
   const b = reports[1];
   for (const row of b.samples) {
-    row.total_ms = 1280 / 1.05;
+    row.total_ms = 1280 * 0.98;
     row.ttft_ms = 11;
   }
   b.memory.peak_rss_mib = 110;
   assert.equal(compare(reports).status, "approved");
   for (const row of group(b, "long")) row.total_ms += 10;
-  assert.deepEqual(compare(reports).pairs[0].reasons, ["gain-below-5pct"]);
+  assert.deepEqual(compare(reports).pairs[0].reasons, ["no-measurable-gain"]);
+});
+
+test("native decode can justify a gain and caps regressions in each workload", () => {
+  const reports = fixture();
+  for (const r of reports) {
+    for (const row of r.samples.filter(s => s.kind === "speed")) {
+      row.total_ms = 1280;
+      row.reported.generation_tps = r.runtime.engine === "A" ? 100 : 102;
+    }
+  }
+  assert.equal(compare(reports).status, "approved");
+  for (const row of group(reports[1], "long")) {
+    row.reported.generation_tps = 96;
+    row.total_ms = 1024;
+  }
+  assert.deepEqual(compare(reports).pairs[0].reasons, ["long/decode"]);
 });
 
 test("every earlier success matters, even at the same aggregate quality", () => {

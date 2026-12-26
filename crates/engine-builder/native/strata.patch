@@ -1,7 +1,8 @@
+diff --git a/engine/cmake/strata_gpu_engine.cmake b/engine/cmake/strata_gpu_engine.cmake
+index c29380c..7f17b66 100644
 --- a/engine/cmake/strata_gpu_engine.cmake
 +++ b/engine/cmake/strata_gpu_engine.cmake
-@@ -603,6 +603,12 @@
-   endif()
+@@ -623,4 +623,10 @@ if(STRATA_ENABLE_CUDA OR STRATA_ENABLE_HIP)
    target_include_directories(strata PRIVATE ${_strata_gpu_include_directories})
    target_link_libraries(strata PRIVATE strata_engine strata_prefill strata_spec ${_strata_gpu_runtime_target})
 +  if(WIN32 AND STRATA_ENABLE_CUDA AND NOT STRATA_ENABLE_HIP AND STRATA_GEOMETRY STREQUAL "q4_lite")
@@ -12,11 +13,11 @@
 +  endif()
    if(WIN32 AND STRATA_ENABLE_HIP)
      # 0.2.1.2: the ROCm math libraries live in <package>\rocm\bin, which is on PATH only when the launcher starts the engine; load them on first
-     # use (main() adds that folder to the DLL search first) so `strata.exe --version` works from the package folder.  amdhip64_7.dll and the
+diff --git a/engine/src/kernels/cuda/iq_kernels.cu b/engine/src/kernels/cuda/iq_kernels.cu
+index 66520de..84f5ef6 100644
 --- a/engine/src/kernels/cuda/iq_kernels.cu
 +++ b/engine/src/kernels/cuda/iq_kernels.cu
-@@ -4,6 +4,9 @@
- // (ggml/src/ggml-cuda/vecdotq.cuh, dequantize.cuh, quantize.cu at the commit in third_party/ggml/VERSION.txt;
+@@ -5,4 +5,7 @@
  // MIT license, third_party/ggml/LICENSE).  The block structs and codebook grids come from its ggml-common.h,
  // included unchanged.
 +#ifdef MLX_PILOT_Q3
@@ -24,9 +25,7 @@
 +#endif
  #include "strata/kernels/iq_kernels.hpp"
  #include "strata/kernels/window_limits.hpp"
- #include "strata/kernels/nvfp4_decode_sm120.hpp"
-@@ -9421,6 +9424,14 @@
-     const int d_rows = (!g_old_kernels && !g_no_sub16_gu && L.n_ff == 640) ? (L.d_type == 20 || L.d_type == 40 || tq_sub8 ? 32 : (L.d_type == 42 ? 16 : 8)) : 8;
+@@ -10024,4 +10027,12 @@ void native_expert_grouped(const NativeExpertLayout& L, const unsigned long long
      const int tq_ch = tq_sub8 ? tq_row_chunks() : 1;   // the staged trellis down kernel takes this many 32-row chunks a block
      const dim3 gd((unsigned) (((L.n_embd + d_rows - 1) / d_rows + tq_ch - 1) / tq_ch), (unsigned) gy);
 +#ifdef MLX_PILOT_Q3
@@ -39,27 +38,23 @@
 +#endif
  #if STRATA_DOWN_WS_BUILT
      if (down_ws_on(L)) {   // STRATA_DOWN_WS=1 (cc 6.0): the staged down rows, bitwise native_down_multi_kernel's
-         launch_down_ws(L, gy, cap_groups, s, grp_ptr, grp_start, n_groups, ent_dst, hq, out);
-@@ -9495,7 +9506,16 @@
-         switch (L.d_type) {
+@@ -10162,5 +10173,14 @@ void native_expert_grouped(const NativeExpertLayout& L, const unsigned long long
              case 8:  if (halo_sub512) STRATA_DOWN_LDS_PDL_H(8); else STRATA_DOWN_LDS_PDL(8); break;
-             case 10: STRATA_DOWN_LDS_PDL(10); break;
--            case 11: STRATA_DOWN_LDS_PDL(11); break;
+             case 10: if (kqp_sub8) STRATA_DOWN_LDS_PDL_S8(10); else STRATA_DOWN_LDS_PDL(10); break;
+-            case 11: if (kqp_sub8) STRATA_DOWN_LDS_PDL_S8(11); else STRATA_DOWN_LDS_PDL(11); break;
 +            case 11:
 +#ifdef MLX_PILOT_Q3
-+                if (pilot_q3) {
++                if (pilot_q3 && !kqp_sub8) {
 +                    if (mlx_pilot::auditing()) STRATA_DOWN_LDS_PDL(11);
 +                    pilot_down();
 +                    break;
 +                }
 +#endif
-+                STRATA_DOWN_LDS_PDL(11);
++                if (kqp_sub8) STRATA_DOWN_LDS_PDL_S8(11); else STRATA_DOWN_LDS_PDL(11);
 +                break;
              case 12: if (halo_sub512) STRATA_DOWN_LDS_PDL_H(12); else STRATA_DOWN_LDS_PDL(12); break;
              case 13: if (halo_sub512) STRATA_DOWN_LDS_PDL_H(13); else STRATA_DOWN_LDS_PDL(13); break;
- #ifdef STRATA_Q6K_EXPERTS
-@@ -9560,6 +9580,14 @@
-         }
+@@ -10242,4 +10262,12 @@ void native_expert_grouped(const NativeExpertLayout& L, const unsigned long long
      } else
  #undef STRATA_D_AMD
 +#endif
@@ -69,43 +64,30 @@
 +            launch_down<11>(gd, s, grp_ptr, grp_start, n_groups, ent_dst, hq, L, out);
 +        pilot_down();
 +        return;
-+    }
++    } else
  #endif
      if (!expdec_down(L, gy, cap_groups, s, grp_ptr, grp_start, n_groups, ent_dst, hq, out))   // STRATA_EXPDEC=1
-     switch (L.d_type) {
+diff --git a/engine/src/program/generate.cpp b/engine/src/program/generate.cpp
+index 6aedc6f..fff82a5 100644
 --- a/engine/src/program/generate.cpp
 +++ b/engine/src/program/generate.cpp
-@@ -17,6 +17,9 @@
- // AND IT IS PHASE 2, so hit rate is `h = 0` and the number it prints is slow on purpose
- // (`phase-2-correct-engine.md:5-9`).  What it is FOR is the honest tok/s figure and the logit dump.
-
+@@ -23,3 +23,6 @@
+ #include "strata/platform/memory.hpp"
 +#ifdef MLX_PILOT_Q3
 +#include "strata/kernels/mlx_pilot.hpp"
 +#endif
- #include "strata/platform/memory.hpp"
  #include "strata/platform/numa_balancing.hpp"
  #include "strata/core/win_hip_risky.hpp"
-@@ -1613,7 +1616,7 @@
-                  "  --deterministic      (or STRATA_DETERMINISTIC=1; off by default) the same prompt and settings give the\n"
-                  "                       same answer on every run: every missed expert is computed on the GPU (--pcie-frac 1\n"
-                  "                       when you give none) and the prompt does not use CPU experts\n"
--                 "                       (STRATA_PREFILL_CPU_SHARE=0). Decode about 3% slower with the model mostly cached\n"
-+                 "                       (STRATA_PREFILL_CPU_SHARE=0). Decode about 3%% slower with the model mostly cached\n"
-                  "  --gpu-stages         R0.9: capture the layer as three graphs (mixer / ffn+router / post)\n"
-                  "                       and time them from OUTSIDE the capture.  The per-stage table on the\n"
-                  "                       real graph that --stage-timing cannot give.  Prints and exits.\n"
-@@ -6129,6 +6132,9 @@
-         std::fprintf(stderr, "strata generate: primary device from STRATA_PRIMARY_DEVICE: CUDA%d\n", primary_device);
+@@ -6580,4 +6583,8 @@ int main(int argc, char** argv) {
      }
  #if !defined(STRATA_USE_HIP) && !defined(STRATA_HIP_GFX906) && !defined(STRATA_GPU_METAL)
 +#ifdef MLX_PILOT_Q3
++    std::fputs("[mlx-engine] kit=0.2.37/" STRATA_VERSION "\n", stderr);
 +    mlx_pilot::load();
 +#endif
      // Opt-in STRATA_CUDA_STACK_BYTES=<N>: lower the per-thread CUDA ABI call stack limit once at context
      // initialization (before streams, graphs, and VRAM sizing) to reclaim per-SM stack VRAM on high-SM GPUs.
-     if (const char* stk_env = std::getenv("STRATA_CUDA_STACK_BYTES"); stk_env != nullptr && stk_env[0] != '\0') {
-@@ -29336,6 +29342,9 @@
-                     if (req_logprobs >= 0) print_lp_line(pending_logits, pending_token, req_logprobs, req_allowed);
+@@ -35503,4 +35510,7 @@ int main(int argc, char** argv) {
                  }
                  if (yielded_at >= 0) std::printf("YIELDED %d %lld\n", yielded_slot, (long long) yielded_at);
 +#ifdef MLX_PILOT_Q3
@@ -113,4 +95,3 @@
 +#endif
                  std::printf("DONE %lld %lld %.1f %.1f %s %lld %lld %lld %lld %lld %lld %lld %.1f %lld %lld%s chunk=%lld "
                              "experts_streamed=%lld\n",
-                             (long long) produced_n,

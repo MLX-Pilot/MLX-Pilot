@@ -51,7 +51,7 @@ O modo `qwen-omlx-high` solicita `enable_thinking=true` e `reasoning_effort="hig
 
 ## Modos e cache
 
-O comando padrão continua sendo `compare-muse PORTA MODO PLANO ARQUIVO.jsonl [--model ID] [--redact] [--tokenize-visible]`. O cliente envia uma conversa nova por pedido a `/v1/chat/completions` em `127.0.0.1`, sem proxy nem redirecionamento, com temperatura zero. A saída precisa ter um nome inédito. Uma interrupção deixa a série parcial no disco.
+O comando padrão continua sendo `compare-muse PORTA MODO PLANO ARQUIVO.jsonl [--model ID] [--redact] [--tokenize-visible] [--until-stop]`. O cliente envia uma conversa nova por pedido a `/v1/chat/completions` em `127.0.0.1`, sem proxy nem redirecionamento, com temperatura zero. A saída precisa ter um nome inédito. Uma interrupção deixa a série parcial no disco.
 
 | Modo | Modelo no servidor | Pedido enviado |
 | --- | --- | --- |
@@ -59,12 +59,16 @@ O comando padrão continua sendo `compare-muse PORTA MODO PLANO ARQUIVO.jsonl [-
 | `muse-omlx-low` | `Muse-Glimmer-1.5-30B` | oMLX, seed 42, cache desligado e esforço baixo solicitado no template |
 | `qwen-llama`, `qwen-llama-low` | `qwen` | llama.cpp, seed 42, `cache_prompt=false`, raciocínio desligado ou `low` |
 | `qwen-omlx`, `qwen-omlx-low`, `qwen-omlx-high` | `Qwen4-35B-A3B-3bit-text` | oMLX, seed 42, cabeçalho `X-oMLX-Cache: off`, raciocínio desligado, `low` ou `high` |
-| `qwen`, `qwen-low` | `qwen4-35b-a3b-gsq-rco-q3_k` | Strata no Windows, raciocínio desligado ou `low`, seed e cache do servidor |
+| `qwen`, `qwen-low`, `qwen-high`, `qwen-xhigh` | `qwen4-35b-a3b-gsq-rco-q3_k` | Strata no Windows, raciocínio desligado, `low`, `high` ou `xhigh`, seed e cache do servidor |
 | `qwen-local`, `qwen-local-low` | `qwen4-35b-a3b-gsq-rco-q3_k` | Strata Control isolado em loopback, mesmo pedido sem autenticação |
 
 Para escolher outro ID já servido localmente no mesmo modo Qwen, acrescente `--model ID`. Exemplo com um alias local, `--model qwen4-35b-a3b-gsq-rco-q3_k_xxs`. Use o nome exato anunciado pelo servidor. O ID admite até 128 caracteres ASCII, começa por letra ou dígito e aceita também ponto, hífen e sublinhado. O cliente registra esse valor em `model` e o verificador rejeita trocas durante uma série. Alterar o ID não converte pesos nem inicia servidores.
 
-Apenas `qwen` e `qwen-low` consultam e enviam a chave de ambiente `STRATA_API_KEY`. Use-os exclusivamente em uma porta Strata de confiança. As variantes `qwen-local` e `qwen-local-low` não consultam a variável nem enviam credenciais. Os quatro modos Strata solicitam o esforço no nível superior e, quando desligado, também enviam `enable_thinking=false` em `chat_template_kwargs`. Os modos Qwen para oMLX e llama.cpp passam `enable_thinking` e `reasoning_effort` em `chat_template_kwargs`. No llama.cpp também enviam o esforço no nível superior. Confira no servidor o template, o raciocínio e o cache efetivamente aplicados. Registre divergências, inclusive `cache_n` positivo.
+Apenas `qwen`, `qwen-low`, `qwen-high` e `qwen-xhigh` consultam e enviam a chave de ambiente `STRATA_API_KEY`. Use-os exclusivamente em uma porta Strata de confiança. As variantes `qwen-local` e `qwen-local-low` não consultam a variável nem enviam credenciais. Os modos Strata solicitam o esforço no nível superior e, quando desligado, também enviam `enable_thinking=false` em `chat_template_kwargs`. Os modos Qwen para oMLX e llama.cpp passam `enable_thinking` e `reasoning_effort` em `chat_template_kwargs`. No llama.cpp também enviam o esforço no nível superior. Confira no servidor o template, o raciocínio e o cache efetivamente aplicados. Registre divergências, inclusive `cache_n` positivo.
+
+O [laboratório WSP](../../qwen4-wsp/README.md) usa `@caminho.json` como plano na linha de comando. O arquivo contém uma lista não vazia de triplas `[id, prompt, limite]` com IDs únicos e limites de 1 a 4.096. O cliente não insere aquecimento nem recebe o gabarito. A correção externa confere o hash do prompt e o limite. O validador de replay só aceita planos internos.
+
+Nos quatro modos autenticados do Strata, `--until-stop` envia `max_tokens=-1` e `reasoning_budget_tokens=0`, sem tempo máximo no cliente. Combine com `-UntilStop` em `qwen/session.ps1` para desativar a reserva de resposta no servidor. O JSONL registra `limit=-1`. Se a janela esgotar, o [comparador de níveis](../../qwen4-wsp/README.md#comparar-os-níveis-do-qwen4-original) repete só os pedidos afetados com contexto maior. As variantes de `q53` exigem os limites de cada plano e rejeitam essa opção.
 
 Os exemplos abaixo pressupõem que o servidor correspondente já esteja na porta indicada. Execute uma variante de cada vez.
 

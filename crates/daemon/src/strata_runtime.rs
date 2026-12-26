@@ -25,7 +25,9 @@ pub(crate) use strata_drafting::manual_profile;
 use strata_drafting::Decision;
 pub(crate) use strata_drafting::Drafting;
 
-pub(crate) const RELEASE: &str = "v0.2.32";
+const WINDOWS_X64: bool = cfg!(all(windows, target_arch = "x86_64"));
+pub(crate) const RELEASE: &str = if WINDOWS_X64 { "v0.2.37" } else { "v0.2.32" };
+pub(crate) const CUDA13_ENGINE: &str = "0.1.89";
 const READY_TIMEOUT: Duration = Duration::from_secs(300);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(7200);
 const DEFAULT_CONTEXT: u32 = 4096;
@@ -607,8 +609,8 @@ impl StrataRuntime {
                         runtime.experiment=Some(selection.launch.clone());
                         // Fallback is possible only while starting, before any user request.
                         match Box::pin(runtime.start_server(model.clone(),context,drafting,false,&token)).await {
-                            Ok(mut server) if server.decision.effective==Some(selection.drafting) && selection.loaded(&server.log) => {
-                                info!(run=%selection.id, "Approved CUDA engine loaded");
+                            Ok(mut server) if server.decision.effective==Some(selection.drafting) && selection.loaded(&server.log, server.decision.fingerprint.as_deref()) => {
+                                info!(run=%selection.id, "Approved Strata engine loaded");
                                 server.selection=Some(selection);
                                 return Ok(server);
                             }
@@ -722,9 +724,7 @@ impl StrataRuntime {
                 .as_deref()
                 .ok()
                 == Some(asset.sha256)
-                && release::python_path(&control).is_file()
-                && control.join("strata.py").is_file()
-                && control.join("setup.py").is_file()
+                && release::verify_layout(&control).is_ok()
         })
     }
 
@@ -776,7 +776,7 @@ impl StrataRuntime {
             .env("STRATA_INSTALL_DIR", profile_dir)
             .env("STRATA_HOME", &self.root)
             .env("STRATA_DATA_DIR", self.root.join("data"))
-            // Control hides new K-quants during scan if it sees a pre-0.1.81 engine.
+            // Control resolves the newest engine it finds. Never share components between releases.
             .env(
                 "STRATA_COMPONENTS_DIR",
                 self.root.join(format!("components-{RELEASE}")),
@@ -788,6 +788,7 @@ impl StrataRuntime {
             .env("STRATA_CONTROL_INSTALL", "1")
             .env("STRATA_NEED_ENGINE", "1")
             .env("STRATA_UPDATE_FEED", release::feed_dir(&self.root))
+            .env("MLX_STRATA_FEED_URL", release::feed_url())
             .env("HOME", &self.root)
             .env("USERPROFILE", &self.root)
             .env("APPDATA", self.root.join("config"))
@@ -971,12 +972,14 @@ impl StrataRuntime {
             decision.mode.configure(&mut generated);
             // Decide drafting first so a temporary budget cannot look like a manual
             // edit. Recompute on retries before we inject any benchmark user_args.
-            let metal_cache = if qwen4 {
+            let metal_cache = if qwen4 && cfg!(all(target_os = "macos", target_arch = "aarch64")) {
                 strata_metal::guard(&mut generated).map_err(|e| unavailable(format!("{e:#}")))?
             } else {
                 None
             };
-            if self.experiment.is_some()
+            let guarded = selection.guard_prefill(&mut generated)?;
+            if guarded
+                || self.experiment.is_some()
                 || saved.is_some()
                 || saved_cache.is_some()
                 || decision.mode != Drafting::Auto
@@ -1228,7 +1231,6 @@ impl StrataRuntime {
         let stderr = dir.join("prepare.stderr.log");
         let mut command = self.command("setup.py", dir)?;
         command
-            .env("MLX_STRATA_FEED_URL", release::feed_url())
             .args([
                 "--yes",
                 "--no-start",
@@ -1428,6 +1430,22 @@ struct ImportModel {
 }
 
 impl ImportModel {
+    fn guard_prefill(&self, cfg: &mut Value) -> Result<bool, ProviderError> {
+        // 0.1.89 faults on long Q3_K prefills in the layer-major CUDA path on Windows.
+        if !cfg!(windows)
+            || self.family != "qwen4-35b-a3b"
+            || self.variant != "GSQ-RCO-Q3_K"
+            || cfg["backend"].as_str().unwrap_or("cuda") != "cuda"
+        {
+            return Ok(false);
+        }
+        if !cfg["env"].is_null() && !cfg["env"].is_object() {
+            return Err(unavailable("Invalid Strata profile environment"));
+        }
+        cfg["env"]["STRATA_PREFILL_LAYER_MAJOR"] = Value::from("0");
+        Ok(true)
+    }
+
     fn qwen4_setup_args(&self, drafting: Drafting) -> Vec<&'static str> {
         if self.family != "qwen4-35b-a3b" {
             return Vec::new();
@@ -1775,6 +1793,34 @@ fn worker_error(error: tokio::task::JoinError) -> ProviderError {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn layer_major_workaround_only_applies_to_windows_cuda_q3_k() {
+        let mut model = ImportModel {
+            family: "qwen4-35b-a3b".into(),
+            variant: "GSQ-RCO-Q3_K".into(),
+            source: PathBuf::new(),
+            custom: false,
+            kquant: None,
+        };
+        let disabled = |model: &ImportModel, backend: &str| {
+            let mut cfg = json!({"backend":backend, "env":{"KEEP":"1"}});
+            let applied = model.guard_prefill(&mut cfg).unwrap();
+            assert_eq!(cfg["env"]["STRATA_PREFILL_LAYER_MAJOR"] == "0", applied);
+            assert_eq!(cfg["env"]["KEEP"], "1");
+            applied
+        };
+        assert_eq!(disabled(&model, "cuda"), cfg!(windows));
+        assert_eq!(
+            model.guard_prefill(&mut json!({"env": []})).is_err(),
+            cfg!(windows)
+        );
+        assert!(!disabled(&model, "hip"));
+        model.variant = "GSQ-RCO-Q3_K_XL".into();
+        assert!(!disabled(&model, "cuda"));
+        model.variant = "Compact".into();
+        assert!(!disabled(&model, "cuda"));
+    }
 
     #[test]
     fn drafting_retry_is_single_use_and_excludes_experiments_and_manual_choices() {

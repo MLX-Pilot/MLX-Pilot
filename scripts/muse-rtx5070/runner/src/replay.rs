@@ -56,7 +56,7 @@ impl Row {
             self.id == *id && self.limit == *limit && self.prompt_hash == hash(prompt.as_bytes()),
             "incorrect case, order, prompt hash or limit"
         );
-        let endpoint = Endpoint::parse(&self.effort);
+        let endpoint = Endpoint::parse(&self.effort)?;
         if let Endpoint::Muse(mode) = endpoint {
             ensure!(
                 matches!(mode, "low" | "medium" | "high" | "off" | "none" | "minimal"),
@@ -216,7 +216,7 @@ mod tests {
             .unwrap()
             .iter()
             .map(|job| {
-                let mut row = result_row(&cap, mode, job, 30., true).unwrap();
+                let mut row = result_row(&cap, mode, job, 30., true, false).unwrap();
                 row["run"] = json!(format!("test-{name}"));
                 row["plan"] = json!(name);
                 row

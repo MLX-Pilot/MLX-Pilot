@@ -23,7 +23,8 @@ test("profileWith replaces only unambiguous approved settings", () => {
     ["--vram-reserve-mib"], ["--prefill", "--spec"], [4]]) {
     assert.throws(() => profileWith({ user_args }, 256, 1024));
   }
-  assert.throws(() => profileWith(profile, 4096, 1024));
+  assert.equal(profileWith(profile, 4096, 1024).user_args[1], "4096");
+  assert.throws(() => profileWith(profile, 8192, 1024));
   assert.throws(() => profileWith(profile, 512, 0));
 });
 
@@ -38,8 +39,13 @@ test("compare uses medians and vetoes regressions even when the mean speedup is 
   const base = samples();
   const run = samples(105);
   run.short[0].decode = 5;
-  assert.deepEqual(compare(base, run), { speedup: 1.05, reasons: [] });
-  assert(compare(base, samples(104)).reasons.includes("gain-below-5pct"));
+  assert.deepEqual(compare(base, run), { speedup: 1.05, total_speedup: 1, reasons: [] });
+  assert.deepEqual(compare(base, samples(102)).reasons, []);
+  assert.deepEqual(compare(base, samples(101)).reasons, ["no-measurable-gain"]);
+  const prefill = samples();
+  for (const row of prefill.long) Object.assign(row, { ttft: 50, total: 1100 });
+  assert.deepEqual(compare(base, prefill).reasons, []);
+  assert(compare(base, prefill).total_speedup > 1);
   const fast = samples(150);
   fast.quality[3].ok = false;
   for (const row of fast.long) Object.assign(row, { decode: 96, ttft: 111, total: 1500 });
@@ -99,8 +105,9 @@ async function fixture(t, scenario) {
   const output = join(data, "report");
   const calls = { starts: 0, chats: 0, stops: 0 };
   const cancel = new AbortController();
-  let state = { phase: scenario === "busy" ? "ready" : "stopped", version: scenario === "old control" ? "v0.2.29" : "v0.2.32" };
-  let faster = false, time = 1000;
+  const version = { "old control": "v0.2.32", "future control": "v0.2.38" }[scenario] ?? "v0.2.37";
+  let state = { phase: scenario === "busy" ? "ready" : "stopped", version };
+  let faster = false, prefill = false, time = 1000;
   // The client measures elapsed time, so use a fixed clock independent of CI scheduling.
   t.mock.method(performance, "now", () => time);
 
@@ -115,7 +122,8 @@ async function fixture(t, scenario) {
       const gen = ++calls.starts;
       if (scenario === "interrupt" && gen === 2) cancel.abort();
       if (scenario === "start failure" && gen === 2) return fail();
-      faster = user_args[1] === "512" && !(scenario === "unconfirmed" && gen > 5);
+      faster = user_args[1] === "512" && !(scenario === "unconfirmed" && gen > 6);
+      prefill = scenario === "prefill" && user_args[1] === "4096";
       const log = join(data, "strata", ".tmp" + gen, "prepare", name + ".log");
       // The daemon can return a session another client opened just after the idle check.
       if (scenario !== "existing session") {
@@ -124,7 +132,7 @@ async function fixture(t, scenario) {
         await writeFile(log, "[strata] engine started: strata.exe " + actual.join(" ") + "\n");
       }
       state = {
-        phase: "ready", version: "v0.2.32", base_url: "http://127.0.0.1:" + (14000 + gen),
+        phase: "ready", version, base_url: "http://127.0.0.1:" + (14000 + gen),
         context: 4096, model_id: name.slice(7),
         launch_profile: { family: "qwen4-35b-a3b", variant: "GSQ-RCO-Q3_K", parallel: 1, configured_kv: "int8" },
         drafting_decision: { source: "profile", effective: drafting, engine_generation: gen, fingerprint: hash("host") },
@@ -136,7 +144,7 @@ async function fixture(t, scenario) {
       const i = calls.chats++ % 20;
       if (scenario === "stream failure") return fail();
       if (i === 0 && await readFile(path, "utf8") !== savedProfile) return fail();
-      time += faster ? 80 : 100;
+      time += prefill ? 70 : faster ? 80 : 100;
       res.writeHead(200, { "Content-Type": "application/x-ndjson" });
       res.write(JSON.stringify({ event: "answer_delta", delta: "90" }) + "\n");
       return res.end(JSON.stringify({ event: "done", generation_tps: faster ? 130 : 100,
@@ -149,7 +157,7 @@ async function fixture(t, scenario) {
       if (scenario === "user edit") await writeFile(path, "{}");
     } else if (req.url === "/runtime/strata/stop") {
       calls.stops++;
-      state = { phase: "stopped", version: "v0.2.32" };
+      state = { phase: "stopped", version };
     } else if (req.url !== "/runtime/strata") return fail();
     res.end(JSON.stringify(state));
   });
@@ -159,17 +167,18 @@ async function fixture(t, scenario) {
   return { args, calls, output, path, signal: cancel.signal };
 }
 
-for (const scenario of ["report", "apply", "unconfirmed"]) {
+for (const scenario of ["report", "apply", "unconfirmed", "prefill"]) {
   test("calibration " + scenario + " requires a second win before applying", async t => {
     const { args, calls, output, path } = await fixture(t, scenario);
-    if (scenario !== "report") args.push("--apply");
+    if (["apply", "unconfirmed"].includes(scenario)) args.push("--apply");
     const report = await calibrate(args);
     const baseline = JSON.parse(await readFile(join(output, "baseline.json"), "utf8"));
     assert.deepEqual(baseline.effective, { "--prefill": "1024", "--vram-reserve-mib": "1536" });
     assert.equal(report.original_sha256, hash(original));
     assert.deepEqual(JSON.parse(await readFile(join(output, "selection.json"), "utf8")), report);
-    assert.deepEqual(calls, { starts: 7, chats: 140, stops: 7 });
+    assert.deepEqual(calls, { starts: 8, chats: 160, stops: 8 });
     if (scenario === "unconfirmed") assert.equal(report.winner, null);
+    else if (scenario === "prefill") assert.deepEqual([report.winner.prefill, report.winner.speedup], [4096, 1]);
     else assert.deepEqual([report.winner.prefill, report.winner.reserve], [512, 1024]);
     const saved = await readFile(path, "utf8");
     const backup = path + "." + hash(original).slice(0, 16) + ".bak";
@@ -204,7 +213,7 @@ test("a previous calibration lock protects its recovery copy and prevents startu
 });
 
 for (const [scenario, stops, error] of [
-  ["busy", 0, /idle/], ["old control", 0, /v0.2.32/],
+  ["busy", 0, /idle/], ["old control", 0, /v0.2.37/], ["future control", 0, /v0.2.37/],
   ["start failure", 1, /503/], ["stream failure", 1, /503/],
   ["hardware changed", 2, /Hardware/], ["interrupt", 2, /abort/i],
   ["wrong flags", 1, /Strata changed/], ["different session", 0, /Engine changed/],
@@ -215,7 +224,7 @@ for (const [scenario, stops, error] of [
     const { args, calls, path, output, signal } = await fixture(t, scenario);
     await assert.rejects(calibrate([...args, "--apply"], signal), error);
     assert.equal(calls.stops, stops);
-    if (["busy", "old control", "wrong flags", "existing session"].includes(scenario)) assert.equal(calls.chats, 0);
+    if (["busy", "old control", "future control", "wrong flags", "existing session"].includes(scenario)) assert.equal(calls.chats, 0);
     assert.equal(await readFile(path, "utf8"), scenario === "user edit" ? "{}" : original);
     await assert.rejects(readFile(join(output, "selection.json")), { code: "ENOENT" });
     if (scenario === "user edit") assert.equal(await readFile(path + ".calibrating", "utf8"), original);

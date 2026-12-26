@@ -3,6 +3,7 @@
 Experimentos independentes da distribuição do MLX Pilot. Estes programas não são carregados no Chat ou no Agente. As medições usam texto local, sem execução de códigos produzidos pelos modelos.
 
 - [Próxima rodada no Mac mini](mac/PROXIMA-RODADA.md) e [cliente Rust multiplataforma](runner/README.md).
+- [Strata 0.2.32 × 0.2.37 com os mesmos pesos do Qwen4](../../docs/strata-0.2.37-rtx5070.md). Inclui prefill, primeiro token, primeira resposta visível e geração com MTP 3 ou DFlash 2.
 - [Qwen4 × Muse Q4](../../docs/muse-glimmer-vs-qwen4-rtx5070.md), [IQ2_XS e IQ2_XXS](../../docs/muse-glimmer-vram-moe-rtx5070.md) e [dados das 21 séries](../../docs/benchmarks/muse-rtx5070-2026-12-19/README.md).
 - [MoE em 52 camadas](../../docs/muse-moe-rtx5070.md), [código do grafo](moe/muse.patch) e [resultados pareados](../../docs/benchmarks/muse-moe-rtx5070/README.md).
 

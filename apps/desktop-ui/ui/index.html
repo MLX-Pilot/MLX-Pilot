@@ -869,13 +869,14 @@
                 </details>
               </section>
               <section class="engine-card">
-                <h2>Build a specialized engine</h2>
+                <h2>Calibrate or build an engine</h2>
                 <label>Installed model<select id="engines-model" disabled></select></label>
                 <div id="engines-reference"></div>
                 <fieldset id="engines-limits" disabled>
                   <legend>Test settings</legend>
                   <label>Test suite
                     <select id="engines-suite">
+                      <option value="runtime">Calibrate Strata · 4K</option>
                       <option value="probe">Screening · 4K</option>
                       <option value="full" selected>Full comparison · 4K</option>
                       <option value="extended">Long context · 8K</option>
@@ -889,6 +890,7 @@
                   </div>
                 </fieldset>
                 <p id="engines-build-note">Local compilation and testing use the GPU, require 1 GiB of free space and reserve Strata. You can switch tabs and decide later whether to apply the result.</p>
+                <p id="engines-runtime-note" hidden>Compare Q3_K profiles without compiling a kernel. Tests reserve Strata and vary prefill, MTP, PCIe transfers and expert caching. You decide whether to apply the result.</p>
                 <p id="engines-draft-note" hidden>Compare standard decoding, MTP and, if available locally, DFlash2. Five runs per output length. No kernel compilation. You decide whether to apply the result.</p>
                 <p id="engines-blocked" class="engine-warning" hidden></p>
                 <button id="engines-build" class="primary-btn" type="button" disabled>Build and test</button>
@@ -906,7 +908,7 @@
               <details><summary>Recent events</summary><pre id="engines-log"></pre></details>
             </section>
             <section class="engine-card" id="engines-history">
-              <h2>Build history</h2>
+              <h2>Test history</h2>
               <label>Selected run<select id="engines-run" disabled></select></label>
               <div id="engines-results"></div>
               <p id="engines-binding" role="status"></p>

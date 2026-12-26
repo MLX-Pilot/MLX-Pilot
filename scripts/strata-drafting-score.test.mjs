@@ -33,11 +33,19 @@ test("RTX 5070 Compact 8K regression from the report selects off", () => {
     arm("off", 2048, 102.4), arm("mtp", 2048, 66.5)]);
   assert.equal(result.mode, "off");
 });
-test("speedup must reach 5% in every case", () => {
-  assert.equal(score(matrix(105)).mode, "mtp");
+test("measurable generation gains can win unless a workload regresses", () => {
+  assert.equal(score(matrix(102)).mode, "mtp");
+  assert.equal(score(matrix(101)).mode, "off");
   const rows = matrix();
-  rows[3] = arm("mtp", 2048, 104.9);
+  rows[3] = arm("mtp", 2048, 96);
   assert.equal(score(rows).mode, "off");
+});
+test("shorter total time wins even when another drafter decodes faster", () => {
+  const rows = matrix(100, true);
+  for (const row of rows.filter(r => r.requested_drafting === "mtp")) {
+    for (const s of row.results[0].samples) s.client_completion_ms *= 0.65;
+  }
+  assert.equal(score(rows).mode, "mtp");
 });
 test("DFlash2 can win only after a complete comparison", () => {
   const rows = matrix(125, true);

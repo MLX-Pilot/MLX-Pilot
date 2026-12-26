@@ -16,6 +16,10 @@ pub(super) fn preflight(
         !manual_profile(profile),
         "O perfil manual de 8K tem prioridade. A calibração não o altera."
     );
+    check_files(origin, hw, model)
+}
+
+pub(super) fn check_files(origin: &Path, hw: &inventory::Hardware, model: &Path) -> Result<()> {
     let gpus = &hw.profile.gpus;
     ensure!(
         gpus.len() == 1
@@ -244,7 +248,7 @@ impl Run<'_> {
         let dflash = off.actual["drafting_decision"]["dflash2_candidate"] == true;
         report["drafting"] =
             json!({"fingerprint":key,"dflash2_candidate":dflash,"context":self.context});
-        let mut best = 1.;
+        let mut best = (0., 0.);
         let mut winner = None;
         for (d, pct) in [(Drafting::Mtp, 38), (Drafting::Dflash2, 68)] {
             if d == Drafting::Dflash2 && !dflash {
@@ -264,8 +268,9 @@ impl Run<'_> {
             if hw.profile.gpus[0].backend.eq_ignore_ascii_case("cuda") {
                 campaign::check_memory(&off, &t, &mut score);
             }
-            if score.eligible && score.speedup > best {
-                best = score.speedup;
+            let rank = (score.total_speedup, score.speedup);
+            if score.eligible && rank > best {
+                best = rank;
                 winner = Some(d);
             }
             report["comparisons"]
