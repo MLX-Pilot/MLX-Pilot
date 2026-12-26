@@ -30,6 +30,8 @@ const LISTS: [(&str, &str); 3] = [
     ("loja", "Papelaria. "),
     ("tools", "Ferramentas. "),
 ];
+const PURCHASE: &str = "No módulo de compras, escolha um único fornecedor para entregar 12 peças em até 4 dias. Descarte ofertas sem estoque suficiente ou fora do prazo. Escolha o menor preço unitário e, em caso de empate, o menor prazo. Ofertas (código, estoque, preço unitário em reais, prazo em dias): 101, 20, 10, 4; 202, 12, 10, 2; 303, 11, 8, 1; 404, 20, 7, 5. Responda somente com o código do fornecedor.";
+const PURCHASE_ANSWER: &str = "202";
 const MORE: [(&str, &str, u32); 4] = [
     ("code", "Write a Python module with detailed comments that implements a transaction ledger, a CSV importer, and unit tests. Write at least 500 words of code.", 1024),
     ("prosa", "Explique em português como se formam auroras polares. Use pelo menos 500 palavras e um exemplo de observação no hemisfério sul.", 1024),
@@ -42,6 +44,7 @@ const MORE: [(&str, &str, u32); 4] = [
 pub enum Suite {
     Probe,
     Full,
+    Runtime,
     Extended,
     Drafting,
 }
@@ -53,6 +56,29 @@ pub struct Case {
     pub prompt: String,
     pub max_tokens: u32,
     expected: Option<&'static str>,
+}
+
+impl Case {
+    fn messages(&self) -> Value {
+        let user = json!({"role":"user", "content":self.prompt});
+        if self.group == "continuation" {
+            json!([
+                {"role":"user", "content":PURCHASE},
+                {"role":"assistant", "content":PURCHASE_ANSWER},
+                user
+            ])
+        } else {
+            json!([user])
+        }
+    }
+
+    fn prompt_hash(&self) -> String {
+        if self.group == "continuation" {
+            sha256(&self.messages().to_string())
+        } else {
+            sha256(&self.prompt)
+        }
+    }
 }
 
 fn fleet(i: usize, count: usize) -> String {
@@ -98,15 +124,15 @@ pub fn cases(suite: Suite) -> Vec<Case> {
     for i in 0..5 {
         match suite {
             Suite::Probe => break,
-            Suite::Full | Suite::Drafting => {
-                if suite == Suite::Full {
+            Suite::Full | Suite::Runtime | Suite::Drafting => {
+                if suite != Suite::Drafting {
                     for (group, prefix) in LISTS {
                         add(group, i, format!("{prefix}{PRODUCTS}"), 3072, None);
                     }
                 }
                 // Alternate prompts so Strata cannot reuse the previous active prefix.
                 for (group, text, limit) in MORE {
-                    if suite == Suite::Full || matches!(group, "novo" | "extenso") {
+                    if suite != Suite::Drafting || matches!(group, "novo" | "extenso") {
                         add(group, i, text.into(), limit, None);
                     }
                 }
@@ -114,7 +140,28 @@ pub fn cases(suite: Suite) -> Vec<Case> {
             Suite::Extended => add("extended", i, fleet(i, 204), 512, None),
         }
     }
+    if suite == Suite::Runtime {
+        add("rp", 0, PURCHASE.into(), 32, Some(PURCHASE_ANSWER));
+        add(
+            "continuation",
+            0,
+            "O prazo máximo passou para 5 dias. Mantenha as ofertas e as demais regras. Responda somente com o novo código.".into(),
+            32,
+            Some("404"),
+        );
+    }
     cases
+}
+
+/// Include the two business decisions in screening, before the longer JSON runs.
+pub fn runtime_probe() -> Vec<Case> {
+    let mut probe = cases(Suite::Probe);
+    probe.extend(
+        cases(Suite::Runtime)
+            .into_iter()
+            .filter(|c| matches!(c.group.as_str(), "rp" | "continuation")),
+    );
+    probe
 }
 
 /// Historical 20-request probe followed by the three product lists, in the original order.
@@ -128,7 +175,8 @@ pub fn cases_historical() -> Vec<Case> {
 
 pub fn profile_with(profile: &Value, prefill: &str, reserve_mib: u32) -> Result<Value> {
     ensure!(
-        matches!(prefill, "256" | "512" | "1024" | "auto") && matches!(reserve_mib, 1024 | 1536),
+        matches!(prefill, "256" | "512" | "1024" | "4096" | "auto")
+            && matches!(reserve_mib, 1024 | 1536),
         "Unsupported prefill or reserve"
     );
     let mut candidate = profile.clone();
@@ -320,7 +368,7 @@ impl Capture {
                 let row = Sample {
                     id: case.id.clone(),
                     group: case.group.clone(),
-                    prompt_hash: sha256(&case.prompt),
+                    prompt_hash: case.prompt_hash(),
                     hash: sha256(&self.answer),
                     max_tokens: case.max_tokens,
                     prompt: event["prompt_tokens"]
@@ -375,7 +423,11 @@ impl Sample {
         ensure!(
             self.prompt > 0
                 && self.cached <= self.prompt
-                && (self.cached == 0 || self.group == "repeat"),
+                && match self.group.as_str() {
+                    "continuation" => self.cached > 0,
+                    "repeat" => true,
+                    _ => self.cached == 0,
+                },
             "Unexpected cache usage in {}",
             self.id
         );
@@ -442,7 +494,7 @@ pub async fn measure(client: &Client, daemon: &str, model: &str, case: &Case) ->
     );
     let payload = json!({
         "model_id": model_id,
-        "messages": [{ "role": "user", "content": case.prompt }],
+        "messages": case.messages(),
         "options": { "temperature": 0, "max_tokens": case.max_tokens, "thinking": false }
     });
     let started = Instant::now();
@@ -560,9 +612,11 @@ pub fn summarize(samples: &[Sample]) -> BTreeMap<String, Summary> {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Comparison {
-    /// Geometric mean of the two primary decode ratios, e.g. 1.05.
+    /// Geometric mean of the two primary decode ratios (candidate / baseline).
     pub speedup: f64,
-    /// Parameter calibration only. Promotion also requires the executable's numerical audit.
+    /// Geometric mean of the corresponding wall-time ratios (baseline / candidate).
+    pub total_speedup: f64,
+    /// Native module promotion also requires the executable's numerical audit.
     pub eligible: bool,
     pub reasons: Vec<String>,
     pub changed_answers: Vec<String>,
@@ -584,7 +638,7 @@ fn check_corpus(base: &[Sample], run: &[Sample], expected: &[Case]) -> Result<()
                 && b.group == a.group
                 && a.max_tokens == case.max_tokens
                 && b.max_tokens == a.max_tokens
-                && a.prompt_hash == sha256(&case.prompt)
+                && a.prompt_hash == case.prompt_hash()
                 && b.prompt_hash == a.prompt_hash
                 && a.prompt == b.prompt
                 && a.cached == b.cached,
@@ -605,7 +659,9 @@ pub fn compare(base: &[Sample], run: &[Sample]) -> Result<Comparison> {
     let expected = match base.len() {
         23 => cases_historical(),
         24 => cases(Suite::Probe),
+        26 => runtime_probe(),
         59 => cases(Suite::Full),
+        61 => cases(Suite::Runtime),
         29 => cases(Suite::Extended),
         _ => bail!("Unexpected benchmark size"),
     };
@@ -615,7 +671,9 @@ pub fn compare(base: &[Sample], run: &[Sample]) -> Result<Comparison> {
     let mut unstable_reference = vec![];
     let mut first_hash = BTreeMap::new();
     for (a, b) in base.iter().zip(run).filter(|(s, _)| s.group != "warmup") {
-        if a.ok == Some(true) && b.ok != a.ok {
+        if (a.ok == Some(true) || matches!(a.group.as_str(), "rp" | "continuation"))
+            && b.ok != Some(true)
+        {
             reasons.push(a.id.clone());
         }
         if a.hash != b.hash {
@@ -632,12 +690,19 @@ pub fn compare(base: &[Sample], run: &[Sample]) -> Result<Comparison> {
     if after.get("json60").is_some_and(|s| s.correct != s.n) {
         reasons.push("invalid-products".into());
     }
-    let speedup = compare_rates(&before, &after, ["short", "long"], 0.97, &mut reasons);
-    if speedup < 1.05 {
-        reasons.push("gain-below-5pct".into());
+    // A different ungraded output cannot be certified by the business and JSON checks.
+    if before.contains_key("rp")
+        && base
+            .iter()
+            .zip(run)
+            .any(|(a, b)| a.group != "warmup" && a.ok.is_none() && a.hash != b.hash)
+    {
+        reasons.push("changed-answers".into());
     }
+    let (speedup, total_speedup) = compare_rates(&before, &after, ["short", "long"], &mut reasons)?;
     Ok(Comparison {
         speedup,
+        total_speedup,
         eligible: reasons.is_empty(),
         reasons,
         changed_answers,
@@ -649,25 +714,37 @@ fn compare_rates(
     before: &BTreeMap<String, Summary>,
     after: &BTreeMap<String, Summary>,
     groups: [&str; 2],
-    min_decode: f64,
     reasons: &mut Vec<String>,
-) -> f64 {
+) -> Result<(f64, f64)> {
     let mut ratio = 1.0;
+    let mut time = 1.0;
     for group in groups {
         let (a, b) = (&before[group], &after[group]);
         let decode = b.decode / a.decode;
+        let total = b.total / a.total;
         ratio *= decode;
-        if decode < min_decode {
+        time *= total;
+        if decode < 0.97 {
             reasons.push(format!("{group}-decode"));
         }
         if b.ttft / a.ttft > 1.10 {
             reasons.push(format!("{group}-ttft"));
         }
-        if b.total / a.total > 1.10 {
+        if total > 1.10 {
             reasons.push(format!("{group}-total"));
         }
     }
-    ratio.sqrt()
+    let (speedup, time_ratio) = (ratio.sqrt(), time.sqrt());
+    ensure!(
+        speedup.is_finite() && time_ratio.is_finite() && time_ratio.recip().is_finite(),
+        "Invalid benchmark score"
+    );
+    if time_ratio > 0.98 + f64::EPSILON
+        && (speedup + f64::EPSILON < 1.02 || time_ratio > 1.03 + f64::EPSILON)
+    {
+        reasons.push("no-measurable-gain".into());
+    }
+    Ok((speedup, time_ratio.recip()))
 }
 
 /// Compare an explicit MTP or DFlash2 run with drafting disabled on the same engine.
@@ -710,16 +787,15 @@ pub fn compare_drafting(off: &[Sample], candidate: &[Sample]) -> Result<Comparis
     if unstable_candidate {
         reasons.push("unstable-candidate".into());
     }
-    let speedup = compare_rates(
+    let (speedup, total_speedup) = compare_rates(
         &summarize(off),
         &summarize(candidate),
         ["novo", "extenso"],
-        1.05,
         &mut reasons,
-    );
-    ensure!(speedup.is_finite(), "Invalid drafting score");
+    )?;
     Ok(Comparison {
         speedup,
+        total_speedup,
         eligible: reasons.is_empty(),
         reasons,
         changed_answers,

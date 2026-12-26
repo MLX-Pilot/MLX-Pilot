@@ -72,7 +72,7 @@ impl Service {
     }
 }
 
-fn score(a: &Trial, b: &Trial) -> Result<bench::Comparison> {
+pub(super) fn score(a: &Trial, b: &Trial) -> Result<bench::Comparison> {
     ensure!(
         a.actual["context"] == b.actual["context"]
             && a.actual["drafting_decision"]["effective"]
@@ -98,7 +98,10 @@ pub(super) fn check_memory(a: &Trial, b: &Trial, result: &mut bench::Comparison)
         }
         _ => false,
     };
-    if !same_memory || a.trace.adaptive_fetch != b.trace.adaptive_fetch {
+    if !same_memory
+        || a.trace.adaptive_fetch != b.trace.adaptive_fetch
+        || a.trace.used_file_tier() != b.trace.used_file_tier()
+    {
         result.reasons.push("expert-memory-regime".into());
         result.eligible = false;
     }
@@ -181,7 +184,6 @@ impl Run<'_> {
         let info = inventory::inspect(&path).map_err(anyhow::Error::msg)?;
         let (profile, profile_hash) = current_profile(origin, &path, self.context)?;
         let policy = selection::policy(origin)?;
-        report["compiler"] = json!(compiler::compiler_key());
         let plan =
             inventory::plan(&hw, &info, self.context, 1024, 1024).map_err(anyhow::Error::msg)?;
         report["hardware"] = json!(hw);
@@ -198,9 +200,20 @@ impl Run<'_> {
             "Conferindo binários, pesos e tokenizer",
             json!(plan),
         )?;
-        tokio::task::spawn_blocking(compiler::verify_kit).await??;
+        if self.spec.suite == Suite::Runtime {
+            report["abi"] = json!(tuning::ABI);
+            tuning::preflight(origin, &hw, &profile, &path)?;
+        } else {
+            report["compiler"] = json!(compiler::compiler_key());
+            tokio::task::spawn_blocking(compiler::verify_kit).await??;
+        }
         let content = identity(origin, &path, self.token.clone()).await?;
         report["content"] = json!(content);
+        if self.spec.suite == Suite::Runtime {
+            return self
+                .evaluate_profiles(report, &hw, &info, profile_hash, content, policy)
+                .await;
+        }
         // Reject unsupported executors and numerical drift before spending time on calibration.
         let mut binaries = Vec::new();
         for (idx, threads) in [128, 256].into_iter().enumerate() {
@@ -229,9 +242,10 @@ impl Run<'_> {
         let a = Mode::default();
         let base = self.trial("referencia", a.clone(), Suite::Probe, 7).await?;
         self.save(report, &base)?;
-        let mut best_score = 1.;
+        let mut best_score = (0., 0.);
         let mut best = None;
         for (i, (prefill, reserve)) in [
+            ("4096", 1024),
             ("1024", 1536),
             ("1024", 1024),
             ("512", 1024),
@@ -241,12 +255,22 @@ impl Run<'_> {
         .into_iter()
         .enumerate()
         {
-            if bench::profile_with(&profile, prefill, reserve)? == profile {
+            if bench::profile_with(&profile, prefill, reserve)? == profile
+                || inventory::plan(
+                    &hw,
+                    &info,
+                    self.context,
+                    prefill.parse().unwrap_or_default(),
+                    reserve,
+                )
+                .is_err()
+            {
                 continue;
             }
             let p = Profile {
                 prefill: prefill.into(),
                 reserve,
+                tuning: None,
             };
             let mode = Mode {
                 profile: Some(p.clone()),
@@ -257,14 +281,15 @@ impl Run<'_> {
                     &format!("perfil-{prefill}-{reserve}"),
                     mode,
                     Suite::Probe,
-                    8 + i as u8 * 3,
+                    8 + i as u8 * 2,
                 )
                 .await?;
             self.save(report, &t)?;
             let comparison = score(&base, &t)?;
-            if comparison.eligible && comparison.speedup > best_score {
+            let rank = (comparison.total_speedup, comparison.speedup);
+            if comparison.eligible && rank > best_score {
                 best = Some(p);
-                best_score = comparison.speedup;
+                best_score = rank;
             }
             report["comparisons"]
                 .as_array_mut()
@@ -284,7 +309,7 @@ impl Run<'_> {
             .await?;
         self.save(report, &control)?;
         let mut winner = None;
-        let mut fastest = 0.0;
+        let mut fastest = (0.0, 0.0);
         let mut qualifying = false;
         for (i, module) in binaries.into_iter().enumerate() {
             let threads = module.threads;
@@ -302,9 +327,10 @@ impl Run<'_> {
                 .await?;
             self.save(report, &t)?;
             let comparison = score(&control, &t)?;
-            if (comparison.eligible, comparison.speedup) > (qualifying, fastest) {
+            let rank = (comparison.total_speedup, comparison.speedup);
+            if (comparison.eligible, rank) > (qualifying, fastest) {
                 qualifying = comparison.eligible;
-                fastest = comparison.speedup;
+                fastest = rank;
                 winner = Some(c);
             }
             report["comparisons"]
@@ -384,15 +410,17 @@ impl Run<'_> {
             model: self.spec.model.clone(),
             device,
             content,
-            compiler: compiler::compiler_key(),
+            executor: Executor::Cuda {
+                compiler: compiler::compiler_key(),
+                digest: module.digest.clone(),
+                threads: module.threads,
+            },
             profile_hash,
             policy,
             drafting: serde_json::from_value(
                 base.actual["drafting_decision"]["effective"].clone(),
             )?,
             profile: best,
-            digest: module.digest.clone(),
-            threads: module.threads,
             run: self.ctx.job_id.clone(),
             context: self.context,
         };

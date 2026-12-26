@@ -29,6 +29,15 @@ pub(super) struct Capability {
 }
 
 impl Capability {
+    fn with_strata_default(mut self, id: &str) -> Self {
+        if let Some(level) = crate::strata::reasoning_default(id)
+            .filter(|level| self.reasoning_levels.contains(level))
+        {
+            self.reasoning_default = Some(level);
+        }
+        self
+    }
+
     fn new(levels: Vec<ReasoningEffort>, default: Option<ReasoningEffort>) -> Self {
         let mut unique = Vec::with_capacity(levels.len());
         for level in levels {
@@ -343,7 +352,7 @@ impl AppState {
                 {
                     (read_bounded(&path, 256 * 1024).await, family.to_owned())
                 } else {
-                    return fallback();
+                    return fallback().with_strata_default(id);
                 };
                 let profile = Capability::for_model(provider, &family, mlx_supported);
                 let Some(text) = text else {
@@ -357,7 +366,8 @@ impl AppState {
                         .reasoning_levels
                         .retain(|level| limits.contains(level));
                 }
-                return Capability::new(discovered.reasoning_levels, discovered.reasoning_default);
+                return Capability::new(discovered.reasoning_levels, discovered.reasoning_default)
+                    .with_strata_default(id);
             }
             _ => return Capability::default(),
         };
@@ -472,7 +482,24 @@ impl AppState {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use mlx_engine_builder::inventory::Q3_FILE;
     use ReasoningEffort::*;
+
+    #[test]
+    fn strata_qwen4_q3_advertises_low_only_when_available() {
+        let id = format!("qwen4-35b-a3b-q3_k/{Q3_FILE}");
+        let fallback = Capability::for_model("strata", &id, true);
+        assert_eq!(
+            fallback.with_strata_default(&id).reasoning_default,
+            Some(Low)
+        );
+        let fixed = Capability::new(vec![Off, High], Some(High));
+        assert_eq!(fixed.with_strata_default(&id).reasoning_default, Some(High));
+        assert_eq!(
+            Capability::for_model("llamacpp", &id, true).reasoning_default,
+            Some(High)
+        );
+    }
 
     #[test]
     fn reads_declared_levels_without_relying_on_the_filename() {
@@ -492,6 +519,10 @@ mod tests {
         let capability = Capability::from_template(qwen, Capability::default());
         assert_eq!(capability.reasoning_levels, [Off, Low, High, Xhigh]);
         assert_eq!(capability.reasoning_default, Some(High));
+        assert_eq!(
+            capability.with_strata_default(Q3_FILE).reasoning_default,
+            Some(Low)
+        );
         let contradictory =
             format!("{qwen}{{% if reasoning_effort not in ('low', 'medium') %}}{{% endif %}}");
         assert!(

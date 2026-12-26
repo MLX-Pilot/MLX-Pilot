@@ -37,7 +37,7 @@ fn number(s: &str, marker: &str) -> Option<u64> {
 }
 
 impl Trace {
-    fn read(text: &str) -> Self {
+    pub(super) fn read(text: &str) -> Self {
         let mut trace = Self::default();
         let mut hits = Vec::new();
         for line in text.lines() {
@@ -76,8 +76,16 @@ impl Trace {
             if line.contains("strata generate: expert cache ") && line.contains(" slots, ") {
                 trace.cache_slots = number(line, "expert cache ").or(trace.cache_slots);
             }
-            if line.contains("ADAPT_FETCH is on") {
+            if line.contains("ADAPT_FETCH is on")
+                || line.contains("strata serve: STRATA_ADAPT_FETCH=")
+            {
                 trace.adaptive_fetch = true;
+            }
+            // The SM defaults banner precedes the final decision about the resident RAM tier.
+            if line.contains("STRATA_ADAPT_FETCH")
+                && (line.contains("is not used") || line.contains("is off"))
+            {
+                trace.adaptive_fetch = false;
             }
             if line.contains("blob reads from the file") {
                 trace.file_reads = line
@@ -95,6 +103,10 @@ impl Trace {
             trace.hit_rate = Some(hits.iter().sum::<f64>() / hits.len() as f64);
         }
         trace
+    }
+
+    pub(super) fn used_file_tier(&self) -> bool {
+        self.file_reads.is_some_and(|count| count > 0)
     }
     fn check(&self, mode: &Mode, requests: usize) -> Result<()> {
         if let Some(module) = &mode.module {
@@ -198,7 +210,7 @@ pub(super) struct Trial {
 impl Trial {
     pub fn summary(&self) -> Value {
         json!({"name":self.name,"mode":self.mode,"startup_ms":self.startup_ms,
-            "memory":self.memory,"trace":self.trace,"groups":bench::summarize(&self.samples),
+            "memory":self.memory,"trace":self.trace,"first_request":self.samples.first(),"groups":bench::summarize(&self.samples),
             "actual":self.actual})
     }
 }
@@ -371,6 +383,8 @@ impl Run<'_> {
             );
             let mut cases = if name.starts_with("historico-") {
                 bench::cases_historical()
+            } else if self.spec.suite == Suite::Runtime && suite == Suite::Probe {
+                bench::runtime_probe()
             } else {
                 bench::cases(suite)
             };
@@ -419,6 +433,9 @@ impl Run<'_> {
                 "Geração do motor mudou"
             );
             let text = read_log()?;
+            if self.spec.suite == Suite::Runtime {
+                tuning::verify(&text, mode.profile.as_ref(), &actual)?;
+            }
             let trace = Trace::read(&text);
             trace.check(&mode, samples.len())?;
             let diagnostics: Vec<_> = text
@@ -429,6 +446,10 @@ impl Run<'_> {
                         || s.contains("strata generate: expert arena:")
                         || s.contains("strata generate: expert cache ")
                         || s.contains("ADAPT_FETCH is on")
+                        || s.contains("strata serve: STRATA_ADAPT_FETCH=")
+                        || s.contains("CpuMoeMissPool: active")
+                        || s.contains("prefill: the CPU share")
+                        || s.contains("prefill gemm: W8A8")
                         || s.contains("decode expert cache hit rate:")
                 })
                 .collect();
@@ -515,6 +536,12 @@ mod tests {
         assert!(trace.full_arena && trace.adaptive_fetch);
         assert_eq!(trace.cache_slots, Some(4453));
         assert!(trace.resident_gib.is_none());
+        assert!(!Trace::read("resident RAM: 0 blob reads from the file").used_file_tier());
+        assert!(Trace::read("resident RAM: 6167 blob reads from the file").used_file_tier());
+        for off in ["STRATA_ADAPT_FETCH=2 (the default for this card) is not used in this run (the resident RAM mode)",
+                    "STRATA_ADAPT_FETCH is off (the resident RAM mode)"] {
+            assert!(!Trace::read(&format!("ADAPT_FETCH is on\nstrata serve: {off}")).adaptive_fetch);
+        }
         assert!(!Trace::read("strata generate: expert arena: memory pinning failed").full_arena);
     }
 

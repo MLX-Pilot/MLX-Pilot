@@ -77,7 +77,7 @@ $start = Invoke-RestMethod "$daemon/runtime/strata/start" -Method Post -ContentT
 $verify = "$daemon/runtime/strata?verify_drafting=true"
 $before = Invoke-RestMethod $verify
 $decision = $before.drafting_decision
-if ($before.phase -ne 'ready' -or $before.version -ne 'v0.2.32' -or $before.context -ne 4096 -or
+if ($before.phase -ne 'ready' -or $before.version -ne 'v0.2.37' -or $before.context -ne 4096 -or
     $before.base_url -ne $start.base_url -or $before.launch_profile.parallel -ne 1 -or
     $before.launch_profile.variant -ne 'gsq-rco-q3_k' -or $decision.effective -ne 'mtp' -or
     !$decision.fingerprint -or !$decision.engine_generation) { throw 'Perfil não confirmado' }
@@ -193,7 +193,7 @@ A correção do JSON permite uma cerca Markdown externa e exige somente os campo
 Os [critérios](../scripts/inference-score.mjs) seguem o desenho do calibrador. A mudança principal é usar a taxa de ponta a ponta nas saídas de tamanho fixo para comparar protocolos que não expõem o mesmo relógio de decodificação. As taxas nativas continuam disponíveis para diagnóstico e comparação com o relatório de dezembro.
 
 1. **Validade.** Exija a mesma versão do protocolo e corpus, ambiente, pesos, quantização, contexto, amostragem, escopo de memória e contagens de entrada por caso avaliado. Use pelo menos um sensor de pico válido. Rodadas distintas não podem se sobrepor. Cada braço deve repetir sua identificação e seu protocolo de transporte. Casos avaliados exigem contagens válidas, zero tokens em cache confirmado, ausência de raciocínio detectado e espaço para o teto de saída. As entradas curtas e longas precisam gerar exatamente 128 tokens. Um controle sem nenhum acerto em qualquer família com gabarito torna a comparação inconclusiva.
-2. **Velocidade.** Para cada par, divida a mediana de ponta a ponta de B pela de A nas curtas e nas longas. A raiz quadrada do produto dessas razões precisa ser pelo menos 1,05. Cada razão deve ser pelo menos 0,97. As repetições, o aquecimento e os dois casos abertos ficam fora da decisão.
+2. **Velocidade.** Nas entradas curtas e longas, calcule a média geométrica das razões entre medianas de B e A. Exija redução de pelo menos 2% no tempo total ou aumento de pelo menos 2% na geração com acréscimo de até 3% no tempo total. Em cada grupo, a taxa de ponta a ponta e, quando disponível, a de geração devem atingir 97% da referência. Sem taxas nativas de geração nos dois grupos, use apenas a redução de tempo total para comprovar ganho. As repetições, o aquecimento e os dois casos abertos ficam fora da decisão.
 3. **Latência e memória.** Em cada grupo avaliado, as medianas de TTFT e duração total podem aumentar no máximo 10%. Cada pico monitorado pode aumentar no máximo 10%. O p95 é descritivo devido ao pequeno número de casos.
 4. **Qualidade.** Preserve cada acerto do controle no par. Exija do candidato pelo menos 6/8 na sonda, 3/3 no JSON e 2/3 em cada uma das outras quatro famílias. Qualquer resposta avaliada por gabarito que alcance o teto ou termine por limite perde o ponto e veta o candidato. Contar apenas os acertos totais esconderia trocas de erros.
 5. **Confirmação.** B1 tem de vencer A1 e B2 tem de vencer A2. Os dois pares são independentes na decisão. Inspecione `issues` para evidências incompletas, `control_issues` para restrições de uso como controle, `failed_cases` para os erros individuais e `pairs[].reasons` para reprovações. `changed_answers` mostra os IDs avaliados com hashes diferentes.

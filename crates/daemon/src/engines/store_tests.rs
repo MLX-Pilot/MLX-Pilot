@@ -173,12 +173,14 @@ fn manifest_requires_recommendation_and_matching_sealed_identity() -> Result<()>
         profile_hash: compiler::hash(b"profile"),
         policy: compiler::hash(b"overrides"),
         drafting: crate::strata_runtime::Drafting::Mtp,
-        compiler: compiler::compiler_key(),
-        digest: compiler::hash(&cache_fixture()),
+        executor: Executor::Cuda {
+            compiler: compiler::compiler_key(),
+            digest: compiler::hash(&cache_fixture()),
+            threads: 128,
+        },
         content: compiler::hash(b"content"),
         device: "device".into(),
         context: 4096,
-        threads: 128,
     };
     let mut bytes = seal(&manifest)?;
     let report = json!({"seal": bytes});
@@ -208,7 +210,9 @@ fn manifest_requires_recommendation_and_matching_sealed_identity() -> Result<()>
     bytes[end] ^= 1;
     record(root, "one", "model", "recommended", &json!({"seal": bytes}))?;
     assert!(load(root, "one", "model").is_err());
-    manifest.compiler = "prior-revision".into();
+    if let Executor::Cuda { compiler, .. } = &mut manifest.executor {
+        *compiler = "prior-revision".into();
+    }
     record(
         root,
         "one",

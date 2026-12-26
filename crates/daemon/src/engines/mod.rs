@@ -7,6 +7,7 @@ mod lifecycle_tests;
 mod selection;
 mod store;
 mod trial;
+mod tuning;
 pub(crate) use selection::{selected, Selection};
 
 use crate::{
@@ -34,19 +35,32 @@ use uuid::Uuid;
 struct Profile {
     prefill: String,
     reserve: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    tuning: Option<tuning::Tuning>,
+}
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(untagged)]
+enum Executor {
+    Cuda {
+        compiler: String,
+        digest: String,
+        threads: u32,
+    },
+    Official {
+        runtime: tuning::Approval,
+    },
 }
 #[derive(Serialize, Deserialize, Clone)]
 struct Manifest {
     model: String,
     device: String,
     content: String,
-    compiler: String,
+    #[serde(flatten)]
+    executor: Executor,
     profile_hash: String,
     policy: String,
     drafting: crate::strata_runtime::Drafting,
     profile: Option<Profile>,
-    digest: String,
-    threads: u32,
     run: String,
     context: u32,
 }
@@ -60,7 +74,7 @@ pub(crate) struct Launch {
 }
 impl Launch {
     pub(crate) fn configure(&self, cfg: &mut Value) -> Result<()> {
-        if let Some(p) = &self.profile {
+        if let Some(p) = self.profile.as_ref().filter(|p| p.tuning.is_none()) {
             *cfg = bench::profile_with(cfg, &p.prefill, p.reserve)?;
         }
         if let Some(path) = &self.executable {
@@ -69,6 +83,12 @@ impl Launch {
         Ok(())
     }
     pub(crate) fn prepare_session(&self, cfg: &mut Value) -> Result<()> {
+        // Apply only after drafting selection. Control interprets user_args as manual overrides.
+        if let Some(p) = &self.profile {
+            if let Some(t) = &p.tuning {
+                t.configure(p, cfg)?;
+            }
+        }
         if self.benchmark {
             bench::disable_parking(cfg)?;
         }
@@ -143,7 +163,8 @@ fn weights(strata: &Path, model: &Path) -> Result<Vec<PathBuf>> {
     let release = crate::strata_runtime::RELEASE;
     let control = strata.join(format!("control-{release}"));
     let engine = strata.join(format!(
-        "components-{release}/shapes/q4_lite/engine/0.1.81-windows-x86_64-cuda-cuda13"
+        "components-{release}/shapes/q4_lite/engine/{}-windows-x86_64-cuda-cuda13",
+        crate::strata_runtime::CUDA13_ENGINE
     ));
     for dir in [&control, &engine] {
         ensure!(
@@ -306,17 +327,22 @@ impl Service {
         let (revision, active, previous) = store::binding(&self.root, id)?;
         let (draft_revision, draft_active) = drafting::binding(&self.root, id)?;
         let draft = suite == Some(Suite::Drafting);
+        let runtime = suite == Some(Suite::Runtime);
         let available = (|| -> Result<_> {
             if draft {
                 drafting::preflight(&self.provider.runtime.root, &hw, &p, &path)?;
                 return Ok(None);
             }
             ensure!(
-                context != 8192 || draft_active.is_none(),
-                "Remova a preferência de drafting antes de comparar motores em 8K."
+                (!runtime && context != 8192) || draft_active.is_none(),
+                "Remova a preferência de drafting antes de comparar estes motores."
             );
             check_hardware(&hw)?;
-            compiler::kit_path()?;
+            if runtime {
+                tuning::preflight(&self.provider.runtime.root, &hw, &p, &path)?;
+            } else {
+                compiler::kit_path()?;
+            }
             weights(&self.provider.runtime.root, &path)?;
             inventory::plan(&hw, &info, context, 1024, 1024)
                 .map(Some)
@@ -326,7 +352,7 @@ impl Service {
             json!({"model":id,"info":info,"hardware":hw,"memory":available.as_ref().ok(),
             "blocked":available.err().map(|e|e.to_string()),"profile_hash":hash,
             "reference":{"drafting":p["drafting"],"args":p["user_args"],"context":context,"parallel":1},
-            "drafting":draft,"draft_revision":draft_revision,"draft_active":draft_active,
+            "runtime_profile":runtime,"drafting":draft,"draft_revision":draft_revision,"draft_active":draft_active,
             "revision":revision,"active":active,"previous":previous}),
         )
     }
@@ -403,7 +429,7 @@ impl Service {
                     "Escolha um limite entre 5 e 360 minutos."
                 );
                 self.model(&spec.model)?;
-                if spec.suite != Suite::Drafting {
+                if !matches!(spec.suite, Suite::Drafting | Suite::Runtime) {
                     compiler::kit_path()?;
                 }
                 let mut active = self.active.lock().await;
@@ -419,10 +445,10 @@ impl Service {
                 }
                 let guard = self.provider.runtime.reserve().await?;
                 let file_lock = store::lock(&self.root)?;
-                if spec.suite == Suite::Extended {
+                if matches!(spec.suite, Suite::Extended | Suite::Runtime) {
                     ensure!(
                         drafting::binding(&self.root, &spec.model)?.1.is_none(),
-                        "Remova a preferência de drafting antes de comparar motores em 8K."
+                        "Remova a preferência de drafting antes de comparar estes motores."
                     );
                 }
                 let this = self.clone();
@@ -531,17 +557,29 @@ async fn validate(
         .as_ref()
         .map(|p| (p.prefill.parse().unwrap_or_default(), p.reserve))
         .unwrap_or((1024, 1024));
-    inventory::plan(&hardware, &info, m.context, prefill, reserve).map_err(anyhow::Error::msg)?;
-    let kit = tokio::task::spawn_blocking(compiler::verify_kit).await??;
-    let module = store::open_module(&root_for(strata), &m.digest)?;
+    let plan = inventory::plan(&hardware, &info, m.context, prefill, reserve)
+        .map_err(anyhow::Error::msg)?;
+    let (executable, module) = match &m.executor {
+        Executor::Official { runtime } => {
+            runtime.validate(m, &plan)?;
+            (None, None)
+        }
+        Executor::Cuda { digest, .. } => {
+            let kit = tokio::task::spawn_blocking(compiler::verify_kit).await??;
+            (
+                Some(kit.join("strata.exe")),
+                Some(store::open_module(&root_for(strata), digest)?),
+            )
+        }
+    };
     ensure!(
         identity(strata, path, token).await? == m.content,
         "Pesos ou auxiliares alterados"
     );
     Ok(Launch {
         profile: m.profile.clone(),
-        executable: Some(kit.join("strata.exe")),
-        module: Some(module),
+        executable,
+        module,
         audit: false,
         benchmark: false,
     })
