@@ -5,6 +5,7 @@ import { lstat, mkdir, readdir, readFile, realpath, rename, unlink, writeFile } 
 import { basename, join, relative, resolve, toNamespacedPath } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { measurableGain } from "./inference-score.mjs";
 import { parseDaemon, request } from "./strata-hardware-smoke.mjs";
 import { probe } from "./strata-profile-probe.mjs";
 
@@ -15,7 +16,7 @@ const hash = data => createHash("sha256").update(data).digest("hex");
 
 // Only prompt chunking and reserved VRAM vary. Keep the other user flags intact.
 export function profileWith(profile, prefill, reserve) {
-  assert([256, 512, 1024, "auto"].includes(prefill) && [1024, 1536].includes(reserve));
+  assert([256, 512, 1024, 4096, "auto"].includes(prefill) && [1024, 1536].includes(reserve));
   const args = [...(profile.user_args ?? [])];
   assert(Array.isArray(profile.user_args ?? []) && args.every(x => typeof x === "string"));
   for (const [flag, value] of [["--prefill", prefill], ["--vram-reserve-mib", reserve]]) {
@@ -32,7 +33,7 @@ export function profileWith(profile, prefill, reserve) {
 
 export function compare(base, run) {
   const reasons = [];
-  let ratio = 1;
+  let ratio = 1, time = 1;
   for (const [group, count] of Object.entries({ short: 5, long: 3, quality: 8 })) {
     const a = base[group], b = run[group];
     assert(a.length === count && b.length === count);
@@ -54,12 +55,14 @@ export function compare(base, run) {
       }));
       const change = value(b) / value(a);
       if (metric === "decode") ratio *= change;
+      if (metric === "total") time *= change;
       if (metric === "decode" ? change < 0.97 : change > 1.10) reasons.push(group + "-" + metric);
     }
   }
   if (!base.quality.some(q => q.ok)) reasons.push("no-quality-baseline");
-  if (Math.sqrt(ratio) < 1.05) reasons.push("gain-below-5pct");
-  return { speedup: Math.sqrt(ratio), reasons };
+  const speedup = Math.sqrt(ratio), timeRatio = Math.sqrt(time);
+  if (!measurableGain(speedup, timeRatio)) reasons.push("no-measurable-gain");
+  return { speedup, total_speedup: 1 / timeRatio, reasons };
 }
 
 async function replace(path, expected, next) {
@@ -95,7 +98,7 @@ export async function calibrate(args, signal) {
   const api = async (route = "", body) => (await request(url.origin, "/runtime/strata" + route, body)).json();
   const idle = async () => {
     const status = await api();
-    assert(status.phase === "stopped" && status.version === "v0.2.32", "Require idle Strata v0.2.32");
+    assert(status.phase === "stopped" && status.version === "v0.2.37", "Require idle Strata v0.2.37");
   };
   await idle();
   const data = await realpath(v.data);
@@ -177,7 +180,7 @@ export async function calibrate(args, signal) {
   try {
     const base = await run("baseline", profile);
     const scores = [];
-    for (const [prefill, reserve] of [[1024, 1536], [1024, 1024], [512, 1024], [256, 1024], ["auto", 1024]]) {
+    for (const [prefill, reserve] of [[4096, 1024], [1024, 1536], [1024, 1024], [512, 1024], [256, 1024], ["auto", 1024]]) {
       const trial = profileWith(profile, prefill, reserve);
       if (JSON.stringify(trial.user_args) === JSON.stringify(profile.user_args)) continue;
       const name = "prefill-" + prefill + "-reserve-" + reserve;
@@ -185,7 +188,8 @@ export async function calibrate(args, signal) {
       scores.push({ prefill, reserve, ...score });
       console.log(name, score);
     }
-    const best = scores.filter(s => !s.reasons.length).sort((a, b) => b.speedup - a.speedup)[0];
+    const best = scores.filter(s => !s.reasons.length)
+      .sort((a, b) => b.total_speedup - a.total_speedup || b.speedup - a.speedup)[0];
     let winner = null, confirmation = null;
     if (best) {
       const trial = profileWith(profile, best.prefill, best.reserve);

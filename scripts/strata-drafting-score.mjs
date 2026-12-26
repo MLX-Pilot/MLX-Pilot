@@ -2,6 +2,7 @@
 // with the same engine generation at both ends can authorize a cache entry.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import { measurableGain } from "./inference-score.mjs";
 
 const hash = /^[a-f0-9]{64}$/;
 const empty = createHash("sha256").digest("hex");
@@ -92,10 +93,12 @@ export function score(reports) {
       return { tokens: arm.tokens, decode_ratio: arm.decode / base.decode,
         ttft_ratio: arm.ttft / base.ttft, e2e_ratio: arm.e2e / base.e2e };
     });
-    const eligible = mode === "off" || comparisons.every(c =>
-      c.decode_ratio >= 1.05 && c.ttft_ratio <= 1.10 && c.e2e_ratio <= 1.10);
-    const gain = Math.exp(comparisons.reduce((sum, c) => sum + Math.log(c.decode_ratio), 0) / comparisons.length);
-    return { mode, gain, eligible, comparisons };
-  }).sort((a, b) => b.gain - a.gain);
-  return { fingerprint: identity.fingerprint, mode: ranked.find(r => r.eligible).mode, ranked };
+    const mean = key => Math.exp(comparisons.reduce((sum, c) => sum + Math.log(c[key]), 0) / comparisons.length);
+    const gain = mean("decode_ratio"), time = mean("e2e_ratio");
+    const eligible = mode === "off" || (measurableGain(gain, time) && comparisons.every(c =>
+      c.decode_ratio >= 0.97 && c.ttft_ratio <= 1.10 && c.e2e_ratio <= 1.10));
+    return { mode, gain, total_speedup: 1 / time, eligible, comparisons };
+  }).sort((a, b) => b.total_speedup - a.total_speedup || b.gain - a.gain);
+  const winner = ranked.find(r => r.eligible && r.mode !== "off");
+  return { fingerprint: identity.fingerprint, mode: winner?.mode ?? "off", ranked };
 }

@@ -1,4 +1,6 @@
 /target
+/output/qwen4-wsp/
+/output/strata-0.2.37/
 **/target
 .DS_Store
 .env

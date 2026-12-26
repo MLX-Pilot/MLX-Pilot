@@ -15,7 +15,26 @@ use std::{
 
 type Job = (String, String, u32);
 
+fn external_jobs(bytes: &[u8]) -> Result<Vec<Job>> {
+    let jobs: Vec<Job> = serde_json::from_slice(bytes)?;
+    let mut ids = std::collections::HashSet::new();
+    ensure!(!jobs.is_empty(), "empty job list");
+    for (id, prompt, limit) in &jobs {
+        ensure!(
+            !id.trim().is_empty()
+                && ids.insert(id)
+                && !prompt.trim().is_empty()
+                && (1..=4096).contains(limit),
+            "duplicate or invalid job: {id:?}"
+        );
+    }
+    Ok(jobs)
+}
+
 fn plan(kind: &str) -> Result<Vec<Job>> {
+    if let Some(path) = kind.strip_prefix('@') {
+        return external_jobs(&std::fs::read(path)?);
+    }
     let corpus = cases(Suite::Full);
     let by = |id: &str, cap: u32| {
         let c = corpus.iter().find(|x| x.id == id).unwrap();
@@ -160,28 +179,48 @@ impl Capture {
         Ok(())
     }
 }
-async fn call(client: &Client, port: u16, muse: bool, effort: &str, job: &Job) -> Result<Value> {
-    let (id, prompt, n) = job;
-    let model = if muse {
-        "muse"
-    } else {
-        "qwen4-35b-a3b-gsq-rco-q3_k"
+fn request_body(effort: &str, job: &Job, until_stop: bool) -> Result<Value> {
+    let level = match effort {
+        "qwen" => Some("off"),
+        "qwen-low" => Some("low"),
+        "qwen-high" => Some("high"),
+        "qwen-xhigh" => Some("xhigh"),
+        other if other.starts_with("qwen") => bail!("unknown Qwen effort: {other}"),
+        _ => None,
     };
-    let mut payload = json!({"model":model,"messages":[{"role":"user","content":prompt}],"max_tokens":n,"stream":true,"stream_options":{"include_usage":true},"temperature":0.0});
-    if muse {
+    let mut payload = json!({"messages":[{"role":"user","content":job.1}],"max_tokens":job.2,"stream":true,"stream_options":{"include_usage":true},"temperature":0.0});
+    if let Some(level) = level {
+        payload["model"] = json!("qwen4-35b-a3b-gsq-rco-q3_k");
+        payload["reasoning_effort"] = json!(level);
+        if level == "off" {
+            payload["chat_template_kwargs"] = json!({"enable_thinking":false});
+        }
+        if until_stop {
+            payload["max_tokens"] = json!(-1);
+            payload["reasoning_budget_tokens"] = json!(0);
+        }
+    } else {
+        ensure!(!until_stop, "--until-stop requires Qwen on Strata");
+        payload["model"] = json!("muse");
         payload["cache_prompt"] = json!(false);
         payload["seed"] = json!(42);
         payload["reasoning_effort"] = json!(effort);
-    } else if effort == "qwen-low" {
-        payload["reasoning_effort"] = json!("low");
-    } else {
-        payload["chat_template_kwargs"] = json!({"enable_thinking":false});
-        payload["reasoning_effort"] = json!("off");
     }
+    Ok(payload)
+}
+async fn call(
+    client: &Client,
+    port: u16,
+    effort: &str,
+    job: &Job,
+    until_stop: bool,
+) -> Result<Value> {
+    let (id, prompt, n) = job;
+    let payload = request_body(effort, job, until_stop)?;
     let mut req = client
         .post(format!("http://127.0.0.1:{port}/v1/chat/completions"))
         .json(&payload);
-    if !muse {
+    if payload["model"] != "muse" {
         req = req.bearer_auth(env::var("STRATA_API_KEY")?);
     }
     let tic = Instant::now();
@@ -236,7 +275,7 @@ async fn call(client: &Client, port: u16, muse: bool, effort: &str, job: &Job) -
         None
     };
     Ok(
-        json!({"id":id,"prompt_hash":hash(prompt.as_bytes()),"limit":n,"model":model,"effort":effort,
+        json!({"id":id,"prompt_hash":hash(prompt.as_bytes()),"limit":payload["max_tokens"],"model":payload["model"],"effort":effort,
  "ttft":cap.first,"visible_ms":cap.visible,"reason_chars":cap.reason_chars,"answer":cap.answer,
  "finish":cap.finish,"score":score.map(|s|s&&cap.finish.as_deref()==Some("stop")),
  "total_ms":total,"tokens":count,"decode":speed,"prefill":prefill,"e2e":count as f64*1000./total,
@@ -247,28 +286,28 @@ async fn call(client: &Client, port: u16, muse: bool, effort: &str, job: &Job) -
 #[tokio::main(flavor = "current_thread")]
 async fn main() -> Result<()> {
     let args: Vec<_> = env::args().collect();
-    ensure!(args.len() == 5, "port effort|qwen|qwen-low plan file");
+    let until_stop = args.len() == 6 && args[5] == "--until-stop";
+    ensure!(
+        args.len() == 5 || until_stop,
+        "port effort plan file [--until-stop]"
+    );
     let port = args[1].parse::<u16>()?;
     let effort = &args[2];
-    let client = Client::builder()
+    let mut client = Client::builder()
         .no_proxy()
         .pool_max_idle_per_host(0)
-        .redirect(Policy::none())
-        .timeout(Duration::from_secs(950))
-        .build()?;
+        .redirect(Policy::none());
+    if !until_stop {
+        client = client.timeout(Duration::from_secs(950));
+    }
+    let client = client.build()?;
+    let jobs = plan(&args[3])?;
     let mut out = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&args[4])?;
-    for job in plan(&args[3])? {
-        let row = call(
-            &client,
-            port,
-            !matches!(effort.as_str(), "qwen" | "qwen-low"),
-            effort,
-            &job,
-        )
-        .await?;
+    for job in jobs {
+        let row = call(&client, port, effort, &job, until_stop).await?;
         writeln!(out, "{row}")?;
         out.flush()?;
         println!(
@@ -286,6 +325,38 @@ async fn main() -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn qwen_until_stop_uses_the_requested_level_and_whole_context() {
+        let job = ("sample".into(), "prompt".into(), 512);
+        for (key, level) in [
+            ("qwen", "off"),
+            ("qwen-low", "low"),
+            ("qwen-high", "high"),
+            ("qwen-xhigh", "xhigh"),
+        ] {
+            let input = request_body(key, &job, true).unwrap();
+            assert_ne!(input["model"], "muse");
+            assert_eq!(input["reasoning_effort"], level);
+            assert_eq!(input["max_tokens"], -1);
+            assert_eq!(input["reasoning_budget_tokens"], 0);
+            assert_eq!(
+                input["chat_template_kwargs"]["enable_thinking"] == false,
+                level == "off"
+            );
+            assert_eq!(request_body(key, &job, false).unwrap()["max_tokens"], 512);
+        }
+        assert!(request_body("qwen-medium", &job, true).is_err());
+        assert!(request_body("low", &job, true).is_err());
+        assert_eq!(request_body("low", &job, false).unwrap()["model"], "muse");
+    }
+    #[test]
+    fn external_plan_has_only_inputs() {
+        let jobs = external_jobs(br#"[["a","question",512]]"#).unwrap();
+        assert_eq!(jobs[0], ("a".into(), "question".into(), 512));
+        assert!(external_jobs(br#"[["a","x",1],["a","y",1]]"#).is_err());
+        assert!(external_jobs(br#"[["a","x",1,"answer"]]"#).is_err());
+        assert!(external_jobs(br#"[["a","x",0]]"#).is_err());
+    }
     #[test]
     fn streaming() {
         let mut c = Capture::default();
