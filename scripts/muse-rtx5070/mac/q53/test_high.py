@@ -3,10 +3,25 @@ import json
 import unittest
 
 import high
+from memory_compare import compare
 from results import OUT, read
 
 
 class High(unittest.TestCase):
+    def test_paired_memory_validation_detects_drift(self):
+        rows = [r for r in read(high.OUT / "resultados.jsonl")
+                if r["run"] == "mxq-chunks-hc3-high-q53-room-a"]
+        self.assertEqual(compare(rows, rows)["regressions"], [])
+        slow = [dict(r, decode=r["decode"] * 0.95, ttft=r["ttft"] * 1.2,
+                     answer_hash="changed", score=False) for r in rows]
+        result = compare(rows, slow)
+        self.assertEqual(len(result["regressions"]), 4)
+        self.assertEqual(result["changed_answers"], 52)
+        self.assertGreater(result["lost_checks"], 0)
+        slow[0]["limit"] += 1
+        with self.assertRaises(ValueError):
+            compare(rows, slow)
+
     def test_budget_and_template(self):
         log = ("Q4_EFFORT high 3072\nChat completion: model=Qwen4-35B-A3B-3bit-text, "
                "1 tokens in 1s, prompt: 3072, finish_reason=stop, max_tokens=1024, request_max_tokens=1024")

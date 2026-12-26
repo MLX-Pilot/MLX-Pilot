@@ -2,6 +2,8 @@
 
 O programa envia requisições em série a um servidor local já iniciado. Não baixa pesos, não inicia o servidor nem altera o perfil do Pilot. O workspace independente reutiliza os prompts e o SHA-256 de `mlx-engine-builder`. O cliente não requer CUDA nem Node.js. Mantenha `MLX_ENGINE_KIT` sem definir ao compilar fora do ambiente de distribuição do Pilot.
 
+Para avaliar o Qwen4 no Mac mini M4 de 24 GiB, veja a [proteção adaptativa do oMLX](../../../docs/omlx-adaptive-memory.md). O guia inclui simulação sem pesos, sondagem local e comparação com as séries HC3.
+
 ## Reproduzir os casos
 
 Execute na raiz do repositório com Rust estável. Os testes rodam sem servidor e comparam os IDs, a ordem, o texto e os limites de **todos** os pedidos de `main` e `probe` com [suite.json](../mac/suite.json). Também conferem os 91 pares de hash e limite dos sete JSONL do Windows.
