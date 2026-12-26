@@ -14,23 +14,23 @@ Upstream builds C++20 model-specific executables and CUDA, HIP, Metal and experi
 
 ## Verified release and notices
 
-MLX-Pilot pins [Strata v0.2.37](https://github.com/Niko1221/Strata/releases/tag/v0.2.37) and portable Control `0.1.89`. The Windows and Linux archives report the [release tag commit](https://github.com/Niko1221/Strata/tree/7c98495a367b22cd968bb46f0a474058dbaf377b) `7c98495a367b22cd968bb46f0a474058dbaf377b`. The macOS archive reports [its own build commit](https://github.com/Niko1221/Strata/tree/eeafb7efee3c04d9770dccb5f8368bdc30bccd63) `eeafb7efee3c04d9770dccb5f8368bdc30bccd63`.
+Windows x64 pins [Strata v0.2.37](https://github.com/Niko1221/Strata/releases/tag/v0.2.37), Control 0.1.89 and the corresponding signed feed. Linux x64 and macOS ARM64 retain [Strata v0.2.32](https://github.com/Niko1221/Strata/releases/tag/v0.2.32) and Control 0.1.82. The Metal startup estimator targets engine 0.1.81. The Mac Control archive must report commit `99c01cf004ee0a05b36e8a26722b5b5bb1c3888c`.
 
-The downloaded archives matched the sizes and SHA-256 digests in the [signed release feed](https://github.com/Niko1221/Strata/releases/download/v0.2.37/strata-feed.json). The daemon keeps the [expected values](../crates/daemon/src/strata_runtime/release.rs) in source control.
+The daemon [pins the size and SHA-256](../crates/daemon/src/strata_runtime/release.rs) of each archive and both files of the corresponding signed feed.
 
 | Control archive | Bytes | SHA-256 |
 | --- | ---: | --- |
 | `strata-control-0.1.89-windows-x86_64.zip` | 64,031,496 | `602ee382f29b16cde739b5c5712222337a727c2994481b2fdb2a993a894f128a` |
-| `strata-control-0.1.89-linux-x86_64.tar.gz` | 97,029,606 | `f76fff2b277b762dfcae1237a57a59d3e19999c2263652c3d63dec3be849d5c4` |
-| `strata-control-0.1.89-macos-arm64.tar.gz` | 44,199,146 | `242e9c0ccb0b416837ed44018ffc24ae2cfec4ebd1524d67932ce85bb865e2e2` |
+| `strata-control-0.1.82-linux-x86_64.tar.gz` | 96,800,748 | `3a10b3950841a2cee7ac68306800225d0998bb2e80418929f0db58f047f2b3fa` |
+| `strata-control-0.1.82-macos-arm64.tar.gz` | 43,972,019 | `74275599041b377ea519690dbffa21db7af752bc23e0f4a12238e056403adf71` |
 
 Before extraction, the daemon verifies each archive's length and SHA-256. It checks archive paths and file types, preserves safe relative Unix links and stages Control on the target filesystem. Every platform requires the pinned `VERSION`, Python interpreter and entry points. Windows and Linux also check the component, version and target in `BUNDLE.json`. The macOS archive omits that file, so the daemon checks `COMMIT` instead.
 
 The daemon also checks the size and SHA-256 of the feed and [detached signature](https://github.com/Niko1221/Strata/releases/download/v0.2.37/strata-feed.json.sig). Control verifies the signature before resolving package URLs. On a Windows RTX 5070 with a compatible driver, the pinned feed selects `strata-q4-lite-0.1.89-windows-x86_64-cuda-cuda13.tar.gz` for Qwen4. The component contains the main `strata.exe` engine. The MLX-Pilot installer leaves runtime and model acquisition to the daemon and preserves the global `PATH`. [Upstream verification](https://github.com/Niko1221/Strata/blob/v0.2.37/docs/SAFETY.md)
 
-**Updates are manual.** Installing or starting Strata from MLX-Pilot provisions only this release, even if a newer version is available on GitHub. Control, feed and engine use `control-v0.2.37`, `feed-v0.2.37` and `components-v0.2.37` under the managed Strata directory. Earlier releases stay in separate directories. Leave these directories under daemon control. A separate `strata update` command is unnecessary.
+**Updates are manual.** Installing or starting Strata from MLX-Pilot provisions only the pinned release for this platform, even if a newer version is available on GitHub. On Windows x64, Control, feed and engine use `control-v0.2.37`, `feed-v0.2.37` and `components-v0.2.37` under the managed Strata directory. Earlier releases stay in separate directories. Leave these directories under daemon control. A separate `strata update` command is unnecessary.
 
-For a future upgrade, review the new release, verify the Control archives, feed, signature and engine versions, update the pins and tests together, then build and qualify the daemon in an isolated data directory. Repeat hardware calibration before applying a new recommendation. Check `GET /runtime/strata` after installation for `version: "v0.2.37"` on this build.
+For a future upgrade, review the new release, verify the Control archives, feed, signature and engine versions, update the pins and tests together, then build and qualify the daemon in an isolated data directory. Repeat hardware calibration before applying a new recommendation. Check `GET /runtime/strata` after installation for `version: "v0.2.37"` on Windows x64 and `v0.2.32` on Linux x64 and macOS ARM64.
 
 The upstream MIT notice is installed beside the portable Control files. Those archives retain their Python runtime, wheel metadata and third-party notices. The engine packs retain the upstream notices for included native components. Model licenses apply independently. [Third-party attribution](third-party/strata.md) · [Strata MIT license](third-party/Strata-LICENSE.txt)
 
@@ -56,7 +56,7 @@ The primary daemon endpoints are `GET /runtime/strata`, `POST /runtime/strata/in
 
 The managed Qwen4 profile leaves effort at the [model default](https://huggingface.co/Qwen/Qwen4-35B-A3B), `high`. Select `off`, `low`, `high` or `xhigh` for one turn with `options.reasoning_effort`. Strata accepts named levels on the request and a boolean template switch for direct answers. Streaming separates `thinking_delta` and `answer_delta`. The hardware smoke test explicitly disables thinking on Strata requests to preserve the direct-answer benchmark.
 
-## Qwen4-35B-A3B in v0.2.37
+## Qwen4-35B-A3B on Windows x64 in v0.2.37
 
 ### Weights and disk space
 
@@ -146,7 +146,7 @@ The inference and lifecycle measurements below refer to v0.2.29. The v0.2.37 che
 | Compatibility and shared storage | The pinned upstream planner reviews the file set. The UI saves a choice per catalog entry, and the native test reused the verified files in place. Sharing with Ollama depends on whether both engines expose compatible artifacts. |
 | Inference and observations | Chat, incremental SSE, cancellation, token counts, finish reason, local transport and live telemetry were exercised. The client supports OpenAI-style tool calls and JSON-object requests. Qualify Vision and arbitrary JSON Schema requests separately. |
 | Recovery and tuning | Start can retry a stopped or failed owner. Install and preparation are cancellable. Context overrides are validated. Automatic restart with exponential backoff, accelerator overrides and external runtime connections remain open. |
-| Platforms | Windows x64 with CUDA was exercised with Compact v2. The Windows x64, Linux x64 and macOS ARM64 Control 0.1.89 packages matched their SHA-256 pins. |
+| Platforms | Windows x64 with CUDA was exercised with Compact v2. The Windows x64 Control 0.1.89 package matched its SHA-256 pin. Linux and macOS retain the earlier Control. |
 | Test and source coverage | Runtime installer and lifecycle tests, daemon API tests, desktop E2E tests and the hardware smoke harness accompany the source. Longer contexts, prolonged load and comparative benchmarks require distinct runs. |
 
 Runtime provisioning is in [strata_runtime.rs](../crates/daemon/src/strata_runtime.rs) and [its release module](../crates/daemon/src/strata_runtime/release.rs). Inference, catalog compatibility, preferences, and the daemon adapter are in [strata.rs](../crates/daemon/src/strata.rs). User controls are in [the desktop interface](../apps/desktop-ui/ui/app.js). Reproduction code is in [the hardware smoke harness](../scripts/strata-hardware-smoke.mjs) and [the daemon contract test](../scripts/tests/strata-daemon.test.mjs).

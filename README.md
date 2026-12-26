@@ -30,7 +30,7 @@ See the [development guide](README_DEV.md#on-demand-providers) for API examples 
 
 ## Run a model with Strata
 
-1. Open **Settings → Strata** and install the runtime. MLX Pilot downloads and verifies [Strata v0.2.37](https://github.com/Niko1221/Strata/releases/tag/v0.2.37) on demand. Future releases require a manual change to the pinned version.
+1. Open **Settings → Strata** and install the runtime. MLX Pilot downloads and verifies [Strata v0.2.37](https://github.com/Niko1221/Strata/releases/tag/v0.2.37) on Windows x64 and [v0.2.32](https://github.com/Niko1221/Strata/releases/tag/v0.2.32) on macOS ARM64 and Linux x64. Future releases require a manual change to the pinned version.
 2. Open **Models → Installed** and expand the inference engine options on a local model. The Strata check inspects the installed GGUF or native pack and reports whether it recognizes the file set.
 3. Select **Strata** for that model and start it. Use the same model in Chat or Agent. Runtime controls and live telemetry are available in Settings.
 

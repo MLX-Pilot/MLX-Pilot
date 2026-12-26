@@ -126,6 +126,7 @@ $settings = @{
     STRATA_STATE_DIR="$lab\state"; STRATA_CONNECTION_DIR="$lab\connections"; STRATA_DATA_DIR="$lab\data"
     STRATA_COMPONENTS_DIR=$components; STRATA_CONTROL_INSTALL='1'; STRATA_NEED_ENGINE='1'
     STRATA_UPDATE_FEED="$runtime\feed-v$release"; STRATA_API_KEY=$key
+    MLX_STRATA_FEED_URL="https://github.com/Niko1221/Strata/releases/download/v$release/strata-feed.json"
     HOME=$lab; USERPROFILE=$lab; APPDATA="$lab\config"; LOCALAPPDATA="$lab\local"
     XDG_CONFIG_HOME="$lab\config"; XDG_DATA_HOME="$lab\local"; XDG_CACHE_HOME="$lab\cache"
 }

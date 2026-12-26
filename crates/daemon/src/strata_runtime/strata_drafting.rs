@@ -488,7 +488,7 @@ fn fingerprint(
     }
     let digest = |id: &Value| format!("{:x}", Sha256::digest(id.to_string().as_bytes()));
     let current = digest(&identity);
-    if super::WINDOWS_X64 && cfg["exe"] == "component:strata-q4-lite/strata" {
+    if super::WINDOWS_X64 && cfg["exe"] == "component:strata-q4-lite" {
         // Only manual overrides migrate from the previous Windows release.
         identity["release"] = json!("v0.2.32");
         identity["feed"] =
@@ -576,7 +576,7 @@ pub(super) async fn decide(
         driver_version(&h).await.and_then(|driver| {
             let (mut key, legacy) =
                 fingerprint(&h, &driver, model, launch, cfg, &packs, pcie_fast_link())?;
-            if super::WINDOWS_X64 && cfg["exe"] == "component:strata-q4-lite/strata" {
+            if super::WINDOWS_X64 && cfg["exe"] == "component:strata-q4-lite" {
                 key = execution_key(root, cfg, &key);
             }
             Some((key, legacy))
@@ -634,7 +634,7 @@ mod tests {
     #[test]
     fn execution_identity_separates_cache_template_binary_and_prefill() {
         let root = tempfile::tempdir().unwrap();
-        let mut cfg = json!({"args":["--prefill","1024"], "tokenizer":root.path()});
+        let mut cfg = json!({"exe":"component:strata-q4-lite","args":["--prefill","1024"], "tokenizer":root.path()});
         let key = |cfg: &Value| execution_key(root.path(), cfg, "hardware");
         let old = key(&cfg);
         cfg["user_args"] = json!(["--prefill", "4096"]);
