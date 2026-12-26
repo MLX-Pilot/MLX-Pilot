@@ -201,6 +201,9 @@ pub struct Build {
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Request {
     Inventory,
+    OmlxPlan {
+        options: mlx_engine_builder::omlx_memory::Preview,
+    },
     Preview {
         model: String,
         suite: Option<Suite>,
@@ -333,6 +336,7 @@ impl Service {
 
     pub(crate) async fn action(self: &Arc<Self>, req: Request) -> Result<Value> {
         match req {
+            Request::OmlxPlan { options } => crate::omlx::preview::memory(options).await,
             Request::Inventory => {
                 let hw = inventory::hardware().await.map_err(anyhow::Error::msg)?;
                 let mut models = vec![];
@@ -361,7 +365,7 @@ impl Service {
                 let mut status = serde_json::to_value(self.provider.runtime.status().await)?;
                 status.as_object_mut().unwrap().remove("base_url");
                 Ok(
-                    json!({"hardware":hw,"models":models,"runtime":status,"history":store::history(&self.root)?,"kit":compiler::kit_path().is_ok()}),
+                    json!({"omlx_preview":cfg!(all(target_os="macos",target_arch="aarch64")), "hardware":hw,"models":models,"runtime":status,"history":store::history(&self.root)?,"kit":compiler::kit_path().is_ok()}),
                 )
             }
             Request::Preview { model, suite } => self.preview(&model, suite).await,

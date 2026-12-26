@@ -1,5 +1,5 @@
 //! Admission for one private oMLX 0.8.7 Qwen4 text worker, PLE mapped from SSD.
-//! The runner owns sampling and the process watchdog. This policy performs no I/O.
+//! The runner owns the process watchdog. This policy performs no I/O.
 use crate::metal_memory::host;
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -118,6 +118,87 @@ fn validate(r: Request) -> Result<()> {
     Ok(())
 }
 
+/// Trusted catalogue sizes for the two complete text checkpoints in the
+/// 20 December manifest. The private loader always inspects the actual shards.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Preview {
+    pub bits: u8,
+    pub context: u64,
+    pub resident_slots: Option<u64>,
+    pub chunk_mib: Option<u64>,
+    pub kv_bits: Option<u8>,
+    #[serde(default)]
+    pub allow_kv8: bool,
+}
+
+impl Preview {
+    pub fn request(self) -> Result<Request> {
+        let (expert_bytes, other_bytes, largest_tensor_bytes) = match self.bits {
+            3 => (14_092_861_440, 1_271_543_040, 190_709_760),
+            4 => (18_119_393_280, 1_621_875_968, 254_279_680),
+            _ => anyhow::bail!("unsupported Qwen4 text checkpoint"),
+        };
+        let request = Request {
+            bits: self.bits,
+            expert_bytes,
+            other_bytes,
+            largest_tensor_bytes,
+            context: self.context,
+            resident_slots: self.resident_slots,
+            chunk_bytes: self.chunk_mib.map(|n| n.saturating_mul(MIB)),
+            kv_bits: self.kv_bits,
+            allow_kv8: self.allow_kv8,
+        };
+        validate(request)?;
+        Ok(request)
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct Estimate {
+    pub resident_slots: u64,
+    pub resident_bytes: u64,
+    pub estimated_peak_bytes: u64,
+    pub chunk_bytes: u64,
+    pub kv_bits: u8,
+    pub kv_bytes: u64,
+    pub reserve_bytes: u64,
+}
+
+impl Request {
+    /// Baseline for a deferred preview, before the VM activity surcharge.
+    pub fn reference(self) -> Result<Estimate> {
+        validate(self)?;
+        Ok(self.estimate(
+            self.resident_slots.unwrap_or(EXPERTS),
+            self.kv_bits.unwrap_or(16),
+            self.chunk_bytes.unwrap_or(CHUNKS[0]),
+            false,
+        ))
+    }
+
+    fn estimate(self, slots: u64, bits: u8, chunk: u64, stressed: bool) -> Estimate {
+        let resident_bytes = self.other_bytes + (self.expert_bytes / EXPERTS) * slots;
+        let reserve_bytes =
+            (1408 + if stressed { 512 } else { 0 } + if slots < EXPERTS { 128 } else { 0 }) * MIB;
+        let kv_bytes = kv_bytes(self.context, bits);
+        let estimated_peak_bytes = resident_bytes
+            .saturating_add(reserve_bytes)
+            .saturating_add(kv_bytes)
+            .saturating_add(chunk.max(self.largest_tensor_bytes));
+        Estimate {
+            resident_slots: slots,
+            resident_bytes,
+            chunk_bytes: chunk,
+            kv_bits: bits,
+            kv_bytes,
+            estimated_peak_bytes,
+            reserve_bytes,
+        }
+    }
+}
+
 /// Use the lower envelope, not the most favorable reading. Do not add process
 /// RSS to global AGX usage or subtract already compressed memory a second time.
 pub fn plan(machine: Machine, samples: &[Sample], r: Request) -> Result<Decision> {
@@ -187,7 +268,6 @@ pub fn plan(machine: Machine, samples: &[Sample], r: Request) -> Result<Decision
     let stressed = swapped >= 8 * MIB || growth >= 64 * MIB;
     // Working estimates for allocator, prefill, mapped PLE rows, linear state
     // and temporary copies. Recheck pressure at materialization, not per token.
-    let reserve = (1408 + if stressed { 512 } else { 0 }) * MIB;
     let tiers = if r.bits == 4 {
         &[256, 192, 160][..]
     } else {
@@ -215,28 +295,22 @@ pub fn plan(machine: Machine, samples: &[Sample], r: Request) -> Result<Decision
     // Preserve the fastest viable residency. Shrink staging before considering
     // opt-in KV compression or introducing additional SSD misses.
     for &n in slots {
-        let resident = r.other_bytes + (r.expert_bytes / EXPERTS) * n;
-        let buffers = reserve + if n < EXPERTS { 128 * MIB } else { 0 };
         for &bits in modes {
-            let kv = kv_bytes(r.context, bits);
             for &chunk in chunks {
-                let peak = resident
-                    .saturating_add(buffers)
-                    .saturating_add(kv)
-                    .saturating_add(chunk.max(r.largest_tensor_bytes));
-                if peak <= budget {
+                let e = r.estimate(n, bits, chunk, stressed);
+                if e.estimated_peak_bytes <= budget {
                     return Ok(Decision::Load {
                         budget_bytes: budget,
-                        estimated_peak_bytes: peak,
+                        estimated_peak_bytes: e.estimated_peak_bytes,
                         largest_tensor_bytes: r.largest_tensor_bytes,
                         resident_slots: n,
-                        resident_bytes: resident,
+                        resident_bytes: e.resident_bytes,
                         chunk_bytes: chunk,
                         manual_chunk: r.chunk_bytes.is_some(),
                         kv_bits: bits,
-                        kv_bytes: kv,
+                        kv_bytes: e.kv_bytes,
                         context: r.context,
-                        reserve_bytes: buffers,
+                        reserve_bytes: e.reserve_bytes,
                         reason: if stressed {
                             "vm_activity"
                         } else if n < EXPERTS {

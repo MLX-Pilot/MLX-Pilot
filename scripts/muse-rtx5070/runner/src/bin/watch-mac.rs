@@ -1,6 +1,7 @@
 //! Sample one benchmark process. No arguments are passed through a shell.
 use anyhow::{ensure, Context, Result};
 use mlx_engine_builder::omlx_memory::{plan, Decision, Machine, Request, Sample};
+use mlx_engine_builder::omlx_probe::{gpu, live, page_size, pages};
 use serde::Deserialize;
 use serde_json::json;
 use std::{
@@ -69,62 +70,12 @@ fn mib(swap: &str, key: &str) -> Option<f64> {
     Some(value[..value.len() - 1].parse::<f64>().ok()? * scale)
 }
 
-fn pages(vm: &str, key: &str) -> Option<u64> {
-    let line = vm.lines().find_map(|s| s.strip_prefix(key))?;
-    line.strip_prefix(':')?
-        .trim()
-        .trim_end_matches('.')
-        .parse()
-        .ok()
-}
-
-fn gpu(stats: &str, key: &str) -> Option<u64> {
-    let stats = stats
-        .lines()
-        .find(|s| s.contains("\"PerformanceStatistics\""))?;
-    let value = stats.split_once(&format!("\"{key}\"="))?.1;
-    value.split([',', '}']).next()?.trim().parse().ok()
-}
-
 fn check_pressure(pressure: u32, terminate: impl FnOnce() -> bool) -> (bool, ExitCode) {
     if pressure >= 4 {
         (terminate(), ExitCode::from(42))
     } else {
         (false, ExitCode::SUCCESS)
     }
-}
-
-fn page_size(vm: &str) -> Option<u64> {
-    vm.split_once("page size of ")?
-        .1
-        .split_whitespace()
-        .next()?
-        .parse()
-        .ok()
-}
-
-fn sample(start: Instant) -> Result<Sample> {
-    let vm = read("/usr/bin/vm_stat", &[])?;
-    let agx = read(
-        "/usr/sbin/ioreg",
-        &["-r", "-c", "AGXAccelerator", "-d", "1"],
-    )
-    .unwrap_or_default();
-    let pressure = read(
-        "/usr/sbin/sysctl",
-        &["-n", "kern.memorystatus_vm_pressure_level"],
-    )?;
-    Ok(Sample {
-        elapsed_ms: start.elapsed().as_millis().try_into()?,
-        pressure: pressure.trim().parse()?,
-        page_size_bytes: page_size(&vm).context("missing page size")?,
-        free_pages: pages(&vm, "Pages free").context("missing free pages")?,
-        inactive_pages: pages(&vm, "Pages inactive").context("missing inactive pages")?,
-        compressor_pages: pages(&vm, "Pages occupied by compressor")
-            .context("missing compressor")?,
-        swapouts: pages(&vm, "Swapouts").context("missing swapouts")?,
-        gpu_used_bytes: gpu(&agx, "In use system memory"),
-    })
 }
 
 #[derive(Deserialize)]
@@ -145,18 +96,10 @@ fn admission(simulated: bool, input: impl Read) -> Result<Decision> {
     }
     // Live requests cannot supply their own telemetry.
     let request = serde_json::from_slice(&bytes)?;
-    let mut machine = Machine::detect()?;
-    // A lower manual wired ceiling must win. Zero means the Metal default.
-    if let Ok(wired) = read("/usr/sbin/sysctl", &["-n", "iogpu.wired_limit_mb"]) {
-        let mib = wired.trim().parse::<u64>()?;
-        if mib > 0 {
-            machine.working_set_bytes = machine.working_set_bytes.min(mib.saturating_mul(1 << 20));
-        }
-    }
-    let start = Instant::now();
-    let first = sample(start)?;
-    thread::sleep(Duration::from_millis(250));
-    plan(machine, &[first, sample(start)?], request)
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?
+        .block_on(live(request))
 }
 
 fn main() -> Result<ExitCode> {
@@ -202,13 +145,20 @@ fn main() -> Result<ExitCode> {
                     .status()
                     .is_ok_and(|s| s.success())
         });
-        let vm = read("/usr/bin/vm_stat", &[]).unwrap_or_default();
+        // Do not launch optional probes under critical pressure.
+        let (vm, agx) = if status == ExitCode::SUCCESS {
+            (
+                read("/usr/bin/vm_stat", &[]).unwrap_or_default(),
+                read(
+                    "/usr/sbin/ioreg",
+                    &["-r", "-c", "AGXAccelerator", "-d", "1"],
+                )
+                .unwrap_or_default(),
+            )
+        } else {
+            (String::new(), String::new())
+        };
         let page_size_bytes = page_size(&vm);
-        let agx = read(
-            "/usr/sbin/ioreg",
-            &["-r", "-c", "AGXAccelerator", "-d", "1"],
-        )
-        .unwrap_or_default();
         let row = json!({
             "unix_ms": unix_ms, "pid": pid, "rss_kib": p.rss_kib, "cpu_pct": p.cpu_pct,
             "pressure": pressure, "critical": status != ExitCode::SUCCESS, "sigterm_sent": sigterm_sent,
@@ -220,11 +170,12 @@ fn main() -> Result<ExitCode> {
             "swapins": pages(&vm,"Swapins"), "swapouts": pages(&vm,"Swapouts"),
             "gpu_pct": gpu(&agx,"Device Utilization %"), "gpu_used_bytes": gpu(&agx,"In use system memory"),
         });
-        writeln!(file, "{row}")?;
-        file.flush()?;
+        let written = writeln!(file, "{row}").and_then(|_| file.flush());
         if status != ExitCode::SUCCESS {
+            // Do not mask the critical exit code even if the disk is full.
             return Ok(status);
         }
+        written?;
         thread::sleep(Duration::from_secs(1).saturating_sub(tic.elapsed()));
     }
     Ok(ExitCode::SUCCESS)
