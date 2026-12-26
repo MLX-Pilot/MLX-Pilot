@@ -2218,7 +2218,7 @@ test("folha de estilos preserva o layout do editor de fluxos", () => {
     assert.ok(style.sheet?.cssRules.length, "as regras de estilo devem estar disponíveis");
     const builder = dom.window.document.querySelector(".workflow-builder");
     const computed = dom.window.getComputedStyle(builder);
-    assert.equal(computed.minWidth, "0");
+    assert.equal(computed.minWidth, "0px");
     assert.equal(computed.overflow, "hidden");
   } finally {
     dom.window.close();

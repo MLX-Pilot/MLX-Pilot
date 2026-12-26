@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "esbuild": "0.25.12",
-    "jsdom": "26.1.0"
+    "jsdom": "29.1.1"
   },
   "overrides": {
     "image-size": "^2.0.3"
