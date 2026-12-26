@@ -3,7 +3,8 @@
 
 This test downloads the actual approved runtime on its first launch. It preserves
 that state for a second launch and checks that the active installation is reused.
-Use --model to also pull a small real model and request a response via the daemon.
+Use --model to select the test model. With --offline-runtime, both launches reuse
+an isolated copy of an existing QA installation and model, without installing or pulling.
 """
 import argparse
 import hashlib
@@ -13,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import socket
+import shutil
 import subprocess
 import time
 from urllib.error import HTTPError
@@ -116,14 +118,95 @@ def activate(base, provider, *, install=False):
     return initial
 
 
+def manifest_identity(active):
+    return {key: value for key, value in active.items() if key != 'validated_at_epoch_ms'}
+
+
+def validate_tree(tree):
+    # Ollama ships relative dylib links. Keep those inside this tree without
+    # following links into unrelated user data or persisting absolute links.
+    if tree.is_symlink() or not tree.is_dir() or getattr(tree, 'is_junction', lambda: False)():
+        raise ValueError('Expected a regular runtime directory')
+    for item in tree.rglob('*'):
+        if item.is_symlink():
+            link = item.readlink()
+            if (link.anchor or '..' in link.parts or not item.resolve(strict=True).is_relative_to(tree)
+                    or not item.is_file()):
+                raise ValueError('Unsafe offline runtime link')
+        elif getattr(item, 'is_junction', lambda: False)() or not (item.is_file() or item.is_dir()):
+            raise ValueError('Unexpected offline runtime entry')
+
+
+def offline_executable(runtime, active):
+    version = active['version']
+    relative = Path(active['executable_relative_path'])
+    if (not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9.+_-]*', version)
+            or relative.anchor or '..' in relative.parts):
+        raise ValueError('Invalid offline runtime manifest')
+    versions = runtime / 'versions'
+    executable = (versions / version / relative).resolve(strict=True)
+    if not executable.is_relative_to(versions / version) or not executable.is_file():
+        raise ValueError('Expected a managed executable inside the copied version')
+    with executable.open('rb') as stream:
+        if hashlib.file_digest(stream, 'sha256').hexdigest() != active['executable_sha256']:
+            raise ValueError('Offline executable digest mismatch')
+    return executable
+
+
+def copy_offline_runtime(source, runtime, model):
+    source = source.resolve(strict=True)
+    runtime = runtime.resolve()
+    if runtime.is_relative_to(source):
+        raise ValueError('Offline evidence must be outside the source directory')
+    active = source / 'active.json'
+    if active.is_symlink() or not active.is_file():
+        raise ValueError('Expected a regular active.json')
+    runtime.mkdir()
+    shutil.copyfile(active, runtime / 'active.json')
+    for name in ('versions', 'models'):
+        validate_tree(source / name)
+        shutil.copytree(source / name, runtime / name, symlinks=True)
+        validate_tree(runtime / name)
+    manifest = json.loads((runtime / 'active.json').read_bytes())
+    offline_executable(runtime, manifest)
+
+    # Reject missing or incomplete local models before booting either process.
+    parts = model.split('/')
+    name, _, tag = parts.pop().partition(':')
+    if not parts:
+        parts = ['registry.ollama.ai', 'library']
+    elif len(parts) == 1:
+        parts.insert(0, 'registry.ollama.ai')
+    parts.extend([name, tag or 'latest'])
+    if len(parts) != 4 or any(not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]*', p) for p in parts):
+        raise ValueError('Invalid local Ollama model name')
+    store = runtime / 'models'
+    data = json.loads((store / 'manifests').joinpath(*parts).read_bytes())
+    if not data['layers']:
+        raise ValueError('Missing local Ollama model layers')
+    for item in [data['config'], *data['layers']]:
+        digest = item['digest']
+        if not re.fullmatch('sha256:[0-9a-f]{64}', digest):
+            raise ValueError('Invalid local model digest')
+        blob = store / 'blobs' / digest.replace(':', '-')
+        with blob.open('rb') as stream:
+            if blob.stat().st_size != item['size'] or hashlib.file_digest(stream, 'sha256').hexdigest() != digest[7:]:
+                raise ValueError('Incomplete or corrupted local model')
+    return manifest_identity(manifest)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path)
     parser.add_argument('evidence', type=Path)
     parser.add_argument('--model', default='qwen3:0.6b')
+    parser.add_argument('--offline-runtime', type=Path, help='existing managed Ollama QA directory with local model')
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
     evidence = args.evidence.resolve()
+    offline = args.offline_runtime is not None
+    if offline and evidence.is_relative_to(args.offline_runtime.resolve(strict=True)):
+        parser.error('Evidence must be outside the offline runtime')
     evidence.mkdir(parents=True, exist_ok=False)
     state = evidence / 'state'
     state.mkdir()
@@ -142,12 +225,14 @@ def main():
            'APP_AGENT_MODEL': args.model,
            'XDG_DATA_HOME': str(state / 'data'),
            'XDG_CONFIG_HOME': str(state / 'config')}
-    # These are the shipping defaults. The explicit assertion prevents the test
-    # from silently inheriting the disabled-install setup of other QA scripts.
-    env.update(APP_OLLAMA_AUTO_START='true', APP_OLLAMA_AUTO_INSTALL='true')
-    results = {'status': 'fail', 'binary': str(binary), 'launches': []}
+    env.update(APP_OLLAMA_AUTO_START='true', APP_OLLAMA_AUTO_INSTALL='false' if offline else 'true')
+    if offline:
+        env.update(APP_LLAMACPP_AUTO_INSTALL='false', OLLAMA_NO_CLOUD='1', HOME=str(state), USERPROFILE=str(state))
+    results = {'status': 'fail', 'binary': str(binary), 'offline_runtime': offline, 'launches': []}
     manifest_before = None
     try:
+        if offline:
+            manifest_before = copy_offline_runtime(args.offline_runtime, runtime, args.model)
         for attempt in (1, 2):
             daemon_base = f'http://127.0.0.1:{port()}'
             env['APP_BIND_ADDR'] = daemon_base.removeprefix('http://')
@@ -156,7 +241,7 @@ def main():
             launch_id = uuid4().hex
             env['MLX_PILOT_DESKTOP_LAUNCH_ID'] = launch_id
             current = {'attempt': attempt, 'phases': [], 'launch_id': launch_id,
-                       'runtime_api_ready': False, 'webview_connected': False,
+                       'runtime_api_ready': False, 'daemon_ready': False, 'webview_connected': False,
                        'inference_verified': False, 'status': 'fail'}
             results['launches'].append(current)
             with (evidence / f'console-{attempt}.log').open('w') as log:
@@ -173,7 +258,8 @@ def main():
                     else:
                         raise AssertionError('Native WebView did not connect to the embedded daemon')
                     current['interactive_seconds'] = round(time.monotonic() - started, 3)
-                    initial = activate(daemon_base, 'ollama', install=attempt == 1)
+                    initial = activate(daemon_base, 'ollama', install=not offline and attempt == 1)
+                    current['daemon_ready'] = initial['app_ready'] is True
                     (evidence / f'startup-idle-{attempt}.json').write_text(json.dumps(initial, indent=2))
                     current['phases'].append('idle')
                     ready = False
@@ -187,6 +273,8 @@ def main():
                             if not current['phases'] or current['phases'][-1] != phase:
                                 current['phases'].append(phase)
                                 print(f'Launch {attempt}: {phase}', flush=True)
+                            if offline and phase in ('downloading', 'installing'):
+                                raise AssertionError('Offline runtime attempted installation')
                             if phase in ('failed', 'cancelled', 'install_required'):
                                 raise AssertionError(ollama.get('error') or ollama)
                             ready = ollama['ready']
@@ -201,17 +289,24 @@ def main():
                     active = json.loads((runtime / 'active.json').read_text())
                     runtime_state = json.loads((runtime / 'runtime-state.json').read_text())
                     assert runtime_state['provider_ready'] and runtime_state['process_origin'] == 'managed'
-                    executable = runtime / 'versions' / active['version'] / active['executable_relative_path']
-                    with executable.open('rb') as stream:
-                        assert hashlib.file_digest(stream, 'sha256').hexdigest() == active['executable_sha256']
+                    if offline:
+                        executable = offline_executable(runtime, active)
+                        if (Path(runtime_state['executable_path']).resolve(strict=True) != executable
+                                or runtime_state['bytes_downloaded'] != 0 or not current['daemon_ready']):
+                            raise AssertionError('Expected the copied offline runtime and a ready daemon')
+                    else:
+                        executable = runtime / 'versions' / active['version'] / active['executable_relative_path']
+                        with executable.open('rb') as stream:
+                            assert hashlib.file_digest(stream, 'sha256').hexdigest() == active['executable_sha256']
                     current.update(installed_version=active['version'], managed_runtime=True)
-                    if attempt == 1:
-                        manifest_before = {key: value for key, value in active.items() if key != 'validated_at_epoch_ms'}
+                    if attempt == 1 and not offline:
+                        manifest_before = manifest_identity(active)
                         print(f'Pulling model {args.model}', flush=True)
                         inference_request(ollama_base, '/api/pull', {'model': args.model, 'stream': False},
                                           current, 'model_pull', timeout=900)
                     else:
-                        assert {key: value for key, value in active.items() if key != 'validated_at_epoch_ms'} == manifest_before, 'Reopen replaced the validated installation'
+                        if manifest_identity(active) != manifest_before:
+                            raise AssertionError('Reopen replaced the validated installation')
                         assert 'downloading' not in current['phases'] and 'installing' not in current['phases'], current
                         current['reused_active_manifest'] = True
                     answer = inference_request(daemon_base, '/chat', {
