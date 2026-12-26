@@ -1439,9 +1439,13 @@ impl ImportModel {
         if WINDOWS_X64
             && self.family == "qwen4-35b-a3b"
             && self.variant == "GSQ-RCO-Q3_K"
-            && root
-                .join("data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K/expert-profile-40x256.bin")
-                .is_file()
+            && (self.custom
+                || self.source.join("expert-profile-40x256.bin").is_file()
+                || root
+                    .join(
+                        "data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K/expert-profile-40x256.bin",
+                    )
+                    .is_file())
         {
             command.env("STRATA_QWEN4_STRP_PROFILE", "0");
         }
@@ -1817,7 +1821,7 @@ mod tests {
         let model = ImportModel {
             family: "qwen4-35b-a3b".into(),
             variant: "GSQ-RCO-Q3_K".into(),
-            source: PathBuf::new(),
+            source: root.path().join("model"),
             custom: false,
             kquant: None,
         };
@@ -1829,6 +1833,13 @@ mod tests {
             })
         };
         assert!(!protected(&model));
+        std::fs::create_dir(&model.source).unwrap();
+        std::fs::write(model.source.join("expert-profile-40x256.bin"), "beside").unwrap();
+        assert_eq!(protected(&model), WINDOWS_X64);
+        let model = ImportModel {
+            source: root.path().join("another"),
+            ..model
+        };
         let path = root
             .path()
             .join("data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K");
