@@ -14,6 +14,10 @@ const GB: u64 = 1_000_000_000;
 const LAYERS: u64 = 40;
 const EXPERTS: u64 = 256;
 const TOP_K: u64 = 8;
+// Strata Metal 0.1.81, stream.cpp and window.cpp. The prompt GEMM path
+// allocates at least 576 slots in *each* size class, even after shrinking.
+const ARENA_PAGE: u64 = 16384;
+const CLASS_SLOTS: u64 = 576;
 const PLE_ROWS: u64 = 160_003_584;
 
 #[derive(Debug, Clone, Serialize)]
@@ -25,7 +29,12 @@ pub struct Plan {
     dense_bytes: u64,
     ple_reserve_bytes: u64,
     physical_bytes: u64,
-    estimated_arena_bytes: Option<u64>,
+    pub estimated_arena_bytes: Option<u64>,
+    pub arena_floor_bytes: Option<u64>,
+    pub arena_floor_slots: Option<u64>,
+    pub arena_size_classes: Option<u64>,
+    pub estimated_kv_bytes: u64,
+    pub context_tokens: u64,
     arena_keep_free_gb: Option<u64>,
     available_bytes: u64,
     working_set_bytes: u64,
@@ -38,6 +47,8 @@ struct Pack {
     experts: u64,
     largest: u64,
     dense: u64,
+    classes: u64,
+    floor: u64,
 }
 
 fn read_pack(index: &str, trunk: u64) -> Option<Pack> {
@@ -51,6 +62,7 @@ fn read_pack(index: &str, trunk: u64) -> Option<Pack> {
         .0
         .parse::<u64>()
         .ok()?;
+    let mut pages = Vec::with_capacity(LAYERS as usize);
     let mut largest = 0;
     let mut experts = 0;
     for layer in 0..LAYERS {
@@ -75,11 +87,25 @@ fn read_pack(index: &str, trunk: u64) -> Option<Pack> {
         }
         experts = experts.checked_add(blob.checked_mul(EXPERTS)?)?;
         largest = largest.max(blob.checked_next_multiple_of(256)?);
+        pages.push(blob.div_ceil(ARENA_PAGE));
+    }
+    // ExpertStream::open keeps descending class maxima. A layer fits the
+    // current class if at most 15% of the slot would be wasted.
+    pages.sort_unstable();
+    let (mut classes, mut top, mut floor) = (0, 0, 0u64);
+    for n in pages.into_iter().rev() {
+        if top == 0 || n * 100 < top * 85 {
+            top = n;
+            classes += 1;
+            floor = floor.checked_add(n.checked_mul(ARENA_PAGE * CLASS_SLOTS)?)?;
+        }
     }
     (lines.next().is_none() && experts == declared && experts < trunk).then(|| Pack {
         experts,
         largest,
         dense: trunk - experts,
+        classes,
+        floor,
     })
 }
 
@@ -114,9 +140,10 @@ fn plan(host: Host, pack: Pack, window: Window) -> Result<Plan> {
         .saturating_add(u64::from(window.vision) * GIB);
     // 10 attention layers, K + V, two heads of width 256, int8. Allow 2 GiB
     // for host/staging and ~1 MiB per prefill token (1.05 GB at 1024 on M4).
+    let kv = window.context.saturating_mul(10 * 2 * 2 * 256);
     let base = start
         .saturating_add(2 * GIB)
-        .saturating_add(window.context.saturating_mul(10 * 2 * 2 * 256))
+        .saturating_add(kv)
         .saturating_add(window.prefill.saturating_mul(MIB));
     let room = cap
         .saturating_sub(base)
@@ -135,7 +162,7 @@ fn plan(host: Host, pack: Pack, window: Window) -> Result<Plan> {
         .saturating_add(pack.experts)
         .saturating_add(12 * GIB)
         > resident_cap;
-    let arena = streaming.then(|| room.min(pack.experts).max(GB));
+    let arena = streaming.then(|| room.min(pack.experts).max(GB).max(pack.floor));
     // Below 64 GB the engine ignores current availability when sizing the
     // streaming arena. Its initial Metal buffers can fault in before the fill
     // checks pressure. Lower the footprint ceiling to available RAM, keeping
@@ -145,6 +172,25 @@ fn plan(host: Host, pack: Pack, window: Window) -> Result<Plan> {
         && physical < 64 * GB
         && available < working_set.min(physical.saturating_sub(leave)))
     .then(|| physical.saturating_sub(available).div_ceil(GB));
+    if streaming {
+        // Separate phases. The startup cache is released. Even an empty arena
+        // needs its class floors and the prompt buffers may be separate. Use
+        // the 1024-token M4 chunk for this minimum estimate, not the full
+        // requested prefill. Mapped PLE is not all wired at once.
+        let minimum = start
+            .saturating_add(pack.floor)
+            .saturating_add(kv)
+            .saturating_add(window.prefill.min(1024) * MIB)
+            .saturating_add(window.pinned_ple.max(GB / 2));
+        let kept = arena_keep_free_gb.map_or(leave, |gb| gb.saturating_mul(GB));
+        let limit = available
+            .min(working_set)
+            .min(physical.saturating_sub(kept));
+        ensure!(
+            minimum <= limit,
+            "Strata Metal load deferred: estimated minimum window {minimum} bytes exceeds {limit} bytes including the arena floor"
+        );
+    }
     let pool = room.min(arena.unwrap_or(room));
     // Half the routed fraction of this pool, up to one token's logical traffic.
     // Under pressure, allow one top-k layer only if it fits at startup.
@@ -164,6 +210,11 @@ fn plan(host: Host, pack: Pack, window: Window) -> Result<Plan> {
         ple_reserve_bytes: window.ple,
         physical_bytes: physical,
         estimated_arena_bytes: arena,
+        arena_floor_bytes: streaming.then_some(pack.floor),
+        arena_floor_slots: streaming.then_some(pack.classes * CLASS_SLOTS),
+        arena_size_classes: streaming.then_some(pack.classes),
+        estimated_kv_bytes: kv,
+        context_tokens: window.context,
         arena_keep_free_gb,
         available_bytes: available,
         working_set_bytes: working_set,
@@ -177,6 +228,7 @@ fn automatic(cfg: &Value) -> Option<usize> {
     if cfg["backend"] != "metal"
         || cfg["arch"] != "qwen4exp_q4_lite"
         || cfg["memory_guard"] == false
+        || cfg["drafting"] == "dflash2"
         || (!cfg["env"].is_null() && !cfg["env"].is_object())
         || (!cfg["user_args"].is_null() && !cfg["user_args"].as_array().is_some_and(Vec::is_empty))
         || (!cfg["args_written"].is_null() && cfg["args_written"] != cfg["args"])
@@ -205,7 +257,11 @@ fn automatic(cfg: &Value) -> Option<usize> {
         match flag {
             "--expert-cache" if pos.is_none() && args.get(i + 1)? == "auto" => pos = Some(i + 1),
             "--vram-reserve-mib" if !reserve && args.get(i + 1)? == "512" => reserve = true,
-            _ if flag.starts_with("--expert-cache")
+            "--kv" if args.get(i + 1)? == "int8" => {}
+            _ if flag.starts_with("--kv")
+                || flag.starts_with("--dflash")
+                || flag == "dflash2"
+                || flag.starts_with("--expert-cache")
                 || flag.starts_with("--vram-")
                 || flag.starts_with("--ram-")
                 || flag.starts_with("--resident-")
@@ -334,6 +390,8 @@ mod tests {
         experts: 12_635_340_800,
         largest: 1_785_856,
         dense: TRUNK - 12_635_340_800,
+        classes: 4,
+        floor: 3_010_461_696,
     };
     const DIRECT: Window = Window {
         ple: GB / 2,
@@ -386,8 +444,42 @@ mod tests {
             experts: 10_548_674_560,
             largest: 1_351_680,
             dense: 13_973_740_864 - 10_548_674_560,
+            classes: 1,
+            floor: 83 * ARENA_PAGE * CLASS_SLOTS,
         };
         assert_eq!(plan(M4, xxs, DIRECT).unwrap().requested_slots, 91);
+    }
+
+    #[test]
+    fn m4_arena_floor_is_a_separate_phase_and_can_defer_an_affordable_cache() {
+        let pack = read_pack(&index(), TRUNK).unwrap();
+        let small = Host {
+            available: 11_601_870_848,
+            ..M4
+        };
+        let p = plan(small, pack, DIRECT).unwrap();
+        assert_eq!(p.requested_slots, 8);
+        assert_eq!(p.arena_size_classes, Some(4));
+        assert_eq!(p.arena_floor_bytes, Some(3_010_461_696));
+        assert_eq!(p.arena_floor_slots, Some(2304));
+        assert_eq!(p.estimated_arena_bytes, p.arena_floor_bytes);
+        assert_eq!(p.estimated_kv_bytes, 41_943_040);
+        // daemon.json, 24 Dec: 8 startup units fit, but the engine planned
+        // 1.8 GB and allocated 3.01 GB. Defer before spawning this layout.
+        let busy = Host {
+            available: 9_132_982_272,
+            ..M4
+        };
+        let err = plan(
+            busy,
+            pack,
+            Window {
+                prefill: 4096,
+                ..DIRECT
+            },
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("arena floor"));
     }
 
     #[test]
@@ -530,6 +622,7 @@ mod tests {
             ("backend", json!("sycl")),
             ("backend", Value::Null),
             ("memory_guard", json!(false)),
+            ("drafting", json!("dflash2")),
             ("env", json!({"STRATA_METAL_ARENA_GB":"6"})),
             ("env", json!({"STRATA_METAL_KEEP_FREE_GB":"9"})),
             ("env", json!(["malformed"])),
@@ -545,6 +638,9 @@ mod tests {
         for flag in [
             "--expert-cache",
             "--expert-cache=99",
+            "--kv=fp16",
+            "--kv",
+            "--dflash2",
             "--expert-cache-per-layer",
             "--vram-budget",
             "--vram-reserve-mib",

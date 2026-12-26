@@ -17,6 +17,8 @@ use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 mod kquant;
+mod metal;
+use metal::MetalObserved;
 mod release;
 mod strata_drafting;
 pub(crate) use strata_drafting::manual_profile;
@@ -62,6 +64,7 @@ struct OwnedServer {
     profile_prepare_duration_ms: u64,
     model_load_duration_ms: u64,
     launch_profile: LaunchProfile,
+    metal_monitor: Option<tokio::sync::watch::Receiver<metal::System>>,
     reasoning_template: Option<String>,
     requested_drafting: Drafting,
     decision: Decision,
@@ -260,11 +263,30 @@ impl StrataRuntime {
         let mut state = self.state.lock().await;
         Self::refresh(&mut state);
         let version = self.installed().then_some(RELEASE);
+        let launch_profile = state.owned.as_ref().map(|s| {
+            let mut profile = s.launch_profile.clone();
+            if let (Some(obs), Some(rx)) = (&mut profile.metal_observed, &s.metal_monitor) {
+                obs.update(&rx.borrow());
+            }
+            profile
+        });
+        let memory = launch_profile
+            .as_ref()
+            .and_then(|p| p.metal_observed.as_ref())
+            .map(|m| m.state);
         let (phase, message) = match state.phase.as_ref() {
             Some(Phase::Installing) => ("installing", "Installing verified Strata Control".into()),
             Some(Phase::Starting) => ("starting", "Preparing the model and starting Strata".into()),
             Some(Phase::Stopping) => ("stopping", "Stopping the Strata process".into()),
             Some(Phase::Failed(message)) => ("failed", message.clone()),
+            None if matches!(memory, Some("critical" | "degraded")) => (
+                "ready",
+                "Strata is running. A Metal or system memory threshold was exceeded. Defer additional loads.".into(),
+            ),
+            None if memory == Some("unverified") => (
+                "ready",
+                "Strata is running. Metal memory observations are incomplete.".into(),
+            ),
             None if state.owned.is_some() => ("ready", "Strata is serving on loopback".into()),
             None if version.is_some() => ("stopped", "Strata Control is installed".into()),
             None => ("not_installed", "Strata Control is not installed".into()),
@@ -288,10 +310,7 @@ impl StrataRuntime {
                 .owned
                 .as_ref()
                 .map(|server| server.model_load_duration_ms),
-            launch_profile: state
-                .owned
-                .as_ref()
-                .map(|server| server.launch_profile.clone()),
+            launch_profile,
             drafting_decision: state.owned.as_ref().map(|server| server.decision.clone()),
             engine_run: state
                 .owned
@@ -309,8 +328,20 @@ impl StrataRuntime {
             (&mut status.drafting_decision, self.connection().await)
         {
             let observed = strata_drafting::effective(&url, &key).await;
+            let generation = observed.and_then(|(_, generation)| generation);
+            if decision.engine_generation != generation {
+                // A recycled Control engine has not proved the same allocations.
+                // Keep VM readings, but never attribute the previous startup to it.
+                if let Some(profile) = &mut status.launch_profile {
+                    if let (Some(obs), Some(plan)) =
+                        (&mut profile.metal_observed, &profile.metal_expert_cache)
+                    {
+                        obs.invalidate(plan);
+                    }
+                }
+            }
             decision.effective = observed.map(|(mode, _)| mode);
-            decision.engine_generation = observed.and_then(|(_, generation)| generation);
+            decision.engine_generation = generation;
         }
         status
     }
@@ -1035,6 +1066,12 @@ impl StrataRuntime {
             if token.is_cancelled() {
                 return Err(cancelled());
             }
+            let metal_monitor = launch_profile
+                .metal_expert_cache
+                .as_ref()
+                .map(|_| metal::monitor())
+                .transpose()
+                .map_err(unavailable)?;
             let mut child = serve.spawn().map_err(io_error("Start Strata server"))?;
             // Windows can exit the desktop before Tokio drops the Control process and its engine.
             #[cfg(windows)]
@@ -1046,20 +1083,17 @@ impl StrataRuntime {
             match ready_model {
                 Ok((model_id, actual_context)) => {
                     let model_load_duration_ms = serve_started.elapsed().as_millis() as u64;
-                    if let (Some(plan), Some(offset)) =
-                        (&launch_profile.metal_expert_cache, log_offset)
+                    if let (Some(plan), Some(rx)) =
+                        (&launch_profile.metal_expert_cache, &metal_monitor)
                     {
-                        launch_profile.metal_observed = MetalObserved::read(
-                            &log_tail(&engine_log, offset, 128 * 1024),
-                            plan.budget_bytes,
-                        );
-                        if launch_profile
-                            .metal_observed
-                            .as_ref()
-                            .is_some_and(|m| m.over_budget)
-                        {
-                            warn!(?plan, observed = ?launch_profile.metal_observed, "Metal startup cache exceeded its byte budget");
+                        let log = log_offset
+                            .map(|offset| log_tail(&engine_log, offset, 128 * 1024))
+                            .unwrap_or_default();
+                        let observed = MetalObserved::read(&log, plan, &rx.borrow());
+                        if observed.state != "sampled" {
+                            warn!(?plan, ?observed, "Check Strata Metal memory observations");
                         }
+                        launch_profile.metal_observed = Some(observed);
                     }
                     if vision {
                         if actual_context != Some(context) {
@@ -1127,6 +1161,7 @@ impl StrataRuntime {
                         profile_prepare_duration_ms,
                         model_load_duration_ms,
                         launch_profile,
+                        metal_monitor,
                         reasoning_template,
                         requested_drafting,
                         decision,
@@ -1669,48 +1704,6 @@ fn logfile(path: &Path) -> Result<Stdio, ProviderError> {
         .map_err(io_error("Open Strata log file"))
 }
 
-#[derive(Debug, Clone, Serialize)]
-struct MetalObserved {
-    cache_slots: u64,
-    cache_gib: f64,
-    over_budget: bool,
-    arena_gb: Option<f64>,
-}
-
-impl MetalObserved {
-    fn read(log: &str, budget: u64) -> Option<Self> {
-        // Control appends to one log across restarts. Never expose the command or paths.
-        let (_, last) = log.rsplit_once(" engine started: ")?;
-        let (command, body) = last.split_once('\n')?;
-        if !command.contains(" --serve ") {
-            return None;
-        }
-        let (slots, gib) = body.lines().find_map(|line| {
-            let (slots, rest) = line
-                .strip_prefix("strata generate: expert cache ")?
-                .split_once(" slots, ")?;
-            Some((
-                slots.parse::<u64>().ok()?,
-                rest.split_once(" GiB")?.0.parse::<f64>().ok()?,
-            ))
-        })?;
-        let arena_gb = body.lines().find_map(|line| {
-            line.strip_prefix("strata metal stream: expert arena ")?
-                .split_once(" GB")?
-                .0
-                .parse()
-                .ok()
-        });
-        Some(Self {
-            cache_slots: slots,
-            cache_gib: gib,
-            // The log rounds to 0.01 GiB. More packed slots can fit in the same bytes.
-            over_budget: gib > budget as f64 / (1u64 << 30) as f64 + 0.005,
-            arena_gb,
-        })
-    }
-}
-
 fn pin_failure(path: &Path, offset: u64) -> bool {
     log_tail(path, offset, 8192)
         .lines()
@@ -1902,23 +1895,6 @@ mod tests {
         }
         model.family = "inkling-2-mini".into();
         assert!(model.qwen4_setup_args(Drafting::Auto).is_empty());
-    }
-
-    #[test]
-    fn metal_observations_distinguish_initial_cache_and_arena_in_the_last_start() {
-        let budget = 64 * 1_785_856;
-        let old = "[strata] 01:33 engine started: /private/path --serve --expert-cache auto\nstrata generate: expert cache auto: 1500 slots, not 10240\nstrata generate: expert cache 10240 slots, 11.77 GiB of VRAM\n";
-        assert!(MetalObserved::read(old, budget).unwrap().over_budget);
-        let new = format!(
-            "{old}[strata] 01:35 engine started: /private/path --serve --expert-cache 64\n"
-        );
-        assert!(MetalObserved::read(&new, budget).is_none());
-        let log = format!("{new}strata generate: expert cache 94 slots, 0.11 GiB of VRAM\nstrata metal stream: expert arena 9.95 GB, 7813 slots");
-        let obs = MetalObserved::read(&log, budget).unwrap();
-        assert_eq!(obs.cache_slots, 94);
-        assert!(!obs.over_budget);
-        assert_eq!(obs.arena_gb, Some(9.95));
-        assert!(!serde_json::to_string(&obs).unwrap().contains("private"));
     }
 
     #[test]

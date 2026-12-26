@@ -21,6 +21,7 @@ CONTROL = ROOT / "control"
 PY = CONTROL / "python/bin/python3.12"
 EXE = ROOT / "q4-lite/strata"
 PLANNER = Path(__file__).resolve().parents[2] / "runner/target/debug/strata-cache-plan"
+ADMISSION_MARKER = "MLX Pilot Metal admission "
 BUILDS = {"gsq": "GSQ-RCO-Q3_K", "xxs": "GSQ-RCO-Q3_K_XXS"}
 PLE = LAB / "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf"
 SIDECAR = ROOT / "Qwen4-35B-A3B-MTP.strata"
@@ -101,20 +102,90 @@ def cache_option(value):
     raise argparse.ArgumentTypeError("expected auto, guarded or a nonnegative integer")
 
 
-def configure_cache(cfg, choice):
+def defer(reason, **evidence):
+    print(ADMISSION_MARKER + json.dumps(dict(action="defer", reason=reason, **evidence)), flush=True)
+    raise SystemExit(75)
+
+
+def normal_pressure():
+    try:
+        level = int(subprocess.check_output(
+            ["/usr/sbin/sysctl", "-n", "kern.memorystatus_vm_pressure_level"],
+            text=True, timeout=2))
+    except (OSError, ValueError, subprocess.SubprocessError):
+        defer("pressure_unavailable")
+    if level != 1:
+        defer("pressure_not_normal", pressure=level)
+    return level
+
+
+def matched_arm(args):
+    # Only the paired GSQ comparison uses this admission check. The historical
+    # engine auto, alternate quantizations and drafting experiments stay independent.
+    return (args.variant == "gsq" and args.keep_free_gb == 10 and args.expert_cache in ("64", "guarded")
+            and args.prefill == "1024" and args.ple_io in (None, "direct") and not args.mtp)
+
+
+def check_matched_plan(plan, choice):
+    # Bind both arms to the 24 GiB M4, Q3_K trunk, direct PLE and 4K window.
+    # Reject old planner binaries without the upstream allocation floor.
+    expected = dict(physical_bytes=24 << 30, largest_blob_bytes=1_785_856,
+                    expert_bytes=12_635_340_800, dense_bytes=3_492_609_344,
+                    arena_floor_bytes=3_010_461_696, arena_floor_slots=2304, arena_size_classes=4,
+                    estimated_kv_bytes=41_943_040, context_tokens=4096, ple_reserve_bytes=500_000_000)
+    if (any(type(plan.get(k)) is not int or plan[k] != n for k, n in expected.items())
+            or not 8 <= plan["requested_slots"] <= 1500
+            or type(plan.get("available_bytes")) is not int
+            or not 0 < plan["available_bytes"] <= plan["physical_bytes"]
+            or type(plan.get("estimated_arena_bytes")) is not int
+            or plan["estimated_arena_bytes"] < plan["arena_floor_bytes"]):
+        raise ValueError("unexpected paired Metal memory plan")
+    required = plan["arena_keep_free_gb"]
+    available = plan["available_bytes"]
+    evidence = dict(available_bytes=available, automatic_keep_free_gb=required, matched_keep_free_gb=10)
+    # KEEP10 is a decimal GB reserve. Never weaken a stricter automatic
+    # reserve to achieve matching conditions. Defer instead of switching arms.
+    if (required is not None and required > 10) or available < plan["physical_bytes"] - 10_000_000_000:
+        defer("insufficient_matched_reserve", **evidence)
+    slots = 64 if choice == "64" else plan["requested_slots"]
+    evidence.update(pressure=normal_pressure(), requested_slots=slots,
+                    initial_budget_bytes=slots * plan["largest_blob_bytes"],
+                    arena_floor_bytes=plan["arena_floor_bytes"], estimated_kv_bytes=plan["estimated_kv_bytes"])
+    print(ADMISSION_MARKER + json.dumps(dict(action="load", reason="matched_reserve", **evidence)), flush=True)
+
+
+def configure_cache(cfg, choice, *, paired=False):
     flags = cfg["args"]
     index = flags.index("--expert-cache") + 1
-    if choice != "guarded":
+    if choice != "guarded" and not paired:
         flags[index] = choice
         return
-    # No fallback to the original auto on a missing helper, unsupported host or failed plan.
-    result = subprocess.run([PLANNER], input=json.dumps(cfg), text=True,
-                            stdout=subprocess.PIPE, check=True, timeout=15)
+    if paired:
+        if choice not in ("64", "guarded") or flags[index] != "auto":
+            raise ValueError("unexpected initial paired profile")
+        normal_pressure()
+    # Use the same unmodified automatic profile for admission in both arms.
+    # No fallback to the engine auto on a missing helper or unsupported host.
+    try:
+        result = subprocess.run([PLANNER], input=json.dumps(cfg), text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=15)
+    except subprocess.CalledProcessError as error:
+        if paired and "Strata Metal load deferred:" in (error.stderr or ""):
+            defer("arena_floor")
+        raise
     plan = json.loads(result.stdout)
-    flags[index] = str(cache_plan(plan)["requested_slots"])
-    if (keep := plan.get("arena_keep_free_gb")) is not None:
-        if type(keep) is not int or keep < 1:
-            raise ValueError("invalid Metal memory reserve")
+    slots = cache_plan(plan)["requested_slots"]
+    keep = plan.get("arena_keep_free_gb")
+    if keep is not None and (type(keep) is not int or keep < 1):
+        raise ValueError("invalid Metal memory reserve")
+    if paired:
+        check_matched_plan(plan, choice)
+    if choice == "64":
+        # A keeps its manual cache, never emit B's cache marker for this arm.
+        flags[index] = choice
+        return
+    flags[index] = str(slots)
+    if keep is not None:
         cfg.setdefault("env", {})["STRATA_METAL_KEEP_FREE_GB"] = str(keep)
     print(CACHE_MARKER + json.dumps(plan), flush=True)
 
@@ -148,7 +219,7 @@ def serve(q, build, dest, args):
         # Metal drops --spec-min-p during launch. Control sends the threshold
         # through its documented per-request tuning channel instead.
         cfg["sampling"]["strata_tune"] = {"spec_min_p": 0.5}
-    configure_cache(cfg, args.expert_cache)
+    configure_cache(cfg, args.expert_cache, paired=matched_arm(args))
     if args.keep_free_gb is not None:
         # Matched experiment only. Set the same minimum system reserve on both
         # arms after planning the startup cache. Metal still sizes the arena.
