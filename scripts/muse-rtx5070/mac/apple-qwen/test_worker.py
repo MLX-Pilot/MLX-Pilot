@@ -263,11 +263,15 @@ class Worker(unittest.IsolatedAsyncioTestCase):
 
 
 class Lifecycle(unittest.TestCase):
+    def setUp(self):
+        self.enterContext(patch.object(replay.os, "getpgrp", create=True, return_value=42))
+        self.enterContext(patch.object(replay.signal, "SIGKILL", create=True, new=9))
+
     def test_reused_group_leader_pid_is_never_signalled(self):
         server = Mock(pid=1234, returncode=0)
         server.poll.return_value = 0
-        with patch.object(replay.os, "getpgid", return_value=server.pid), \
-                patch.object(replay.os, "killpg") as kill:
+        with patch.object(replay.os, "getpgid", create=True, return_value=server.pid), \
+                patch.object(replay.os, "killpg", create=True) as kill:
             replay.stop_worker(server)
         kill.assert_not_called()
 
@@ -303,8 +307,8 @@ class Lifecycle(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(replay, "LAB", Path(tmp)), \
                 patch.object(replay, "state", return_value=snapshot), patch.object(replay.time, "sleep"), \
                 patch.object(replay.sp, "Popen", side_effect=[server, watch, client]) as spawn, \
-                patch.object(replay.socket, "socket") as sock, patch.object(replay.os, "killpg") as kill, \
-                patch.object(replay.os, "getpgid", side_effect=ProcessLookupError), \
+                patch.object(replay.socket, "socket") as sock, patch.object(replay.os, "killpg", create=True) as kill, \
+                patch.object(replay.os, "getpgid", create=True, side_effect=ProcessLookupError), \
                 patch.object(replay.http.client, "HTTPConnection") as http, redirect_stdout(io.StringIO()):
             sock.return_value.__enter__.return_value.getsockname.return_value = ("localhost", 1234)
             http.return_value.getresponse.return_value.status = 200

@@ -12,6 +12,23 @@ spec.loader.exec_module(gate)
 
 
 class InferenceEvidence(unittest.TestCase):
+    def test_webview_waits_for_one_page_only(self):
+        page = object()
+        context = SimpleNamespace(pages=[page])
+        self.assertIs(gate.webview_page(context), page)
+        context.pages.clear()
+
+        def publish(event, timeout):
+            self.assertEqual(event, 'page')
+            self.assertGreater(timeout, 0)
+            context.pages.append(page)
+
+        context.wait_for_event = publish
+        self.assertIs(gate.webview_page(context), page)
+        context.pages.append(object())
+        with self.assertRaises(ValueError):
+            gate.webview_page(context)
+
     def test_failed_model_copy_cleans_only_its_profile(self):
         with TemporaryDirectory() as folder:
             root = Path(folder).resolve()

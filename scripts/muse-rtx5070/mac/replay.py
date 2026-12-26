@@ -5,7 +5,6 @@ Example: caffeinate -i python3 /path/to/mac/replay.py iq:trace iq:probe iq:main:
 """
 import argparse
 from contextlib import ExitStack
-import fcntl
 import hashlib
 import http.client
 import json
@@ -624,6 +623,8 @@ def interrupt(signum, frame):
 
 
 if __name__ == "__main__":
+    import fcntl
+
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--omlx-plan", type=json.loads, default=argparse.SUPPRESS, help="Engine Builder preferences only")
     cli.add_argument("spec", nargs="+")

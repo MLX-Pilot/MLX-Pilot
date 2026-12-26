@@ -102,9 +102,8 @@ for line in sys.stdin:
         print(json.dumps({"token":token}), flush=True)
     print('{"done":true, "tokens":4, "peak_bytes":500}', flush=True)
 """)
-            binary.chmod(0o700)
             pid = path / "resident"
-            engine = Native(SimpleNamespace(binary=binary, model=path, step=128,
+            engine = Native(SimpleNamespace(binary=sys.executable, model=binary, step=128,
                                             profile="native-fused-ssd", resident_pid=pid))
             try:
                 self.assertEqual(int(pid.read_text()), engine.proc.pid)
