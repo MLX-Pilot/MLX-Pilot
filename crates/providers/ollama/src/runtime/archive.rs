@@ -6,13 +6,40 @@ use std::{
     path::{Component, Path},
 };
 
-pub(super) fn release_asset(os: &str, arch: &str) -> Result<&'static str, ProviderError> {
+pub(super) struct ReleaseAsset {
+    pub name: &'static str,
+    pub bytes: u64,
+    pub sha256: &'static str,
+}
+
+// Sizes and digests from https://api.github.com/repos/ollama/ollama/releases/tags/v0.30.7
+pub(super) fn release_asset(os: &str, arch: &str) -> Result<ReleaseAsset, ProviderError> {
     let asset = match (os, arch) {
-        ("macos", "aarch64" | "x86_64") => "ollama-darwin.tgz",
-        ("windows", "x86_64") => "ollama-windows-amd64.zip",
-        ("windows", "aarch64") => "ollama-windows-arm64.zip",
-        ("linux", "x86_64") => "ollama-linux-amd64.tar.zst",
-        ("linux", "aarch64") => "ollama-linux-arm64.tar.zst",
+        ("macos", "aarch64" | "x86_64") => ReleaseAsset {
+            name: "ollama-darwin.tgz",
+            bytes: 142_943_406,
+            sha256: "fa3b382e4b90c595e1f473c6df2cd1ecad270c4d04225f6b069e5b86a10f3d33",
+        },
+        ("windows", "x86_64") => ReleaseAsset {
+            name: "ollama-windows-amd64.zip",
+            bytes: 1_456_640_666,
+            sha256: "ce8169abfe48e05a865958391729ff14f297513ae67fdb4ec7b11a37b9c5b715",
+        },
+        ("windows", "aarch64") => ReleaseAsset {
+            name: "ollama-windows-arm64.zip",
+            bytes: 15_905_982,
+            sha256: "d09d66c61482b667a4c1e7bf1e58f15baf09f740e329a919b56ea5bcfd10eb72",
+        },
+        ("linux", "x86_64") => ReleaseAsset {
+            name: "ollama-linux-amd64.tar.zst",
+            bytes: 1_393_959_830,
+            sha256: "88c110a6c9a9130e5ed0aa90f47e8ddb013cb638d834e11ddf1517615704d34c",
+        },
+        ("linux", "aarch64") => ReleaseAsset {
+            name: "ollama-linux-arm64.tar.zst",
+            bytes: 1_514_924_981,
+            sha256: "b4f1fbdbe67f22df7798609a67fcb8283d62292a221cfb55c9c067220deda62e",
+        },
         _ => {
             return Err(invalid(format!(
                 "plataforma Ollama nao suportada: {os}/{arch}"
@@ -79,16 +106,17 @@ mod tests {
     use std::{fs, io::Write};
     #[test]
     fn selects_arch_specific_official_assets() {
+        assert_eq!(super::super::MANAGED_OLLAMA_VERSION, "0.30.7");
         assert_eq!(
-            release_asset("macos", "aarch64").unwrap(),
+            release_asset("macos", "aarch64").unwrap().name,
             "ollama-darwin.tgz"
         );
         assert_eq!(
-            release_asset("windows", "aarch64").unwrap(),
+            release_asset("windows", "aarch64").unwrap().name,
             "ollama-windows-arm64.zip"
         );
         assert_eq!(
-            release_asset("linux", "x86_64").unwrap(),
+            release_asset("linux", "x86_64").unwrap().name,
             "ollama-linux-amd64.tar.zst"
         );
         assert!(release_asset("linux", "riscv64").is_err());

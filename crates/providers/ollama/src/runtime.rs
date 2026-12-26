@@ -702,37 +702,13 @@ impl OllamaRuntime {
 
     async fn request_install(&self) -> Result<(), ProviderError> {
         let asset = archive::release_asset(std::env::consts::OS, std::env::consts::ARCH)?;
-        let size = if asset == "ollama-windows-amd64.zip"
-            && MANAGED_OLLAMA_VERSION == "0.30.7"
-            && std::env::var_os("APP_OLLAMA_RUNTIME_URL").is_none()
-        {
-            Some(1_456_640_666)
-        } else {
-            let url = release_url(asset);
-            self.client
-                .head(url)
-                .timeout(Duration::from_secs(5))
-                .send()
-                .await
-                .ok()
-                .filter(|response| response.status().is_success())
-                .and_then(|response| {
-                    response
-                        .headers()
-                        .get(reqwest::header::CONTENT_LENGTH)?
-                        .to_str()
-                        .ok()?
-                        .parse()
-                        .ok()
-                })
-        };
         let details =
             "Ollama precisa de instalacao gerenciada. Confirme a instalacao para continuar.";
         self.update_status(|s| {
             s.phase = RuntimePhase::InstallRequired;
             s.step = "install_required".into();
             s.message = details.into();
-            s.install_size_bytes = size;
+            s.install_size_bytes = Some(asset.bytes);
             s.install_path = Some(self.cfg.root.display().to_string());
             s.can_cancel = false;
         })
@@ -847,7 +823,7 @@ impl OllamaRuntime {
         }
 
         let asset = archive::release_asset(std::env::consts::OS, std::env::consts::ARCH)?;
-        let url = release_url(asset);
+        let url = release_url(asset.name);
         let staging = self.cfg.root.join("staging").join(format!(
             "{}-{}",
             MANAGED_OLLAMA_VERSION,
@@ -873,7 +849,7 @@ impl OllamaRuntime {
             })
             .unwrap_or_else(|| "Baixando runtime isolado do Ollama".to_string());
         if let Err(error) = self
-            .download_archive(&url, &archive_path, &download_message)
+            .download_archive(&url, &archive_path, &download_message, asset.sha256)
             .await
         {
             let _ = fs::remove_dir_all(&staging);
