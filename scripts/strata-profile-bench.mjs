@@ -121,7 +121,8 @@ export async function calibrate(args, signal) {
   const write = (name, obj) => writeFile(join(v.output, name + ".json"), json(obj), { flag: "wx", mode: 0o600 });
   const lock = path + ".calibrating";
   await writeFile(lock, original, { flag: "wx", mode: 0o600 });
-  let expected = original, fingerprint;
+  let expected = original, fingerprint, common;
+  const executions = new Map();
   const strata = join(data, "strata");
   const logDirs = async () => (await readdir(strata, { withFileTypes: true }))
     .filter(d => d.isDirectory() && d.name.startsWith(".tmp")).map(d => d.name);
@@ -149,8 +150,14 @@ export async function calibrate(args, signal) {
       signal?.throwIfAborted();
       assert(decision.effective === mode && decision.source === "profile" && /^[a-f0-9]{64}$/.test(decision.fingerprint),
         "Expected the configured drafting mode and a hardware fingerprint");
-      fingerprint ??= decision.fingerprint;
-      assert.equal(decision.fingerprint, fingerprint, "Hardware, model or memory layout changed");
+      const { fingerprint: execution, comparison_fingerprint: comparison } = decision;
+      assert(/^[a-f0-9]{64}$/.test(comparison), "Missing profile comparison identity");
+      fingerprint ??= execution;
+      common ??= comparison;
+      assert.equal(comparison, common, "Hardware, model or memory layout changed");
+      const key = JSON.stringify(candidate.user_args);
+      if (executions.has(key)) assert.equal(executions.get(key), execution, "Execution profile changed");
+      executions.set(key, execution);
       const flags = line.split(/\s+/);
       const effective = {};
       for (const flag of ["--prefill", "--vram-reserve-mib"]) {
@@ -163,9 +170,10 @@ export async function calibrate(args, signal) {
       const current = await api("?verify_drafting=true");
       assert(current.phase === "ready" && current.base_url === owned.base_url &&
         current.drafting_decision?.engine_generation === decision.engine_generation &&
-        current.drafting_decision.fingerprint === fingerprint &&
+        current.drafting_decision.fingerprint === execution &&
+        current.drafting_decision.comparison_fingerprint === common &&
         current.drafting_decision.effective === mode, "Engine changed during probe");
-      await write(name, { fingerprint, mode, effective, measurements });
+      await write(name, { fingerprint: execution, comparison_fingerprint: common, mode, effective, measurements });
       console.log(name, "tok/s", Object.fromEntries(["short", "long", "repeat"].map(group =>
         [group, median(measurements[group].map(r => r.decode))])), "quality", measurements.quality.filter(q => q.ok).length, "/ 8");
       return measurements;

@@ -47,6 +47,8 @@ pub(super) struct Decision {
     pub mode: Drafting,
     pub source: &'static str,
     pub fingerprint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comparison_fingerprint: Option<String>,
     pub dflash2_candidate: bool,
     pub effective: Option<Drafting>,
     pub engine_generation: Option<u64>,
@@ -58,6 +60,7 @@ impl Default for Decision {
             mode: Drafting::Auto,
             source: "upstream_auto",
             fingerprint: None,
+            comparison_fingerprint: None,
             dflash2_candidate: false,
             effective: None,
             engine_generation: None,
@@ -72,6 +75,8 @@ impl Decision {
         budget: ExpertBudget,
         cfg: &Value,
     ) -> Result<Self, String> {
+        // A recovery budget is not the layout admitted for the profile comparison.
+        self.comparison_fingerprint = None;
         self.fingerprint = self.fingerprint.map(|key| {
             format!(
                 "{:x}",
@@ -514,7 +519,7 @@ fn fingerprint(
     Some((current, (prepared || ngram).then(|| digest(&identity))))
 }
 
-fn execution_key(root: &Path, cfg: &Value, base: &str) -> String {
+fn execution_keys(root: &Path, cfg: &Value, base: &str) -> (String, String) {
     let engine = root.join(format!(
         "components-{}/shapes/q4_lite/engine/{}-windows-x86_64-cuda-cuda13/strata.exe",
         super::RELEASE,
@@ -545,8 +550,16 @@ fn execution_key(root: &Path, cfg: &Value, base: &str) -> String {
     let template = cfg["tokenizer"]
         .as_str()
         .and_then(|path| file_stamp(&Path::new(path).join("chat_template.jinja")));
-    let input = json!([base, file_stamp(&engine), template, settings, cfg["env"]]);
-    format!("{:x}", Sha256::digest(input.to_string().as_bytes()))
+    let engine = file_stamp(&engine);
+    let digest = |args: &serde_json::Map<String, Value>| {
+        let input = json!([base, engine, template, args, cfg["env"]]);
+        format!("{:x}", Sha256::digest(input.to_string().as_bytes()))
+    };
+    let execution = digest(&settings);
+    // Only these two variables can differ across strata-profile-bench arms.
+    settings.remove("--prefill");
+    settings.remove("--vram-reserve-mib");
+    (execution, digest(&settings))
 }
 
 pub(super) async fn decide(
@@ -572,19 +585,24 @@ pub(super) async fn decide(
     let dflash = !packs.is_empty()
         && cfg["backend"].as_str().unwrap_or("cuda") == "cuda"
         && hardware.as_ref().is_some_and(can_try_dflash);
+    let mut comparison = None;
     let key = if let Some(h) = hardware {
         driver_version(&h).await.and_then(|driver| {
             let (mut key, legacy) =
                 fingerprint(&h, &driver, model, launch, cfg, &packs, pcie_fast_link())?;
             if super::WINDOWS_X64 && cfg["exe"] == "component:strata-q4-lite" {
-                key = execution_key(root, cfg, &key);
+                let (execution, common) = execution_keys(root, cfg, &key);
+                key = execution;
+                comparison = Some(common);
             }
             Some((key, legacy))
         })
     } else {
         None
     };
-    choose(root, requested, key, dflash, cfg)
+    let mut decision = choose(root, requested, key, dflash, cfg)?;
+    decision.comparison_fingerprint = comparison;
+    Ok(decision)
 }
 
 #[cfg(test)]
@@ -635,16 +653,17 @@ mod tests {
     fn execution_identity_separates_cache_template_binary_and_prefill() {
         let root = tempfile::tempdir().unwrap();
         let mut cfg = json!({"exe":"component:strata-q4-lite","args":["--prefill","1024"], "tokenizer":root.path()});
-        let key = |cfg: &Value| execution_key(root.path(), cfg, "hardware");
+        let key = |cfg: &Value| execution_keys(root.path(), cfg, "hardware");
         let old = key(&cfg);
-        cfg["user_args"] = json!(["--prefill", "4096"]);
+        cfg["user_args"] = json!(["--prefill", "4096", "--vram-reserve-mib", "1024"]);
         let tuned = key(&cfg);
-        assert_ne!(old, tuned);
+        assert_ne!(old.0, tuned.0);
+        assert_eq!(old.1, tuned.1);
         cfg["args"] = json!(["--suffix-draft", "0", "--conversation-cache-mib", "0"]);
-        assert_ne!(tuned, key(&cfg));
+        assert_ne!(tuned.1, key(&cfg).1);
         let previous = key(&cfg);
         fs::write(root.path().join("chat_template.jinja"), "template").unwrap();
-        assert_ne!(previous, key(&cfg));
+        assert_ne!(previous.1, key(&cfg).1);
         let before = key(&cfg);
         let dir = root.path().join(format!(
             "components-{}/shapes/q4_lite/engine/{}-windows-x86_64-cuda-cuda13",
@@ -653,7 +672,7 @@ mod tests {
         ));
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("strata.exe"), "fixture").unwrap();
-        assert_ne!(before, key(&cfg));
+        assert_ne!(before.1, key(&cfg).1);
     }
 
     #[test]

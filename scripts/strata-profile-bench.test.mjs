@@ -135,9 +135,12 @@ async function fixture(t, scenario) {
         phase: "ready", version, base_url: "http://127.0.0.1:" + (14000 + gen),
         context: 4096, model_id: name.slice(7),
         launch_profile: { family: "qwen4-35b-a3b", variant: "GSQ-RCO-Q3_K", parallel: 1, configured_kv: "int8" },
-        drafting_decision: { source: "profile", effective: drafting, engine_generation: gen, fingerprint: hash("host") },
+        drafting_decision: { source: "profile", effective: drafting, engine_generation: gen,
+          comparison_fingerprint: hash("host"), fingerprint: hash(JSON.stringify(user_args)) },
       };
-      if (scenario === "hardware changed" && gen === 2) state.drafting_decision.fingerprint = hash("other host");
+      if (scenario === "hardware changed" && gen === 2) state.drafting_decision.comparison_fingerprint = hash("other host");
+      if (scenario === "changed repeat" && gen === 7) state.drafting_decision.fingerprint = hash("other profile");
+      if (scenario === "missing identity") delete state.drafting_decision.comparison_fingerprint;
     } else if (req.url === "/chat/stream") {
       const { options, model_id } = JSON.parse(body);
       if (model_id !== "strata::" + id) return fail();
@@ -215,6 +218,7 @@ test("a previous calibration lock protects its recovery copy and prevents startu
 for (const [scenario, stops, error] of [
   ["busy", 0, /idle/], ["old control", 0, /v0.2.37/], ["future control", 0, /v0.2.37/],
   ["start failure", 1, /503/], ["stream failure", 1, /503/],
+  ["missing identity", 1, /Missing profile/], ["changed repeat", 7, /Execution profile/],
   ["hardware changed", 2, /Hardware/], ["interrupt", 2, /abort/i],
   ["wrong flags", 1, /Strata changed/], ["different session", 0, /Engine changed/],
   ["existing session", 0, /new local Strata run/], ["changed drafting", 1, /Engine changed/],
