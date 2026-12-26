@@ -1,10 +1,12 @@
 # Reproduzir a campanha do Qwen4 no Mac mini M4
 
+Para um novo ensaio sem downloads, use o [guia de comparação pareada](../../../integration/m4-paired-benchmarks.md) da integração. A preparação completa abaixo descreve o laboratório histórico.
+
 Para conferir os resultados publicados, basta o primeiro bloco. Para medir novamente, use um Mac físico e prossiga com a preparação do laboratório. Faça a auditoria em uma cópia isolada do repositório. Os geradores escrevem nesta pasta de documentação.
 
 ## Auditoria pública sem modelos
 
-Parta da raiz do projeto com Rust estável e Python 3.11 ou superior. Os **24 testes Rust** passaram, 22 no cliente e dois no monitor. Cobrem os dois blocos JSON, limites, correção, eventos SSE, autenticação local, contadores, sanitização e validação do replay. A compilação usa as dependências fixadas pelo Cargo. Com as dependências já disponíveis, pode-se acrescentar `--offline` aos dois comandos Cargo.
+Parta da raiz do projeto com Rust estável e Python 3.11 ou superior. Em 20/12, os **24 testes Rust** passaram, 22 no cliente e dois no monitor. Cobrem os dois blocos JSON, limites, correção, eventos SSE, autenticação local, contadores, sanitização e validação do replay. A compilação usa as dependências fixadas pelo Cargo. Com as dependências já disponíveis, pode-se acrescentar `--offline` aos dois comandos Cargo.
 
 ```sh
 set -eu
@@ -38,14 +40,13 @@ Continue no mesmo shell com um diretório privado vazio fora do checkout. O [man
 
 ```sh
 LAB="$(mktemp -d)"
-git fetch --no-tags origin refs/heads/docs/prompt-qwen4-mac-m4
-git show 562b5541abce1064e287e8ee189ae8c129bf4782:scripts/muse-rtx5070/mac/PROMPT-QWEN4-MAC-M4.md > "$LAB/roteiro.md"
+cp "$MAC/PROMPT-QWEN4-MAC-M4.md" "$LAB/roteiro.md"
 cd "$LAB"
 echo 'ba4b0bfb076f5926aad94b2b5ee7b7987b5ab59fc675df786ba996080f3c6904  roteiro.md' | shasum -a 256 -c -
-python3 "$Q53/files.py" --protocol roteiro.md
+python3 -B "$Q53/paired.py" plan hc3 m4 > plano.json
 ```
 
-O [extrator](../../../../scripts/muse-rtx5070/mac/q53/files.py) verifica o roteiro inteiro e os dois blocos usados na compilação do cliente. O servidor recebe exclusivamente o texto de cada [prompt](prompts.json) em uma conversa nova, sem o [gabarito](gabarito.json), com temperatura zero, raciocínio desligado e uma requisição por vez. Não execute código produzido pelo modelo.
+Na branch de integração, o [validador](../../../../scripts/muse-rtx5070/mac/q53/paired.py) verifica o roteiro inteiro e os dois blocos usados na compilação do cliente. O servidor recebe exclusivamente o texto de cada [prompt](prompts.json) em uma conversa nova, sem o [gabarito](gabarito.json), com temperatura zero, raciocínio desligado e uma requisição por vez. Não execute código produzido pelo modelo.
 
 ### Motores e dependências
 

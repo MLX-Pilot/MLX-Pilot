@@ -12,7 +12,7 @@ import results
 import strata_cache_report as cache_report
 import strata_log
 import strata_m4
-import tables
+from q53 import tables
 from replay import WEIGHTS, llama, mlx_server, qwen_series, strata_args
 
 

@@ -332,15 +332,21 @@ fn result_row(cap: &Capture, mode: &str, job: &Job, total: f64, redact: bool) ->
 async fn main() -> Result<()> {
     let args: Vec<_> = env::args().collect();
     if args.get(1).is_some_and(|arg| arg == "--validate-replay") {
-        ensure!(args.len() == 3, "--validate-replay PATH.jsonl");
+        ensure!(
+            args.len() == 3 || (args.len() == 5 && args[3] == "--context"),
+            "--validate-replay PATH.jsonl [--context TOKENS]"
+        );
         let reader = std::io::BufReader::new(std::fs::File::open(&args[2])?);
-        let (runs, rows) = replay::validate(reader)?;
+        let (runs, rows) = match args.get(4) {
+            Some(window) => replay::validate_window(reader, Some(window.parse()?))?,
+            None => replay::validate(reader)?,
+        };
         println!("OK: {runs} runs, {rows} rows including warmups");
         return Ok(());
     }
     ensure!(
         args.len() >= 5,
-        "port mode plan file [--model ID] [--redact] [--tokenize-visible] | --validate-replay PATH.jsonl"
+        "port mode plan file [--model ID] [--redact] [--tokenize-visible] | --validate-replay PATH.jsonl [--context TOKENS]"
     );
     let mut redact = false;
     let mut tokenize = false;

@@ -136,7 +136,7 @@ struct Run {
     remaining: std::vec::IntoIter<Job>,
 }
 
-fn check_line(runs: &mut HashMap<String, Run>, line: &str) -> Result<()> {
+fn check_line(runs: &mut HashMap<String, Run>, line: &str, window: Option<u64>) -> Result<()> {
     ensure!(line.trim_start().starts_with('{'), "expected object");
     // Never echo unexpected keys or values from an unsanitized file.
     let row: Row = serde_json::from_str(line)
@@ -150,6 +150,16 @@ fn check_line(runs: &mut HashMap<String, Run>, line: &str) -> Result<()> {
                 .all(|b| b.is_ascii_alphanumeric() || b"_-.+".contains(&b)),
         "invalid run label"
     );
+    if let Some(window) = window {
+        // Cache reuse does not shorten the logical input. The output cap
+        // includes reasoning, even if the server stopped before reaching it.
+        ensure!(
+            row.prompt_tokens.is_some_and(|n| n > 0
+                && n.checked_add(u64::from(row.limit))
+                    .is_some_and(|n| n <= window)),
+            "missing prompt count or context exceeded"
+        );
+    }
     let run = match runs.entry(row.run.clone()) {
         std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
         std::collections::hash_map::Entry::Vacant(e) => e.insert(Run {
@@ -168,11 +178,15 @@ fn check_line(runs: &mut HashMap<String, Run>, line: &str) -> Result<()> {
 }
 
 pub fn validate(reader: impl BufRead) -> Result<(usize, usize)> {
+    validate_window(reader, None)
+}
+
+pub fn validate_window(reader: impl BufRead, window: Option<u64>) -> Result<(usize, usize)> {
     let mut runs = HashMap::new();
     let mut count = 0;
     for line in reader.lines() {
         count += 1;
-        check_line(&mut runs, &line?).with_context(|| format!("line {count}"))?;
+        check_line(&mut runs, &line?, window).with_context(|| format!("line {count}"))?;
     }
     ensure!(count > 0, "empty replay");
     ensure!(
@@ -215,6 +229,23 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n")
     }
+    #[test]
+    fn explicit_window_includes_cached_input_and_full_reasoning_limit() {
+        let mut data = rows("q53", "qwen-omlx-high");
+        for row in &mut data {
+            row["prompt_tokens"] = json!(4096 - row["limit"].as_u64().unwrap());
+            row["cache_n"] = row["prompt_tokens"].clone();
+        }
+        let check = |rows: &[Value]| validate_window(as_lines(rows).as_bytes(), Some(4096));
+        assert!(check(&data).is_ok());
+        let extra = data[0]["prompt_tokens"].as_u64().unwrap() + 1;
+        for invalid in [json!(extra), json!(null), json!(u64::MAX)] {
+            data[0]["prompt_tokens"] = invalid;
+            assert!(check(&data).is_err());
+            assert!(validate(as_lines(&data).as_bytes()).is_ok());
+        }
+    }
+
     #[test]
     fn q53_high_replay_checks_the_selected_budget() {
         let mut data = rows("q53", "qwen-omlx-high");
