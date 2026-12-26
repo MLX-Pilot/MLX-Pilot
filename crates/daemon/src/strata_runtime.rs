@@ -969,7 +969,9 @@ impl StrataRuntime {
             }
             let mut profile = prepared.clone();
             let mut generated = config.clone();
-            decision.mode.configure(&mut generated);
+            if decision.source != "profile" {
+                decision.mode.configure(&mut generated);
+            }
             // Decide drafting first so a temporary budget cannot look like a manual
             // edit. Recompute on retries before we inject any benchmark user_args.
             let metal_cache = if qwen4 && cfg!(all(target_os = "macos", target_arch = "aarch64")) {

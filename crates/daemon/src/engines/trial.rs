@@ -87,12 +87,14 @@ impl Trace {
             {
                 trace.adaptive_fetch = false;
             }
-            if line.contains("blob reads from the file") {
-                trace.file_reads = line
-                    .split(" blob reads")
-                    .next()
-                    .and_then(|s| s.split_whitespace().last()?.parse().ok());
-            }
+            // DONE can omit prefill I/O. Keep the cumulative expert-tier evidence.
+            let reads = if line.contains("since the start RAM ") {
+                number(line, ", files ")
+            } else {
+                line.split_once(" blob reads from the file")
+                    .and_then(|(head, _)| head.split_whitespace().last()?.parse().ok())
+            };
+            trace.file_reads = trace.file_reads.max(reads);
             if let Some((_, tail)) = line.split_once("decode expert cache hit rate: ") {
                 if let Ok(p) = tail.split('%').next().unwrap_or_default().parse::<f64>() {
                     hits.push(p);
@@ -538,6 +540,7 @@ mod tests {
         assert!(trace.resident_gib.is_none());
         assert!(!Trace::read("resident RAM: 0 blob reads from the file").used_file_tier());
         assert!(Trace::read("resident RAM: 6167 blob reads from the file").used_file_tier());
+        assert!(Trace::read("strata serve: expert tiers: GPU 5183 hits this request; since the start RAM 136675 blobs, files 1420 blobs 2755.8 MB read\nresident RAM: 0 blob reads from the file").used_file_tier());
         for off in ["STRATA_ADAPT_FETCH=2 (the default for this card) is not used in this run (the resident RAM mode)",
                     "STRATA_ADAPT_FETCH is off (the resident RAM mode)"] {
             assert!(!Trace::read(&format!("ADAPT_FETCH is on\nstrata serve: {off}")).adaptive_fetch);

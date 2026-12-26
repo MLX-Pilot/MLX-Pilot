@@ -217,6 +217,16 @@ fn choose(
         decision.mode = requested;
         decision.source = "manual";
     } else if manual_profile(cfg) {
+        // Control writes drafting=off for auto. Only enforce an explicit saved choice.
+        decision.mode = if cfg["drafting"] == "dflash2" {
+            Drafting::Dflash2
+        } else if cfg["mtp"] == false || cfg["qwen4_mtp_mode"] == "off" {
+            Drafting::Off
+        } else if cfg["drafting"] == "mtp" || cfg["qwen4_mtp_mode"] == "on" {
+            Drafting::Mtp
+        } else {
+            Drafting::Auto
+        };
         decision.source = "profile";
     } else if let Some(key) = &decision.fingerprint {
         let overrides = root.join("drafting-overrides.json");
@@ -478,6 +488,13 @@ fn fingerprint(
     }
     let digest = |id: &Value| format!("{:x}", Sha256::digest(id.to_string().as_bytes()));
     let current = digest(&identity);
+    if super::WINDOWS_X64 && cfg["exe"] == "component:strata-q4-lite/strata" {
+        // Only manual overrides migrate from the previous Windows release.
+        identity["release"] = json!("v0.2.32");
+        identity["feed"] =
+            json!("9c04eb86b1c9318d84bf6f3fd5648b6873e342831dac7865d7e0ed7508f90d56");
+        return Some((current, Some(digest(&identity))));
+    }
     // Older manual overrides predate prepared-layer stamps and n-gram PLE recognition.
     let prepared = identity.as_object_mut()?.remove("prepared").is_some();
     let ple = cfg["args"]
@@ -495,6 +512,41 @@ fn fingerprint(
         };
     }
     Some((current, (prepared || ngram).then(|| digest(&identity))))
+}
+
+fn execution_key(root: &Path, cfg: &Value, base: &str) -> String {
+    let engine = root.join(format!(
+        "components-{}/shapes/q4_lite/engine/{}-windows-x86_64-cuda-cuda13/strata.exe",
+        super::RELEASE,
+        super::CUDA13_ENGINE
+    ));
+    let mut settings = serde_json::Map::new();
+    for field in ["args", "user_args"] {
+        for pair in cfg[field]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .windows(2)
+        {
+            if let Some(
+                flag @ ("--prefill"
+                | "--expert-cache"
+                | "--conversation-cache-mib"
+                | "--suffix-draft"
+                | "--vram-reserve-mib"
+                | "--pcie-frac"
+                | "--ram-keep-gib"),
+            ) = pair[0].as_str()
+            {
+                settings.insert(flag.to_owned(), pair[1].clone());
+            }
+        }
+    }
+    let template = cfg["tokenizer"]
+        .as_str()
+        .and_then(|path| file_stamp(&Path::new(path).join("chat_template.jinja")));
+    let input = json!([base, file_stamp(&engine), template, settings, cfg["env"]]);
+    format!("{:x}", Sha256::digest(input.to_string().as_bytes()))
 }
 
 pub(super) async fn decide(
@@ -522,7 +574,12 @@ pub(super) async fn decide(
         && hardware.as_ref().is_some_and(can_try_dflash);
     let key = if let Some(h) = hardware {
         driver_version(&h).await.and_then(|driver| {
-            fingerprint(&h, &driver, model, launch, cfg, &packs, pcie_fast_link())
+            let (mut key, legacy) =
+                fingerprint(&h, &driver, model, launch, cfg, &packs, pcie_fast_link())?;
+            if super::WINDOWS_X64 && cfg["exe"] == "component:strata-q4-lite/strata" {
+                key = execution_key(root, cfg, &key);
+            }
+            Some((key, legacy))
         })
     } else {
         None
@@ -572,6 +629,31 @@ mod tests {
             metal_expert_cache: None,
             metal_observed: None,
         }
+    }
+
+    #[test]
+    fn execution_identity_separates_cache_template_binary_and_prefill() {
+        let root = tempfile::tempdir().unwrap();
+        let mut cfg = json!({"args":["--prefill","1024"], "tokenizer":root.path()});
+        let key = |cfg: &Value| execution_key(root.path(), cfg, "hardware");
+        let old = key(&cfg);
+        cfg["user_args"] = json!(["--prefill", "4096"]);
+        let tuned = key(&cfg);
+        assert_ne!(old, tuned);
+        cfg["args"] = json!(["--suffix-draft", "0", "--conversation-cache-mib", "0"]);
+        assert_ne!(tuned, key(&cfg));
+        let previous = key(&cfg);
+        fs::write(root.path().join("chat_template.jinja"), "template").unwrap();
+        assert_ne!(previous, key(&cfg));
+        let before = key(&cfg);
+        let dir = root.path().join(format!(
+            "components-{}/shapes/q4_lite/engine/{}-windows-x86_64-cuda-cuda13",
+            super::super::RELEASE,
+            super::super::CUDA13_ENGINE
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("strata.exe"), "fixture").unwrap();
+        assert_ne!(before, key(&cfg));
     }
 
     #[test]
@@ -795,6 +877,30 @@ mod tests {
         assert_eq!(auto().source, "manual_override");
         assert_eq!(auto().mode, Drafting::Auto);
         assert_eq!(select(Drafting::Mtp, "k", &cfg).mode, Drafting::Mtp);
+    }
+
+    #[test]
+    fn restored_drafting_requires_the_requested_runtime_after_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        for (saved, mode) in [
+            (
+                json!({"mtp":true,"drafting":"mtp","qwen4_mtp_mode":"on"}),
+                Drafting::Mtp,
+            ),
+            (json!({"mtp":false}), Drafting::Off),
+            (json!({"drafting":"dflash2"}), Drafting::Dflash2),
+        ] {
+            let mut cfg = json!({"drafting":"off","qwen4_mtp_mode":"auto"});
+            restore_preferences(&saved, &mut cfg);
+            let mut decision = choose(dir.path(), Drafting::Auto, None, true, &cfg).unwrap();
+            assert_eq!(decision.mode, mode);
+            assert!(decision.verify(4096, Some(4096)).is_err());
+            decision.effective = Some(mode);
+            decision.verify(4096, Some(4096)).unwrap();
+            if mode == Drafting::Dflash2 {
+                assert!(choose(dir.path(), Drafting::Auto, None, false, &cfg).is_err());
+            }
+        }
     }
 
     #[test]
