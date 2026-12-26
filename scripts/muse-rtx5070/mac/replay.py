@@ -143,11 +143,20 @@ def stop(p):
 
 def mlx_server(key, flags, port):
     if key == "mxq":
+        adaptive = "auto" in flags
+        if adaptive:
+            if flags.count("auto") != 1:
+                raise ValueError("duplicate memory policy")
+            flags = [f for f in flags if f != "auto"]
         bits = 4 if "bit4" in flags else 3
         profile = "-".join(f for f in flags if f not in {"bit4", "chunks", "r160", "r204", "r232"}) or "base"
         interpreter = "qenv" if profile in {"grouped", "heads", "staged", "staged-heads"} else "oenv"
         cmd = [interpreter + "/bin/python", str(HERE / "apple-qwen/serve.py"), "--weights", "qmtp" if profile == "mtp" else "qmlx4" if bits == 4 else "qmlx",
                "--port", port, "--profile", profile]
+        if adaptive:
+            if interpreter != "oenv" or profile == "mtp" or "dflash" in flags:
+                raise ValueError("adaptive memory requires single-model oMLX")
+            cmd += ["--adaptive-memory"]
         slots = [int(f[1:]) for f in flags if f in {"r160", "r204", "r232"}]
         if slots:
             if profile != "experts" or len(slots) != 1:
@@ -269,6 +278,39 @@ def strata_args(flags, port):
     return args
 
 
+def record_memory(meta, log, code):
+    """Keep guard failures authoritative, even if SIGTERM truncated the log."""
+    staged = None
+    try:
+        with log.open(errors="replace") as lines:
+            for line in lines:
+                if line.startswith("Q4_MEMORY "):
+                    decision = json.loads(line.removeprefix("Q4_MEMORY "))
+                    if not isinstance(decision, dict) or "memory_plan" in meta:
+                        raise ValueError("invalid or duplicate decision")
+                    meta["memory_plan"] = decision
+                elif line.startswith("Q4_STAGED "):
+                    data = json.loads(line.removeprefix("Q4_STAGED "))
+                    if staged is not None:
+                        raise ValueError("multiple model loads")
+                    staged = {k: int(data[k]) for k in ("batches", "weight_bytes", "peak_bytes",
+                                                       "max_group_bytes", "offload_bytes")}
+        plan = meta["memory_plan"]
+        if code == 75 and meta["status"] == "failed" and plan["action"] == "defer":
+            meta["status"] = "deferred"
+        if meta["status"] != "ok":
+            return
+        if (plan["action"] != "load" or not staged or staged["batches"] <= 0
+                or not 0 < staged["peak_bytes"] <= plan["budget_bytes"]
+                or not 0 < staged["max_group_bytes"] <= max(plan["chunk_bytes"], plan["largest_tensor_bytes"])
+                or (staged["offload_bytes"] > 0) != (plan["resident_slots"] < 256)):
+            raise ValueError("missing or inconsistent staged load")
+        meta["memory_load"] = staged
+    except (KeyError, OSError, ValueError, TypeError, OverflowError):
+        if meta["status"] == "ok":
+            meta["status"] = "invalid memory evidence"
+
+
 def run(spec):
     name, plan, *suffix = spec.split(":")
     key, *flags = name.split("-")
@@ -290,7 +332,8 @@ def run(spec):
     model = QWEN + ("4bit-text" if "bit4" in flags else "3bit-text") if om else ("qwen" if q else "muse")
     mode = "low" if not q else ("qwen-omlx" if om else "qwen-llama") + ("-low" if "low" in flags else "")
     if "high" in flags:
-        if key != "mxq" or flags not in (["hc3", "high"], ["chunks", "hc3", "high"]):
+        profile_flags = [f for f in flags if f != "auto"]
+        if key != "mxq" or profile_flags not in (["hc3", "high"], ["chunks", "hc3", "high"]):
             raise ValueError("high requires 3-bit oMLX HC3")
         mode = "qwen-omlx-high"
     env = {}
@@ -423,6 +466,8 @@ def run(spec):
                 meta["watch_exit"] = watch.wait(timeout=10)
                 if meta["watch_exit"] != 0:
                     meta["status"] = "critical" if meta["watch_exit"] == 42 else "no guard"
+            if key == "mxq" and "auto" in flags:
+                record_memory(meta, dest / "server.log", server.returncode)
             time.sleep(2)
             if strata:
                 variant = "mtp" if "mtp" in flags else "plain"

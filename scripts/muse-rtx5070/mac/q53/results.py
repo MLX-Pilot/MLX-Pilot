@@ -25,7 +25,8 @@ def diff(a, b, metric):
 def attempt(path):
     meta = json.loads((path / "meta.json").read_text())
     item = {k: meta[k] for k in ("status", "error", "watch_exit", "ready_s", "watch_target",
-                                 "render_sha256", "args", "profile", "plan", "mode") if k in meta}
+                                 "render_sha256", "args", "profile", "plan", "mode",
+                                 "memory_plan", "memory_load") if k in meta}
     item["start"] = meta["before"]["time"]
     item["end"] = meta["after"]["time"]
     samples = read(path / "mem.jsonl") if (path / "mem.jsonl").exists() else []
