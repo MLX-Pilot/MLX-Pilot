@@ -8,6 +8,7 @@ use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 
 const DOWNLOADS: &str = "https://github.com/Niko1221/Strata/releases/download";
+const CONTROL: &str = "0.1.89";
 
 pub(super) fn feed_url() -> String {
     format!("{DOWNLOADS}/{RELEASE}/{}", FEED.name)
@@ -78,19 +79,19 @@ impl Asset {
 pub(super) fn control_asset() -> Option<Asset> {
     let (name, bytes, sha256) = match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", "x86_64") => (
-            "strata-control-0.1.82-windows-x86_64.zip",
-            63794388,
-            "31a75738cb7ec5e8c2d9c4a82d8bbfa553a66edc0e58296b18787b66cbb78fde",
+            "strata-control-0.1.89-windows-x86_64.zip",
+            64_031_496,
+            "602ee382f29b16cde739b5c5712222337a727c2994481b2fdb2a993a894f128a",
         ),
         ("linux", "x86_64") => (
-            "strata-control-0.1.82-linux-x86_64.tar.gz",
-            96800748,
-            "3a10b3950841a2cee7ac68306800225d0998bb2e80418929f0db58f047f2b3fa",
+            "strata-control-0.1.89-linux-x86_64.tar.gz",
+            97_029_606,
+            "f76fff2b277b762dfcae1237a57a59d3e19999c2263652c3d63dec3be849d5c4",
         ),
         ("macos", "aarch64") => (
-            "strata-control-0.1.82-macos-arm64.tar.gz",
-            43972019,
-            "74275599041b377ea519690dbffa21db7af752bc23e0f4a12238e056403adf71",
+            "strata-control-0.1.89-macos-arm64.tar.gz",
+            44_199_146,
+            "242e9c0ccb0b416837ed44018ffc24ae2cfec4ebd1524d67932ce85bb865e2e2",
         ),
         _ => return None,
     };
@@ -183,20 +184,20 @@ pub(super) async fn install_qwen4_vision(root: &Path, model: &Path) -> Result<()
 
 pub(super) const FEED: Asset = Asset {
     name: "strata-feed.json",
-    bytes: 61555,
-    sha256: "9c04eb86b1c9318d84bf6f3fd5648b6873e342831dac7865d7e0ed7508f90d56",
+    bytes: 71_965,
+    sha256: "20ce54b25060fc396cab0534047ca08b620e32202a6376fa2ca600273d8bac2b",
 };
 const SIGNATURE: Asset = Asset {
     name: "strata-feed.json.sig",
     bytes: 151,
-    sha256: "823d2925090e25dc5f7693796181aacb48b1f641412ef58abcd7cee1b0576227",
+    sha256: "a7f141754008bdb49bd3cbe73afc4b0a06cc2cf5116854fb7fd2eaa9e96c8dcf",
 };
 const LICENSE: Asset = Asset {
     name: "STRATA-LICENSE.txt",
     bytes: 1093,
     sha256: "949b9b0aada7476006469e58ee4ffb0e0f68c2d9137e90a356757b61a09d37f0",
 };
-const LICENSE_URL: &str = "https://raw.githubusercontent.com/Niko1221/Strata/5b5df5c206da229f3b68069034b8f85d7eff482b/LICENSE";
+const LICENSE_URL: &str = "https://raw.githubusercontent.com/Niko1221/Strata/7c98495a367b22cd968bb46f0a474058dbaf377b/LICENSE";
 
 pub(super) fn python_path(control: &Path) -> PathBuf {
     control.join(if cfg!(windows) {
@@ -278,11 +279,11 @@ fn matches_asset(dir: &Path, asset: &Asset) -> bool {
         && format!("{:x}", Sha256::digest(&buffer)) == asset.sha256
 }
 
-fn verify_layout(content: &Path) -> io::Result<()> {
+pub(super) fn verify_layout(content: &Path) -> io::Result<()> {
     // The pinned macOS archive ships VERSION and COMMIT but no BUNDLE.json.
     let valid_bundle = if cfg!(target_os = "macos") {
         std::fs::read_to_string(content.join("COMMIT"))?.trim()
-            == "99c01cf004ee0a05b36e8a26722b5b5bb1c3888c"
+            == "eeafb7efee3c04d9770dccb5f8368bdc30bccd63"
     } else {
         let manifest: Value = serde_json::from_slice(&std::fs::read(content.join("BUNDLE.json"))?)?;
         let target = if cfg!(windows) {
@@ -291,11 +292,11 @@ fn verify_layout(content: &Path) -> io::Result<()> {
             "linux-x86_64"
         };
         manifest["component"] == "strata-control"
-            && manifest["version"] == "0.1.82"
+            && manifest["version"] == CONTROL
             && manifest["target"] == target
     };
     if !valid_bundle
-        || std::fs::read_to_string(content.join("VERSION"))?.trim() != "0.1.82"
+        || std::fs::read_to_string(content.join("VERSION"))?.trim() != CONTROL
         || ![
             python_path(content),
             content.join("strata.py"),
@@ -445,6 +446,61 @@ fn unsafe_entry() -> io::Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::strata_runtime::StrataRuntime;
+
+    #[test]
+    fn managed_commands_require_the_pinned_control_and_feed() -> io::Result<()> {
+        let Some(asset) = control_asset() else {
+            return Ok(());
+        };
+        let temp = tempfile::tempdir()?;
+        let runtime = StrataRuntime::new(temp.path().into());
+        let control = temp.path().join("control-v0.2.37");
+        let python = python_path(&control);
+        std::fs::create_dir_all(python.parent().unwrap())?;
+        for path in [python, control.join("strata.py"), control.join("setup.py")] {
+            std::fs::write(path, [])?;
+        }
+        std::fs::write(control.join(".verified-sha256"), asset.sha256)?;
+        if cfg!(target_os = "macos") {
+            std::fs::write(
+                control.join("COMMIT"),
+                "eeafb7efee3c04d9770dccb5f8368bdc30bccd63",
+            )?;
+        } else {
+            let target = if cfg!(windows) {
+                "windows-x86_64"
+            } else {
+                "linux-x86_64"
+            };
+            let manifest = serde_json::json!({"component":"strata-control","version":"0.1.89","target":target});
+            std::fs::write(control.join("BUNDLE.json"), manifest.to_string())?;
+        }
+        std::fs::write(control.join("VERSION"), "0.1.89")?;
+        let cmd = runtime.command("setup.py", temp.path()).unwrap();
+        let env = |key: &str| {
+            cmd.as_std()
+                .get_envs()
+                .find(|(name, _)| *name == key)
+                .unwrap()
+                .1
+                .unwrap()
+        };
+        assert_eq!(
+            env("STRATA_COMPONENTS_DIR"),
+            temp.path().join("components-v0.2.37")
+        );
+        assert_eq!(env("STRATA_UPDATE_FEED"), temp.path().join("feed-v0.2.37"));
+        assert_eq!(
+            env("MLX_STRATA_FEED_URL"),
+            "https://github.com/Niko1221/Strata/releases/download/v0.2.37/strata-feed.json"
+        );
+        for version in ["0.1.82", "0.1.90"] {
+            std::fs::write(control.join("VERSION"), version)?;
+            assert!(!runtime.installed());
+        }
+        Ok(())
+    }
 
     #[tokio::test]
     async fn upgrades_isolate_the_feed_and_reject_corrupt_current_files() {

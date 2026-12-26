@@ -26,7 +26,7 @@ sys.argv = sys.argv[1:]
 script = os.path.abspath(sys.argv[0])
 sys.path.insert(0, os.path.dirname(script))
 
-if os.path.basename(script) == "setup.py":
+if os.path.basename(script) in ("setup.py", "strata.py"):
     from dataclasses import replace
     from strata_control import feed
 
@@ -34,10 +34,10 @@ if os.path.basename(script) == "setup.py":
     fetch = feed.fetch
 
     def pinned_feed(source, *args, **kwargs):
+        if source != os.environ["STRATA_UPDATE_FEED"]:
+            raise feed.FeedError("MLX Pilot only accepts its pinned Strata feed")
         verified = fetch(source, *args, **kwargs)
-        if source == os.environ["STRATA_UPDATE_FEED"]:
-            return replace(verified, source=os.environ["MLX_STRATA_FEED_URL"])
-        return verified
+        return replace(verified, source=os.environ["MLX_STRATA_FEED_URL"])
 
     feed.fetch = pinned_feed
 

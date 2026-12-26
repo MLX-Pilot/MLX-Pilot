@@ -6,7 +6,7 @@ Este componente é opcional. O daemon oficial e a instalação Strata do usuári
 
 Usar PowerShell 7 em um terminal x64 de desenvolvimento Visual Studio 2022. Versões validadas de MSVC 14.44, CMake 4.2.3, Ninja 1.13.2 e CUDA 13.0.2. As ferramentas devem estar no PATH. Definir CUDA_PATH para o toolkit com nvcc 13.0.88, nvvm, crt, cccl, cudart, NVRTC e cuBLAS. Os pacotes [redistribuíveis NVIDIA](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.0.2.json) permitem conferir as versões e os SHA-256.
 
-Partir da pasta deste README e abrir um diretório temporário novo fora de qualquer repositório Git. Definir STRATA_COMPONENT para a pasta local autenticada do componente oficial q4_lite 0.1.81 Windows x64 cuda13. O kit usa as mesmas duas DLLs cuBLAS do componente medido. O commit do BUILD.json é [fb649f5f43bb](https://github.com/Niko1221/Strata/commit/fb649f5f43bb875fe5338ba02a811da500c2b552). A [comparação com a revisão fixada](https://github.com/Niko1221/Strata/compare/fb649f5f43bb875fe5338ba02a811da500c2b552...5b5df5c206da229f3b68069034b8f85d7eff482b) mostra que a pasta engine permanece igual.
+Partir da pasta deste README e abrir um diretório temporário novo fora de qualquer repositório Git. Definir STRATA_COMPONENT para a pasta local autenticada do componente oficial q4_lite 0.1.89 Windows x64 cuda13. O kit usa as duas DLLs cuBLAS e o tamanho de janela de verificação de 128 linhas desse componente. O BUILD.json oficial identifica a revisão eeafb7efee3c. O kit compila o código da [tag v0.2.37](https://github.com/Niko1221/Strata/tree/7c98495a367b22cd968bb46f0a474058dbaf377b) com o patch local para sm_120. A soma do arquivo tar foi calculada com Git 2.52.0 para Windows e finais de linha LF.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -14,15 +14,24 @@ $PSNativeCommandUseErrorActionPreference = $true
 $native = (Get-Location).Path
 $base = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("pilot-kit-" + [guid]::NewGuid()))
 Set-Location $base.FullName
-$rev = "5b5df5c206da229f3b68069034b8f85d7eff482b"
-curl.exe -fsSL "https://codeload.github.com/Niko1221/Strata/tar.gz/$rev" -o source.tar.gz
-if ((Get-FileHash .\source.tar.gz).Hash -ne "CC3E2665E1821A281FF5750BDF5E184160549C02AF01183548A0F86B7EE6C246") { throw "Arquivo fonte diferente da revisão auditada" }
+$component = Get-Content "$env:STRATA_COMPONENT\BUILD.json" -Raw | ConvertFrom-Json
+if ($component.version -ne '0.1.89' -or $component.commit -ne 'eeafb7efee3c' -or $component.cuda -ne '13.0' -or $component.verify_max_t -ne 128) { throw "Componente inesperado" }
+$rev = "7c98495a367b22cd968bb46f0a474058dbaf377b"
+git clone --bare --depth 1 --branch v0.2.37 https://github.com/Niko1221/Strata.git upstream.git
+if ((git -C upstream.git rev-parse HEAD) -ne $rev) { throw "Tag do Strata alterada" }
+git -C upstream.git -c core.autocrlf=false archive -o "$($base.FullName)\source.tar" $rev -- engine LICENSE
+if ((Get-FileHash .\source.tar).Hash -ne "A13F7B00CC702E2EB874DD04BA904FD86B2551C12D197012D98C31E0C0EFF8B3") { throw "Arquivo fonte diferente da revisão auditada" }
 New-Item -ItemType Directory -Path source,kit,kit\licenses
-tar -xf source.tar.gz -C source --strip-components=1
+tar -xf source.tar -C source
+git -C source -c core.autocrlf=false apply --check "$native\strata.patch"
 git -C source -c core.autocrlf=false apply "$native\strata.patch"
+# Dentro de outro repositório, git apply pode pular os três arquivos e ainda retornar sucesso.
+if (!(Select-String -Quiet -SimpleMatch 'mlx_pilot::load()' source\engine\src\program\generate.cpp) -or
+    !(Select-String -Quiet -SimpleMatch 'mlx_pilot::down(' source\engine\src\kernels\cuda\iq_kernels.cu) -or
+    !(Select-String -Quiet -SimpleMatch 'MLX_PILOT_Q3' source\engine\cmake\strata_gpu_engine.cmake)) { throw "Patch do MLX Pilot ausente ou incompleto" }
 Copy-Item "$native\mlx_pilot.hpp" source\engine\include\strata\kernels
 Copy-Item "$native\mlx_pilot.cpp" source\engine\src\kernels
-cmake -S source\engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=120-real -DSTRATA_GEOMETRY=q4_lite -DSTRATA_ENABLE_CUDA=ON -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_BUILD_TESTS=OFF -DSTRATA_PORTABLE=ON -DSTRATA_Q6K_EXPERTS=ON "-DCUDAToolkit_ROOT=$env:CUDA_PATH" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared -DSTRATA_WINDOW_MAX_T=8
+cmake -S source\engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=120-real -DSTRATA_GEOMETRY=q4_lite -DSTRATA_ENABLE_CUDA=ON -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_BUILD_TESTS=OFF -DSTRATA_PORTABLE=ON -DSTRATA_Q6K_EXPERTS=ON "-DCUDAToolkit_ROOT=$env:CUDA_PATH" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared -DSTRATA_WINDOW_MAX_T=128
 cmake --build build --target strata -j 6
 Copy-Item build\strata.exe kit
 foreach ($name in 'cudart64_13.dll','nvrtc64_130_0.dll','nvrtc-builtins64_130.dll') {
@@ -34,10 +43,11 @@ foreach ($name in 'cublas64_13.dll','cublasLt64_13.dll') {
 Copy-Item "$env:STRATA_COMPONENT\licenses\*.txt" kit\licenses
 Copy-Item source\LICENSE kit\licenses\Strata-MIT.txt
 $env:MLX_ENGINE_KIT = (Resolve-Path .\kit).Path
-.\kit\strata.exe --version
+if ((.\kit\strata.exe --version) -ne 'strata 0.1.89') { throw "Versão do executor incorreta" }
+if ((.\kit\strata.exe --geometry) -ne 'q4_lite') { throw "Geometria incorreta" }
 ```
 
-Conservar também os arquivos de licença dos redistribuíveis cuda_cudart, cuda_nvrtc e libcublas em kit\licenses. Revisar os termos para cada versão antes de distribuir. Ao compilar o aplicativo no mesmo terminal, MLX_ENGINE_KIT permite fixar os hashes do kit pelo build.rs. A correspondência de fontes e opções é verificável. A geração do link MSVC pode incluir dados específicos da máquina, por isso recalcular os hashes em cada distribuição.
+Conservar também os arquivos de licença dos redistribuíveis cuda_cudart, cuda_nvrtc e libcublas em kit\licenses. Revisar os termos para cada versão antes de distribuir. Ao compilar o aplicativo no mesmo terminal, o build.rs exige a marca de compatibilidade da versão no executor e fixa os hashes do kit definido em MLX_ENGINE_KIT. A marca evita empacotar por engano o kit antigo. A verificação de origem depende da revisão das fontes e da cadeia de compilação. A geração do link MSVC pode incluir dados específicos da máquina, por isso recalcular os hashes em cada distribuição.
 
 ## Operação e prova de uso
 
