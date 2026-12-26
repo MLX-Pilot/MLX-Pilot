@@ -519,13 +519,14 @@ fn fingerprint(
     Some((current, (prepared || ngram).then(|| digest(&identity))))
 }
 
-fn execution_keys(root: &Path, cfg: &Value, base: &str) -> (String, String) {
+fn execution_keys(root: &Path, cfg: &Value, base: &str) -> Option<(String, String)> {
     let engine = root.join(format!(
         "components-{}/shapes/q4_lite/engine/{}-windows-x86_64-cuda-cuda13/strata.exe",
         super::RELEASE,
         super::CUDA13_ENGINE
     ));
     let mut settings = serde_json::Map::new();
+    let mut ranking = None;
     for field in ["args", "user_args"] {
         for pair in cfg[field]
             .as_array()
@@ -533,6 +534,9 @@ fn execution_keys(root: &Path, cfg: &Value, base: &str) -> (String, String) {
             .unwrap_or_default()
             .windows(2)
         {
+            if pair[0] == "--expert-profile" {
+                ranking = Some(pair[1].as_str()?);
+            }
             if let Some(
                 flag @ ("--prefill"
                 | "--expert-cache"
@@ -550,6 +554,24 @@ fn execution_keys(root: &Path, cfg: &Value, base: &str) -> (String, String) {
     let template = cfg["tokenizer"]
         .as_str()
         .and_then(|path| file_stamp(&Path::new(path).join("chat_template.jinja")));
+    if let Some(path) = ranking {
+        let file = super::confined_file(root, Path::new(path))?;
+        // Bound reads of user-supplied paths. The Q3_K STRP is 81,944 bytes.
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        std::fs::File::open(file)
+            .ok()?
+            .take(81945)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        if bytes.len() != 81944 {
+            return None;
+        }
+        settings.insert(
+            "--expert-profile".into(),
+            json!(format!("{:x}", Sha256::digest(&bytes))),
+        );
+    }
     let engine = file_stamp(&engine);
     let digest = |args: &serde_json::Map<String, Value>| {
         let input = json!([base, engine, template, args, cfg["env"]]);
@@ -559,7 +581,7 @@ fn execution_keys(root: &Path, cfg: &Value, base: &str) -> (String, String) {
     // Only these two variables can differ across strata-profile-bench arms.
     settings.remove("--prefill");
     settings.remove("--vram-reserve-mib");
-    (execution, digest(&settings))
+    Some((execution, digest(&settings)))
 }
 
 pub(super) async fn decide(
@@ -591,7 +613,7 @@ pub(super) async fn decide(
             let (mut key, legacy) =
                 fingerprint(&h, &driver, model, launch, cfg, &packs, pcie_fast_link())?;
             if super::WINDOWS_X64 && cfg["exe"] == "component:strata-q4-lite" {
-                let (execution, common) = execution_keys(root, cfg, &key);
+                let (execution, common) = execution_keys(root, cfg, &key)?;
                 key = execution;
                 comparison = Some(common);
             }
@@ -650,10 +672,29 @@ mod tests {
     }
 
     #[test]
+    fn comparison_and_drafting_depend_on_actual_expert_ranking() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("ranks.bin");
+        let cfg = json!({"args":["--expert-profile",file]});
+        let key = || execution_keys(root.path(), &cfg, "hardware");
+        assert!(key().is_none());
+        let mut bytes = vec![0; 81944];
+        fs::write(&file, &bytes).unwrap();
+        let first = key().unwrap();
+        bytes[28] = 1;
+        fs::write(&file, &bytes).unwrap();
+        let second = key().unwrap();
+        assert_ne!(first.0, second.0);
+        assert_ne!(first.1, second.1);
+        fs::write(&file, "partial").unwrap();
+        assert!(key().is_none());
+    }
+
+    #[test]
     fn execution_identity_separates_cache_template_binary_and_prefill() {
         let root = tempfile::tempdir().unwrap();
         let mut cfg = json!({"exe":"component:strata-q4-lite","args":["--prefill","1024"], "tokenizer":root.path()});
-        let key = |cfg: &Value| execution_keys(root.path(), cfg, "hardware");
+        let key = |cfg: &Value| execution_keys(root.path(), cfg, "hardware").unwrap();
         let old = key(&cfg);
         cfg["user_args"] = json!(["--prefill", "4096", "--vram-reserve-mib", "1024"]);
         let tuned = key(&cfg);

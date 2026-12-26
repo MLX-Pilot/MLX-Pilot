@@ -1028,6 +1028,7 @@ impl StrataRuntime {
             let base_url = format!("http://127.0.0.1:{port}");
             let key = uuid::Uuid::new_v4().simple().to_string();
             let mut serve = self.command("strata.py", directory.path())?;
+            selection.preserve_ranking(&self.root, &mut serve);
             if let Some(trial) = &self.experiment {
                 trial.environment(&mut serve);
             }
@@ -1232,6 +1233,7 @@ impl StrataRuntime {
         let log = dir.join("prepare.log");
         let stderr = dir.join("prepare.stderr.log");
         let mut command = self.command("setup.py", dir)?;
+        selection.preserve_ranking(&self.root, &mut command);
         command
             .args([
                 "--yes",
@@ -1432,6 +1434,19 @@ struct ImportModel {
 }
 
 impl ImportModel {
+    fn preserve_ranking(&self, root: &Path, command: &mut Command) {
+        // Control 0.1.89 migrates a uniform STRP in both setup and serve.
+        if WINDOWS_X64
+            && self.family == "qwen4-35b-a3b"
+            && self.variant == "GSQ-RCO-Q3_K"
+            && root
+                .join("data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K/expert-profile-40x256.bin")
+                .is_file()
+        {
+            command.env("STRATA_QWEN4_STRP_PROFILE", "0");
+        }
+    }
+
     fn guard_prefill(&self, cfg: &mut Value) -> Result<bool, ProviderError> {
         // 0.1.89 faults on long Q3_K prefills in the layer-major CUDA path on Windows.
         if !cfg!(windows)
@@ -1795,6 +1810,36 @@ fn worker_error(error: tokio::task::JoinError) -> ProviderError {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn existing_q3_ranking_is_preserved_without_changing_new_installs() {
+        let root = tempfile::tempdir().unwrap();
+        let model = ImportModel {
+            family: "qwen4-35b-a3b".into(),
+            variant: "GSQ-RCO-Q3_K".into(),
+            source: PathBuf::new(),
+            custom: false,
+            kquant: None,
+        };
+        let protected = |m: &ImportModel| {
+            let mut command = Command::new("python");
+            m.preserve_ranking(root.path(), &mut command);
+            command.as_std().get_envs().any(|(key, value)| {
+                key == "STRATA_QWEN4_STRP_PROFILE" && value == Some(std::ffi::OsStr::new("0"))
+            })
+        };
+        assert!(!protected(&model));
+        let path = root
+            .path()
+            .join("data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K");
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("expert-profile-40x256.bin"), "existing").unwrap();
+        assert_eq!(protected(&model), WINDOWS_X64);
+        assert!(!protected(&ImportModel {
+            variant: "Compact".into(),
+            ..model
+        }));
+    }
 
     #[test]
     fn layer_major_workaround_only_applies_to_windows_cuda_q3_k() {
