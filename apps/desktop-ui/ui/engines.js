@@ -54,6 +54,98 @@
     return block;
   }
 
+  const amount = (n, divisor = 2 ** 20, unit = 'MiB') =>
+    Number.isFinite(n) ? num(n / divisor) + ' ' + unit : t('Unverified');
+  const gb = n => amount(n, 1, 'GB');
+  const memoryStates = {
+    unverified: 'Unverified', degraded: 'Memory limits exceeded', sampled: 'Sampled',
+    critical: 'Critical pressure', within_log_precision: 'Within reported precision',
+    over_budget: 'Above budget', over_plan: 'Above plan', not_applicable: 'Not applicable',
+  };
+  const observed = key => t(memoryStates[key] || 'Unverified');
+
+  function renderStrataMemory(launch) {
+    const plan = launch?.metal_expert_cache;
+    if (!plan) return;
+    const actual = launch.metal_observed || {};
+    const vm = actual.system || {};
+    const state = el('p', join(t('Metal memory'), observed(actual.state)));
+    if (['critical', 'degraded'].includes(actual.state)) state.className = 'engine-warning';
+    $('runtime').append(state, details('Memory plan and observations', facts([
+      ['Initial expert budget', amount(plan.budget_bytes)],
+      ['Initial cache', join(amount(actual.cache_gib, 1 / 1024), observed(actual.cache_status))],
+      ['Arena floor', amount(plan.arena_floor_bytes, 1e9, 'GB')],
+      ['Engine arena plan', gb(actual.engine_planned_arena_gb)],
+      ['Measured arena', join(gb(actual.arena_gb), observed(actual.arena_status))],
+      ['Footprint / limit', gb(actual.footprint_gb) + ' / ' + gb(actual.footprint_cap_gb)],
+      ['KV estimate', amount(plan.estimated_kv_bytes)], ['KV allocation', observed(actual.kv_status)],
+      ['Pressure / peak', num(vm.pressure) + ' / ' + num(vm.pressure_max)],
+      ['System swap increase', amount(vm.swap_growth_bytes)],
+    ])));
+  }
+
+  let memoryEpoch = 0;
+  function invalidatePlan() {
+    memoryEpoch++;
+    $('omlx-result').replaceChildren();
+    $('omlx-check').disabled = false;
+  }
+  const reasons = {
+    critical_pressure: 'Critical pressure', pressure_not_normal: 'Memory pressure is not normal.',
+    vm_churn: 'Swap or compression is growing too quickly.',
+    insufficient_headroom: 'Too little memory for this configuration.',
+    vm_activity: 'Reserved extra memory for system activity.',
+    expert_offload: 'Load missing experts from SSD.', resident: 'All experts fit the estimate.',
+  };
+  const memoryForm = $('omlx-form');
+  memoryForm.addEventListener('input', invalidatePlan);
+  memoryForm.addEventListener('change', invalidatePlan);
+  memoryForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!visible || !inventory?.omlx_preview || $('omlx-check').disabled || !memoryForm.reportValidity()) return;
+    const epoch = ++memoryEpoch;
+    const field = key => $('omlx-' + key).value;
+    const options = {
+      bits: Number(field('bits')), context: Number(field('context')),
+      resident_slots: Number(field('slots')) || null, chunk_mib: Number(field('chunk')) || null,
+      kv_bits: Number(field('kv')) || null, allow_kv8: field('kv') === 'auto8',
+    };
+    const result = $('omlx-result');
+    result.replaceChildren(el('p', t('Checking available memory…')));
+    $('omlx-check').disabled = true;
+    try {
+      const response = await request('omlx_plan', { options });
+      if (epoch !== memoryEpoch || !visible) return;
+      const plan = response.plan;
+      const load = plan.action === 'load';
+      const choice = load ? plan : response.reference;
+      const status = el('p', t(load ? 'Estimated to fit' : 'Load deferred'), load ? null : 'engine-warning');
+      result.replaceChildren(status, el('p', t(reasons[plan.reason] || 'Unverified')));
+      if (!load) result.append(el('p', t('Reference only. Automatic fields show the starting configuration.')));
+      result.append(facts([
+        ['Memory budget', plan.budget_bytes ? amount(plan.budget_bytes, 2 ** 30, 'GiB') : '—'],
+        ['Estimated peak', amount(choice.estimated_peak_bytes, 2 ** 30, 'GiB')],
+        ['Resident weights', amount(choice.resident_bytes, 2 ** 30, 'GiB')],
+        ['Expert slots per layer', choice.resident_slots + ' / 256'],
+        ['Load batch', amount(choice.chunk_bytes)], ['Context', num(options.context)],
+        ['KV estimate', join(choice.kv_bits === 16 ? 'BF16' : 'affine' + choice.kv_bits, amount(choice.kv_bytes))],
+      ]));
+      if (load) {
+        // Only numeric choices and booleans from the form may enter this command.
+        // Never interpolate server text, a model path or a user-supplied name.
+        const name = 'mxq-auto' + (options.bits === 4 ? '-bit4' : '')
+          + ([4, 8].includes(options.kv_bits) ? '-kv' + options.kv_bits : '');
+        const command = `python3 -B "$MAC/replay.py" --omlx-plan '${JSON.stringify(options)}' ${name}:q53:m4-$(date +%s)`;
+        result.append(el('p', t('Run from the private lab with MAC set. The loader checks the weights and memory again.')),
+          el('code', command, 'engine-lab-command'));
+      }
+    } catch (error) {
+      if (epoch === memoryEpoch && visible) result.replaceChildren(el('p', error?.message || String(error), 'engine-warning'));
+    } finally {
+      if (epoch === memoryEpoch) $('omlx-check').disabled = false;
+    }
+  });
+
   function renderHardware(hw, runtime) {
     const p = hw.profile;
     const unified = p.primary_backend === 'metal';
@@ -299,6 +391,9 @@
     job = status;
     renderJob();
     renderHardware(data.hardware, data.runtime);
+    renderStrataMemory(data.runtime.launch_profile);
+    invalidatePlan();
+    $('omlx').hidden = !data.omlx_preview;
     const models = data.models;
     $('model').replaceChildren(...models.map(m =>
       new Option(join(m.name, m.compatible ? t('Compatible') : t('Unsupported')), m.id)));
@@ -402,6 +497,7 @@
   };
   window.closeEngines = () => {
     visible = false;
+    invalidatePlan();
     clearTimeout(poll);
   };
 })();

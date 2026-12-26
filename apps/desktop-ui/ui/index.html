@@ -844,6 +844,29 @@
                 <div id="engines-hardware"></div>
                 <h3>Current engine</h3>
                 <div id="engines-runtime"></div>
+                <details id="engines-omlx" hidden>
+                  <summary>oMLX memory planner · Experimental</summary>
+                  <p>Qwen4-35B-A3B text with PLE on SSD. Uses reference sizes. No server or profile changes.</p>
+                  <form id="engines-omlx-form">
+                    <div class="engine-budgets">
+                      <label>Weights<select id="engines-omlx-bits">
+                        <option value="3">3-bit</option><option value="4">4-bit</option>
+                      </select></label>
+                      <label>Context<input id="engines-omlx-context" type="number" min="4096" max="32768" value="4096" required></label>
+                      <label>Expert slots per layer<input id="engines-omlx-slots" type="number" min="8" max="256" placeholder="Auto"></label>
+                      <label>Load batch<select id="engines-omlx-chunk">
+                        <option value="">Auto</option><option value="256">256 MiB</option>
+                        <option value="128">128 MiB</option><option value="64">64 MiB</option>
+                      </select></label>
+                      <label>KV<select id="engines-omlx-kv">
+                        <option value="16">BF16</option><option value="auto8">BF16 / affine8 (&gt;4K)</option>
+                        <option value="8">affine8</option><option value="4">affine4</option>
+                      </select></label>
+                    </div>
+                    <button id="engines-omlx-check" type="submit" class="action-btn">Preview memory plan</button>
+                  </form>
+                  <div id="engines-omlx-result" role="status" aria-live="polite"></div>
+                </details>
               </section>
               <section class="engine-card">
                 <h2>Build a specialized engine</h2>

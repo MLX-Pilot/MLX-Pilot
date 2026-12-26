@@ -102,3 +102,16 @@
   .engine-card dl { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .engine-card dd + dt { margin-top: 6px; }
 }
+
+#engines-omlx .engine-budgets { grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr)); }
+#engines-omlx-check, #engines-omlx-result > * { margin-top: 12px; }
+.engine-lab-command {
+  display: block;
+  padding: 10px;
+  background: var(--bg-elevated);
+  border-radius: var(--r-sm);
+  font: 12px/1.6 var(--font-mono);
+  color: var(--text-primary);
+  user-select: all;
+  -webkit-user-select: all;
+}

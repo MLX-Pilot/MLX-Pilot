@@ -89,6 +89,7 @@ async function fixture(t, history) {
     requests.push(req);
     switch (req.action) {
       case "inventory": return structuredClone(state.inventory);
+      case "omlx_plan": return state.memory(req.options);
       case "preview": {
         const result = { ...structuredClone(state.preview), model: req.model };
         result.drafting = req.suite === "drafting";
@@ -309,4 +310,62 @@ test("Engine controls fit the desktop viewport at 900 and 1280 pixels", async t 
     const overflow = await page.locator("#panel-engines").evaluate(panel => panel.scrollWidth - panel.clientWidth);
     assert.ok(overflow <= 1, "Engine panel overflows by " + overflow + "px at " + width + "px");
   }
+});
+
+test("Native oMLX preview stays opt-in, exports preferences and drops a stale budget", async t => {
+  const { el, state, requests, change } = await fixture(t, []);
+  assert.ok(el("omlx").hidden);
+  state.inventory.omlx_preview = true;
+  el("refresh").click();
+  await flush();
+  assert.equal(el("omlx").hidden, false);
+  assert.equal(requests.some(r => r.action === "omlx_plan"), false);
+  await change("omlx-bits", "4");
+  await change("omlx-context", "8192");
+  await change("omlx-chunk", "128");
+  await change("omlx-slots", "192");
+  await change("omlx-kv", "8");
+  const reference = { resident_slots: 192, kv_bits: 8, chunk_bytes: 128 << 20,
+    estimated_peak_bytes: 16 * 2 ** 30, resident_bytes: 14 * 2 ** 30, kv_bytes: 115 << 20 };
+  state.memory = () => ({ plan: {action:"defer", reason:"insufficient_headroom", budget_bytes: 9 * 2 ** 30}, reference });
+  el("omlx-check").click();
+  await flush();
+  assert.deepEqual(requests.at(-1), {action:"omlx_plan", options: {
+    bits:4, context:8192, chunk_mib:128, resident_slots:192, kv_bits:8, allow_kv8:false
+  }});
+  assert.match(el("omlx-result").textContent, /Carga adiada.*Memória insuficiente/);
+  assert.equal(el("omlx-result").querySelector("code"), null);
+  state.memory = () => ({plan:{...reference,action:"load",reason:"expert_offload",budget_bytes:17 * 2 ** 30}});
+  el("omlx-check").click();
+  await flush();
+  const command = el("omlx-result").querySelector("code").textContent;
+  assert.match(command, /--omlx-plan .*mxq-auto-bit4-kv8:q53:/);
+  assert.doesNotMatch(command, /budget|peak|sample/);
+  assert.match(el("omlx-result").textContent, /192 \/ 256.*128 MiB/);
+  let resolve;
+  state.memory = () => new Promise(done => {resolve = done;});
+  el("omlx-check").click();
+  await change("omlx-slots", "204");
+  resolve({plan: reference});
+  await flush();
+  assert.equal(el("omlx-result").textContent, "");
+  const count = requests.length;
+  await change("omlx-slots", "7");
+  el("omlx-check").click();
+  await flush();
+  assert.equal(requests.length, count);
+});
+
+test("Strata displays missing observations and a real arena above its plan separately", async t => {
+  const { el, state } = await fixture(t, []);
+  const profile = { metal_expert_cache: {budget_bytes: 64 << 20, arena_floor_bytes: 3010461696, estimated_kv_bytes: 40 << 20} };
+  state.inventory.runtime.launch_profile = profile;
+  el("refresh").click();
+  await flush();
+  assert.match(el("runtime").textContent, /Não verificado/);
+  profile.metal_observed = {state:"degraded",engine_planned_arena_gb:1.8,arena_gb:3.01,
+    arena_status:"over_plan",system:{swap_growth_bytes:768 << 20}};
+  el("refresh").click();
+  await flush();
+  assert.match(el("runtime").textContent, /comprometida.*1,8 GB.*Acima do plano.*768 MiB/);
 });
