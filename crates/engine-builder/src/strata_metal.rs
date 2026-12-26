@@ -1,6 +1,7 @@
 //! Startup cache for Control 0.1.82's Qwen4 Metal GGUF profiles.
 //! The shared host cache is discarded before the Metal window sizes its own arena.
 //! Never pass zero: with a ranked profile engine 0.1.81 interprets it as auto.
+use crate::metal_memory::{host, Host};
 use anyhow::{ensure, Context, Result};
 use serde::Serialize;
 use serde_json::Value;
@@ -30,35 +31,6 @@ pub struct Plan {
     working_set_bytes: u64,
     footprint_cap_bytes: u64,
     estimated_expert_room_bytes: u64,
-}
-
-#[derive(Clone, Copy)]
-struct Host {
-    physical: u64,
-    available: u64,
-    working_set: u64,
-}
-
-#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-fn host() -> Result<Option<Host>> {
-    use objc2_metal::{MTLCreateSystemDefaultDevice, MTLDevice};
-    // Required by MTLCreateSystemDefaultDevice in headless executables.
-    #[link(name = "CoreGraphics", kind = "framework")]
-    extern "C" {}
-    let gpu = MTLCreateSystemDefaultDevice().context("No Metal device")?;
-    ensure!(gpu.hasUnifiedMemory(), "Expected unified memory");
-    let mut system = sysinfo::System::new();
-    system.refresh_memory();
-    Ok(Some(Host {
-        physical: system.total_memory(),
-        available: system.available_memory(),
-        working_set: gpu.recommendedMaxWorkingSetSize(),
-    }))
-}
-
-#[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
-fn host() -> Result<Option<Host>> {
-    Ok(None)
 }
 
 #[derive(Clone, Copy)]

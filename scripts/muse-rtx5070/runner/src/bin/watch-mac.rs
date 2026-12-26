@@ -1,10 +1,12 @@
 //! Sample one benchmark process. No arguments are passed through a shell.
 use anyhow::{ensure, Context, Result};
+use mlx_engine_builder::omlx_memory::{plan, Decision, Machine, Request, Sample};
+use serde::Deserialize;
 use serde_json::json;
 use std::{
     env,
     fs::OpenOptions,
-    io::Write,
+    io::{self, Read, Write},
     process::{self, Command, ExitCode},
     thread,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -92,9 +94,79 @@ fn check_pressure(pressure: u32, terminate: impl FnOnce() -> bool) -> (bool, Exi
     }
 }
 
+fn page_size(vm: &str) -> Option<u64> {
+    vm.split_once("page size of ")?
+        .1
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
+fn sample(start: Instant) -> Result<Sample> {
+    let vm = read("/usr/bin/vm_stat", &[])?;
+    let agx = read(
+        "/usr/sbin/ioreg",
+        &["-r", "-c", "AGXAccelerator", "-d", "1"],
+    )
+    .unwrap_or_default();
+    let pressure = read(
+        "/usr/sbin/sysctl",
+        &["-n", "kern.memorystatus_vm_pressure_level"],
+    )?;
+    Ok(Sample {
+        elapsed_ms: start.elapsed().as_millis().try_into()?,
+        pressure: pressure.trim().parse()?,
+        page_size_bytes: page_size(&vm).context("missing page size")?,
+        free_pages: pages(&vm, "Pages free").context("missing free pages")?,
+        inactive_pages: pages(&vm, "Pages inactive").context("missing inactive pages")?,
+        compressor_pages: pages(&vm, "Pages occupied by compressor")
+            .context("missing compressor")?,
+        swapouts: pages(&vm, "Swapouts").context("missing swapouts")?,
+        gpu_used_bytes: gpu(&agx, "In use system memory"),
+    })
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Simulation {
+    machine: Machine,
+    samples: Vec<Sample>,
+    request: Request,
+}
+
+fn admission(simulated: bool, input: impl Read) -> Result<Decision> {
+    let mut bytes = Vec::new();
+    input.take(16385).read_to_end(&mut bytes)?;
+    ensure!(bytes.len() <= 16384, "oversized memory request");
+    if simulated {
+        let sim: Simulation = serde_json::from_slice(&bytes)?;
+        return plan(sim.machine, &sim.samples, sim.request);
+    }
+    // Live requests cannot supply their own telemetry.
+    let request = serde_json::from_slice(&bytes)?;
+    let mut machine = Machine::detect()?;
+    // A lower manual wired ceiling must win. Zero means the Metal default.
+    if let Ok(wired) = read("/usr/sbin/sysctl", &["-n", "iogpu.wired_limit_mb"]) {
+        let mib = wired.trim().parse::<u64>()?;
+        if mib > 0 {
+            machine.working_set_bytes = machine.working_set_bytes.min(mib.saturating_mul(1 << 20));
+        }
+    }
+    let start = Instant::now();
+    let first = sample(start)?;
+    thread::sleep(Duration::from_millis(250));
+    plan(machine, &[first, sample(start)?], request)
+}
+
 fn main() -> Result<ExitCode> {
-    ensure!(cfg!(target_os = "macos"), "watch-mac requires macOS");
     let args: Vec<_> = env::args().collect();
+    if args.len() == 2 && matches!(args[1].as_str(), "--plan" | "--simulate") {
+        let decision = admission(args[1] == "--simulate", io::stdin().lock())?;
+        println!("{}", serde_json::to_string(&decision)?);
+        return Ok(ExitCode::SUCCESS);
+    }
+    ensure!(cfg!(target_os = "macos"), "watch-mac requires macOS");
     ensure!(args.len() == 3, "watch-mac PID PATH.jsonl");
     let pid: u32 = args[1].parse()?;
     ensure!(pid > 1 && pid != process::id(), "invalid benchmark PID");
@@ -131,9 +203,7 @@ fn main() -> Result<ExitCode> {
                     .is_ok_and(|s| s.success())
         });
         let vm = read("/usr/bin/vm_stat", &[]).unwrap_or_default();
-        let page_size_bytes = vm
-            .split_once("page size of ")
-            .and_then(|(_, rest)| rest.split_whitespace().next()?.parse::<u64>().ok());
+        let page_size_bytes = page_size(&vm);
         let agx = read(
             "/usr/sbin/ioreg",
             &["-r", "-c", "AGXAccelerator", "-d", "1"],
@@ -163,6 +233,26 @@ fn main() -> Result<ExitCode> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn admission_modes_do_not_accept_injected_live_telemetry_or_large_payloads() {
+        let forged = br#"{"bits":3,"expert_bytes":256,"other_bytes":1,"largest_tensor_bytes":1,"context":4096,"samples":[]}"#;
+        assert!(admission(false, &forged[..])
+            .unwrap_err()
+            .to_string()
+            .contains("unknown field"));
+        for simulation in [false, true] {
+            assert!(admission(simulation, &[b' '; 16385][..])
+                .unwrap_err()
+                .to_string()
+                .contains("oversized"));
+        }
+        assert_eq!(
+            page_size("Mach Virtual Memory Statistics: (page size of 16384 bytes)"),
+            Some(16384)
+        );
+        assert_eq!(page_size("missing"), None);
+    }
 
     #[test]
     fn parse_darwin_counters_without_estimating_missing_metrics() {
