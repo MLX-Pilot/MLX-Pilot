@@ -25,6 +25,7 @@ pub(super) struct Trace {
     pub adaptive_fetch: bool,
     pub cache_slots: Option<u64>,
     file_reads: Option<u64>,
+    file_mb: f64,
     pub hit_rate: Option<f64>,
 }
 fn number(s: &str, marker: &str) -> Option<u64> {
@@ -89,6 +90,17 @@ impl Trace {
             }
             // DONE can omit prefill I/O. Keep the cumulative expert-tier evidence.
             let reads = if line.contains("since the start RAM ") {
+                // GGUF mmap reports bytes even when no individual blob was counted.
+                if let Some((head, _)) = line.split_once(" MB read") {
+                    if let Some(mb) = head
+                        .split_whitespace()
+                        .last()
+                        .and_then(|s| s.parse::<f64>().ok())
+                        .filter(|n| n.is_finite())
+                    {
+                        trace.file_mb = trace.file_mb.max(mb);
+                    }
+                }
                 number(line, ", files ")
             } else {
                 line.split_once(" blob reads from the file")
@@ -108,7 +120,7 @@ impl Trace {
     }
 
     pub(super) fn used_file_tier(&self) -> bool {
-        self.file_reads.is_some_and(|count| count > 0)
+        self.file_mb > 0. || self.file_reads.is_some_and(|count| count > 0)
     }
     fn check(&self, mode: &Mode, requests: usize) -> Result<()> {
         if let Some(module) = &mode.module {
@@ -530,6 +542,16 @@ mod tests {
         assert!(Trace::read(&trace.replace("39538", "20551"))
             .check(&mode, 2)
             .is_err());
+    }
+
+    #[test]
+    fn mmap_reads_can_have_bytes_without_blobs() {
+        let line = "since the start RAM 0 blobs, files 0 blobs 35936.3 MB read (the GGUF in place)";
+        let trace = Trace::read(line);
+        assert_eq!(trace.file_reads, Some(0));
+        assert_eq!(trace.file_mb, 35936.3);
+        assert!(trace.used_file_tier());
+        assert!(!Trace::read(&line.replace("35936.3", "0.0")).used_file_tier());
     }
 
     #[test]
