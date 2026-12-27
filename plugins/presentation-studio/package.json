@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test test/*.test.mjs",
-    "build:wasm": "cargo build --release --target wasm32-unknown-unknown --manifest-path guest/Cargo.toml && node copy-wasm.mjs"
+    "build:wasm": "node build-wasm.mjs"
   },
   "dependencies": {
     "html-to-image": "1.11.13",
@@ -15,7 +15,7 @@
   },
   "devDependencies": {
     "esbuild": "0.25.12",
-    "jsdom": "26.1.0"
+    "jsdom": "29.1.1"
   },
   "overrides": {
     "image-size": "^2.0.3"

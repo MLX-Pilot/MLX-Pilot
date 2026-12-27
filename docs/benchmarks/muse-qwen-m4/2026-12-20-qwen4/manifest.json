@@ -1,0 +1,228 @@
+{
+  "baseline_commit": "a61be88",
+  "llama_cpp": {
+    "b13514": {
+      "archive_sha256": "821f584c83f5c2a07fb0bb46e5505ca09bc90ef8d707c0224c9c084874fbff89",
+      "commit": "d01252fb5"
+    },
+    "b13519": {
+      "archive_sha256": "a7ee7b71b59e66e06d124326d840fecfd9bc445667606ab89953c6152818eb3e",
+      "commit": "cf23f7b4b",
+      "tag": "b13519"
+    }
+  },
+  "mlx_lm": {
+    "mlx": "0.33.0",
+    "mlx-lm": "0.32.3.dev33+g27402086c",
+    "mlx-metal": "0.33.0",
+    "mlx_lm_commit": "27402086c3bb87b3cdcf0a1a88ea14c33b017854",
+    "numpy": "2.5.5",
+    "python": "3.12.12",
+    "tokenizers": "0.23.3",
+    "transformers": "5.27.1"
+  },
+  "models": {
+    "ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF": {
+      "files": {
+        "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf": {
+          "bytes": 16614736160,
+          "sha256": "9dfb9b4696d471f16497e8053fd209550858f3dd64ebee7e2572a6e76cfc54f5"
+        },
+        "Qwen4-35B-A3B-GSQ-RCO-Q3_K_XXS-00001-of-00002.gguf": {
+          "bytes": 14460526880,
+          "sha256": "34b840dd43e0fe8a261718571c7e0d114a201cdf2369e2bdbe492ee292d1a6fe"
+        },
+        "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf": {
+          "bytes": 21760487616,
+          "sha256": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+        }
+      },
+      "folder": ".",
+      "revision": "fb2076cf859b596140ca665b2f51b4d5ed91568d"
+    },
+    "ggml-org/Qwen4-35B-A3B-GGUF": {
+      "files": {
+        "Qwen4-35B-A3B-Q2_K-00001-of-00003.gguf": {
+          "bytes": 10948256,
+          "sha256": "6461af7b5ba3b888925e85cfbd15834705e30e69234c528963170b1ee051efd1"
+        },
+        "Qwen4-35B-A3B-Q2_K-00002-of-00003.gguf": {
+          "bytes": 23459811904,
+          "sha256": "71b83f6501e5356adffa7ae5c4dbb485018e2c47b9c1784b44d903cc31af174f"
+        },
+        "Qwen4-35B-A3B-Q2_K-00003-of-00003.gguf": {
+          "bytes": 4393913760,
+          "sha256": "92caba995e51efe9f9ccca4752f14d4cf753d893e7ed57d5d171483f66a86f8f"
+        },
+        "mtp-Qwen4-35B-A3B-Q4_0.gguf": {
+          "bytes": 1087188640,
+          "sha256": "a0ffbc982c16e9a51d47a1cd71259ee1aef68bcf37f1435b1d6df23949e2ae57"
+        }
+      },
+      "folder": ".",
+      "revision": "3491e7cd686ae33d406931faf76db98fc6cb9c06"
+    },
+    "incoai/Qwen4-35B-A3B-DFlash2": {
+      "files": {
+        "config.json": {
+          "bytes": 2072,
+          "sha256": "62812584d0cb5a1824a8141d7996cd546a97df952fe785a8e6e0c07e96a0801f"
+        },
+        "model.safetensors": {
+          "bytes": 790326328,
+          "sha256": "9b707b7f542bedc150929ccaa303f1d9a86214d9ea8dabdb24f09189373881a1"
+        }
+      },
+      "folder": "qdraft",
+      "revision": "c5a9152602aa9af9165e518f1df3aa09688217fe"
+    },
+    "mlx-community/Qwen4-35B-A3B-3bit-text": {
+      "files": {
+        "chat_template.jinja": {
+          "bytes": 11897,
+          "sha256": "33d8fe1cbc49b3320af4afe54b00b9cb14dbf26745e2284fa601bbf46eb958e0"
+        },
+        "config.json": {
+          "bytes": 4273,
+          "sha256": "e7551a460f9366fbd5d82979ee526b128f782df7a529d1da90e1f0d0dc4fe649"
+        },
+        "generation_config.json": {
+          "bytes": 201,
+          "sha256": "fd7aeda4b1c5c23c80381ab32a06bde66a1da9a0266a3ae75eff7395c83a09fc"
+        },
+        "merges.txt": {
+          "bytes": 3600846,
+          "sha256": "c816d8f77053cf52c4e3f7eca130460b3f6cc72c1eac31bb0251db38a86a75dd"
+        },
+        "model-00001-of-00005.safetensors": {
+          "bytes": 5365394695,
+          "sha256": "3da7a5f65f610e5cac55f145ec616f4435cfe3844378f3311061f37a9c8bd635"
+        },
+        "model-00002-of-00005.safetensors": {
+          "bytes": 5333279633,
+          "sha256": "5034e56580b1a496bc9253c4741a42ea9b3d6bd2699c8e0f4cc057bfbabd4034"
+        },
+        "model-00003-of-00005.safetensors": {
+          "bytes": 5336583486,
+          "sha256": "ecbb4c1d26b1a3ef98d331528de69c429c48335bad7692bb0ac94f96ea624ad6"
+        },
+        "model-00004-of-00005.safetensors": {
+          "bytes": 5334282997,
+          "sha256": "8237c4cec3fe4d898920734b4e89bf6904bf433496ac5d1cf403e010d5ef796a"
+        },
+        "model-00005-of-00005.safetensors": {
+          "bytes": 2955321028,
+          "sha256": "5bc144e57b161345bad0f5031272c4cd7069a52fd5f9a90968ef7f3537db8a53"
+        },
+        "model.safetensors.index.json": {
+          "bytes": 220793,
+          "sha256": "402330fa301d03cff0964b2eec05c3fadabc6596a97a5cbed7ee0f62c7f8eca5"
+        },
+        "tokenizer.json": {
+          "bytes": 13305274,
+          "sha256": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e"
+        },
+        "tokenizer_config.json": {
+          "bytes": 8645,
+          "sha256": "316eca8075beddb07a7b31357de252d0a208b9e550d44ec723459e46c8dafda9"
+        },
+        "vocab.json": {
+          "bytes": 6970804,
+          "sha256": "af00aa80af1c7596b813f6f4123ffc70791aeafcf903f66dc5506cf8d93b7b42"
+        }
+      },
+      "folder": "qmlx",
+      "revision": "4516e87f30a760cf71d80a71b3f36fbdd866242a"
+    },
+    "mlx-community/Qwen4-35B-A3B-4bit-text": {
+      "files": {
+        "chat_template.jinja": {
+          "bytes": 11897,
+          "git_blob": "b197b4ac286fe3d94b5958305738eb4467f7fd0c"
+        },
+        "config.json": {
+          "bytes": 4273,
+          "git_blob": "4813ff67f9faf09512acf2812ec7a1a9d3c8d188"
+        },
+        "generation_config.json": {
+          "bytes": 201,
+          "git_blob": "8fd7f7dbbded6006f8dd45e83fca0bafe48f4a04"
+        },
+        "merges.txt": {
+          "bytes": 3600846,
+          "git_blob": "082fa0b34cdf962184f3a67d538477c5dc2ee7d8"
+        },
+        "model-00001-of-00007.safetensors": {
+          "bytes": 4840536296,
+          "sha256": "5e92b2bce2d6d16b1109e88368a5a9719742e28a30ff00ebe3d8fa8715ffaa46"
+        },
+        "model-00002-of-00007.safetensors": {
+          "bytes": 5040107375,
+          "sha256": "6394247eb54b945dd0d29cd29fc77a26573575d419c73c8b8075d63b89e89cbd"
+        },
+        "model-00003-of-00007.safetensors": {
+          "bytes": 5309039490,
+          "sha256": "677267e5808516df50aacf7ea9b388156901aac6b70c77a781708c6fe4c421bd"
+        },
+        "model-00004-of-00007.safetensors": {
+          "bytes": 5269865294,
+          "sha256": "cab1e494c925968c31be7502034576f4046c26e71fc23ee6f59a40063317c229"
+        },
+        "model-00005-of-00007.safetensors": {
+          "bytes": 5266925558,
+          "sha256": "cce33105d02b5ce64e8d4d45ddda0e90c760be25c1c683255510d903691ba8c2"
+        },
+        "model-00006-of-00007.safetensors": {
+          "bytes": 5249237216,
+          "sha256": "b5d7e2e6108abaa40c663dda2b61ea10a34e82e9e82387db1c611dddbe5213cd"
+        },
+        "model-00007-of-00007.safetensors": {
+          "bytes": 286064946,
+          "sha256": "e67148039afee90972be78f4b73f0adcdbfc5d78d30561e8c5d018380d0ce8f9"
+        },
+        "model.safetensors.index.json": {
+          "bytes": 220793,
+          "git_blob": "34f9ff21ffbba6ba95b63d584bb7a738b7683334"
+        },
+        "tokenizer.json": {
+          "bytes": 13305274,
+          "sha256": "acfb8b5f1aefe5b6705cb33f4bd82e0525efcd6c26658f26a15397696983262e"
+        },
+        "tokenizer_config.json": {
+          "bytes": 8645,
+          "git_blob": "3d4cff7c4b6ccdd4b1eecebdd23568b6508997ca"
+        },
+        "vocab.json": {
+          "bytes": 6970804,
+          "git_blob": "c36b3f76fb349636411f482a284d25df1bf7fdd1"
+        }
+      },
+      "folder": "qmlx4",
+      "revision": "a273992c21ffb7ce7fdfd67c360a6497d5bb364f"
+    }
+  },
+  "omlx": {
+    "mlx": "0.32.5",
+    "mlx-lm": "0.32.3.dev8+g0d4d3d04f",
+    "mlx-metal": "0.32.5",
+    "mlx-vlm": "0.8.1",
+    "mlx_lm_commit": "0d4d3d04f8ab7ce4a51e7209e8615755a48ba94d",
+    "numpy": "2.3.5",
+    "omlx": "0.8.7",
+    "omlx_commit": "70b48f6a02321430db2276d0fd7d0454724db2a0",
+    "python": "3.12.12",
+    "tokenizers": "0.23.3",
+    "transformers": "5.25.1"
+  },
+  "platform": {
+    "chip": "Apple M4",
+    "cpu_cores": 10,
+    "gpu_cores": 10,
+    "metal": "4",
+    "ram_bytes": 25769803776,
+    "system": "macOS 26.7.3 (25G342)",
+    "timezone": "America/Sao_Paulo"
+  },
+  "protocol_commit": "562b5541abce1064e287e8ee189ae8c129bf4782",
+  "protocol_sha256": "ba4b0bfb076f5926aad94b2b5ee7b7987b5ab59fc675df786ba996080f3c6904"
+}

@@ -1,0 +1,11 @@
+{
+  "cases": 56,
+  "exact": 56,
+  "eos_checked": true,
+  "tokens": 548,
+  "accepted": 97,
+  "raw_proposals": 1169,
+  "verified_proposals": 481,
+  "fixture_sha256": "7b9ead31798080bad3b7dc8076383378a732fd47b0711c5ba91fa99e8a2511d9",
+  "binary_sha256": "73dad2b8f35d98a2cdfefac3f113108ff86ddbadb4eef16a23e59ee4df082289"
+}

@@ -1,0 +1,1490 @@
+[
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "09a4a96445df7902293180e602f592846d69c5d3d46badc355399a228fa758d8",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "21b1fc4b303d8a8ada0bcfe3e8d0234a5bee4d3324bb9a4e51e9b674fea3add6",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "6926c2e103c78c5daa6e80bcd5f92c077308060b2417f55f1211b4b50a47330c",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "80f5943d670416c8a3b8334eaa457440a3a93221863e819d2cba04a6a26edb38",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "8a13496884f8e29d7afc5a7c720fcb52a5b116b8ed3c73c688b9c3064e4b4a0d",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "8e249d2e560c508f19130f09cae0a6857ce298afbd78c0ead1a717c4b9e23b8a",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "9f6ecfc41b615e0dfd39739175717f8f4964b338e81339a918c9ed8c694db323",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "b91dfd397fc5424b1b2b4b383990d10c394ff2c526bb00b559f0a72b559863bf",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "ba2c160540252c39bc6879f6309bccf0f1e8dcfc6abde5fd156c04d00f6d9de8",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "db2588c4b38a4ed2ba7f49224833e5b740b602b42fe14a1527ba7642afc9a8c7",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "ec04121077e162aba715e2952046a73923179dd34016d1deafe0f415b9012ad3",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "f22614bca59f19666a6ac040fec1e3561f7773caa855158cb3abad56bdb61885",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_horario",
+    "answer_hash": "fc61b0c582123c1076d516490f91aa4699ab41e0e1f4f3bd7272054fdff15d00",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_preco",
+    "answer_hash": "0c2b08f670b956da8d5c12f5bfa66d43697ecaa93c474ed5da9fb79457c51acd",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_preco",
+    "answer_hash": "10865a1bafb016cd5d013de7f6774ece42b220340fdc86158b1177430486e7b3",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_preco",
+    "answer_hash": "2b0e7b0e0a4cd6ce98434520663ac1a4b43a29ad92e0255d606fc4c6e4db10b6",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_preco",
+    "answer_hash": "38e3ddc424630d42fce1058f6b36e8384f3a5ab40930feffb1255fda4b47fd25",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_preco",
+    "answer_hash": "5a4d865d5c4985dd51be4e35b52429bc5b2b9b8f7ea31cb615a2d9f0d634ae6f",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_preco",
+    "answer_hash": "6cc6f2edbb781fb7bda4611f83ac96c9bff3f9a7412442b521656626f45e0a86",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-calculo_preco",
+    "answer_hash": "884d0d3d8aedb4a5a54ffa2a07d4ab8a27151271ca06dcf01048697205f7bdd9",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-calculo_preco",
+    "answer_hash": "a907c508a85695203680c5aeef824f589b18318f416837b09e64125f5640b3c8",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_preco",
+    "answer_hash": "b8dda106b84202a9fb3d60ccd1be5956c8c8c7e76728c5e1e3f83fc076b329aa",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_preco",
+    "answer_hash": "ea33f97d9e37f44aae6086ecace0de1233e54c8d126fb9024692a9846427aa86",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_preco",
+    "answer_hash": "ebb33cf56d34dd5202cb0cc448840315d53555fec2851dfdc870286582735920",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_preco",
+    "answer_hash": "f89ef515a1d6614065371e08c6386bcf47eeb92fda3c3859d729577e1f2ea6be",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_probabilidade",
+    "answer_hash": "0bdbdd1ad50fe1e9e6aa7864b16e1343ca71e00930e74af036580046b82d515e",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_probabilidade",
+    "answer_hash": "0d1a53af85c2e4b3b4894d326703d91b14ca286a6f196c1265f6ae43efddfde5",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_probabilidade",
+    "answer_hash": "188c4cca8aa355dcacb9aab310bf24b17beb629740e18e4a14b835eeb8f71c5e",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_probabilidade",
+    "answer_hash": "23cc732aecc599abb15dee8283d4ee6018e29fb7248110ef9ad05d31250fcd73",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_probabilidade",
+    "answer_hash": "3e8eefe3618f7960e86b5412491dd9759b0cf638c157d80bf737122257359e52",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_probabilidade",
+    "answer_hash": "54e36d87c087df91d71221df3a03557aa319eae25f25d5b4b922a60bbdf965b3",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_probabilidade",
+    "answer_hash": "604064b6bd1f5591a2edf56875b0515a286dd87a6cfaaeb058eabf83af734ffb",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_probabilidade",
+    "answer_hash": "6f068cf0cad3fcfb0ad680d7a49e9ece94d5eb9e994fe8dcea54a5adfb93f104",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_probabilidade",
+    "answer_hash": "8c3e3e2f1ffc832f90de8c0a54a7c30ce73206e276e2599296fb9bca4420e963",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_probabilidade",
+    "answer_hash": "a97cc3b8513315e8ae7e024de6ad8b5084d45c387841f221d8b4f8884ad1e2fc",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_probabilidade",
+    "answer_hash": "c9ce3c8c1c972096bf65815d676976ca43e0954d4cbb4412f03ba814ed2fe9de",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_probabilidade",
+    "answer_hash": "ff5fd895f79ae7fea4826bb11b4c17eca256e793c66a7bd586b9b52f53753223",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_vazao",
+    "answer_hash": "012887bdf5d7817a980b6adec1f7e59ad8b1d5a431d4313e5b8fef6f7ee063c2",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-calculo_vazao",
+    "answer_hash": "09e1c4f012dbb7aef10c76fada3efd3a4ae29f32a155b1f79b5aaa8042d7fcfe",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_vazao",
+    "answer_hash": "0f4ba5fc843015a41a694c4bce0371dcb0be4e0e419ab154f202d2fef4e9f0f5",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_vazao",
+    "answer_hash": "207617d7a982cf70864ee61dc1225f05f732ce58bf91e88d698e8822138282a6",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_vazao",
+    "answer_hash": "406f2d1088afd2f78756e7be3549611c2e38fc90e59594b1e99c3e8025d84977",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_vazao",
+    "answer_hash": "8019b5b7477c5d1b9e23fa972bf1b8e58705340164558c215ab5c8ba28dc5e2d",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-calculo_vazao",
+    "answer_hash": "a824c358e9c5a8b0dd738dbfb762e5d13beefda3927ef464912899457ab6ba4c",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_vazao",
+    "answer_hash": "b8faa7b0d652914d6349548f936c903ea873c903995274edc2d2dfa76b455559",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_vazao",
+    "answer_hash": "bec2a042e927797d8ce055153f7dffdecd5dd6080030187a270f9c57f338f1b0",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-calculo_vazao",
+    "answer_hash": "c268b5af30fe5384526d67080b086a35515cda51d6139a1f771ae8051e55acff",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-calculo_vazao",
+    "answer_hash": "f0c8014d9a75f505e52b4ba62bc1d5fbe4edd55ec5229e1d748342fb7f00aad2",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-extracao_agenda",
+    "answer_hash": "9b28439b689c228ecbbbb31ee1163b60a65f4941e9896bfaa5b323569fd17556",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_agenda",
+    "answer_hash": "b7d2b50db51cdc8e54880e910b8ac2f71b4c95a33410c610bb8348d197ceeb36",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_agenda",
+    "answer_hash": "e0f34befd67681c48144caffa1f725d57b074b950e252f0d081b7144f8c35df5",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_csv",
+    "answer_hash": "24755b61d39f395bb3ac077f4ce88e016c20bf6ed4f41e9c46c951402d2b4862",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_csv",
+    "answer_hash": "58fa6ece44cd160daf896c072d8efa1f462a6eac0492a04e846b5fa86464be71",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_eventos",
+    "answer_hash": "256ccaee656a6c188f3ee06e3b3c19b9b0ddde5310f4bba69dc3c74fdbee59e6",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_eventos",
+    "answer_hash": "41ad219ade6e0c944ee487e622c62ff899347b2414144a72455731e92c38820a",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "quality-extracao_eventos",
+    "answer_hash": "425f9b769593cee302b18fa403f1b39f6373ad74943ec0c9f175b5a091614fde",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_eventos",
+    "answer_hash": "57072bcff88e87cff645d7151473115290444033bc8667804035122109c81c0b",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_eventos",
+    "answer_hash": "67197be5737ae44ce939d373fc9d911169895ac8cd8d56ddd225c8a74baeff21",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_eventos",
+    "answer_hash": "c0d7d5ec24ef4303d94d011aaad97bf601e69bdefb56d42ba88ec5673702355f",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_eventos",
+    "answer_hash": "d57da03e765ff1579e4a9258473f93295db9d2cd5cc2b7cb5f2ba83938a2401e",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_eventos",
+    "answer_hash": "f6dd90c35332b2d17a0ba46a98c6435404fb4fc905179ec527678410c533641b",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_eventos",
+    "answer_hash": "f8c9aa370c412e01f7ac672e90f384215e3c4bc34fa2f2ccfc73e391ca423a52",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_revisoes",
+    "answer_hash": "14754dce8c4c6d9da1e2b27c82a146053b332bf4de3ab495ebf0ea86d8a59919",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_revisoes",
+    "answer_hash": "3438bc9983dd3f0e161cd97ffd545ad4941c6c1faf1842b972db499572bc5984",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "quality-extracao_revisoes",
+    "answer_hash": "46877b8d727f8d59648f95437fdbd88307f717ec6812a0b9bb581480f77af9ed",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "quality-extracao_revisoes",
+    "answer_hash": "5dcc4bbf352de3c5a3b2df138a4c0b71d6906147f40c4bfa643983c881190a49",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-extracao_revisoes",
+    "answer_hash": "cb85f42778f98ee92c185148ad7f40c372598e12c19014945ab2cde069fccd36",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "1184da09ea78a111032e159094d8a3c702b286cbb85a5cfac813d75b745776f7",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "2bd8b8c5443883ea7888889fb10a2dc8c1480c507ea8ef18990099bb0f864777",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "422946ddbeb961b42036f4048728627c5ce5b75edb85f499e2323967f7d53f42",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "56536649964496b6f72c1457728a312638d93da6eb94ed3df87ce5e98925acff",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "78a36d8c0be4905916ff631fa24ff70f382f8bedfa7fe7a8cab5058e6b50ade2",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "843bdfae86f2d907716b522d1c0ffa9dc92318e58ee22ea3866ffe7fefb69cef",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "91d7d5c50f3d5c25ec6e26880bba6a3772d198aa47318560978abbe1c6c83ba6",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "add752c25d573ceee1aa7ad49e9eba5c579f715625d62bfe1bfbeb9817995f41",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "d5c19eeee82f050c45827e44e2e308be91b02fe2606e3404896122637447aba4",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "dfbdc306e2415d432863bc8921f38beb9d9423e16ffbaff5f6728ab23ac87254",
+    "content": true,
+    "reason": "iniciais da entrada seguidas das iniciais finais corretas"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "e28eb4ce2497ae6c3b4eb0f420cd5c54eb07dd66b88e3228a40d7a075a04b540",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "f3d412f2f79f9fb98e9d0fdc020bda0fbe1abd1d61d351084664e02b17c902b5",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_deduplicacao",
+    "answer_hash": "fef9ddda94347883618939d644aaa107dc9f12a47818573be48f62cdac70622e",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_estavel",
+    "answer_hash": "0040eb6c4593960a946639073e01a3cc211d2c0af28f4317102731a2bb923e1f",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_estavel",
+    "answer_hash": "13c82bd4507ec0e29746a573e4ea1e37cd3cf73ffa166cc5ebc099c61cbf0b49",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_estavel",
+    "answer_hash": "1e0b320088a85ae15c387339bdcf72776e66dc49f65f6e8054fbe5bc319a9150",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_estavel",
+    "answer_hash": "2861a2c6dc1d2e4ce94d4eb3632fe819a33ca2ad2726cfb022bf26420c587f31",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_estavel",
+    "answer_hash": "37aa9be25260a6dbf968e80d8e46facb5a7a8835424ec026723cadb872d2ee97",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_estavel",
+    "answer_hash": "991cbd7634ee40bf2ca1895e4f0e4391f7ebe9a55d8c73b0467459b41d8d6dc0",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_estavel",
+    "answer_hash": "b191d5924b8b5aaf398fa7bbfad9cff42d4ff27e0d1db8e4477ea7733767f28f",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_estavel",
+    "answer_hash": "ca1645b471278cb8cc358686a30dc5e12eafc6e9acdb1157a2550ef9f89fed5b",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_estavel",
+    "answer_hash": "ccd1e746d972b8de715bc59ccd476c529cf8d48c49d9ea6b97c9da271809c005",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-instrucao_estavel",
+    "answer_hash": "fe51488cac276a48378b6ab45e5be93b49219f90a1d15bf8017eb000d3e4ea96",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_posicoes",
+    "answer_hash": "017b88209dadbc31b0b499d74e6643ee96e04670b371d573bfd3b604c96d4047",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_posicoes",
+    "answer_hash": "05179f24ee3ee1f5f9d7120b51bd8a005320d73466a7e88781206253a8aed24a",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_posicoes",
+    "answer_hash": "305558871a19e9e71f2fab98b3a0037cde73b27f9627d1f50119184847289859",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_posicoes",
+    "answer_hash": "4447c8c0f0d92b99845350daadb5e90256da77368352f070f5eb30ce5e391b91",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-instrucao_posicoes",
+    "answer_hash": "606cbc9bc411cfc8821bbb4206e5a6b291f2c728610f150d6f575e3408b617aa",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_posicoes",
+    "answer_hash": "61b1afcbcabda06c4e8e6f2489ff32645fb09b57245d1cd25a9b0c45dc276e0d",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_posicoes",
+    "answer_hash": "6f2ce13b4eb6ee354a635a653660230a14eca06685a810a78b16811dcc100160",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-instrucao_posicoes",
+    "answer_hash": "b3dccbf53a6e4bc1965eb5ce9dad8928e831b2e6d688ad403d4523256cbe1942",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-instrucao_posicoes",
+    "answer_hash": "cd4a773247b4a4787b2cb3869caaba8e9325c47a7c609d6c7ff27ba9296b0d1b",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_posicoes",
+    "answer_hash": "ce05769c52ead2a9a566e27abe6157c55875fc7e3ebd89ac16ef7d0b41808ab7",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_posicoes",
+    "answer_hash": "d37608ecdb0494176f301b62fa314b13c296fe6fd594d8cb128e5e1acf3124c0",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "146dea452f32923a92e0c81db5a604ad019dc823f9d9fed076fb19a87b3b968e",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "22529929fcdd4e7cadd678dbea9429a9405d8d12c364ce14cf0d90eee01a95a2",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "249fb8facd13ab6939bd3abb7d6a18dfeeb1bd4d4611300b5eac7c9f86cab425",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "3f817cd2457687f9da02b5b316ca6086efe450b4dabf8d11dcdf42ec519240a2",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "578c576ba46f1332e38e007636ea3a216bee41812c23b1f1ff259300c37660a3",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "83cc9398044c69f0ed2cbe5b66292fed172123745e6477908fd63453ccb86dfc",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "83ed12e10cebf3e4eed29f81ab71e8293fd2ab2d2411dbe3f7e294e72dc786c7",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "8dff8d63aa9257b333c45a8e144b1a5b4e5aab34884be4dca85b25a3819edb07",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "8feba0b60870e1d9871af49342a8cc60574a2deecfb3a05b49b23e83f87f186f",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "92f152711a268a9fe7637d6b4bb888cd6283a79886f2c9cd372265976d21ba49",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "d2a3eff67bcb863ea4fc408d6fd9b3702139a6edb3abc26589f52b7ba78576d4",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "d90acee4363027863c48e56a28b0721cc51b3e9ffdbb418ba8b00cfcaf353d57",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-instrucao_substituicao",
+    "answer_hash": "ddc03e639aa10cc28a2c5a9d78c628ba95dad5b214776efbcc0d45b30858b7ca",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_depoimentos",
+    "answer_hash": "1f12a422e57b077dbd85c1c3c8c866cba2126dccadb7450f721ba2c0ac7f29c9",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_depoimentos",
+    "answer_hash": "24349c8054862cb8cbd4d857d096943e21434041ea744799074e2e28e753c14c",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_depoimentos",
+    "answer_hash": "2de2fb7e61b0702ba181afa1a307988c6fe726f0d3b7b04ed6c5c843eaaf32a4",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_depoimentos",
+    "answer_hash": "3397ff2d0ad6549bf1a686b62b9ccbe250363fc7f83dea16e1f1efe50f30f310",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_depoimentos",
+    "answer_hash": "6c60e3f40c8f552da3513b2a8f7d479ac5ba55fc37d97f9271de3306ae4dead0",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-logica_depoimentos",
+    "answer_hash": "7a77a6764b6accdb9359a23a3d28ed733976bfd4672b300b276ccbc4a2f63e83",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-logica_depoimentos",
+    "answer_hash": "cb1c28be792328ae0410859e9121cb78b5b438fb7854feab0f870dc05a07a0f5",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-logica_depoimentos",
+    "answer_hash": "ec9cb6cbacef526bb3fd981ea644ae568cc3309b2e1264bab993d4e2ceb56310",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_fila",
+    "answer_hash": "120389638b7b30eed6e7182163c6e33739fcb032bb17ba4613ecee8f9d22d646",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_fila",
+    "answer_hash": "2cf9f2425025b026817c61f4c255d4f8bdb112335d7a475cc9060f83107cc160",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_fila",
+    "answer_hash": "2ee83b37576d1351e011f775d9245a9aac005b5ee6910b3e974f87d0c1f6acea",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_fila",
+    "answer_hash": "3108a82532e7398fb712e1304cbf5279acac4dcbbdae752ff3c3a6b1a863f4de",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_fila",
+    "answer_hash": "5c8b450d9a2aebe0cc6e9c1b95e96a308d97e6a6951429aa48f62394807079bc",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_fila",
+    "answer_hash": "a5dea5900ddb3505fb971fb7da84bffbdc974f7f28230954f69aba3c89ccc4df",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_fila",
+    "answer_hash": "e22e5d1e74982fdd783b1dc3e42e81c1030b79b8bd01fc3410a55aecaf0767ac",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_fila",
+    "answer_hash": "f39228d657936ce2c2434493d0df8729f7d1031f76687e5ce4364c0a0a4979e4",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_fila",
+    "answer_hash": "f8ef7e4c17352580a692232bc06eeed6a18eb3e6977d52100d424d383bcff68c",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_orcamento",
+    "answer_hash": "14ad16397eef879ba24155ab5b60b62b93bbb8d8614321787d5329bf13851379",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_orcamento",
+    "answer_hash": "31dd38cdcfe63482b463b2de65cb2b5b1da81e62f5a70461ff788783376cb52a",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_orcamento",
+    "answer_hash": "62c09c20612b4ae8f228bb8f81cf3277326fe788acc74f28e6dfb3c742c11f92",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_orcamento",
+    "answer_hash": "6ffeee933d9057ec01d67310455c2a3e105b080795f11f87fc485d499f6ae59f",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_orcamento",
+    "answer_hash": "e285fe88052c78a4e9659f1e88cff4634c6a578b93dbfdc2346d06838bf058d5",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_rota",
+    "answer_hash": "212ae224f0b5724e406ce344cb59ee2cc7fab97d9ed08f246cf317400e12a6b7",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_rota",
+    "answer_hash": "366e906d76e568303c6fcfc70f1f4502f72ca3643513ce083f2a0b2835d2d283",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_rota",
+    "answer_hash": "8fea19cacefa0919558c2049ee807d679d8368b8172198216d8015a6cf286aa0",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_rota",
+    "answer_hash": "9ab8c8f4225769de6639d19dba43083f771180244dd2edc291a786e676bd064c",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_rota",
+    "answer_hash": "a60594a2a5375050d7ae02e2e5b5f2e35c6e0d0a985771329e4e98ca89d6e0c5",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_rota",
+    "answer_hash": "d0e704af9392a51349987e246ef482be388f2f8b28768ae73963c978d28fe9ac",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-logica_rota",
+    "answer_hash": "db66cd48a831b4f49c77c5e13c886983842211b9d56e30987a0007d21550c0bc",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_rota",
+    "answer_hash": "dd03ddfddc81f97f7f552585462945a98149a2917cafa68a9a0890dac6541baf",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-logica_rota",
+    "answer_hash": "e3e12c20a82fdbd965617f35b5c556f2dec69543b4a1b1755b62fef23b8c66e2",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_rota",
+    "answer_hash": "f3a080262dfd7573304d965a6bb75aadcd963c8969da09185a6380b5f3437e27",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-logica_rota",
+    "answer_hash": "fd3785252dfea3defadae2a9dcb3d97d593b4714e320bff7eafc62022d60d45f",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_concordancia",
+    "answer_hash": "369ebf323bfb7b8273de6a9cf32d92e528ad1f74a170459e8cad79546b895259",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_concordancia",
+    "answer_hash": "8967129f575e7176ed379bf1e46f1930e39c27f4d83e3b5d67c6dc062fa3caba",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_concordancia",
+    "answer_hash": "aa3219473150c033575ff9a1d52b64ce93fc678c245fc002e4eb64436f94a117",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_concordancia",
+    "answer_hash": "d278f25543c1ad3a22d25b6f631f824185fcecc4f301e754a1893a56479b12a6",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_concordancia",
+    "answer_hash": "dc634b0efd14e896b34061fd0247d13ee8ab68ec5a7f6b1e2f2820c3e4c1200e",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_crase",
+    "answer_hash": "618a33dd93d6db5d429e56f2d7a946d0d05392e7b4a24bda4b02f3e1ccecd78d",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_crase",
+    "answer_hash": "683fde087670670ee13fc9037f374a10f165055a5881d72899c08e98f7369202",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_crase",
+    "answer_hash": "95fdecd60c2d85b947391c15a709728d95d2b5ca7a81ceccda1c369adc9ce272",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_crase",
+    "answer_hash": "cacad539da7772320ac89d4e86780f40a62e680595b493ac1cdda3e8868aeb37",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_crase",
+    "answer_hash": "d852285e7072a406137613b41777b94ecbabb6e818f0a4c114d214b9160c7bba",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_crase",
+    "answer_hash": "f7e734663553eb2c0cec7d3c3c1aa91ad49a525e52d32aefa9ed0105ea194662",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_crase",
+    "answer_hash": "fe4ef8bce5ad16eec7aa57d8a4e8718cdf71677988842857208ebcd899ae1615",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_porques",
+    "answer_hash": "2ced2ff6ef1d22c31b362f651b1aca1811d9053e71aa0bdca3490fcef6b67430",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-portugues_porques",
+    "answer_hash": "3726675949f09fd61985d289821709e41fed20fb01efe473652ac7847a5614f5",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_porques",
+    "answer_hash": "b11b3096a457cd9c3514432fbb270fb696dc6377b9d52d689f46d052e8be277e",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_porques",
+    "answer_hash": "c0fa37421d8d9bec588f80156706459bc109595dc35be92def7366afc10f647c",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_porques",
+    "answer_hash": "e70077d74e9ae8c759e6257a81b003775f0dd62bfd89323d39d9b3244dfe4896",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-portugues_porques",
+    "answer_hash": "f471c1242a0c7073edae7844049b7fa74367451391c5c6f5528b4f28eda582ae",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-portugues_porques",
+    "answer_hash": "f7d53c9bb3e1c4f33bae5cd79d17ecf5459bd6d5ee98a289dac9a5399bd790ab",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_subjuntivo",
+    "answer_hash": "1e40761c28427c5ca9dc64370fd9c4771549ec9c36f14126947d54c5dcee79ca",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_subjuntivo",
+    "answer_hash": "51104f179b7623dc90b3c02e227e1792aca4140b22508895a8df55ba3a8b6a28",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_subjuntivo",
+    "answer_hash": "52faba3cbc5c93daef97d868b9284d78f3f03bd257b5c5cd94aff163a7cebca0",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-portugues_subjuntivo",
+    "answer_hash": "653b48ee579029226a420f2218c38cb0614db6cd536379b324b27c35aa36f5ff",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_subjuntivo",
+    "answer_hash": "68fb3ef187068a5c3cfc9730fdfe908567980020eda701e446c24ce37444398c",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_subjuntivo",
+    "answer_hash": "691dc5f6faf9f0d0df1651a21963c5702033c214a42455a2e61f76d5c62c440e",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-portugues_subjuntivo",
+    "answer_hash": "6e5b4addb23e1b2d936ebb1054aada0afef023f8d34d41f98f7421eaf1b4931b",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-portugues_subjuntivo",
+    "answer_hash": "9ec20843b0bf145e42c0acfea48c512b8da10f340423445d9dbe648d03c2b3f9",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-programacao_fila",
+    "answer_hash": "07f975c6210d4eef5df76a7826dd67770b1b4840c9494a850f35500d6faa6768",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_fila",
+    "answer_hash": "1a16e60ed1c813567c6b68e94a9d2071d6ca7165bffe2211c84db4ae23291fd2",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-programacao_fila",
+    "answer_hash": "21e6beaf240e948404dcd2a025112d65af5cdedf0d7bf60824496650b8e598b6",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-programacao_fila",
+    "answer_hash": "6d59d90880ebe8e02eb73acb94971eabce1407a70847f78394319e95d30f9d10",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_fila",
+    "answer_hash": "8f67d49a15d3111d50300504d131fc9a55347dc37ca0989249921ca10ad627e4",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-programacao_fila",
+    "answer_hash": "a0d0813caa4b88c0abdd0c8641a96482cc71d01e833153056cca358fb6d52c04",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-programacao_fila",
+    "answer_hash": "a6588aaa67bd42657b308d623ab6a9116e0bc4983cacb3ad44928cd822b044b5",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-programacao_fila",
+    "answer_hash": "a8cb78014a28d2d67cea10e55931d9216571250911da8fe82a743ca664973ebb",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-programacao_fila",
+    "answer_hash": "d0b8da5277805aac9921a648a503ffa0b636f348a56dca1e4255d9baa5574271",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-programacao_fila",
+    "answer_hash": "db0fafff1feba2d7fcb00a9df81cdd2788ed961cc369122727fbc92b829fff94",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-programacao_javascript",
+    "answer_hash": "10c61141dea8d141f75417e8a1531c2d436928881dd8b1832583fcd374764434",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_javascript",
+    "answer_hash": "3d4eb4c8f4fd2bf8740f3a3a2e3bfb17b18f58ef3867c2fea8f26343c38d9609",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_javascript",
+    "answer_hash": "574036189593090008694128b0474c604c49a8228169e5158289ac55abfd09d7",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_javascript",
+    "answer_hash": "5aa60ec792952a9397dccd9081ddaf30fc1a8e9f9caff8a38da9c4599d7e45e9",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_javascript",
+    "answer_hash": "776eeee3cb4337eff01e1d8a126990f0828fdfa72218afad15603c417810eddb",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "quality-programacao_javascript",
+    "answer_hash": "8ff77ab4e6edd546e12050d7fc57adf973377353c7bdd55c3c8f1a9c870036f4",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_javascript",
+    "answer_hash": "984130f7184e0bd59643c80cc66d095ddbf220900e2ca02ca42703b1d22165b1",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_javascript",
+    "answer_hash": "bc6e7b45b7d0bdb82da8b509bf5572fac7b6ea0be3d25251138ed0776e90e8f5",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-programacao_javascript",
+    "answer_hash": "f19a9d155dad5f40a54677bfdeaf0436c69feb1346cdbb4bd687225ae1904ef2",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_python",
+    "answer_hash": "24e27ede3280fb878416b832675058a36edd91a6716cef846159eef4865c93b1",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_python",
+    "answer_hash": "311e6c540187e82ba5494424d5cde7062fbd9725b47309b9a3787debb7ef5a81",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "quality-programacao_python",
+    "answer_hash": "60086d83129a659fb41f12aa04b01720c8236d1e17dd238ca42338f1bf3a209a",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_python",
+    "answer_hash": "6ed0b94406377cbbc11a6e3a62eacd84a303e2c7d1fde5242f7d2db1944c00d8",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_python",
+    "answer_hash": "79a7fa91a27ea4f032ca54737afc0f76f9e7c4ca88a713160e3f1b550a4ddfa0",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_python",
+    "answer_hash": "8ea4898459ce83c4cc5ad6a3a2e45c12a294d8b1b0cf7d6761175db7b6d9c4d7",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_python",
+    "answer_hash": "a202636dd0e2bba34e8f905c548897fa891a09935b418c715f8aab1ce2d091d2",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_python",
+    "answer_hash": "aec2effa6c00032c6aed2f4911fdc8f881df4d0435294ba4eb887b2cc4b39514",
+    "content": false,
+    "reason": "corte sem resposta inequívoca"
+  },
+  {
+    "id": "quality-programacao_python",
+    "answer_hash": "b72ef9c6aa1d013d900c6e0deea7a0ddc8f04533a15951f231f16ce9e4dbf49f",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_python",
+    "answer_hash": "dfbc4a296b36b1a2b0a49a1734783d363b7081c90222d815037e5b9dcfe68293",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_python",
+    "answer_hash": "e3d23f080e6cf14040dbb005de0b3f7128a79b457bd432441b172c8d242c9e19",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_python",
+    "answer_hash": "e4058ddfe964b33f027b2ab1e9722191f04e46e21983bc6a2b31391219436aaa",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_sql",
+    "answer_hash": "6bcbae2c0a4b66d11ba58b613cd376c295d028d6b9c696b07c8ffdc08e0515c3",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "quality-programacao_sql",
+    "answer_hash": "f9a14277f5dffca221703b9e0dbdd6fc16a22c46e6930fa4c1435ce79640b9c8",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "routine-rotina_autoria",
+    "answer_hash": "07e55cf4ccec5e12c703fc53c9701cbf16a415189fbfdd60184ca2f4d207b0ae",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "routine-rotina_autoria",
+    "answer_hash": "3308f8153f74e180ca53ae2374ccc7d10a2c9dd277018be51a7762ed464e0fb9",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "routine-rotina_autoria",
+    "answer_hash": "5b5d4438eba1994baf0aef7e8dffabb1f0ae57cd6d4297d18e416764b09f54d6",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "routine-rotina_autoria",
+    "answer_hash": "5de5e86b2b75b2af3ad3c9d85c17a62959de8390c0666f3174c3bbf34988c0d5",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_autoria",
+    "answer_hash": "6909c052286b00e6abdd132ee6b1153259e2605bc02b59f2b7c6f9e330b03e7a",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "routine-rotina_autoria",
+    "answer_hash": "6d912a9a589523144fbdb51f3dfbf11c09ce56b48579bb404db283f13f706d11",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "routine-rotina_autoria",
+    "answer_hash": "b9d4a3c1597e72069c9e5ad69fbae220e552e1dcad1aef2eee0108c008b9423b",
+    "content": true,
+    "reason": "formato diferente, conclusão correta"
+  },
+  {
+    "id": "routine-rotina_autoria",
+    "answer_hash": "df7e70e5021544f4834bbee64a9e3789febc4be81470df629cad6ddb03320a5c",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "routine-rotina_biblioteca",
+    "answer_hash": "028229259d3dc39b3b6401f59b7554f14c27905c052fb32f654d9757c2720882",
+    "content": true,
+    "reason": "formato diferente, conclusão correta"
+  },
+  {
+    "id": "routine-rotina_biblioteca",
+    "answer_hash": "9cf6d6c99a7be95e047743bcd8dec389b5b960aa38b2e261e74e790562e7ae27",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_biblioteca",
+    "answer_hash": "a0cbd8595f2bdf73431983152940253e30fc943604c156c67b151ded5517214b",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_cinema",
+    "answer_hash": "01db2017134654db15147f97b0cffa444059fd95f73c30d6fff4f942011e4934",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "routine-rotina_cinema",
+    "answer_hash": "2298cf97875cb22d0d6fb9c4190e9b09810d7b4c4caab1d3595806401ccc62ae",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_cinema",
+    "answer_hash": "6e5dbbf348613c1fc0363f2765caf55d483bc08f5b2ed0b1a8c39c1ce232e68e",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "routine-rotina_cinema",
+    "answer_hash": "a72396b4e3cf4bd95535cb542498dc821243f231101ba208cbfc0e684ae5790c",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_cinema",
+    "answer_hash": "b5356927f6cfaa1d1c568f1c2337cd9052396fbaaddf33a46a2a892b3415ce13",
+    "content": true,
+    "reason": "formato diferente, conclusão correta"
+  },
+  {
+    "id": "routine-rotina_cinema",
+    "answer_hash": "b743cb17b554775102f4b06ddc588bc999498fb2875cd7d29f9279bacb70a506",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_cinema",
+    "answer_hash": "e69264f898d4ef954f6390952398f1d34a357bb871f04a2de6e2f30699653d16",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_correcao",
+    "answer_hash": "23702a9940e416467dde23174421a537cdd6fe280cdffebd4008c498d50fc005",
+    "content": true,
+    "reason": "formato diferente, conclusão correta"
+  },
+  {
+    "id": "routine-rotina_correcao",
+    "answer_hash": "ebe1d3454211538979478a24ff833093ce74dc8259eee12722d1c5e8ddcd98ab",
+    "content": true,
+    "reason": "formato diferente, conclusão correta"
+  },
+  {
+    "id": "routine-rotina_estoque",
+    "answer_hash": "0d1c3bdaf8786206e4e11c61fbccf51c07c6fe6378732d1ee39791ae6e30b288",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_estoque",
+    "answer_hash": "9a902c61c2c0d5e63be06722a12e956bbaec8958ace4b04d7a64ed2967fd3c37",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_estoque",
+    "answer_hash": "b0c4793826431f3d906784be73566308d9478e6169818a9e04ff659de9e20148",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_estoque",
+    "answer_hash": "c8e82bdd12feb72ad9c97f2f1245709831eae8087fbfa2e753a1335542ef4bf2",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_estoque",
+    "answer_hash": "e105fec92113e25f860d81733b2ce5eb2e3f6cd4a7853079ee6ac30b442e95bd",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_expressao",
+    "answer_hash": "d01a60eb2b7eece4135c7a90c151e7e25c533a2e27d587e9f8f05374e7342ee1",
+    "content": true,
+    "reason": "formato diferente, conclusão correta"
+  },
+  {
+    "id": "routine-rotina_rastreio",
+    "answer_hash": "3816dafa21a6913b5c28bab36b95555bbc4a25756c2f7a8a54e610d6bc52189e",
+    "content": true,
+    "reason": "formato diferente, conclusão correta"
+  },
+  {
+    "id": "routine-rotina_rastreio",
+    "answer_hash": "ab04d15b4c8820d3ed57868d53276279016d184b85e907a135285cb78f5ccca8",
+    "content": true,
+    "reason": "formato diferente, conclusão correta"
+  },
+  {
+    "id": "routine-rotina_recarga",
+    "answer_hash": "1b0ade1e5d1e20fe302083bccc402d88a97a7f170a55cc6726ab8412fe37a93a",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "routine-rotina_recarga",
+    "answer_hash": "220f7f7de5e15cdcccf8d543c76bd61a6140189c70b0eddd28703eb60bde0958",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "routine-rotina_recarga",
+    "answer_hash": "300c2abf106806522050b29a51f2390780ab959b0571aac2608f9421c70a8a92",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_recarga",
+    "answer_hash": "b872788ba5448002b3684e6740a7bb5f78a009a07128e25191f76ab3b031a944",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "routine-rotina_recarga",
+    "answer_hash": "c77d396189190ce62713c159823ef66d3804229e2407097990d4a72061e0ae56",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "routine-rotina_recarga",
+    "answer_hash": "cdfd320cd0ac42ef09f425ad3ae3f00f58fb841a5a9205751bfdab283d3184c2",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "routine-rotina_recarga",
+    "answer_hash": "dd1f1e560c5c789b58c633fa668047f72d16a1d5f804c06e1683039acb59c909",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "routine-rotina_receita",
+    "answer_hash": "0917f8cb9954db9fd4edbcc8ef5b9356e74559c47827941c71a87362f8605ae4",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "routine-rotina_receita",
+    "answer_hash": "28d2374487a4e8696f51f188087024ec2b12d65b9cbcb393e15cb7f00327d827",
+    "content": false,
+    "reason": "contradição ou ausência de conclusão inequívoca"
+  },
+  {
+    "id": "routine-rotina_receita",
+    "answer_hash": "6b23c0d5f35d1b11f9b683f0b0a617355deb11277d91ae091d399c655b87940d",
+    "content": false,
+    "reason": "resultado incompatível com o gabarito"
+  },
+  {
+    "id": "routine-rotina_receita",
+    "answer_hash": "6f67c0221147824b6d8331a6dc7dc3874d684e92db8f65dbc008dcb0c00384df",
+    "content": true,
+    "reason": "conclusão correta com explicação"
+  },
+  {
+    "id": "routine-rotina_receita",
+    "answer_hash": "dc16f79e0a24cf8b2c50b934baf93ed0dccd562bd58d3e81fd02653e5833bba4",
+    "content": true,
+    "reason": "formato diferente, conclusão correta"
+  },
+  {
+    "id": "routine-rotina_visita",
+    "answer_hash": "2682dddfb2fb821d333c3de1c73043a86e5a01bd67251c804a55485d7a897c47",
+    "content": true,
+    "reason": "formato diferente, conclusão correta"
+  }
+]

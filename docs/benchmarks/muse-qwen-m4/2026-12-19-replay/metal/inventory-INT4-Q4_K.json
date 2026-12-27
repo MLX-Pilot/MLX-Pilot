@@ -1,0 +1,49 @@
+{
+  "architecture": "muse-glimmer",
+  "chat_template_bytes": 17034,
+  "chat_template_sha256": "ea996e9c9830d740c1527fbd51a3dd88ef2633bbfce9a6e969b2d617af5f5be3",
+  "data_offset": 13124000,
+  "dense_matrix_bytes": 14911064064,
+  "dense_matrix_params": 26508558336,
+  "file_bytes": 15686273440,
+  "groups": [
+    {
+      "bytes": 2492006400,
+      "group": "attention",
+      "tensors": 260,
+      "type": "Q4_K"
+    },
+    {
+      "bytes": 756467712,
+      "group": "embedding",
+      "tensors": 1,
+      "type": "Q4_K"
+    },
+    {
+      "bytes": 3887529984,
+      "group": "ffn_down",
+      "tensors": 52,
+      "type": "Q4_K"
+    },
+    {
+      "bytes": 7775059968,
+      "group": "ffn_gate_up",
+      "tensors": 104,
+      "type": "Q4_K"
+    },
+    {
+      "bytes": 5617664,
+      "group": "norm",
+      "tensors": 313,
+      "type": "F32"
+    },
+    {
+      "bytes": 756467712,
+      "group": "output",
+      "tensors": 1,
+      "type": "Q4_K"
+    }
+  ],
+  "payload_bytes": 15673149440,
+  "tensors": 731
+}

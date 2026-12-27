@@ -1,0 +1,26 @@
+{
+  "dense": {
+    "bytes": 10740580128,
+    "sha256": "e47bd96abd79f277b86a73869b8cdcd29236b8a3a292940aff608cf5ea921339"
+  },
+  "all13": {
+    "bytes": 10758587520,
+    "sha256": "76ac6619d85f19a5a7239c12a06916fe7c7fa85eb0baf6d79ef33ea33fbcd22c"
+  },
+  "top12": {
+    "bytes": 10758587520,
+    "sha256": "ad2f5b88728dbf51df0b184a9d6560e0a39c6dbb34b7922b0ab69e9d76107138"
+  },
+  "all2": {
+    "bytes": 10743366496,
+    "sha256": "1e402f10e26ad9ed2fe4b07edfc9224609082b4ae819df52b33d3cefad3d169e"
+  },
+  "pair": {
+    "bytes": 10743366496,
+    "sha256": "31edffad221abae752f786736da2f5408ca4b55edbd22a21ca53310932ef2150"
+  },
+  "pair-stable": {
+    "bytes": 10743366496,
+    "sha256": "19b13fc5bee6ff30161625d34d252c0b1acc4958e3d068e36c5a3e0ad6034cc3"
+  }
+}

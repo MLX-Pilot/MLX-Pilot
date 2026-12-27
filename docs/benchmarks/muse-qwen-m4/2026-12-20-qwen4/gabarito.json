@@ -1,0 +1,182 @@
+[
+  {
+    "category": "quality",
+    "key": "calculo_preco",
+    "expected": "25000"
+  },
+  {
+    "category": "quality",
+    "key": "calculo_probabilidade",
+    "expected": "24/49"
+  },
+  {
+    "category": "quality",
+    "key": "calculo_horario",
+    "expected": "11:38"
+  },
+  {
+    "category": "quality",
+    "key": "calculo_vazao",
+    "expected": "270"
+  },
+  {
+    "category": "quality",
+    "key": "logica_fila",
+    "expected": "BRILA"
+  },
+  {
+    "category": "quality",
+    "key": "logica_depoimentos",
+    "expected": "AB"
+  },
+  {
+    "category": "quality",
+    "key": "logica_orcamento",
+    "expected": "{\"itens\":[\"B\",\"D\",\"E\"],\"pontos\":17}"
+  },
+  {
+    "category": "quality",
+    "key": "logica_rota",
+    "expected": "ACBDE|11"
+  },
+  {
+    "category": "quality",
+    "key": "extracao_revisoes",
+    "expected": "{\"codigos\":[\"B\",\"D\"],\"centavos\":445}"
+  },
+  {
+    "category": "quality",
+    "key": "extracao_agenda",
+    "expected": "{\"inicio\":\"2027-01-01T01:40Z\",\"fim\":\"2027-01-01T03:15Z\"}"
+  },
+  {
+    "category": "quality",
+    "key": "extracao_csv",
+    "expected": "{\"codigo\":\"K2\",\"nome\":\"Reis, Eva\"}"
+  },
+  {
+    "category": "quality",
+    "key": "extracao_eventos",
+    "expected": "R7,M3,B2"
+  },
+  {
+    "category": "quality",
+    "key": "instrucao_posicoes",
+    "expected": "ORAOO"
+  },
+  {
+    "category": "quality",
+    "key": "instrucao_estavel",
+    "expected": "11,41,2,14,5,7,17,7"
+  },
+  {
+    "category": "quality",
+    "key": "instrucao_substituicao",
+    "expected": "BBACBB"
+  },
+  {
+    "category": "quality",
+    "key": "instrucao_deduplicacao",
+    "expected": "FMLCP"
+  },
+  {
+    "category": "quality",
+    "key": "portugues_crase",
+    "expected": "à|a|às|a"
+  },
+  {
+    "category": "quality",
+    "key": "portugues_concordancia",
+    "expected": "fazia|viam|havia|existiam"
+  },
+  {
+    "category": "quality",
+    "key": "portugues_porques",
+    "expected": "por que|porque|porquê|por quê"
+  },
+  {
+    "category": "quality",
+    "key": "portugues_subjuntivo",
+    "expected": "vir|vier|pudermos|mantiverem"
+  },
+  {
+    "category": "quality",
+    "key": "programacao_python",
+    "expected": "[[0,2,4],[0,2,4],[0,2,3]]"
+  },
+  {
+    "category": "quality",
+    "key": "programacao_sql",
+    "expected": "[[1,2,1,15],[2,1,0,0],[3,1,1,9]]"
+  },
+  {
+    "category": "quality",
+    "key": "programacao_javascript",
+    "expected": "898"
+  },
+  {
+    "category": "quality",
+    "key": "programacao_fila",
+    "expected": "[5,7,5,2,8,8]"
+  },
+  {
+    "category": "routine",
+    "key": "rotina_recarga",
+    "expected": "B"
+  },
+  {
+    "category": "routine",
+    "key": "rotina_biblioteca",
+    "expected": "D"
+  },
+  {
+    "category": "routine",
+    "key": "rotina_cinema",
+    "expected": "C"
+  },
+  {
+    "category": "routine",
+    "key": "rotina_rastreio",
+    "expected": "A"
+  },
+  {
+    "category": "routine",
+    "key": "rotina_visita",
+    "expected": "A"
+  },
+  {
+    "category": "routine",
+    "key": "rotina_python",
+    "expected": "C"
+  },
+  {
+    "category": "routine",
+    "key": "rotina_receita",
+    "expected": "B"
+  },
+  {
+    "category": "routine",
+    "key": "rotina_correcao",
+    "expected": "C"
+  },
+  {
+    "category": "routine",
+    "key": "rotina_estoque",
+    "expected": "D"
+  },
+  {
+    "category": "routine",
+    "key": "rotina_anexo",
+    "expected": "D"
+  },
+  {
+    "category": "routine",
+    "key": "rotina_autoria",
+    "expected": "A"
+  },
+  {
+    "category": "routine",
+    "key": "rotina_expressao",
+    "expected": "B"
+  }
+]

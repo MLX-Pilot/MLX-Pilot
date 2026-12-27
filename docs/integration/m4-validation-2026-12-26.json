@@ -1,0 +1,529 @@
+{
+  "date": "2026-12-26",
+  "implementation": "5bccd312f51aa48a45ece29fccacef7157d8df11",
+  "tested_on": {
+    "arch": "arm64",
+    "os": "macOS 26.7.3",
+    "chip": "Apple M4",
+    "physical_bytes": 25769803776
+  },
+  "tests_passed": {
+    "rust": {
+      "workspace-final": 750,
+      "runner-test": 30,
+      "src-tauri": 1,
+      "metal": 3,
+      "apple-default": 4,
+      "apple-fixture": 4,
+      "apple-dflash": 6,
+      "apple-normalized": 6
+    },
+    "node": {
+      "ui-all": 137,
+      "profiles": 55,
+      "inference": 49,
+      "real-daemon": 6
+    },
+    "python": {
+      "python3-apple-final": 53,
+      "python3-q53-final": 40,
+      "python-apple-final": 53,
+      "python-q53-final": 40,
+      "muse-protocol": 6,
+      "muse-metal": 11,
+      "gate-all-final": 35,
+      "security": 24
+    }
+  },
+  "rustsec": {
+    "version": "0.23.0",
+    "database": "bc59f0e1a3b483937cc168f612e1fee83e0216ec",
+    "status": "passed",
+    "lockfiles": [
+      {
+        "path": "Cargo.lock",
+        "sha256": "89cc932bb09029fb1365f674580ca80af892aefb77fd9037f34bd46d062a2675",
+        "packages": 533,
+        "informational": [
+          "RUSTSEC-2026-0543",
+          "RUSTSEC-2026-0192"
+        ]
+      },
+      {
+        "path": "apps/desktop-ui/src-tauri/Cargo.lock",
+        "sha256": "008d2d34ac83776b85933110c78f323b5bcec9dc9318f2993ea60e0384df30a2",
+        "packages": 712,
+        "informational": [
+          "RUSTSEC-2026-0543",
+          "RUSTSEC-2026-0192"
+        ]
+      },
+      {
+        "path": "plugins/presentation-studio/guest/Cargo.lock",
+        "sha256": "c4ab1a8d8a74e62effbe1396edddbbd78e53c5429c8f170306553856a9d658ca",
+        "packages": 43,
+        "informational": []
+      },
+      {
+        "path": "plugins/presentation-templates/guest/Cargo.lock",
+        "sha256": "c711ce7f911d2ab1269df3d1b7f2329d82e02234f9d3efb25256c6ab31542b4b",
+        "packages": 42,
+        "informational": []
+      },
+      {
+        "path": "scripts/muse-rtx5070/mac/apple-native/Cargo.lock",
+        "sha256": "15d73a56cc7ba33666cf4d162eb292fd740796be15332785fc1ef203ea91cc54",
+        "packages": 23,
+        "informational": []
+      },
+      {
+        "path": "scripts/muse-rtx5070/mac/metal/Cargo.lock",
+        "sha256": "0265ff650eccf5d4c79666226940538de387613a8f0679a9dbf2d882b2d137e5",
+        "packages": 22,
+        "informational": []
+      },
+      {
+        "path": "scripts/muse-rtx5070/runner/Cargo.lock",
+        "sha256": "6413dee32a36cd9d410879269dbeecb9dd2ef0a4dbbbffe2768f00035e26a285",
+        "packages": 164,
+        "informational": [
+          "RUSTSEC-2026-0543"
+        ]
+      }
+    ]
+  },
+  "app": {
+    "version": "0.1.8",
+    "signature": "ad-hoc",
+    "executable_sha256": "6f60a2704381a56d4ee4f12e1598eac124888668390d2bfe16aa5220a6f5d63b",
+    "runtime": "ollama",
+    "model": "qwen3:0.6b",
+    "offline_smoke": [
+      [
+        {
+          "attempt": 1,
+          "webview": true,
+          "daemon": true,
+          "nonempty": true,
+          "manifest_reused": true,
+          "version": "0.30.7",
+          "interactive_s": 1.277,
+          "ready_s": 10.42,
+          "chat_s": 0.827
+        },
+        {
+          "attempt": 2,
+          "webview": true,
+          "daemon": true,
+          "nonempty": true,
+          "manifest_reused": true,
+          "version": "0.30.7",
+          "interactive_s": 0.51,
+          "ready_s": 1.53,
+          "chat_s": 0.832
+        }
+      ],
+      [
+        {
+          "attempt": 1,
+          "webview": true,
+          "daemon": true,
+          "nonempty": true,
+          "manifest_reused": true,
+          "version": "0.30.7",
+          "interactive_s": 1.284,
+          "ready_s": 10.41,
+          "chat_s": 0.808
+        },
+        {
+          "attempt": 2,
+          "webview": true,
+          "daemon": true,
+          "nonempty": true,
+          "manifest_reused": true,
+          "version": "0.30.7",
+          "interactive_s": 0.506,
+          "ready_s": 1.53,
+          "chat_s": 0.826
+        }
+      ]
+    ]
+  },
+  "metal_synthetic": {
+    "staged": [
+      {
+        "slots": 256,
+        "samples": 3,
+        "watch_exit": 0,
+        "batches": 2,
+        "weight_bytes": 100663296,
+        "peak_bytes": 100697616,
+        "max_group_bytes": 67108864,
+        "offload_bytes": 0,
+        "budget_bytes": 7719272448,
+        "estimated_peak_bytes": 1744764928,
+        "chunk_bytes": 67108864
+      },
+      {
+        "slots": 232,
+        "samples": 3,
+        "watch_exit": 0,
+        "batches": 2,
+        "weight_bytes": 100663296,
+        "peak_bytes": 105981456,
+        "max_group_bytes": 67108864,
+        "offload_bytes": 4792320,
+        "budget_bytes": 7772520448,
+        "estimated_peak_bytes": 1878491136,
+        "chunk_bytes": 67108864
+      },
+      {
+        "slots": 192,
+        "samples": 3,
+        "watch_exit": 0,
+        "batches": 2,
+        "weight_bytes": 100663296,
+        "peak_bytes": 104670736,
+        "max_group_bytes": 67108864,
+        "offload_bytes": 3973120,
+        "budget_bytes": 7822819328,
+        "estimated_peak_bytes": 1877671936,
+        "chunk_bytes": 67108864
+      }
+    ],
+    "hc3_one_hot": 128,
+    "hc3_variants": 32,
+    "hc3_max_relative_l2": 0.005447764880955219
+  },
+  "archive_validation": {
+    "context": 4096,
+    "q53_rows": 1590,
+    "probe_rows": 72,
+    "hc3_rows": 477,
+    "strata_rows": 232,
+    "strata_reports_byte_identical": true
+  },
+  "preflight": {
+    "thermal_state_0": "nominal",
+    "pressure_1": "normal",
+    "swap_unit": "MiB",
+    "probes": [
+      {
+        "scope": "preflight_only",
+        "samples": [
+          {
+            "at": "2026-12-26T02:12:02-03:00",
+            "pressure": 1,
+            "swap_mib": 3430.56,
+            "thermal_state": 0,
+            "available_pct": 71,
+            "mlx3": {
+              "action": "defer",
+              "reason": "insufficient_headroom",
+              "budget_bytes": 8065400832
+            },
+            "mlx4": {
+              "action": "defer",
+              "reason": "insufficient_headroom",
+              "budget_bytes": 8057421824
+            },
+            "minimum_window_bytes": 8924062272,
+            "window_cap_bytes": 3769803776
+          },
+          {
+            "at": "2026-12-26T02:12:15-03:00",
+            "pressure": 1,
+            "swap_mib": 3430.56,
+            "thermal_state": 0,
+            "available_pct": 71,
+            "mlx3": {
+              "action": "defer",
+              "reason": "insufficient_headroom",
+              "budget_bytes": 7712882688
+            },
+            "mlx4": {
+              "action": "defer",
+              "reason": "insufficient_headroom",
+              "budget_bytes": 7705968640
+            },
+            "minimum_window_bytes": 8924062272,
+            "window_cap_bytes": 3769803776
+          },
+          {
+            "at": "2026-12-26T02:12:28-03:00",
+            "pressure": 1,
+            "swap_mib": 3430.56,
+            "thermal_state": 0,
+            "available_pct": 71,
+            "mlx3": {
+              "action": "defer",
+              "reason": "insufficient_headroom",
+              "budget_bytes": 7747829760
+            },
+            "mlx4": {
+              "action": "defer",
+              "reason": "insufficient_headroom",
+              "budget_bytes": 7750041600
+            },
+            "minimum_window_bytes": 8924062272,
+            "window_cap_bytes": 3769803776
+          }
+        ],
+        "strata_q53": [
+          {
+            "arm": "A",
+            "action": "defer",
+            "reason": "arena_floor"
+          },
+          {
+            "arm": "B",
+            "action": "defer",
+            "reason": "arena_floor"
+          },
+          {
+            "arm": "B",
+            "action": "defer",
+            "reason": "arena_floor"
+          },
+          {
+            "arm": "A",
+            "action": "defer",
+            "reason": "arena_floor"
+          }
+        ],
+        "after": {
+          "at": "2026-12-26T02:12:37-03:00",
+          "pressure": 1,
+          "swap_mib": 3430.56,
+          "thermal_state": 0,
+          "available_pct": 71
+        }
+      },
+      {
+        "scope": "preflight_only",
+        "samples": [
+          {
+            "at": "2026-12-26T02:14:43-03:00",
+            "pressure": 1,
+            "swap_mib": 3431.75,
+            "thermal_state": 0,
+            "available_pct": 65,
+            "mlx3": {
+              "action": "defer",
+              "reason": "insufficient_headroom",
+              "budget_bytes": 8239611904
+            },
+            "mlx4": {
+              "action": "defer",
+              "reason": "insufficient_headroom",
+              "budget_bytes": 8238694400
+            },
+            "minimum_window_bytes": 8924062272,
+            "window_cap_bytes": 1769803776
+          },
+          {
+            "at": "2026-12-26T02:14:56-03:00",
+            "pressure": 1,
+            "swap_mib": 3431.75,
+            "thermal_state": 0,
+            "available_pct": 65,
+            "mlx3": {
+              "action": "defer",
+              "reason": "insufficient_headroom",
+              "budget_bytes": 8199110656
+            },
+            "mlx4": {
+              "action": "defer",
+              "reason": "insufficient_headroom",
+              "budget_bytes": 8197898240
+            },
+            "minimum_window_bytes": 8924062272,
+            "window_cap_bytes": 1769803776
+          },
+          {
+            "at": "2026-12-26T02:15:09-03:00",
+            "pressure": 1,
+            "swap_mib": 3431.75,
+            "thermal_state": 0,
+            "available_pct": 65,
+            "mlx3": {
+              "action": "defer",
+              "reason": "insufficient_headroom",
+              "budget_bytes": 8193409024
+            },
+            "mlx4": {
+              "action": "defer",
+              "reason": "insufficient_headroom",
+              "budget_bytes": 8200962048
+            },
+            "minimum_window_bytes": 8924062272,
+            "window_cap_bytes": 1769803776
+          }
+        ],
+        "strata_q53": [
+          {
+            "arm": "A",
+            "action": "defer",
+            "reason": "arena_floor"
+          },
+          {
+            "arm": "B",
+            "action": "defer",
+            "reason": "arena_floor"
+          },
+          {
+            "arm": "B",
+            "action": "defer",
+            "reason": "arena_floor"
+          },
+          {
+            "arm": "A",
+            "action": "defer",
+            "reason": "arena_floor"
+          }
+        ],
+        "after": {
+          "at": "2026-12-26T02:15:18-03:00",
+          "pressure": 1,
+          "swap_mib": 3431.75,
+          "thermal_state": 0,
+          "available_pct": 65
+        }
+      }
+    ]
+  },
+  "strata_q53": {
+    "fingerprint": {
+      "environment": {
+        "chip": "Apple M4",
+        "ram_bytes": 25769803776,
+        "os_build": "25G342",
+        "compare_sha256": "f9004de77f65f204883489692178f759bb8fffd0d98d8fc6bad10fb280413a9c",
+        "watch_sha256": "82fd393433bbb04c4eb14f359926e7ba88b640fe3a0165292d249609531fa002",
+        "tokenizer": "0.23.3",
+        "engine": "strata-metal",
+        "control_commit": "99c01cf004ee0a05b36e8a26722b5b5bb1c3888c",
+        "binary_sha256": "02677fb43f0a332140316610b1854226f928f8e7b36ecc2f1ef36848754b0838",
+        "profile_sha256": "2d2b771dcf90d3a9d56b0ebb4180717eade94adbf4392308dfe90782040a292c",
+        "expert_index_sha256": "39ecb1080de2897c433dfe1a56726b0ecd454288dbd00cc9763aeb1a4f38994d",
+        "trunk_sha256": "d99f55483b2c389f3b8be7426bfea8d41e79f9e037f162d143d1db525e496538",
+        "planner_sha256": "8d4100e034e00fb84414ce64b68d6db31473d9bfbd19092d2c7833fd23c6e4d6",
+        "adapter_sha256": "2f2a9eeeb59ae1335b1649e0383b0e98638589d136b948b8f5496b52a6a3a0f7"
+      },
+      "template_sha256": "866875fb4c320c8dfe63b5af9daf1b40ed6bc31592d4846d3c0fa216f2fc56d3",
+      "weights": {
+        "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf": "9dfb9b4696d471f16497e8053fd209550858f3dd64ebee7e2572a6e76cfc54f5",
+        "ngram/Qwen4-35B-A3B-ngram-Q8_0.gguf": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e"
+      },
+      "revision": "fb2076cf859b596140ca665b2f51b4d5ed91568d"
+    },
+    "template": {
+      "protocol_sha256": "ba4b0bfb076f5926aad94b2b5ee7b7987b5ab59fc675df786ba996080f3c6904",
+      "checked_prompts": 53,
+      "vocabulary": 248077,
+      "template_overhead_tokens": 23
+    },
+    "attempts": [
+      {
+        "arm": "A",
+        "profile": "strata-gsq-c64-keep10",
+        "status": "deferred",
+        "admission": {
+          "action": "defer",
+          "reason": "arena_floor"
+        },
+        "server_started": false,
+        "client_started": false,
+        "max_pressure": 1,
+        "max_thermal_state": 0,
+        "swap_start_mib": 3431.75,
+        "swap_peak_mib": 3431.75,
+        "samples": 10
+      },
+      {
+        "arm": "B",
+        "profile": "strata-gsq-guarded-keep10",
+        "status": "deferred",
+        "admission": {
+          "action": "defer",
+          "reason": "arena_floor"
+        },
+        "server_started": false,
+        "client_started": false,
+        "max_pressure": 1,
+        "max_thermal_state": 0,
+        "swap_start_mib": 3431.75,
+        "swap_peak_mib": 3431.75,
+        "samples": 3
+      },
+      {
+        "arm": "B",
+        "profile": "strata-gsq-guarded-keep10",
+        "status": "deferred",
+        "admission": {
+          "action": "defer",
+          "reason": "arena_floor"
+        },
+        "server_started": false,
+        "client_started": false,
+        "max_pressure": 1,
+        "max_thermal_state": 0,
+        "swap_start_mib": 3431.75,
+        "swap_peak_mib": 3431.75,
+        "samples": 3
+      },
+      {
+        "arm": "A",
+        "profile": "strata-gsq-c64-keep10",
+        "status": "deferred",
+        "admission": {
+          "action": "defer",
+          "reason": "arena_floor"
+        },
+        "server_started": false,
+        "client_started": false,
+        "max_pressure": 1,
+        "max_thermal_state": 0,
+        "swap_start_mib": 3431.75,
+        "swap_peak_mib": 3431.75,
+        "samples": 3
+      }
+    ],
+    "arms": {
+      "A": {
+        "attempts": 2,
+        "recorded": 2,
+        "statuses": {
+          "deferred": 2
+        },
+        "completed": 0,
+        "planned_including_warmup": 106,
+        "planned_measured": 104,
+        "measured": 0
+      },
+      "B": {
+        "attempts": 2,
+        "recorded": 2,
+        "statuses": {
+          "deferred": 2
+        },
+        "completed": 0,
+        "planned_including_warmup": 106,
+        "planned_measured": 104,
+        "measured": 0
+      }
+    },
+    "decision": "retain",
+    "verified": false,
+    "blockers": [
+      "incomplete-ABBA"
+    ],
+    "generations": 0
+  },
+  "omlx_full": {
+    "mlx_3bit": "checkpoint_missing",
+    "mlx_4bit": "checkpoint_missing",
+    "generations": 0
+  },
+  "mtp_dflash2": "no_compatible_local_pair"
+}

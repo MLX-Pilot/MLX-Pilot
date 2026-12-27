@@ -292,7 +292,7 @@ cargo test -p mlx-presentation -p mlx-plugin-runtime -p mlx-ollama-daemon -p mlx
 cargo clippy -p mlx-presentation -p mlx-plugin-runtime -p mlx-ollama-daemon --all-targets -- -D warnings
 ```
 
-Rebuild bundled WASM before rebuilding the daemon if the Rust contract or guest changes.
+The command below rebuilds both presentation guests with locked dependencies and removes local build paths. Run it before rebuilding the daemon if the Rust contract or either guest changes.
 
 ```sh
 rustup target add wasm32-unknown-unknown

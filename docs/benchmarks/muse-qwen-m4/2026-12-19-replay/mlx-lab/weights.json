@@ -1,0 +1,14 @@
+{
+  "affine_matrices": {
+    "4": 418
+  },
+  "bytes": {
+    "attention": 2492006400,
+    "embedding": 756467712,
+    "ffn": 11662589952,
+    "head": 756467712,
+    "norm": 2782208
+  },
+  "dense_matrix_bytes": 14911064064,
+  "text_bytes": 15670313984
+}

@@ -91,8 +91,9 @@ impl AuditLog {
         json.push('\n');
 
         file.write_all(json.as_bytes()).await?;
-
-        Ok(())
+        // Tokio can return from write_all while the file write is still pending.
+        // Wait for completion and propagate errors before readers open the log.
+        file.flush().await
     }
 }
 

@@ -137,6 +137,9 @@ jobs:
 
   windows:
     name: Windows x64 installer and runtime reopen
+    outputs:
+      setup_sha256: ${{ steps.stage.outputs.setup_sha256 }}
+      desktop_sha256: ${{ steps.stage.outputs.desktop_sha256 }}
     needs: version
     runs-on: windows-2025
     timeout-minutes: 90
@@ -209,6 +212,7 @@ jobs:
           $seconds = & ffprobe -v error -show_entries format=duration -of default=nw=1:nk=1 $movie
           if ($LASTEXITCODE -ne 0 -or [double]$seconds -le 3) { throw 'Native recording invalid' }
       - name: Stage and smoke-test the portable Windows package
+        id: stage
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
@@ -220,6 +224,8 @@ jobs:
           $installer, $remaining = @(Get-ChildItem apps/desktop-ui/src-tauri/target/release/bundle/nsis -Filter '*-setup.exe')
           if (!$installer -or $remaining) { throw 'Expected exactly one installer' }
           Copy-Item -LiteralPath $installer.FullName -Destination (Join-Path $release "$prefix-setup.exe")
+          "setup_sha256=$((Get-FileHash -LiteralPath $installer.FullName -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
+          "desktop_sha256=$((Get-FileHash -LiteralPath "$env:RUNNER_TEMP/mlx-pilot-install/mlx-ollama-desktop.exe" -Algorithm SHA256).Hash)" >> $env:GITHUB_OUTPUT
           $archive = Join-Path $release "$prefix-portable.zip"
           python scripts/release-gate/package-portable.py windows "$env:RUNNER_TEMP/mlx-pilot-install" $archive
           if ($LASTEXITCODE -ne 0) { throw 'Could not package portable Windows files' }
@@ -284,6 +290,46 @@ jobs:
         with:
           name: release-windows-x64-v${{ needs.version.outputs.version }}
           path: ${{ runner.temp }}/release-assets/*
+          if-no-files-found: error
+
+  windows-upgrade:
+    name: Windows x64 upgrade from v0.1.8 and reopen
+    needs: [version, windows]
+    runs-on: windows-2025
+    timeout-minutes: 50
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-windows-x64-v${{ needs.version.outputs.version }}
+          path: ${{ runner.temp }}/candidate
+      - name: Check the upgrade verifier
+        run: python -m unittest discover -s scripts/release-gate -p test_windows_upgrade.py
+      - name: Install v0.1.8 and upgrade the same profile with the verified candidate
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          SETUP_SHA256: ${{ needs.windows.outputs.setup_sha256 }}
+          DESKTOP_SHA256: ${{ needs.windows.outputs.desktop_sha256 }}
+          WEBVIEW2_USER_DATA_FOLDER: ${{ runner.temp }}/upgrade-webview
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $previous = 'MLX-Pilot-0.1.8-windows-x64-setup.exe'
+          $url = "https://github.com/MLX-Pilot/MLX-Pilot/releases/download/v0.1.8/$previous"
+          curl.exe --fail --location --proto '=https' --retry 3 --max-time 180 --output "$env:RUNNER_TEMP/$previous" $url
+          if ($LASTEXITCODE -ne 0) { throw 'Could not download the previous installer' }
+          python scripts/release-gate/runtime-reopen.py "$env:RUNNER_TEMP/upgrade-app/mlx-ollama-desktop.exe" "$env:RUNNER_TEMP/upgrade-evidence" --windows-upgrade
+          if ($LASTEXITCODE -ne 0) { throw 'Windows upgrade or reopen failed' }
+      - name: Preserve the upgrade summary
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-upgrade-v${{ needs.version.outputs.version }}
+          path: ${{ runner.temp }}/upgrade-evidence/upgrade.json
           if-no-files-found: error
 
   macos:
@@ -353,10 +399,46 @@ jobs:
           path: ${{ runner.temp }}/release-assets/*
           if-no-files-found: error
 
+  verify:
+    name: Verify all eight packages and checksums
+    needs: [version, linux, windows, windows-upgrade, macos, upstream-ollama-cpu]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*-*-v*
+          path: ${{ runner.temp }}/release-assets
+          merge-multiple: true
+      - name: Check the complete distribution even on validation runs
+        env:
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          cd "$RUNNER_TEMP/release-assets"
+          prefix="MLX-Pilot-$RELEASE_VERSION"
+          assets=(
+            "$prefix-linux-amd64.deb" "$prefix-linux-amd64-portable.tar.gz"
+            "$prefix-linux-arm64.deb" "$prefix-linux-arm64-portable.tar.gz"
+            "$prefix-macos-arm64.dmg" "$prefix-macos-arm64-portable.zip"
+            "$prefix-windows-x64-setup.exe" "$prefix-windows-x64-portable.zip"
+          )
+          test "$(find . -mindepth 1 | wc -l)" -eq "${#assets[@]}"
+          for asset in "${assets[@]}"; do test -f "$asset" && test -s "$asset" || exit 1; done
+          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          test -s "$GITHUB_WORKSPACE/docs/releases/v$RELEASE_VERSION.md"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-checksums-v${{ needs.version.outputs.version }}
+          path: ${{ runner.temp }}/release-assets/SHA256SUMS.txt
+          if-no-files-found: error
+
   publish:
     name: Publish verified installers and portable archives
     if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.publish)
-    needs: [version, linux, windows, macos]
+    needs: [version, verify]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -369,21 +451,15 @@ jobs:
           pattern: release-*
           path: ${{ runner.temp }}/release-assets
           merge-multiple: true
-      - name: Verify assets and publish from this source revision
+      - name: Publish only the files verified for this source revision
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
         run: |
           cd "$RUNNER_TEMP/release-assets"
-          prefix="MLX-Pilot-$RELEASE_VERSION"
-          assets=(
-            "$prefix-linux-amd64.deb" "$prefix-linux-amd64-portable.tar.gz"
-            "$prefix-linux-arm64.deb" "$prefix-linux-arm64-portable.tar.gz"
-            "$prefix-macos-arm64.dmg" "$prefix-macos-arm64-portable.zip"
-            "$prefix-windows-x64-setup.exe" "$prefix-windows-x64-portable.zip"
-          )
-          for asset in "${assets[@]}"; do test -s "$asset"; done
-          sha256sum "${assets[@]}" > SHA256SUMS.txt
+          sha256sum --check --strict SHA256SUMS.txt
+          mapfile -t assets < <(cut -c 67- SHA256SUMS.txt)
+          test "${#assets[@]}" -eq 8
           tag="v$RELEASE_VERSION"
           notes="$GITHUB_WORKSPACE/docs/releases/$tag.md"
           test -s "$notes"

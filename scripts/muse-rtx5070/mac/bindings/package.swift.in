@@ -1,0 +1,15 @@
+// swift-tools-version: 6.2
+import PackageDescription
+
+let package = Package(
+    name: "CheckMLX", platforms: [.macOS(.v15)],
+    dependencies: [.package(path: "swift-numerics")],
+    targets: [
+        .systemLibrary(name: "Cmlx", path: "Cmlx"),
+        .target(name: "MLX",
+                dependencies: ["Cmlx", .product(name: "Numerics", package: "swift-numerics")],
+                path: "swift33/Source/MLX", exclude: ["Documentation.docc", "GPU+CUDA.swift"]),
+        .executableTarget(name: "Smoke", dependencies: ["MLX"], path: "Smoke",
+                          linkerSettings: [.linkedLibrary("mlxc")])
+    ],
+    swiftLanguageModes: [.v5])

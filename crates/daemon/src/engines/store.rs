@@ -281,7 +281,14 @@ pub(super) fn load(root: &Path, id: &str, model: &str) -> Result<Manifest> {
     let seal: Vec<u8> = serde_json::from_value(doc["seal"].clone())?;
     let m: Manifest = serde_json::from_slice(&protect(&seal, true)?)?;
     ensure!(
-        m.run == id && m.model == model && m.compiler == compiler::compiler_key(),
+        m.run == id
+            && m.model == model
+            && match &m.executor {
+                Executor::Cuda { compiler, .. } =>
+                    *compiler == compiler::compiler_key()
+                        && m.profile.as_ref().is_none_or(|p| p.tuning.is_none()),
+                Executor::Official { runtime } => runtime.compatible(&m),
+            },
         "Incompatible engine"
     );
     Ok(m)

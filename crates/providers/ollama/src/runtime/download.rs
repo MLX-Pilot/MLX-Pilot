@@ -37,6 +37,7 @@ impl OllamaRuntime {
         url: &str,
         destination: &Path,
         message: &str,
+        expected_sha256: &str,
     ) -> Result<(), ProviderError> {
         for attempt in 0..3 {
             let result = self
@@ -45,7 +46,13 @@ impl OllamaRuntime {
             let transient = matches!(&result, Err(ProviderError::Unavailable { details })
                 if details.contains("download do runtime Ollama interrompido") || details.contains("download do runtime Ollama incompleto"));
             if !transient || attempt == 2 || self.cancel.load(Ordering::SeqCst) {
-                return result;
+                if result? != expected_sha256 {
+                    discard_cached_archive(destination);
+                    return Err(unavailable(
+                        "SHA-256 do pacote Ollama diverge da release oficial",
+                    ));
+                }
+                return Ok(());
             }
             self.update_status(|s| {
                 s.message = "Conexao interrompida; retomando o download preservado".into()
@@ -62,7 +69,7 @@ impl OllamaRuntime {
         destination: &Path,
         message: &str,
         idle: Duration,
-    ) -> Result<(), ProviderError> {
+    ) -> Result<String, ProviderError> {
         self.ensure_not_cancelled()?;
         let metadata = destination.with_extension("json");
         let mut state = fs::read(&metadata)
@@ -73,11 +80,11 @@ impl OllamaRuntime {
             .map(|m| m.len())
             .unwrap_or_default();
         if let Some(saved) = &state {
-            if saved.completed_sha256.is_some()
-                && saved.total == Some(offset)
-                && saved.completed_sha256.as_deref() == Some(sha256_file(destination)?.as_str())
-            {
-                return Ok(());
+            if saved.completed_sha256.is_some() && saved.total == Some(offset) {
+                let digest = sha256_file(destination)?;
+                if saved.completed_sha256.as_ref() == Some(&digest) {
+                    return Ok(digest);
+                }
             }
         }
         if state
@@ -241,9 +248,10 @@ impl OllamaRuntime {
             ));
         }
         saved.total = Some(downloaded);
-        saved.completed_sha256 = Some(sha256_file(destination)?);
+        let digest = sha256_file(destination)?;
+        saved.completed_sha256 = Some(digest.clone());
         write_json_atomic(&metadata, &saved)?;
-        Ok(())
+        Ok(digest)
     }
 }
 
@@ -301,17 +309,26 @@ mod tests {
             .await
             .is_err());
         assert_eq!(fs::read(&dest).unwrap(), b"first");
+        let expected = format!("{:x}", Sha256::digest(b"first12345"));
         runtime(&root)
-            .download_archive(&url, &dest, "test")
+            .download_archive(&url, &dest, "test", &expected)
             .await
             .unwrap();
         server.await.unwrap();
         assert_eq!(fs::read(&dest).unwrap(), b"first12345");
         // A third launch uses the complete, hashed archive even with no server.
         runtime(&root)
-            .download_archive(&url, &dest, "test")
+            .download_archive(&url, &dest, "test", &expected)
             .await
             .unwrap();
+        // The local cache and its sidecar agree, but neither authorizes a different release.
+        let official = archive::release_asset("windows", "x86_64").unwrap();
+        let error = runtime(&root)
+            .download_archive(&url, &dest, "test", official.sha256)
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("SHA-256"));
+        assert!(!dest.exists() && !dest.with_extension("json").exists());
         fs::remove_dir_all(root).unwrap();
     }
 
@@ -391,7 +408,12 @@ mod tests {
             socket.write_all(b"HTTP/1.1 206 Partial Content\r\nETag: \"stable\"\r\nContent-Range: bytes 5-9/10\r\nContent-Length: 5\r\nConnection: close\r\n\r\n12345").await.unwrap();
         });
         runtime(&root)
-            .download_archive(&url, &dest, "retry")
+            .download_archive(
+                &url,
+                &dest,
+                "retry",
+                &format!("{:x}", Sha256::digest(b"first12345")),
+            )
             .await
             .unwrap();
         server.await.unwrap();
@@ -423,7 +445,12 @@ mod tests {
             socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 3\r\nETag: \"new\"\r\nConnection: close\r\n\r\nnew").await.unwrap();
         });
         runtime(&root)
-            .download_archive(&url, &dest, "restart")
+            .download_archive(
+                &url,
+                &dest,
+                "restart",
+                &format!("{:x}", Sha256::digest(b"new")),
+            )
             .await
             .unwrap();
         server.await.unwrap();

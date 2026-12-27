@@ -1,0 +1,18 @@
+{
+  "gsq": {
+    "trunk": "trunk40-GSQ-RCO-Q3_K.gguf",
+    "bytes": 16127950144,
+    "sha256": "d99f55483b2c389f3b8be7426bfea8d41e79f9e037f162d143d1db525e496538",
+    "elapsed_s": 106.952,
+    "watch_exit": 0,
+    "mtp_gguf_sha256": "62f8ae8feb4e7585503080d40036120bfe919f9700175f4a1319b61ac7081df8"
+  },
+  "xxs": {
+    "trunk": "trunk40-GSQ-RCO-Q3_K_XXS.gguf",
+    "bytes": 13973740864,
+    "sha256": "21a9f89d10930567a39b283eac61d224514705f933d719bdda5a80d36de9ad4b",
+    "elapsed_s": 24.168,
+    "watch_exit": 0,
+    "mtp_gguf_sha256": "62f8ae8feb4e7585503080d40036120bfe919f9700175f4a1319b61ac7081df8"
+  }
+}

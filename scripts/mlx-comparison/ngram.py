@@ -68,7 +68,47 @@ class _PagedEmbedding(nn.Module):
         )
 
 
-def offload(model, path):
+def _indices_only(rows):
+    # NGramEmbedding concatenates one result per head. Ask for indices instead,
+    # retaining its implementation of hashing, EOS boundaries and cache updates.
+    return rows[..., None]
+
+
+class _GroupedEmbedding(nn.Module):
+    """One host synchronization and one affine dequantization per PLE layer."""
+
+    def __init__(self, native, heads):
+        super().__init__()
+        layouts = {(h.bits, h.group_size, h.weight.shape[1], h.scales.shape[1],
+                    h.biases.shape[1]) for h in heads}
+        if len(layouts) != 1:
+            raise ValueError("Grouped PLE requires a uniform layout within each layer")
+        self.native = native
+        self.eos_token_id = native.eos_token_id
+        self.heads = heads
+
+    def __call__(self, ids, cache=None):
+        rows = np.asarray(self.native(ids, cache))
+        if rows.shape != (*ids.shape, len(self.heads)):
+            raise ValueError("Unexpected PLE indices")
+
+        def gather(key):
+            return mx.array(np.stack([
+                getattr(head, key)[rows[..., i]] for i, head in enumerate(self.heads)
+            ], axis=-2))
+
+        first = self.heads[0]
+        return mx.dequantize(
+            gather("weight"),
+            scales=gather("scales").view(mx.bfloat16),
+            biases=gather("biases").view(mx.bfloat16),
+            group_size=first.group_size,
+            bits=first.bits,
+            mode="affine",
+        ).reshape(*ids.shape, -1)
+
+
+def offload(model, path, *, grouped=False):
     """After mlx_lm.load(path, lazy=True), before mx.eval, return mapped tensor bytes.
 
     Preserve native PLE hashing and history. Only the per-head lookup changes.
@@ -79,13 +119,19 @@ def offload(model, path):
     for layer_id, layer in enumerate(model.model.layers):
         if getattr(layer, "ple", None) is None:
             continue
-        heads = layer.ple.ple_embedding.ngram_embedding
+        native = layer.ple.ple_embedding
         prefix = f"model.layers.{layer_id}.ple.ple_embedding.ngram_embedding"
-        for i, head in enumerate(heads):
-            replacements.append((heads, i, _PagedEmbedding(head, tables, f"{prefix}.{i}")))
-    if not replacements or len(tables) != len(replacements) * 3:
+        heads = [_PagedEmbedding(head, tables, f"{prefix}.{i}")
+                 for i, head in enumerate(native.ngram_embedding)]
+        wrapper = _GroupedEmbedding(native, heads) if grouped else None
+        replacements.append((layer.ple, heads, wrapper))
+    if not tables or len(tables) != sum(len(r[1]) for r in replacements) * 3:
         raise ValueError("Expected one weight, scale and bias matrix per PLE head")
-    # Avoid partially modifying the model if validation fails on a later head.
-    for heads, i, replacement in replacements:
-        heads[i] = replacement
+    # Avoid partially modifying the model if validation fails on a later layer.
+    for layer, heads, wrapper in replacements:
+        if grouped:
+            layer.ple_embedding.ngram_embedding = [_indices_only] * len(heads)
+            layer.ple_embedding = wrapper
+        else:
+            layer.ple_embedding.ngram_embedding = heads
     return sum(array.nbytes for array in tables.values())

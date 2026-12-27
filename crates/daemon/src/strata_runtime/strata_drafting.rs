@@ -47,6 +47,8 @@ pub(super) struct Decision {
     pub mode: Drafting,
     pub source: &'static str,
     pub fingerprint: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comparison_fingerprint: Option<String>,
     pub dflash2_candidate: bool,
     pub effective: Option<Drafting>,
     pub engine_generation: Option<u64>,
@@ -58,6 +60,7 @@ impl Default for Decision {
             mode: Drafting::Auto,
             source: "upstream_auto",
             fingerprint: None,
+            comparison_fingerprint: None,
             dflash2_candidate: false,
             effective: None,
             engine_generation: None,
@@ -72,6 +75,8 @@ impl Decision {
         budget: ExpertBudget,
         cfg: &Value,
     ) -> Result<Self, String> {
+        // A recovery budget is not the layout admitted for the profile comparison.
+        self.comparison_fingerprint = None;
         self.fingerprint = self.fingerprint.map(|key| {
             format!(
                 "{:x}",
@@ -182,6 +187,15 @@ pub(super) fn restore_preferences(saved: &Value, cfg: &mut Value) {
         "draft_model",
         "dflash2",
     ] {
+        // Setup already merged user_args with newer edits to the Metal argument list.
+        if field == "user_args"
+            && cfg["backend"] == "metal"
+            && cfg["args_written"].is_array()
+            && saved["args_written"].is_array()
+            && saved["args_written"] != saved["args"]
+        {
+            continue;
+        }
         if let Some(value) = saved.get(field) {
             cfg[field] = value.clone();
         }
@@ -208,6 +222,16 @@ fn choose(
         decision.mode = requested;
         decision.source = "manual";
     } else if manual_profile(cfg) {
+        // Control writes drafting=off for auto. Only enforce an explicit saved choice.
+        decision.mode = if cfg["drafting"] == "dflash2" {
+            Drafting::Dflash2
+        } else if cfg["mtp"] == false || cfg["qwen4_mtp_mode"] == "off" {
+            Drafting::Off
+        } else if cfg["drafting"] == "mtp" || cfg["qwen4_mtp_mode"] == "on" {
+            Drafting::Mtp
+        } else {
+            Drafting::Auto
+        };
         decision.source = "profile";
     } else if let Some(key) = &decision.fingerprint {
         let overrides = root.join("drafting-overrides.json");
@@ -469,6 +493,13 @@ fn fingerprint(
     }
     let digest = |id: &Value| format!("{:x}", Sha256::digest(id.to_string().as_bytes()));
     let current = digest(&identity);
+    if super::WINDOWS_X64 && cfg["exe"] == "component:strata-q4-lite" {
+        // Only manual overrides migrate from the previous Windows release.
+        identity["release"] = json!("v0.2.32");
+        identity["feed"] =
+            json!("9c04eb86b1c9318d84bf6f3fd5648b6873e342831dac7865d7e0ed7508f90d56");
+        return Some((current, Some(digest(&identity))));
+    }
     // Older manual overrides predate prepared-layer stamps and n-gram PLE recognition.
     let prepared = identity.as_object_mut()?.remove("prepared").is_some();
     let ple = cfg["args"]
@@ -486,6 +517,71 @@ fn fingerprint(
         };
     }
     Some((current, (prepared || ngram).then(|| digest(&identity))))
+}
+
+fn execution_keys(root: &Path, cfg: &Value, base: &str) -> Option<(String, String)> {
+    let engine = root.join(format!(
+        "components-{}/shapes/q4_lite/engine/{}-windows-x86_64-cuda-cuda13/strata.exe",
+        super::RELEASE,
+        super::CUDA13_ENGINE
+    ));
+    let mut settings = serde_json::Map::new();
+    let mut ranking = None;
+    for field in ["args", "user_args"] {
+        for pair in cfg[field]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default()
+            .windows(2)
+        {
+            if pair[0] == "--expert-profile" {
+                ranking = Some(pair[1].as_str()?);
+            }
+            if let Some(
+                flag @ ("--prefill"
+                | "--expert-cache"
+                | "--conversation-cache-mib"
+                | "--suffix-draft"
+                | "--vram-reserve-mib"
+                | "--pcie-frac"
+                | "--ram-keep-gib"),
+            ) = pair[0].as_str()
+            {
+                settings.insert(flag.to_owned(), pair[1].clone());
+            }
+        }
+    }
+    let template = cfg["tokenizer"]
+        .as_str()
+        .and_then(|path| file_stamp(&Path::new(path).join("chat_template.jinja")));
+    if let Some(path) = ranking {
+        let file = super::confined_file(root, Path::new(path))?;
+        // Bound reads of user-supplied paths. The Q3_K STRP is 81,944 bytes.
+        use std::io::Read;
+        let mut bytes = Vec::new();
+        std::fs::File::open(file)
+            .ok()?
+            .take(81945)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        if bytes.len() != 81944 {
+            return None;
+        }
+        settings.insert(
+            "--expert-profile".into(),
+            json!(format!("{:x}", Sha256::digest(&bytes))),
+        );
+    }
+    let engine = file_stamp(&engine);
+    let digest = |args: &serde_json::Map<String, Value>| {
+        let input = json!([base, engine, template, args, cfg["env"]]);
+        format!("{:x}", Sha256::digest(input.to_string().as_bytes()))
+    };
+    let execution = digest(&settings);
+    // Only these two variables can differ across strata-profile-bench arms.
+    settings.remove("--prefill");
+    settings.remove("--vram-reserve-mib");
+    Some((execution, digest(&settings)))
 }
 
 pub(super) async fn decide(
@@ -511,14 +607,24 @@ pub(super) async fn decide(
     let dflash = !packs.is_empty()
         && cfg["backend"].as_str().unwrap_or("cuda") == "cuda"
         && hardware.as_ref().is_some_and(can_try_dflash);
+    let mut comparison = None;
     let key = if let Some(h) = hardware {
         driver_version(&h).await.and_then(|driver| {
-            fingerprint(&h, &driver, model, launch, cfg, &packs, pcie_fast_link())
+            let (mut key, legacy) =
+                fingerprint(&h, &driver, model, launch, cfg, &packs, pcie_fast_link())?;
+            if super::WINDOWS_X64 && cfg["exe"] == "component:strata-q4-lite" {
+                let (execution, common) = execution_keys(root, cfg, &key)?;
+                key = execution;
+                comparison = Some(common);
+            }
+            Some((key, legacy))
         })
     } else {
         None
     };
-    choose(root, requested, key, dflash, cfg)
+    let mut decision = choose(root, requested, key, dflash, cfg)?;
+    decision.comparison_fingerprint = comparison;
+    Ok(decision)
 }
 
 #[cfg(test)]
@@ -560,7 +666,54 @@ mod tests {
             configured_loop: false,
             configured_vision: false,
             expert_budget: None,
+            metal_expert_cache: None,
+            metal_observed: None,
         }
+    }
+
+    #[test]
+    fn comparison_and_drafting_depend_on_actual_expert_ranking() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("ranks.bin");
+        let cfg = json!({"args":["--expert-profile",file]});
+        let key = || execution_keys(root.path(), &cfg, "hardware");
+        assert!(key().is_none());
+        let mut bytes = vec![0; 81944];
+        fs::write(&file, &bytes).unwrap();
+        let first = key().unwrap();
+        bytes[28] = 1;
+        fs::write(&file, &bytes).unwrap();
+        let second = key().unwrap();
+        assert_ne!(first.0, second.0);
+        assert_ne!(first.1, second.1);
+        fs::write(&file, "partial").unwrap();
+        assert!(key().is_none());
+    }
+
+    #[test]
+    fn execution_identity_separates_cache_template_binary_and_prefill() {
+        let root = tempfile::tempdir().unwrap();
+        let mut cfg = json!({"exe":"component:strata-q4-lite","args":["--prefill","1024"], "tokenizer":root.path()});
+        let key = |cfg: &Value| execution_keys(root.path(), cfg, "hardware").unwrap();
+        let old = key(&cfg);
+        cfg["user_args"] = json!(["--prefill", "4096", "--vram-reserve-mib", "1024"]);
+        let tuned = key(&cfg);
+        assert_ne!(old.0, tuned.0);
+        assert_eq!(old.1, tuned.1);
+        cfg["args"] = json!(["--suffix-draft", "0", "--conversation-cache-mib", "0"]);
+        assert_ne!(tuned.1, key(&cfg).1);
+        let previous = key(&cfg);
+        fs::write(root.path().join("chat_template.jinja"), "template").unwrap();
+        assert_ne!(previous.1, key(&cfg).1);
+        let before = key(&cfg);
+        let dir = root.path().join(format!(
+            "components-{}/shapes/q4_lite/engine/{}-windows-x86_64-cuda-cuda13",
+            super::super::RELEASE,
+            super::super::CUDA13_ENGINE
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("strata.exe"), "fixture").unwrap();
+        assert_ne!(before.1, key(&cfg).1);
     }
 
     #[test]
@@ -784,6 +937,30 @@ mod tests {
         assert_eq!(auto().source, "manual_override");
         assert_eq!(auto().mode, Drafting::Auto);
         assert_eq!(select(Drafting::Mtp, "k", &cfg).mode, Drafting::Mtp);
+    }
+
+    #[test]
+    fn restored_drafting_requires_the_requested_runtime_after_restart() {
+        let dir = tempfile::tempdir().unwrap();
+        for (saved, mode) in [
+            (
+                json!({"mtp":true,"drafting":"mtp","qwen4_mtp_mode":"on"}),
+                Drafting::Mtp,
+            ),
+            (json!({"mtp":false}), Drafting::Off),
+            (json!({"drafting":"dflash2"}), Drafting::Dflash2),
+        ] {
+            let mut cfg = json!({"drafting":"off","qwen4_mtp_mode":"auto"});
+            restore_preferences(&saved, &mut cfg);
+            let mut decision = choose(dir.path(), Drafting::Auto, None, true, &cfg).unwrap();
+            assert_eq!(decision.mode, mode);
+            assert!(decision.verify(4096, Some(4096)).is_err());
+            decision.effective = Some(mode);
+            decision.verify(4096, Some(4096)).unwrap();
+            if mode == Drafting::Dflash2 {
+                assert!(choose(dir.path(), Drafting::Auto, None, false, &cfg).is_err());
+            }
+        }
     }
 
     #[test]

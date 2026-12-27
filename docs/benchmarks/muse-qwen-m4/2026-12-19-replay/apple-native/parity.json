@@ -1,0 +1,9 @@
+{
+  "binary_sha256": "53c1ed054dcd4e77b6d1fd63a11377ae4d29fffb2dfaadbcc67f701d26d6d5ca",
+  "config_sha256": "25c18bf0a958977dc807c4ece2b493df37b337e94ffc1eded52a090d8780c732",
+  "plan": "window",
+  "suite_sha256": "c03ad2e92e06735272ed269edf7da2621e2912b965675ad8aa195f323619e462",
+  "batch": 128,
+  "output_sha256": "380e491893db93114c51f27f3f53fbeb9b666c5d9cc110abcf6cfa8e2c56b749",
+  "stages_sha256": "b1bc78730ffe0a93a6b1ccc244fbcb110e689294b79ec8abed99f9a1a9838cdf"
+}

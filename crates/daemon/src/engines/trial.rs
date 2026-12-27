@@ -25,6 +25,7 @@ pub(super) struct Trace {
     pub adaptive_fetch: bool,
     pub cache_slots: Option<u64>,
     file_reads: Option<u64>,
+    file_mb: f64,
     pub hit_rate: Option<f64>,
 }
 fn number(s: &str, marker: &str) -> Option<u64> {
@@ -37,7 +38,7 @@ fn number(s: &str, marker: &str) -> Option<u64> {
 }
 
 impl Trace {
-    fn read(text: &str) -> Self {
+    pub(super) fn read(text: &str) -> Self {
         let mut trace = Self::default();
         let mut hits = Vec::new();
         for line in text.lines() {
@@ -76,15 +77,36 @@ impl Trace {
             if line.contains("strata generate: expert cache ") && line.contains(" slots, ") {
                 trace.cache_slots = number(line, "expert cache ").or(trace.cache_slots);
             }
-            if line.contains("ADAPT_FETCH is on") {
+            if line.contains("ADAPT_FETCH is on")
+                || line.contains("strata serve: STRATA_ADAPT_FETCH=")
+            {
                 trace.adaptive_fetch = true;
             }
-            if line.contains("blob reads from the file") {
-                trace.file_reads = line
-                    .split(" blob reads")
-                    .next()
-                    .and_then(|s| s.split_whitespace().last()?.parse().ok());
+            // The SM defaults banner precedes the final decision about the resident RAM tier.
+            if line.contains("STRATA_ADAPT_FETCH")
+                && (line.contains("is not used") || line.contains("is off"))
+            {
+                trace.adaptive_fetch = false;
             }
+            // DONE can omit prefill I/O. Keep the cumulative expert-tier evidence.
+            let reads = if line.contains("since the start RAM ") {
+                // GGUF mmap reports bytes even when no individual blob was counted.
+                if let Some((head, _)) = line.split_once(" MB read") {
+                    if let Some(mb) = head
+                        .split_whitespace()
+                        .last()
+                        .and_then(|s| s.parse::<f64>().ok())
+                        .filter(|n| n.is_finite())
+                    {
+                        trace.file_mb = trace.file_mb.max(mb);
+                    }
+                }
+                number(line, ", files ")
+            } else {
+                line.split_once(" blob reads from the file")
+                    .and_then(|(head, _)| head.split_whitespace().last()?.parse().ok())
+            };
+            trace.file_reads = trace.file_reads.max(reads);
             if let Some((_, tail)) = line.split_once("decode expert cache hit rate: ") {
                 if let Ok(p) = tail.split('%').next().unwrap_or_default().parse::<f64>() {
                     hits.push(p);
@@ -95,6 +117,10 @@ impl Trace {
             trace.hit_rate = Some(hits.iter().sum::<f64>() / hits.len() as f64);
         }
         trace
+    }
+
+    pub(super) fn used_file_tier(&self) -> bool {
+        self.file_mb > 0. || self.file_reads.is_some_and(|count| count > 0)
     }
     fn check(&self, mode: &Mode, requests: usize) -> Result<()> {
         if let Some(module) = &mode.module {
@@ -198,7 +224,7 @@ pub(super) struct Trial {
 impl Trial {
     pub fn summary(&self) -> Value {
         json!({"name":self.name,"mode":self.mode,"startup_ms":self.startup_ms,
-            "memory":self.memory,"trace":self.trace,"groups":bench::summarize(&self.samples),
+            "memory":self.memory,"trace":self.trace,"first_request":self.samples.first(),"groups":bench::summarize(&self.samples),
             "actual":self.actual})
     }
 }
@@ -371,6 +397,8 @@ impl Run<'_> {
             );
             let mut cases = if name.starts_with("historico-") {
                 bench::cases_historical()
+            } else if self.spec.suite == Suite::Runtime && suite == Suite::Probe {
+                bench::runtime_probe()
             } else {
                 bench::cases(suite)
             };
@@ -419,6 +447,9 @@ impl Run<'_> {
                 "Geração do motor mudou"
             );
             let text = read_log()?;
+            if self.spec.suite == Suite::Runtime {
+                tuning::verify(&text, mode.profile.as_ref(), &actual)?;
+            }
             let trace = Trace::read(&text);
             trace.check(&mode, samples.len())?;
             let diagnostics: Vec<_> = text
@@ -429,6 +460,10 @@ impl Run<'_> {
                         || s.contains("strata generate: expert arena:")
                         || s.contains("strata generate: expert cache ")
                         || s.contains("ADAPT_FETCH is on")
+                        || s.contains("strata serve: STRATA_ADAPT_FETCH=")
+                        || s.contains("CpuMoeMissPool: active")
+                        || s.contains("prefill: the CPU share")
+                        || s.contains("prefill gemm: W8A8")
                         || s.contains("decode expert cache hit rate:")
                 })
                 .collect();
@@ -510,11 +545,28 @@ mod tests {
     }
 
     #[test]
+    fn mmap_reads_can_have_bytes_without_blobs() {
+        let line = "since the start RAM 0 blobs, files 0 blobs 35936.3 MB read (the GGUF in place)";
+        let trace = Trace::read(line);
+        assert_eq!(trace.file_reads, Some(0));
+        assert_eq!(trace.file_mb, 35936.3);
+        assert!(trace.used_file_tier());
+        assert!(!Trace::read(&line.replace("35936.3", "0.0")).used_file_tier());
+    }
+
+    #[test]
     fn reports_expert_arena_separately_from_partial_residency() {
         let trace=Trace::read("strata: sm_120 (ADAPT_FETCH is on because this card has 16 GiB of memory or less)\nstrata generate: expert arena: cudaHostRegister PORTABLE ok\nstrata generate: expert cache 4453 slots, 5.12 GiB of VRAM");
         assert!(trace.full_arena && trace.adaptive_fetch);
         assert_eq!(trace.cache_slots, Some(4453));
         assert!(trace.resident_gib.is_none());
+        assert!(!Trace::read("resident RAM: 0 blob reads from the file").used_file_tier());
+        assert!(Trace::read("resident RAM: 6167 blob reads from the file").used_file_tier());
+        assert!(Trace::read("strata serve: expert tiers: GPU 5183 hits this request; since the start RAM 136675 blobs, files 1420 blobs 2755.8 MB read\nresident RAM: 0 blob reads from the file").used_file_tier());
+        for off in ["STRATA_ADAPT_FETCH=2 (the default for this card) is not used in this run (the resident RAM mode)",
+                    "STRATA_ADAPT_FETCH is off (the resident RAM mode)"] {
+            assert!(!Trace::read(&format!("ADAPT_FETCH is on\nstrata serve: {off}")).adaptive_fetch);
+        }
         assert!(!Trace::read("strata generate: expert arena: memory pinning failed").full_arena);
     }
 

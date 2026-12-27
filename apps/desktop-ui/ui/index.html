@@ -844,15 +844,39 @@
                 <div id="engines-hardware"></div>
                 <h3>Current engine</h3>
                 <div id="engines-runtime"></div>
+                <details id="engines-omlx" hidden>
+                  <summary>oMLX memory planner · Experimental</summary>
+                  <p>Qwen4-35B-A3B text with PLE on SSD. Uses reference sizes. No server or profile changes.</p>
+                  <form id="engines-omlx-form">
+                    <div class="engine-budgets">
+                      <label>Weights<select id="engines-omlx-bits">
+                        <option value="3">3-bit</option><option value="4">4-bit</option>
+                      </select></label>
+                      <label>Context<input id="engines-omlx-context" type="number" min="4096" max="32768" value="4096" required></label>
+                      <label>Expert slots per layer<input id="engines-omlx-slots" type="number" min="8" max="256" placeholder="Auto"></label>
+                      <label>Load batch<select id="engines-omlx-chunk">
+                        <option value="">Auto</option><option value="256">256 MiB</option>
+                        <option value="128">128 MiB</option><option value="64">64 MiB</option>
+                      </select></label>
+                      <label>KV<select id="engines-omlx-kv">
+                        <option value="16">BF16</option><option value="auto8">BF16 / affine8 (&gt;4K)</option>
+                        <option value="8">affine8</option><option value="4">affine4</option>
+                      </select></label>
+                    </div>
+                    <button id="engines-omlx-check" type="submit" class="action-btn">Preview memory plan</button>
+                  </form>
+                  <div id="engines-omlx-result" role="status" aria-live="polite"></div>
+                </details>
               </section>
               <section class="engine-card">
-                <h2>Build a specialized engine</h2>
+                <h2>Calibrate or build an engine</h2>
                 <label>Installed model<select id="engines-model" disabled></select></label>
                 <div id="engines-reference"></div>
                 <fieldset id="engines-limits" disabled>
                   <legend>Test settings</legend>
                   <label>Test suite
                     <select id="engines-suite">
+                      <option value="runtime">Calibrate Strata · 4K</option>
                       <option value="probe">Screening · 4K</option>
                       <option value="full" selected>Full comparison · 4K</option>
                       <option value="extended">Long context · 8K</option>
@@ -866,6 +890,7 @@
                   </div>
                 </fieldset>
                 <p id="engines-build-note">Local compilation and testing use the GPU, require 1 GiB of free space and reserve Strata. You can switch tabs and decide later whether to apply the result.</p>
+                <p id="engines-runtime-note" hidden>Compare Q3_K profiles without compiling a kernel. Tests reserve Strata and vary prefill, MTP, PCIe transfers and expert caching. You decide whether to apply the result.</p>
                 <p id="engines-draft-note" hidden>Compare standard decoding, MTP and, if available locally, DFlash2. Five runs per output length. No kernel compilation. You decide whether to apply the result.</p>
                 <p id="engines-blocked" class="engine-warning" hidden></p>
                 <button id="engines-build" class="primary-btn" type="button" disabled>Build and test</button>
@@ -883,7 +908,7 @@
               <details><summary>Recent events</summary><pre id="engines-log"></pre></details>
             </section>
             <section class="engine-card" id="engines-history">
-              <h2>Build history</h2>
+              <h2>Test history</h2>
               <label>Selected run<select id="engines-run" disabled></select></label>
               <div id="engines-results"></div>
               <p id="engines-binding" role="status"></p>

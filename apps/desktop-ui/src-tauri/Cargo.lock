@@ -2214,7 +2214,7 @@ dependencies = [
 
 [[package]]
 name = "http-llm-provider"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "mlx-ollama-core",
@@ -2787,7 +2787,7 @@ checksum = "6373607a59f0be73a39b6fe456b8192fcc3585f602af20751600e974dd455e77"
 
 [[package]]
 name = "llamacpp-provider"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "http-llm-provider",
@@ -2996,7 +2996,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-agent-core"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3024,7 +3024,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-agent-skills"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "serde",
@@ -3038,7 +3038,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-agent-tools"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3055,11 +3055,12 @@ dependencies = [
 
 [[package]]
 name = "mlx-engine-builder"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "mlx-hardware-fit",
  "mlx-ollama-core",
+ "objc2-metal",
  "reqwest 0.12.28",
  "ring",
  "serde",
@@ -3074,7 +3075,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-flow"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -3089,7 +3090,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-hardware-fit"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "serde",
@@ -3100,7 +3101,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-model-fit"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "mlx-hardware-fit",
@@ -3109,7 +3110,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-ollama-core"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "serde",
@@ -3121,7 +3122,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-ollama-daemon"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -3176,7 +3177,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-ollama-desktop"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "mlx-ollama-daemon",
  "serde",
@@ -3187,7 +3188,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-plugin-runtime"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "extism",
@@ -3200,7 +3201,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-presentation"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -3208,7 +3209,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-provider"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "mlx-ollama-core",
@@ -3219,7 +3220,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-research"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "ammonia",
  "chrono",
@@ -3651,6 +3652,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "objc2-metal"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a0125f776a10d00af4152d74616409f0d4a2053a6f57fa5b7d6aa2854ac04794"
+dependencies = [
+ "bitflags",
+ "objc2",
+ "objc2-foundation",
+]
+
+[[package]]
 name = "objc2-quartz-core"
 version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3721,7 +3733,7 @@ dependencies = [
 
 [[package]]
 name = "ollama-provider"
-version = "0.1.8"
+version = "0.2.0"
 dependencies = [
  "async-trait",
  "flate2",

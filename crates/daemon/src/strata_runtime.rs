@@ -1,3 +1,4 @@
+use mlx_engine_builder::strata_metal;
 use mlx_ollama_core::ProviderError;
 use reqwest::Client;
 use serde::Serialize;
@@ -16,13 +17,17 @@ use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 mod kquant;
+mod metal;
+use metal::MetalObserved;
 mod release;
 mod strata_drafting;
 pub(crate) use strata_drafting::manual_profile;
 use strata_drafting::Decision;
 pub(crate) use strata_drafting::Drafting;
 
-pub(crate) const RELEASE: &str = "v0.2.32";
+const WINDOWS_X64: bool = cfg!(all(windows, target_arch = "x86_64"));
+pub(crate) const RELEASE: &str = if WINDOWS_X64 { "v0.2.37" } else { "v0.2.32" };
+pub(crate) const CUDA13_ENGINE: &str = "0.1.89";
 const READY_TIMEOUT: Duration = Duration::from_secs(300);
 const PREPARE_TIMEOUT: Duration = Duration::from_secs(7200);
 const DEFAULT_CONTEXT: u32 = 4096;
@@ -61,6 +66,7 @@ struct OwnedServer {
     profile_prepare_duration_ms: u64,
     model_load_duration_ms: u64,
     launch_profile: LaunchProfile,
+    metal_monitor: Option<tokio::sync::watch::Receiver<metal::System>>,
     reasoning_template: Option<String>,
     requested_drafting: Drafting,
     decision: Decision,
@@ -108,6 +114,10 @@ struct LaunchProfile {
     configured_vision: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     expert_budget: Option<ExpertBudget>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metal_expert_cache: Option<strata_metal::Plan>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    metal_observed: Option<MetalObserved>,
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -206,6 +216,8 @@ impl LaunchProfile {
             configured_drafting,
             configured_loop: profile["qwen4_loop"].is_string(),
             expert_budget: None,
+            metal_expert_cache: None,
+            metal_observed: None,
             configured_vision: profile["args"]
                 .as_array()
                 .is_some_and(|args| args.iter().any(|arg| arg == "--vision"))
@@ -253,11 +265,30 @@ impl StrataRuntime {
         let mut state = self.state.lock().await;
         Self::refresh(&mut state);
         let version = self.installed().then_some(RELEASE);
+        let launch_profile = state.owned.as_ref().map(|s| {
+            let mut profile = s.launch_profile.clone();
+            if let (Some(obs), Some(rx)) = (&mut profile.metal_observed, &s.metal_monitor) {
+                obs.update(&rx.borrow());
+            }
+            profile
+        });
+        let memory = launch_profile
+            .as_ref()
+            .and_then(|p| p.metal_observed.as_ref())
+            .map(|m| m.state);
         let (phase, message) = match state.phase.as_ref() {
             Some(Phase::Installing) => ("installing", "Installing verified Strata Control".into()),
             Some(Phase::Starting) => ("starting", "Preparing the model and starting Strata".into()),
             Some(Phase::Stopping) => ("stopping", "Stopping the Strata process".into()),
             Some(Phase::Failed(message)) => ("failed", message.clone()),
+            None if matches!(memory, Some("critical" | "degraded")) => (
+                "ready",
+                "Strata is running. A Metal or system memory threshold was exceeded. Defer additional loads.".into(),
+            ),
+            None if memory == Some("unverified") => (
+                "ready",
+                "Strata is running. Metal memory observations are incomplete.".into(),
+            ),
             None if state.owned.is_some() => ("ready", "Strata is serving on loopback".into()),
             None if version.is_some() => ("stopped", "Strata Control is installed".into()),
             None => ("not_installed", "Strata Control is not installed".into()),
@@ -281,10 +312,7 @@ impl StrataRuntime {
                 .owned
                 .as_ref()
                 .map(|server| server.model_load_duration_ms),
-            launch_profile: state
-                .owned
-                .as_ref()
-                .map(|server| server.launch_profile.clone()),
+            launch_profile,
             drafting_decision: state.owned.as_ref().map(|server| server.decision.clone()),
             engine_run: state
                 .owned
@@ -302,8 +330,20 @@ impl StrataRuntime {
             (&mut status.drafting_decision, self.connection().await)
         {
             let observed = strata_drafting::effective(&url, &key).await;
+            let generation = observed.and_then(|(_, generation)| generation);
+            if decision.engine_generation != generation {
+                // A recycled Control engine has not proved the same allocations.
+                // Keep VM readings, but never attribute the previous startup to it.
+                if let Some(profile) = &mut status.launch_profile {
+                    if let (Some(obs), Some(plan)) =
+                        (&mut profile.metal_observed, &profile.metal_expert_cache)
+                    {
+                        obs.invalidate(plan);
+                    }
+                }
+            }
             decision.effective = observed.map(|(mode, _)| mode);
-            decision.engine_generation = observed.and_then(|(_, generation)| generation);
+            decision.engine_generation = generation;
         }
         status
     }
@@ -569,8 +609,8 @@ impl StrataRuntime {
                         runtime.experiment=Some(selection.launch.clone());
                         // Fallback is possible only while starting, before any user request.
                         match Box::pin(runtime.start_server(model.clone(),context,drafting,false,&token)).await {
-                            Ok(mut server) if server.decision.effective==Some(selection.drafting) && selection.loaded(&server.log) => {
-                                info!(run=%selection.id, "Approved CUDA engine loaded");
+                            Ok(mut server) if server.decision.effective==Some(selection.drafting) && selection.loaded(&server.log, server.decision.fingerprint.as_deref()) => {
+                                info!(run=%selection.id, "Approved Strata engine loaded");
                                 server.selection=Some(selection);
                                 return Ok(server);
                             }
@@ -684,9 +724,7 @@ impl StrataRuntime {
                 .as_deref()
                 .ok()
                 == Some(asset.sha256)
-                && release::python_path(&control).is_file()
-                && control.join("strata.py").is_file()
-                && control.join("setup.py").is_file()
+                && release::verify_layout(&control).is_ok()
         })
     }
 
@@ -738,7 +776,7 @@ impl StrataRuntime {
             .env("STRATA_INSTALL_DIR", profile_dir)
             .env("STRATA_HOME", &self.root)
             .env("STRATA_DATA_DIR", self.root.join("data"))
-            // Control hides new K-quants during scan if it sees a pre-0.1.81 engine.
+            // Control resolves the newest engine it finds. Never share components between releases.
             .env(
                 "STRATA_COMPONENTS_DIR",
                 self.root.join(format!("components-{RELEASE}")),
@@ -750,6 +788,7 @@ impl StrataRuntime {
             .env("STRATA_CONTROL_INSTALL", "1")
             .env("STRATA_NEED_ENGINE", "1")
             .env("STRATA_UPDATE_FEED", release::feed_dir(&self.root))
+            .env("MLX_STRATA_FEED_URL", release::feed_url())
             .env("HOME", &self.root)
             .env("USERPROFILE", &self.root)
             .env("APPDATA", self.root.join("config"))
@@ -831,7 +870,12 @@ impl StrataRuntime {
         let directory =
             tempfile::tempdir_in(&self.root).map_err(io_error("Create Strata run folder"))?;
         let mut saved = None;
-        if qwen4 && requested_drafting == Drafting::Auto {
+        let mut saved_cache = None;
+        let metal_gguf = cfg!(all(target_os = "macos", target_arch = "aarch64"))
+            && model
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("gguf"));
+        if qwen4 && (requested_drafting == Drafting::Auto || metal_gguf) {
             let previous_profile = profile_from_dir(&profile_dir).or_else(|error| {
                 if vision {
                     profile_from_dir(&text_profile)
@@ -845,7 +889,13 @@ impl StrataRuntime {
                     .map_err(io_error("Read saved profile"))?;
                 let previous: Value = serde_json::from_slice(&bytes)
                     .map_err(|_| unavailable("Invalid saved Strata profile"))?;
-                if strata_drafting::manual_profile(&previous) {
+                if metal_gguf {
+                    saved_cache = saved_metal_cache(&previous).map(str::to_owned);
+                }
+                if saved_cache.is_some()
+                    || (requested_drafting == Drafting::Auto
+                        && strata_drafting::manual_profile(&previous))
+                {
                     // Setup rewrites its input. Preserve the original on disk.
                     profile_dir = directory.path().join("prepare");
                     tokio::fs::create_dir(&profile_dir)
@@ -857,7 +907,9 @@ impl StrataRuntime {
                     tokio::fs::write(profile_dir.join(name), bytes)
                         .await
                         .map_err(io_error("Copy saved profile"))?;
-                    saved = Some(previous);
+                    if requested_drafting == Drafting::Auto {
+                        saved = Some(previous);
+                    }
                 }
             }
         }
@@ -892,6 +944,9 @@ impl StrataRuntime {
             if let Some(previous) = &saved {
                 strata_drafting::restore_preferences(previous, &mut config);
             }
+            if let Some(value) = &saved_cache {
+                restore_metal_cache(&mut config, value);
+            }
             if let Some(trial) = &self.experiment {
                 trial
                     .configure(&mut config)
@@ -914,13 +969,26 @@ impl StrataRuntime {
             }
             let mut profile = prepared.clone();
             let mut generated = config.clone();
-            if self.experiment.is_some()
+            if decision.source != "profile" {
+                decision.mode.configure(&mut generated);
+            }
+            // Decide drafting first so a temporary budget cannot look like a manual
+            // edit. Recompute on retries before we inject any benchmark user_args.
+            let metal_cache = if qwen4 && cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+                strata_metal::guard(&mut generated).map_err(|e| unavailable(format!("{e:#}")))?
+            } else {
+                None
+            };
+            let guarded = selection.guard_prefill(&mut generated)?;
+            if guarded
+                || self.experiment.is_some()
                 || saved.is_some()
+                || saved_cache.is_some()
                 || decision.mode != Drafting::Auto
                 || expert_budget.is_some()
+                || metal_cache.is_some()
             {
                 // Only the disposable copy is passed to serve. Keep Control's profile intact.
-                decision.mode.configure(&mut generated);
                 if decision.source == "desktop_benchmark"
                     || (self.experiment.is_some() && requested_drafting != Drafting::Auto)
                 {
@@ -943,6 +1011,7 @@ impl StrataRuntime {
             }
             let mut launch_profile = LaunchProfile::from_generated(&selection, context, &generated);
             launch_profile.expert_budget = expert_budget;
+            launch_profile.metal_expert_cache = metal_cache;
             if vision && !launch_profile.configured_vision {
                 return Err(unavailable(
                     "Strata Control did not enable the verified vision component",
@@ -959,6 +1028,7 @@ impl StrataRuntime {
             let base_url = format!("http://127.0.0.1:{port}");
             let key = uuid::Uuid::new_v4().simple().to_string();
             let mut serve = self.command("strata.py", directory.path())?;
+            selection.preserve_ranking(&self.root, &mut serve);
             if let Some(trial) = &self.experiment {
                 trial.environment(&mut serve);
             }
@@ -988,7 +1058,8 @@ impl StrataRuntime {
                 .env("STRATA_API_KEY", &key)
                 .stdout(logfile(&directory.path().join("stdout.log"))?)
                 .stderr(logfile(&directory.path().join("stderr.log"))?);
-            let log_offset = if cfg!(windows) && launch_profile.can_limit_experts(&generated) {
+            let watch_pin = cfg!(windows) && launch_profile.can_limit_experts(&generated);
+            let log_offset = if watch_pin || launch_profile.metal_expert_cache.is_some() {
                 match std::fs::metadata(&engine_log) {
                     Ok(meta) if meta.is_file() => Some(meta.len()),
                     Err(e) if e.kind() == io::ErrorKind::NotFound => Some(0),
@@ -1001,6 +1072,12 @@ impl StrataRuntime {
             if token.is_cancelled() {
                 return Err(cancelled());
             }
+            let metal_monitor = launch_profile
+                .metal_expert_cache
+                .as_ref()
+                .map(|_| metal::monitor())
+                .transpose()
+                .map_err(unavailable)?;
             let mut child = serve.spawn().map_err(io_error("Start Strata server"))?;
             // Windows can exit the desktop before Tokio drops the Control process and its engine.
             #[cfg(windows)]
@@ -1012,6 +1089,18 @@ impl StrataRuntime {
             match ready_model {
                 Ok((model_id, actual_context)) => {
                     let model_load_duration_ms = serve_started.elapsed().as_millis() as u64;
+                    if let (Some(plan), Some(rx)) =
+                        (&launch_profile.metal_expert_cache, &metal_monitor)
+                    {
+                        let log = log_offset
+                            .map(|offset| log_tail(&engine_log, offset, 128 * 1024))
+                            .unwrap_or_default();
+                        let observed = MetalObserved::read(&log, plan, &rx.borrow());
+                        if observed.state != "sampled" {
+                            warn!(?plan, ?observed, "Check Strata Metal memory observations");
+                        }
+                        launch_profile.metal_observed = Some(observed);
+                    }
                     if vision {
                         if actual_context != Some(context) {
                             let _ = stop_child(&mut child).await;
@@ -1078,6 +1167,7 @@ impl StrataRuntime {
                         profile_prepare_duration_ms,
                         model_load_duration_ms,
                         launch_profile,
+                        metal_monitor,
                         reasoning_template,
                         requested_drafting,
                         decision,
@@ -1099,7 +1189,8 @@ impl StrataRuntime {
                         warn!(%error, "Retrying with the original Strata profile");
                         continue;
                     }
-                    if exited
+                    if watch_pin
+                        && exited
                         && !ready.exists()
                         && log_offset.is_some_and(|offset| pin_failure(&engine_log, offset))
                     {
@@ -1142,8 +1233,8 @@ impl StrataRuntime {
         let log = dir.join("prepare.log");
         let stderr = dir.join("prepare.stderr.log");
         let mut command = self.command("setup.py", dir)?;
+        selection.preserve_ranking(&self.root, &mut command);
         command
-            .env("MLX_STRATA_FEED_URL", release::feed_url())
             .args([
                 "--yes",
                 "--no-start",
@@ -1343,6 +1434,39 @@ struct ImportModel {
 }
 
 impl ImportModel {
+    fn preserve_ranking(&self, root: &Path, command: &mut Command) {
+        // Control 0.1.89 migrates a uniform STRP in both setup and serve.
+        if WINDOWS_X64
+            && self.family == "qwen4-35b-a3b"
+            && self.variant == "GSQ-RCO-Q3_K"
+            && (self.custom
+                || self.source.join("expert-profile-40x256.bin").is_file()
+                || root
+                    .join(
+                        "data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K/expert-profile-40x256.bin",
+                    )
+                    .is_file())
+        {
+            command.env("STRATA_QWEN4_STRP_PROFILE", "0");
+        }
+    }
+
+    fn guard_prefill(&self, cfg: &mut Value) -> Result<bool, ProviderError> {
+        // 0.1.89 faults on long Q3_K prefills in the layer-major CUDA path on Windows.
+        if !cfg!(windows)
+            || self.family != "qwen4-35b-a3b"
+            || self.variant != "GSQ-RCO-Q3_K"
+            || cfg["backend"].as_str().unwrap_or("cuda") != "cuda"
+        {
+            return Ok(false);
+        }
+        if !cfg["env"].is_null() && !cfg["env"].is_object() {
+            return Err(unavailable("Invalid Strata profile environment"));
+        }
+        cfg["env"]["STRATA_PREFILL_LAYER_MAJOR"] = Value::from("0");
+        Ok(true)
+    }
+
     fn qwen4_setup_args(&self, drafting: Drafting) -> Vec<&'static str> {
         if self.family != "qwen4-35b-a3b" {
             return Vec::new();
@@ -1439,6 +1563,37 @@ fn import_plan_output(output: &Output) -> Result<Value, ProviderError> {
     Err(unavailable(
         "Strata returned an unsupported import plan schema",
     ))
+}
+
+// Control captures edits relative to args_written. Generated numeric budgets and
+// older GGUF profiles without that stamp would otherwise be reset to auto by setup.
+fn saved_metal_cache(cfg: &Value) -> Option<&str> {
+    if cfg["backend"] != "metal" {
+        return None;
+    }
+    let args = cfg["args"].as_array()?;
+    let mut matches = args.windows(2).filter(|p| p[0] == "--expert-cache");
+    let value = matches.next()?[1].as_str()?;
+    (matches.next().is_none() && value.parse::<u32>().is_ok()).then_some(value)
+}
+
+fn restore_metal_cache(cfg: &mut Value, value: &str) {
+    if cfg["backend"] != "metal"
+        || cfg["user_args"].as_array().is_some_and(|args| {
+            args.iter()
+                .any(|a| a.as_str().is_some_and(|s| s.starts_with("--expert-cache")))
+        })
+    {
+        return;
+    }
+    if let Some(args) = cfg["args"].as_array_mut() {
+        if let Some(i) = args
+            .windows(2)
+            .position(|p| p[0] == "--expert-cache" && p[1] == "auto")
+        {
+            args[i + 1] = Value::String(value.to_owned());
+        }
+    }
 }
 
 fn profile_from_dir(dir: &Path) -> Result<PathBuf, ProviderError> {
@@ -1661,6 +1816,71 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn existing_q3_ranking_is_preserved_without_changing_new_installs() {
+        let root = tempfile::tempdir().unwrap();
+        let model = ImportModel {
+            family: "qwen4-35b-a3b".into(),
+            variant: "GSQ-RCO-Q3_K".into(),
+            source: root.path().join("model"),
+            custom: false,
+            kquant: None,
+        };
+        let protected = |m: &ImportModel| {
+            let mut command = Command::new("python");
+            m.preserve_ranking(root.path(), &mut command);
+            command.as_std().get_envs().any(|(key, value)| {
+                key == "STRATA_QWEN4_STRP_PROFILE" && value == Some(std::ffi::OsStr::new("0"))
+            })
+        };
+        assert!(!protected(&model));
+        std::fs::create_dir(&model.source).unwrap();
+        std::fs::write(model.source.join("expert-profile-40x256.bin"), "beside").unwrap();
+        assert_eq!(protected(&model), WINDOWS_X64);
+        let model = ImportModel {
+            source: root.path().join("another"),
+            ..model
+        };
+        let path = root
+            .path()
+            .join("data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K");
+        std::fs::create_dir_all(&path).unwrap();
+        std::fs::write(path.join("expert-profile-40x256.bin"), "existing").unwrap();
+        assert_eq!(protected(&model), WINDOWS_X64);
+        assert!(!protected(&ImportModel {
+            variant: "Compact".into(),
+            ..model
+        }));
+    }
+
+    #[test]
+    fn layer_major_workaround_only_applies_to_windows_cuda_q3_k() {
+        let mut model = ImportModel {
+            family: "qwen4-35b-a3b".into(),
+            variant: "GSQ-RCO-Q3_K".into(),
+            source: PathBuf::new(),
+            custom: false,
+            kquant: None,
+        };
+        let disabled = |model: &ImportModel, backend: &str| {
+            let mut cfg = json!({"backend":backend, "env":{"KEEP":"1"}});
+            let applied = model.guard_prefill(&mut cfg).unwrap();
+            assert_eq!(cfg["env"]["STRATA_PREFILL_LAYER_MAJOR"] == "0", applied);
+            assert_eq!(cfg["env"]["KEEP"], "1");
+            applied
+        };
+        assert_eq!(disabled(&model, "cuda"), cfg!(windows));
+        assert_eq!(
+            model.guard_prefill(&mut json!({"env": []})).is_err(),
+            cfg!(windows)
+        );
+        assert!(!disabled(&model, "hip"));
+        model.variant = "GSQ-RCO-Q3_K_XL".into();
+        assert!(!disabled(&model, "cuda"));
+        model.variant = "Compact".into();
+        assert!(!disabled(&model, "cuda"));
+    }
+
+    #[test]
     fn drafting_retry_is_single_use_and_excludes_experiments_and_manual_choices() {
         let mut decision = Decision {
             source: "desktop_benchmark",
@@ -1846,6 +2066,30 @@ mod tests {
         assert_eq!(copy["args"], cfg["args"]);
         assert_eq!(copy["drafting"], cfg["drafting"]);
         assert!(cfg.get("user_args").is_none());
+    }
+
+    #[test]
+    fn metal_legacy_budget_survives_setup_without_replacing_a_newer_control_edit() {
+        let original = json!({"backend":"metal","args":["--expert-cache","137","--pack","old"]});
+        let value = saved_metal_cache(&original).unwrap();
+        let mut generated =
+            json!({"backend":"metal","args":["--pack","fresh","--expert-cache","auto"]});
+        restore_metal_cache(&mut generated, value);
+        assert_eq!(
+            generated["args"],
+            json!(["--pack", "fresh", "--expert-cache", "137"])
+        );
+        assert!(saved_metal_cache(&json!({"backend":"cuda","args":original["args"]})).is_none());
+        assert!(
+            saved_metal_cache(&json!({"backend":"metal","args":["--expert-cache","auto"]}))
+                .is_none()
+        );
+        let saved = json!({"backend":"metal","args":["--expert-cache","93"], "user_args":["--expert-cache","137"], "args_written":["--expert-cache","137"]});
+        let mut refreshed = json!({"backend":"metal","args":["--expert-cache","93"], "user_args":["--expert-cache","93"], "args_written":["--expert-cache","93"]});
+        strata_drafting::restore_preferences(&saved, &mut refreshed);
+        restore_metal_cache(&mut refreshed, value);
+        assert_eq!(refreshed["user_args"], json!(["--expert-cache", "93"]));
+        assert_eq!(refreshed["args"], json!(["--expert-cache", "93"]));
     }
 
     #[test]

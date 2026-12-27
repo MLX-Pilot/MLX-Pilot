@@ -1,0 +1,3233 @@
+{
+  "mxq-chunks-hc3-high-q53-a": {
+    "metadata": {
+      "checkpoint": {
+        "bits": 3,
+        "experts": 256,
+        "group_size": 64,
+        "layers": 40,
+        "mtp_tensors": 0,
+        "ngram_tensors": 48,
+        "tensors": 2271,
+        "top_k": 8
+      },
+      "effort": {
+        "audited": 53,
+        "blocked": 0,
+        "max_context": 2995,
+        "mode": "high"
+      },
+      "fused_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "loaded_gib": 14.59,
+      "ple_mode": "mmap",
+      "prefill_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "staged": {
+        "batches": 62,
+        "peak_bytes": 15368113206,
+        "weight_bytes": 15364404762
+      }
+    },
+    "requests": [
+      {
+        "answer_reencoded": 0,
+        "id": "warmup-0",
+        "prompt": 40,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "repeat-0",
+        "prompt": 40,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "repeat-1",
+        "prompt": 40,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "repeat-2",
+        "prompt": 40,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 36,
+        "id": "short-0",
+        "prompt": 57,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-0",
+        "prompt": 2773,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "short-1",
+        "prompt": 57,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-1",
+        "prompt": 2773,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "short-2",
+        "prompt": 57,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-2",
+        "prompt": 2867,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "short-3",
+        "prompt": 56,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-3",
+        "prompt": 2772,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "short-4",
+        "prompt": 57,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-4",
+        "prompt": 2773,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-calculo_preco",
+        "prompt": 109,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 85,
+        "id": "quality-calculo_probabilidade",
+        "prompt": 90,
+        "tokens": 441
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-calculo_horario",
+        "prompt": 93,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 57,
+        "id": "quality-calculo_vazao",
+        "prompt": 118,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_fila",
+        "prompt": 92,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_depoimentos",
+        "prompt": 95,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_orcamento",
+        "prompt": 134,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_rota",
+        "prompt": 117,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 32,
+        "id": "quality-extracao_revisoes",
+        "prompt": 156,
+        "tokens": 496
+      },
+      {
+        "answer_reencoded": 41,
+        "id": "quality-extracao_agenda",
+        "prompt": 125,
+        "tokens": 502
+      },
+      {
+        "answer_reencoded": 23,
+        "id": "quality-extracao_csv",
+        "prompt": 143,
+        "tokens": 362
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-extracao_eventos",
+        "prompt": 119,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 2,
+        "id": "quality-instrucao_posicoes",
+        "prompt": 87,
+        "tokens": 365
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_estavel",
+        "prompt": 107,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_substituicao",
+        "prompt": 82,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_deduplicacao",
+        "prompt": 98,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 4,
+        "id": "quality-portugues_crase",
+        "prompt": 93,
+        "tokens": 304
+      },
+      {
+        "answer_reencoded": 11,
+        "id": "quality-portugues_concordancia",
+        "prompt": 93,
+        "tokens": 256
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-portugues_porques",
+        "prompt": 80,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-portugues_subjuntivo",
+        "prompt": 90,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-programacao_python",
+        "prompt": 103,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 24,
+        "id": "quality-programacao_sql",
+        "prompt": 140,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 3,
+        "id": "quality-programacao_javascript",
+        "prompt": 104,
+        "tokens": 502
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-programacao_fila",
+        "prompt": 98,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_recarga",
+        "prompt": 124,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_biblioteca",
+        "prompt": 116,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_cinema",
+        "prompt": 122,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_rastreio",
+        "prompt": 115,
+        "tokens": 112
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_visita",
+        "prompt": 112,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_python",
+        "prompt": 120,
+        "tokens": 41
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_receita",
+        "prompt": 100,
+        "tokens": 34
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_correcao",
+        "prompt": 127,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_estoque",
+        "prompt": 126,
+        "tokens": 23
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_anexo",
+        "prompt": 119,
+        "tokens": 90
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_autoria",
+        "prompt": 89,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_expressao",
+        "prompt": 85,
+        "tokens": 107
+      },
+      {
+        "answer_reencoded": 66,
+        "id": "open-resumo",
+        "prompt": 109,
+        "tokens": 256
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "open-explicacao",
+        "prompt": 102,
+        "tokens": 256
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "open-incerteza",
+        "prompt": 88,
+        "tokens": 256
+      }
+    ]
+  },
+  "mxq-chunks-hc3-high-q53-b": {
+    "metadata": {
+      "checkpoint": {
+        "bits": 3,
+        "experts": 256,
+        "group_size": 64,
+        "layers": 40,
+        "mtp_tensors": 0,
+        "ngram_tensors": 48,
+        "tensors": 2271,
+        "top_k": 8
+      },
+      "effort": {
+        "audited": 53,
+        "blocked": 0,
+        "max_context": 2995,
+        "mode": "high"
+      },
+      "fused_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "loaded_gib": 14.56,
+      "ple_mode": "mmap",
+      "prefill_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "staged": {
+        "batches": 62,
+        "peak_bytes": 15368113206,
+        "weight_bytes": 15364404762
+      }
+    },
+    "requests": [
+      {
+        "answer_reencoded": 0,
+        "id": "warmup-0",
+        "prompt": 40,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "repeat-0",
+        "prompt": 40,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "repeat-1",
+        "prompt": 40,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "repeat-2",
+        "prompt": 40,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 36,
+        "id": "short-0",
+        "prompt": 57,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-0",
+        "prompt": 2773,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "short-1",
+        "prompt": 57,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-1",
+        "prompt": 2773,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "short-2",
+        "prompt": 57,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-2",
+        "prompt": 2867,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "short-3",
+        "prompt": 56,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-3",
+        "prompt": 2772,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "short-4",
+        "prompt": 57,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-4",
+        "prompt": 2773,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-calculo_preco",
+        "prompt": 109,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 85,
+        "id": "quality-calculo_probabilidade",
+        "prompt": 90,
+        "tokens": 441
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-calculo_horario",
+        "prompt": 93,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 57,
+        "id": "quality-calculo_vazao",
+        "prompt": 118,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_fila",
+        "prompt": 92,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_depoimentos",
+        "prompt": 95,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_orcamento",
+        "prompt": 134,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_rota",
+        "prompt": 117,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 32,
+        "id": "quality-extracao_revisoes",
+        "prompt": 156,
+        "tokens": 496
+      },
+      {
+        "answer_reencoded": 41,
+        "id": "quality-extracao_agenda",
+        "prompt": 125,
+        "tokens": 502
+      },
+      {
+        "answer_reencoded": 23,
+        "id": "quality-extracao_csv",
+        "prompt": 143,
+        "tokens": 362
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-extracao_eventos",
+        "prompt": 119,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 2,
+        "id": "quality-instrucao_posicoes",
+        "prompt": 87,
+        "tokens": 365
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_estavel",
+        "prompt": 107,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_substituicao",
+        "prompt": 82,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_deduplicacao",
+        "prompt": 98,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 4,
+        "id": "quality-portugues_crase",
+        "prompt": 93,
+        "tokens": 304
+      },
+      {
+        "answer_reencoded": 11,
+        "id": "quality-portugues_concordancia",
+        "prompt": 93,
+        "tokens": 256
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-portugues_porques",
+        "prompt": 80,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-portugues_subjuntivo",
+        "prompt": 90,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-programacao_python",
+        "prompt": 103,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 24,
+        "id": "quality-programacao_sql",
+        "prompt": 140,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 3,
+        "id": "quality-programacao_javascript",
+        "prompt": 104,
+        "tokens": 502
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-programacao_fila",
+        "prompt": 98,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_recarga",
+        "prompt": 124,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_biblioteca",
+        "prompt": 116,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_cinema",
+        "prompt": 122,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_rastreio",
+        "prompt": 115,
+        "tokens": 112
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_visita",
+        "prompt": 112,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_python",
+        "prompt": 120,
+        "tokens": 41
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_receita",
+        "prompt": 100,
+        "tokens": 34
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_correcao",
+        "prompt": 127,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_estoque",
+        "prompt": 126,
+        "tokens": 23
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_anexo",
+        "prompt": 119,
+        "tokens": 90
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_autoria",
+        "prompt": 89,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_expressao",
+        "prompt": 85,
+        "tokens": 107
+      },
+      {
+        "answer_reencoded": 66,
+        "id": "open-resumo",
+        "prompt": 109,
+        "tokens": 256
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "open-explicacao",
+        "prompt": 102,
+        "tokens": 256
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "open-incerteza",
+        "prompt": 88,
+        "tokens": 256
+      }
+    ]
+  },
+  "mxq-chunks-hc3-high-q53-room-a": {
+    "metadata": {
+      "checkpoint": {
+        "bits": 3,
+        "experts": 256,
+        "group_size": 64,
+        "layers": 40,
+        "mtp_tensors": 0,
+        "ngram_tensors": 48,
+        "tensors": 2271,
+        "top_k": 8
+      },
+      "effort": {
+        "audited": 53,
+        "blocked": 0,
+        "max_context": 3891,
+        "mode": "high"
+      },
+      "fused_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "loaded_gib": 14.56,
+      "ple_mode": "mmap",
+      "prefill_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "staged": {
+        "batches": 62,
+        "peak_bytes": 15368113206,
+        "weight_bytes": 15364404762
+      }
+    },
+    "requests": [
+      {
+        "answer_reencoded": 147,
+        "id": "warmup-0",
+        "prompt": 40,
+        "tokens": 280
+      },
+      {
+        "answer_reencoded": 147,
+        "id": "repeat-0",
+        "prompt": 40,
+        "tokens": 280
+      },
+      {
+        "answer_reencoded": 147,
+        "id": "repeat-1",
+        "prompt": 40,
+        "tokens": 280
+      },
+      {
+        "answer_reencoded": 147,
+        "id": "repeat-2",
+        "prompt": 40,
+        "tokens": 280
+      },
+      {
+        "answer_reencoded": 932,
+        "id": "short-0",
+        "prompt": 57,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 842,
+        "id": "long-0",
+        "prompt": 2773,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 758,
+        "id": "short-1",
+        "prompt": 57,
+        "tokens": 991
+      },
+      {
+        "answer_reencoded": 622,
+        "id": "long-1",
+        "prompt": 2773,
+        "tokens": 802
+      },
+      {
+        "answer_reencoded": 838,
+        "id": "short-2",
+        "prompt": 57,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-2",
+        "prompt": 2867,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 872,
+        "id": "short-3",
+        "prompt": 56,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-3",
+        "prompt": 2772,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 396,
+        "id": "short-4",
+        "prompt": 57,
+        "tokens": 682
+      },
+      {
+        "answer_reencoded": 876,
+        "id": "long-4",
+        "prompt": 2773,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-calculo_preco",
+        "prompt": 109,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 85,
+        "id": "quality-calculo_probabilidade",
+        "prompt": 90,
+        "tokens": 441
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-calculo_horario",
+        "prompt": 93,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 272,
+        "id": "quality-calculo_vazao",
+        "prompt": 118,
+        "tokens": 727
+      },
+      {
+        "answer_reencoded": 59,
+        "id": "quality-logica_fila",
+        "prompt": 92,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_depoimentos",
+        "prompt": 95,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_orcamento",
+        "prompt": 134,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_rota",
+        "prompt": 117,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 32,
+        "id": "quality-extracao_revisoes",
+        "prompt": 156,
+        "tokens": 496
+      },
+      {
+        "answer_reencoded": 41,
+        "id": "quality-extracao_agenda",
+        "prompt": 125,
+        "tokens": 502
+      },
+      {
+        "answer_reencoded": 23,
+        "id": "quality-extracao_csv",
+        "prompt": 143,
+        "tokens": 362
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-extracao_eventos",
+        "prompt": 119,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 2,
+        "id": "quality-instrucao_posicoes",
+        "prompt": 87,
+        "tokens": 365
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_estavel",
+        "prompt": 107,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_substituicao",
+        "prompt": 82,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_deduplicacao",
+        "prompt": 98,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 4,
+        "id": "quality-portugues_crase",
+        "prompt": 93,
+        "tokens": 304
+      },
+      {
+        "answer_reencoded": 11,
+        "id": "quality-portugues_concordancia",
+        "prompt": 93,
+        "tokens": 256
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-portugues_porques",
+        "prompt": 80,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-portugues_subjuntivo",
+        "prompt": 90,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-programacao_python",
+        "prompt": 103,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 51,
+        "id": "quality-programacao_sql",
+        "prompt": 140,
+        "tokens": 539
+      },
+      {
+        "answer_reencoded": 3,
+        "id": "quality-programacao_javascript",
+        "prompt": 104,
+        "tokens": 502
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-programacao_fila",
+        "prompt": 98,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_recarga",
+        "prompt": 124,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_biblioteca",
+        "prompt": 116,
+        "tokens": 168
+      },
+      {
+        "answer_reencoded": 8,
+        "id": "routine-rotina_cinema",
+        "prompt": 122,
+        "tokens": 726
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_rastreio",
+        "prompt": 115,
+        "tokens": 112
+      },
+      {
+        "answer_reencoded": 83,
+        "id": "routine-rotina_visita",
+        "prompt": 112,
+        "tokens": 458
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_python",
+        "prompt": 120,
+        "tokens": 41
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_receita",
+        "prompt": 100,
+        "tokens": 34
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_correcao",
+        "prompt": 127,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_estoque",
+        "prompt": 126,
+        "tokens": 23
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_anexo",
+        "prompt": 119,
+        "tokens": 90
+      },
+      {
+        "answer_reencoded": 39,
+        "id": "routine-rotina_autoria",
+        "prompt": 89,
+        "tokens": 945
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_expressao",
+        "prompt": 85,
+        "tokens": 107
+      },
+      {
+        "answer_reencoded": 71,
+        "id": "open-resumo",
+        "prompt": 109,
+        "tokens": 261
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "open-explicacao",
+        "prompt": 102,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 115,
+        "id": "open-incerteza",
+        "prompt": 88,
+        "tokens": 534
+      }
+    ]
+  },
+  "mxq-chunks-hc3-high-q53-room-b": {
+    "metadata": {
+      "checkpoint": {
+        "bits": 3,
+        "experts": 256,
+        "group_size": 64,
+        "layers": 40,
+        "mtp_tensors": 0,
+        "ngram_tensors": 48,
+        "tensors": 2271,
+        "top_k": 8
+      },
+      "effort": {
+        "audited": 53,
+        "blocked": 0,
+        "max_context": 3891,
+        "mode": "high"
+      },
+      "fused_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "loaded_gib": 14.55,
+      "ple_mode": "mmap",
+      "prefill_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "staged": {
+        "batches": 62,
+        "peak_bytes": 15368113206,
+        "weight_bytes": 15364404762
+      }
+    },
+    "requests": [
+      {
+        "answer_reencoded": 147,
+        "id": "warmup-0",
+        "prompt": 40,
+        "tokens": 280
+      },
+      {
+        "answer_reencoded": 147,
+        "id": "repeat-0",
+        "prompt": 40,
+        "tokens": 280
+      },
+      {
+        "answer_reencoded": 147,
+        "id": "repeat-1",
+        "prompt": 40,
+        "tokens": 280
+      },
+      {
+        "answer_reencoded": 147,
+        "id": "repeat-2",
+        "prompt": 40,
+        "tokens": 280
+      },
+      {
+        "answer_reencoded": 932,
+        "id": "short-0",
+        "prompt": 57,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 842,
+        "id": "long-0",
+        "prompt": 2773,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 758,
+        "id": "short-1",
+        "prompt": 57,
+        "tokens": 991
+      },
+      {
+        "answer_reencoded": 622,
+        "id": "long-1",
+        "prompt": 2773,
+        "tokens": 802
+      },
+      {
+        "answer_reencoded": 838,
+        "id": "short-2",
+        "prompt": 57,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-2",
+        "prompt": 2867,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 872,
+        "id": "short-3",
+        "prompt": 56,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-3",
+        "prompt": 2772,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 396,
+        "id": "short-4",
+        "prompt": 57,
+        "tokens": 682
+      },
+      {
+        "answer_reencoded": 876,
+        "id": "long-4",
+        "prompt": 2773,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-calculo_preco",
+        "prompt": 109,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 85,
+        "id": "quality-calculo_probabilidade",
+        "prompt": 90,
+        "tokens": 441
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-calculo_horario",
+        "prompt": 93,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 272,
+        "id": "quality-calculo_vazao",
+        "prompt": 118,
+        "tokens": 727
+      },
+      {
+        "answer_reencoded": 59,
+        "id": "quality-logica_fila",
+        "prompt": 92,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_depoimentos",
+        "prompt": 95,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_orcamento",
+        "prompt": 134,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_rota",
+        "prompt": 117,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 32,
+        "id": "quality-extracao_revisoes",
+        "prompt": 156,
+        "tokens": 496
+      },
+      {
+        "answer_reencoded": 41,
+        "id": "quality-extracao_agenda",
+        "prompt": 125,
+        "tokens": 502
+      },
+      {
+        "answer_reencoded": 23,
+        "id": "quality-extracao_csv",
+        "prompt": 143,
+        "tokens": 362
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-extracao_eventos",
+        "prompt": 119,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 2,
+        "id": "quality-instrucao_posicoes",
+        "prompt": 87,
+        "tokens": 365
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_estavel",
+        "prompt": 107,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_substituicao",
+        "prompt": 82,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_deduplicacao",
+        "prompt": 98,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 4,
+        "id": "quality-portugues_crase",
+        "prompt": 93,
+        "tokens": 304
+      },
+      {
+        "answer_reencoded": 11,
+        "id": "quality-portugues_concordancia",
+        "prompt": 93,
+        "tokens": 256
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-portugues_porques",
+        "prompt": 80,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-portugues_subjuntivo",
+        "prompt": 90,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-programacao_python",
+        "prompt": 103,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 51,
+        "id": "quality-programacao_sql",
+        "prompt": 140,
+        "tokens": 539
+      },
+      {
+        "answer_reencoded": 3,
+        "id": "quality-programacao_javascript",
+        "prompt": 104,
+        "tokens": 502
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-programacao_fila",
+        "prompt": 98,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_recarga",
+        "prompt": 124,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_biblioteca",
+        "prompt": 116,
+        "tokens": 168
+      },
+      {
+        "answer_reencoded": 8,
+        "id": "routine-rotina_cinema",
+        "prompt": 122,
+        "tokens": 726
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_rastreio",
+        "prompt": 115,
+        "tokens": 112
+      },
+      {
+        "answer_reencoded": 83,
+        "id": "routine-rotina_visita",
+        "prompt": 112,
+        "tokens": 458
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_python",
+        "prompt": 120,
+        "tokens": 41
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_receita",
+        "prompt": 100,
+        "tokens": 34
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_correcao",
+        "prompt": 127,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_estoque",
+        "prompt": 126,
+        "tokens": 23
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_anexo",
+        "prompt": 119,
+        "tokens": 90
+      },
+      {
+        "answer_reencoded": 39,
+        "id": "routine-rotina_autoria",
+        "prompt": 89,
+        "tokens": 945
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_expressao",
+        "prompt": 85,
+        "tokens": 107
+      },
+      {
+        "answer_reencoded": 71,
+        "id": "open-resumo",
+        "prompt": 109,
+        "tokens": 261
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "open-explicacao",
+        "prompt": 102,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 115,
+        "id": "open-incerteza",
+        "prompt": 88,
+        "tokens": 534
+      }
+    ]
+  },
+  "mxq-chunks-hc3-high-q53-wide-a": {
+    "metadata": {
+      "checkpoint": {
+        "bits": 3,
+        "experts": 256,
+        "group_size": 64,
+        "layers": 40,
+        "mtp_tensors": 0,
+        "ngram_tensors": 48,
+        "tensors": 2271,
+        "top_k": 8
+      },
+      "effort": {
+        "audited": 53,
+        "blocked": 0,
+        "max_context": 4067,
+        "mode": "high"
+      },
+      "fused_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "loaded_gib": 14.56,
+      "ple_mode": "mmap",
+      "prefill_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "staged": {
+        "batches": 62,
+        "peak_bytes": 15368113206,
+        "weight_bytes": 15364404762
+      }
+    },
+    "requests": [
+      {
+        "answer_reencoded": 147,
+        "id": "warmup-0",
+        "prompt": 40,
+        "tokens": 280
+      },
+      {
+        "answer_reencoded": 147,
+        "id": "repeat-0",
+        "prompt": 40,
+        "tokens": 280
+      },
+      {
+        "answer_reencoded": 147,
+        "id": "repeat-1",
+        "prompt": 40,
+        "tokens": 280
+      },
+      {
+        "answer_reencoded": 147,
+        "id": "repeat-2",
+        "prompt": 40,
+        "tokens": 280
+      },
+      {
+        "answer_reencoded": 2979,
+        "id": "short-0",
+        "prompt": 57,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 1018,
+        "id": "long-0",
+        "prompt": 2773,
+        "tokens": 1200
+      },
+      {
+        "answer_reencoded": 758,
+        "id": "short-1",
+        "prompt": 57,
+        "tokens": 991
+      },
+      {
+        "answer_reencoded": 622,
+        "id": "long-1",
+        "prompt": 2773,
+        "tokens": 802
+      },
+      {
+        "answer_reencoded": 2886,
+        "id": "short-2",
+        "prompt": 57,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-2",
+        "prompt": 2867,
+        "tokens": 1200
+      },
+      {
+        "answer_reencoded": 2920,
+        "id": "short-3",
+        "prompt": 56,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "long-3",
+        "prompt": 2772,
+        "tokens": 1200
+      },
+      {
+        "answer_reencoded": 396,
+        "id": "short-4",
+        "prompt": 57,
+        "tokens": 682
+      },
+      {
+        "answer_reencoded": 1052,
+        "id": "long-4",
+        "prompt": 2773,
+        "tokens": 1200
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-calculo_preco",
+        "prompt": 109,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 85,
+        "id": "quality-calculo_probabilidade",
+        "prompt": 90,
+        "tokens": 441
+      },
+      {
+        "answer_reencoded": 131,
+        "id": "quality-calculo_horario",
+        "prompt": 93,
+        "tokens": 1221
+      },
+      {
+        "answer_reencoded": 272,
+        "id": "quality-calculo_vazao",
+        "prompt": 118,
+        "tokens": 727
+      },
+      {
+        "answer_reencoded": 120,
+        "id": "quality-logica_fila",
+        "prompt": 92,
+        "tokens": 1085
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_depoimentos",
+        "prompt": 95,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_orcamento",
+        "prompt": 134,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-logica_rota",
+        "prompt": 117,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 32,
+        "id": "quality-extracao_revisoes",
+        "prompt": 156,
+        "tokens": 496
+      },
+      {
+        "answer_reencoded": 41,
+        "id": "quality-extracao_agenda",
+        "prompt": 125,
+        "tokens": 502
+      },
+      {
+        "answer_reencoded": 23,
+        "id": "quality-extracao_csv",
+        "prompt": 143,
+        "tokens": 362
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-extracao_eventos",
+        "prompt": 119,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 2,
+        "id": "quality-instrucao_posicoes",
+        "prompt": 87,
+        "tokens": 365
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_estavel",
+        "prompt": 107,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-instrucao_substituicao",
+        "prompt": 82,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "quality-instrucao_deduplicacao",
+        "prompt": 98,
+        "tokens": 1063
+      },
+      {
+        "answer_reencoded": 4,
+        "id": "quality-portugues_crase",
+        "prompt": 93,
+        "tokens": 304
+      },
+      {
+        "answer_reencoded": 11,
+        "id": "quality-portugues_concordancia",
+        "prompt": 93,
+        "tokens": 256
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-portugues_porques",
+        "prompt": 80,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-portugues_subjuntivo",
+        "prompt": 90,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "quality-programacao_python",
+        "prompt": 103,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 51,
+        "id": "quality-programacao_sql",
+        "prompt": 140,
+        "tokens": 539
+      },
+      {
+        "answer_reencoded": 3,
+        "id": "quality-programacao_javascript",
+        "prompt": 104,
+        "tokens": 502
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-programacao_fila",
+        "prompt": 98,
+        "tokens": 2132
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_recarga",
+        "prompt": 124,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_biblioteca",
+        "prompt": 116,
+        "tokens": 168
+      },
+      {
+        "answer_reencoded": 8,
+        "id": "routine-rotina_cinema",
+        "prompt": 122,
+        "tokens": 726
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_rastreio",
+        "prompt": 115,
+        "tokens": 112
+      },
+      {
+        "answer_reencoded": 83,
+        "id": "routine-rotina_visita",
+        "prompt": 112,
+        "tokens": 458
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_python",
+        "prompt": 120,
+        "tokens": 41
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_receita",
+        "prompt": 100,
+        "tokens": 34
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "routine-rotina_correcao",
+        "prompt": 127,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_estoque",
+        "prompt": 126,
+        "tokens": 23
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_anexo",
+        "prompt": 119,
+        "tokens": 90
+      },
+      {
+        "answer_reencoded": 39,
+        "id": "routine-rotina_autoria",
+        "prompt": 89,
+        "tokens": 945
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_expressao",
+        "prompt": 85,
+        "tokens": 107
+      },
+      {
+        "answer_reencoded": 71,
+        "id": "open-resumo",
+        "prompt": 109,
+        "tokens": 261
+      },
+      {
+        "answer_reencoded": 0,
+        "id": "open-explicacao",
+        "prompt": 102,
+        "tokens": 3072
+      },
+      {
+        "answer_reencoded": 115,
+        "id": "open-incerteza",
+        "prompt": 88,
+        "tokens": 534
+      }
+    ]
+  },
+  "mxq-chunks-hc3-q53-a2": {
+    "metadata": {
+      "checkpoint": {
+        "bits": 3,
+        "experts": 256,
+        "group_size": 64,
+        "layers": 40,
+        "mtp_tensors": 0,
+        "ngram_tensors": 48,
+        "tensors": 2271,
+        "top_k": 8
+      },
+      "effort": {
+        "audited": 53,
+        "blocked": 0,
+        "max_context": 2996,
+        "mode": "off"
+      },
+      "fused_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "loaded_gib": 14.56,
+      "ple_mode": "mmap",
+      "prefill_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "staged": {
+        "batches": 62,
+        "peak_bytes": 15368113206,
+        "weight_bytes": 15364404762
+      }
+    },
+    "requests": [
+      {
+        "answer_reencoded": 64,
+        "id": "warmup-0",
+        "prompt": 41,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 64,
+        "id": "repeat-0",
+        "prompt": 41,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 64,
+        "id": "repeat-1",
+        "prompt": 41,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 64,
+        "id": "repeat-2",
+        "prompt": 41,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "short-0",
+        "prompt": 58,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "long-0",
+        "prompt": 2774,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "short-1",
+        "prompt": 58,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "long-1",
+        "prompt": 2774,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "short-2",
+        "prompt": 58,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "long-2",
+        "prompt": 2868,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 127,
+        "id": "short-3",
+        "prompt": 57,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "long-3",
+        "prompt": 2773,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "short-4",
+        "prompt": 58,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "long-4",
+        "prompt": 2774,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-calculo_preco",
+        "prompt": 110,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-calculo_probabilidade",
+        "prompt": 91,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 5,
+        "id": "quality-calculo_horario",
+        "prompt": 94,
+        "tokens": 5
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-calculo_vazao",
+        "prompt": 119,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 433,
+        "id": "quality-logica_fila",
+        "prompt": 93,
+        "tokens": 433
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "quality-logica_depoimentos",
+        "prompt": 96,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 26,
+        "id": "quality-logica_orcamento",
+        "prompt": 135,
+        "tokens": 26
+      },
+      {
+        "answer_reencoded": 5,
+        "id": "quality-logica_rota",
+        "prompt": 118,
+        "tokens": 5
+      },
+      {
+        "answer_reencoded": 32,
+        "id": "quality-extracao_revisoes",
+        "prompt": 157,
+        "tokens": 32
+      },
+      {
+        "answer_reencoded": 41,
+        "id": "quality-extracao_agenda",
+        "prompt": 126,
+        "tokens": 41
+      },
+      {
+        "answer_reencoded": 21,
+        "id": "quality-extracao_csv",
+        "prompt": 144,
+        "tokens": 21
+      },
+      {
+        "answer_reencoded": 13,
+        "id": "quality-extracao_eventos",
+        "prompt": 120,
+        "tokens": 13
+      },
+      {
+        "answer_reencoded": 296,
+        "id": "quality-instrucao_posicoes",
+        "prompt": 88,
+        "tokens": 296
+      },
+      {
+        "answer_reencoded": 14,
+        "id": "quality-instrucao_estavel",
+        "prompt": 108,
+        "tokens": 14
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-instrucao_substituicao",
+        "prompt": 83,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-instrucao_deduplicacao",
+        "prompt": 99,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "quality-portugues_crase",
+        "prompt": 94,
+        "tokens": 7
+      },
+      {
+        "answer_reencoded": 10,
+        "id": "quality-portugues_concordancia",
+        "prompt": 94,
+        "tokens": 10
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-portugues_porques",
+        "prompt": 81,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 328,
+        "id": "quality-portugues_subjuntivo",
+        "prompt": 91,
+        "tokens": 332
+      },
+      {
+        "answer_reencoded": 444,
+        "id": "quality-programacao_python",
+        "prompt": 104,
+        "tokens": 444
+      },
+      {
+        "answer_reencoded": 51,
+        "id": "quality-programacao_sql",
+        "prompt": 141,
+        "tokens": 51
+      },
+      {
+        "answer_reencoded": 219,
+        "id": "quality-programacao_javascript",
+        "prompt": 105,
+        "tokens": 219
+      },
+      {
+        "answer_reencoded": 336,
+        "id": "quality-programacao_fila",
+        "prompt": 99,
+        "tokens": 336
+      },
+      {
+        "answer_reencoded": 108,
+        "id": "routine-rotina_recarga",
+        "prompt": 125,
+        "tokens": 108
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_biblioteca",
+        "prompt": 117,
+        "tokens": 7
+      },
+      {
+        "answer_reencoded": 49,
+        "id": "routine-rotina_cinema",
+        "prompt": 123,
+        "tokens": 49
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_rastreio",
+        "prompt": 116,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 11,
+        "id": "routine-rotina_visita",
+        "prompt": 113,
+        "tokens": 11
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_python",
+        "prompt": 121,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_receita",
+        "prompt": 101,
+        "tokens": 7
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_correcao",
+        "prompt": 128,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "routine-rotina_estoque",
+        "prompt": 127,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_anexo",
+        "prompt": 120,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "routine-rotina_autoria",
+        "prompt": 90,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_expressao",
+        "prompt": 86,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 58,
+        "id": "open-resumo",
+        "prompt": 110,
+        "tokens": 58
+      },
+      {
+        "answer_reencoded": 186,
+        "id": "open-explicacao",
+        "prompt": 103,
+        "tokens": 186
+      },
+      {
+        "answer_reencoded": 119,
+        "id": "open-incerteza",
+        "prompt": 89,
+        "tokens": 119
+      }
+    ]
+  },
+  "mxq-chunks-hc3-q53-b": {
+    "metadata": {
+      "checkpoint": {
+        "bits": 3,
+        "experts": 256,
+        "group_size": 64,
+        "layers": 40,
+        "mtp_tensors": 0,
+        "ngram_tensors": 48,
+        "tensors": 2271,
+        "top_k": 8
+      },
+      "effort": {
+        "audited": 53,
+        "blocked": 0,
+        "max_context": 2996,
+        "mode": "off"
+      },
+      "fused_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "loaded_gib": 14.55,
+      "ple_mode": "mmap",
+      "prefill_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "staged": {
+        "batches": 62,
+        "peak_bytes": 15368113206,
+        "weight_bytes": 15364404762
+      }
+    },
+    "requests": [
+      {
+        "answer_reencoded": 64,
+        "id": "warmup-0",
+        "prompt": 41,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 64,
+        "id": "repeat-0",
+        "prompt": 41,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 64,
+        "id": "repeat-1",
+        "prompt": 41,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 64,
+        "id": "repeat-2",
+        "prompt": 41,
+        "tokens": 64
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "short-0",
+        "prompt": 58,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "long-0",
+        "prompt": 2774,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "short-1",
+        "prompt": 58,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "long-1",
+        "prompt": 2774,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "short-2",
+        "prompt": 58,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "long-2",
+        "prompt": 2868,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 127,
+        "id": "short-3",
+        "prompt": 57,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "long-3",
+        "prompt": 2773,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "short-4",
+        "prompt": 58,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "long-4",
+        "prompt": 2774,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-calculo_preco",
+        "prompt": 110,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-calculo_probabilidade",
+        "prompt": 91,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 5,
+        "id": "quality-calculo_horario",
+        "prompt": 94,
+        "tokens": 5
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-calculo_vazao",
+        "prompt": 119,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 433,
+        "id": "quality-logica_fila",
+        "prompt": 93,
+        "tokens": 433
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "quality-logica_depoimentos",
+        "prompt": 96,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 26,
+        "id": "quality-logica_orcamento",
+        "prompt": 135,
+        "tokens": 26
+      },
+      {
+        "answer_reencoded": 5,
+        "id": "quality-logica_rota",
+        "prompt": 118,
+        "tokens": 5
+      },
+      {
+        "answer_reencoded": 32,
+        "id": "quality-extracao_revisoes",
+        "prompt": 157,
+        "tokens": 32
+      },
+      {
+        "answer_reencoded": 41,
+        "id": "quality-extracao_agenda",
+        "prompt": 126,
+        "tokens": 41
+      },
+      {
+        "answer_reencoded": 21,
+        "id": "quality-extracao_csv",
+        "prompt": 144,
+        "tokens": 21
+      },
+      {
+        "answer_reencoded": 13,
+        "id": "quality-extracao_eventos",
+        "prompt": 120,
+        "tokens": 13
+      },
+      {
+        "answer_reencoded": 296,
+        "id": "quality-instrucao_posicoes",
+        "prompt": 88,
+        "tokens": 296
+      },
+      {
+        "answer_reencoded": 14,
+        "id": "quality-instrucao_estavel",
+        "prompt": 108,
+        "tokens": 14
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-instrucao_substituicao",
+        "prompt": 83,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-instrucao_deduplicacao",
+        "prompt": 99,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "quality-portugues_crase",
+        "prompt": 94,
+        "tokens": 7
+      },
+      {
+        "answer_reencoded": 10,
+        "id": "quality-portugues_concordancia",
+        "prompt": 94,
+        "tokens": 10
+      },
+      {
+        "answer_reencoded": 512,
+        "id": "quality-portugues_porques",
+        "prompt": 81,
+        "tokens": 512
+      },
+      {
+        "answer_reencoded": 328,
+        "id": "quality-portugues_subjuntivo",
+        "prompt": 91,
+        "tokens": 332
+      },
+      {
+        "answer_reencoded": 444,
+        "id": "quality-programacao_python",
+        "prompt": 104,
+        "tokens": 444
+      },
+      {
+        "answer_reencoded": 51,
+        "id": "quality-programacao_sql",
+        "prompt": 141,
+        "tokens": 51
+      },
+      {
+        "answer_reencoded": 219,
+        "id": "quality-programacao_javascript",
+        "prompt": 105,
+        "tokens": 219
+      },
+      {
+        "answer_reencoded": 336,
+        "id": "quality-programacao_fila",
+        "prompt": 99,
+        "tokens": 336
+      },
+      {
+        "answer_reencoded": 108,
+        "id": "routine-rotina_recarga",
+        "prompt": 125,
+        "tokens": 108
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_biblioteca",
+        "prompt": 117,
+        "tokens": 7
+      },
+      {
+        "answer_reencoded": 49,
+        "id": "routine-rotina_cinema",
+        "prompt": 123,
+        "tokens": 49
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_rastreio",
+        "prompt": 116,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 11,
+        "id": "routine-rotina_visita",
+        "prompt": 113,
+        "tokens": 11
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_python",
+        "prompt": 121,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_receita",
+        "prompt": 101,
+        "tokens": 7
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_correcao",
+        "prompt": 128,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "routine-rotina_estoque",
+        "prompt": 127,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_anexo",
+        "prompt": 120,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 128,
+        "id": "routine-rotina_autoria",
+        "prompt": 90,
+        "tokens": 128
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_expressao",
+        "prompt": 86,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 58,
+        "id": "open-resumo",
+        "prompt": 110,
+        "tokens": 58
+      },
+      {
+        "answer_reencoded": 186,
+        "id": "open-explicacao",
+        "prompt": 103,
+        "tokens": 186
+      },
+      {
+        "answer_reencoded": 119,
+        "id": "open-incerteza",
+        "prompt": 89,
+        "tokens": 119
+      }
+    ]
+  },
+  "mxq-chunks-hc3-q53-room-a": {
+    "metadata": {
+      "checkpoint": {
+        "bits": 3,
+        "experts": 256,
+        "group_size": 64,
+        "layers": 40,
+        "mtp_tensors": 0,
+        "ngram_tensors": 48,
+        "tensors": 2271,
+        "top_k": 8
+      },
+      "effort": {
+        "audited": 53,
+        "blocked": 0,
+        "max_context": 3892,
+        "mode": "off"
+      },
+      "fused_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "loaded_gib": 14.55,
+      "ple_mode": "mmap",
+      "prefill_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "staged": {
+        "batches": 62,
+        "peak_bytes": 15368113206,
+        "weight_bytes": 15364404762
+      }
+    },
+    "requests": [
+      {
+        "answer_reencoded": 156,
+        "id": "warmup-0",
+        "prompt": 41,
+        "tokens": 156
+      },
+      {
+        "answer_reencoded": 156,
+        "id": "repeat-0",
+        "prompt": 41,
+        "tokens": 156
+      },
+      {
+        "answer_reencoded": 156,
+        "id": "repeat-1",
+        "prompt": 41,
+        "tokens": 156
+      },
+      {
+        "answer_reencoded": 156,
+        "id": "repeat-2",
+        "prompt": 41,
+        "tokens": 156
+      },
+      {
+        "answer_reencoded": 1023,
+        "id": "short-0",
+        "prompt": 58,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 902,
+        "id": "long-0",
+        "prompt": 2774,
+        "tokens": 909
+      },
+      {
+        "answer_reencoded": 1023,
+        "id": "short-1",
+        "prompt": 58,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "long-1",
+        "prompt": 2774,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "short-2",
+        "prompt": 58,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 892,
+        "id": "long-2",
+        "prompt": 2868,
+        "tokens": 893
+      },
+      {
+        "answer_reencoded": 605,
+        "id": "short-3",
+        "prompt": 57,
+        "tokens": 606
+      },
+      {
+        "answer_reencoded": 1022,
+        "id": "long-3",
+        "prompt": 2773,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "short-4",
+        "prompt": 58,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 1018,
+        "id": "long-4",
+        "prompt": 2774,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "quality-calculo_preco",
+        "prompt": 110,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 708,
+        "id": "quality-calculo_probabilidade",
+        "prompt": 91,
+        "tokens": 708
+      },
+      {
+        "answer_reencoded": 5,
+        "id": "quality-calculo_horario",
+        "prompt": 94,
+        "tokens": 5
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "quality-calculo_vazao",
+        "prompt": 119,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 433,
+        "id": "quality-logica_fila",
+        "prompt": 93,
+        "tokens": 433
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "quality-logica_depoimentos",
+        "prompt": 96,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 26,
+        "id": "quality-logica_orcamento",
+        "prompt": 135,
+        "tokens": 26
+      },
+      {
+        "answer_reencoded": 5,
+        "id": "quality-logica_rota",
+        "prompt": 118,
+        "tokens": 5
+      },
+      {
+        "answer_reencoded": 32,
+        "id": "quality-extracao_revisoes",
+        "prompt": 157,
+        "tokens": 32
+      },
+      {
+        "answer_reencoded": 41,
+        "id": "quality-extracao_agenda",
+        "prompt": 126,
+        "tokens": 41
+      },
+      {
+        "answer_reencoded": 21,
+        "id": "quality-extracao_csv",
+        "prompt": 144,
+        "tokens": 21
+      },
+      {
+        "answer_reencoded": 13,
+        "id": "quality-extracao_eventos",
+        "prompt": 120,
+        "tokens": 13
+      },
+      {
+        "answer_reencoded": 296,
+        "id": "quality-instrucao_posicoes",
+        "prompt": 88,
+        "tokens": 296
+      },
+      {
+        "answer_reencoded": 14,
+        "id": "quality-instrucao_estavel",
+        "prompt": 108,
+        "tokens": 14
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "quality-instrucao_substituicao",
+        "prompt": 83,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 599,
+        "id": "quality-instrucao_deduplicacao",
+        "prompt": 99,
+        "tokens": 599
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "quality-portugues_crase",
+        "prompt": 94,
+        "tokens": 7
+      },
+      {
+        "answer_reencoded": 10,
+        "id": "quality-portugues_concordancia",
+        "prompt": 94,
+        "tokens": 10
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "quality-portugues_porques",
+        "prompt": 81,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 328,
+        "id": "quality-portugues_subjuntivo",
+        "prompt": 91,
+        "tokens": 332
+      },
+      {
+        "answer_reencoded": 444,
+        "id": "quality-programacao_python",
+        "prompt": 104,
+        "tokens": 444
+      },
+      {
+        "answer_reencoded": 51,
+        "id": "quality-programacao_sql",
+        "prompt": 141,
+        "tokens": 51
+      },
+      {
+        "answer_reencoded": 219,
+        "id": "quality-programacao_javascript",
+        "prompt": 105,
+        "tokens": 219
+      },
+      {
+        "answer_reencoded": 336,
+        "id": "quality-programacao_fila",
+        "prompt": 99,
+        "tokens": 336
+      },
+      {
+        "answer_reencoded": 108,
+        "id": "routine-rotina_recarga",
+        "prompt": 125,
+        "tokens": 108
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_biblioteca",
+        "prompt": 117,
+        "tokens": 7
+      },
+      {
+        "answer_reencoded": 49,
+        "id": "routine-rotina_cinema",
+        "prompt": 123,
+        "tokens": 49
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_rastreio",
+        "prompt": 116,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 11,
+        "id": "routine-rotina_visita",
+        "prompt": 113,
+        "tokens": 11
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_python",
+        "prompt": 121,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_receita",
+        "prompt": 101,
+        "tokens": 7
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_correcao",
+        "prompt": 128,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 131,
+        "id": "routine-rotina_estoque",
+        "prompt": 127,
+        "tokens": 131
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_anexo",
+        "prompt": 120,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 145,
+        "id": "routine-rotina_autoria",
+        "prompt": 90,
+        "tokens": 145
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_expressao",
+        "prompt": 86,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 58,
+        "id": "open-resumo",
+        "prompt": 110,
+        "tokens": 58
+      },
+      {
+        "answer_reencoded": 186,
+        "id": "open-explicacao",
+        "prompt": 103,
+        "tokens": 186
+      },
+      {
+        "answer_reencoded": 119,
+        "id": "open-incerteza",
+        "prompt": 89,
+        "tokens": 119
+      }
+    ]
+  },
+  "mxq-chunks-hc3-q53-room-b2": {
+    "metadata": {
+      "checkpoint": {
+        "bits": 3,
+        "experts": 256,
+        "group_size": 64,
+        "layers": 40,
+        "mtp_tensors": 0,
+        "ngram_tensors": 48,
+        "tensors": 2271,
+        "top_k": 8
+      },
+      "effort": {
+        "audited": 53,
+        "blocked": 0,
+        "max_context": 3892,
+        "mode": "off"
+      },
+      "fused_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "loaded_gib": 14.56,
+      "ple_mode": "mmap",
+      "prefill_forward": {
+        "down_bits": 3,
+        "down_group": 64,
+        "up_bits": 3,
+        "up_group": 64
+      },
+      "staged": {
+        "batches": 62,
+        "peak_bytes": 15368113206,
+        "weight_bytes": 15364404762
+      }
+    },
+    "requests": [
+      {
+        "answer_reencoded": 156,
+        "id": "warmup-0",
+        "prompt": 41,
+        "tokens": 156
+      },
+      {
+        "answer_reencoded": 156,
+        "id": "repeat-0",
+        "prompt": 41,
+        "tokens": 156
+      },
+      {
+        "answer_reencoded": 156,
+        "id": "repeat-1",
+        "prompt": 41,
+        "tokens": 156
+      },
+      {
+        "answer_reencoded": 156,
+        "id": "repeat-2",
+        "prompt": 41,
+        "tokens": 156
+      },
+      {
+        "answer_reencoded": 1023,
+        "id": "short-0",
+        "prompt": 58,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 902,
+        "id": "long-0",
+        "prompt": 2774,
+        "tokens": 909
+      },
+      {
+        "answer_reencoded": 1023,
+        "id": "short-1",
+        "prompt": 58,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "long-1",
+        "prompt": 2774,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "short-2",
+        "prompt": 58,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 892,
+        "id": "long-2",
+        "prompt": 2868,
+        "tokens": 893
+      },
+      {
+        "answer_reencoded": 605,
+        "id": "short-3",
+        "prompt": 57,
+        "tokens": 606
+      },
+      {
+        "answer_reencoded": 1022,
+        "id": "long-3",
+        "prompt": 2773,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "short-4",
+        "prompt": 58,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 1018,
+        "id": "long-4",
+        "prompt": 2774,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "quality-calculo_preco",
+        "prompt": 110,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 708,
+        "id": "quality-calculo_probabilidade",
+        "prompt": 91,
+        "tokens": 708
+      },
+      {
+        "answer_reencoded": 5,
+        "id": "quality-calculo_horario",
+        "prompt": 94,
+        "tokens": 5
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "quality-calculo_vazao",
+        "prompt": 119,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 433,
+        "id": "quality-logica_fila",
+        "prompt": 93,
+        "tokens": 433
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "quality-logica_depoimentos",
+        "prompt": 96,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 26,
+        "id": "quality-logica_orcamento",
+        "prompt": 135,
+        "tokens": 26
+      },
+      {
+        "answer_reencoded": 5,
+        "id": "quality-logica_rota",
+        "prompt": 118,
+        "tokens": 5
+      },
+      {
+        "answer_reencoded": 32,
+        "id": "quality-extracao_revisoes",
+        "prompt": 157,
+        "tokens": 32
+      },
+      {
+        "answer_reencoded": 41,
+        "id": "quality-extracao_agenda",
+        "prompt": 126,
+        "tokens": 41
+      },
+      {
+        "answer_reencoded": 21,
+        "id": "quality-extracao_csv",
+        "prompt": 144,
+        "tokens": 21
+      },
+      {
+        "answer_reencoded": 13,
+        "id": "quality-extracao_eventos",
+        "prompt": 120,
+        "tokens": 13
+      },
+      {
+        "answer_reencoded": 296,
+        "id": "quality-instrucao_posicoes",
+        "prompt": 88,
+        "tokens": 296
+      },
+      {
+        "answer_reencoded": 14,
+        "id": "quality-instrucao_estavel",
+        "prompt": 108,
+        "tokens": 14
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "quality-instrucao_substituicao",
+        "prompt": 83,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 599,
+        "id": "quality-instrucao_deduplicacao",
+        "prompt": 99,
+        "tokens": 599
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "quality-portugues_crase",
+        "prompt": 94,
+        "tokens": 7
+      },
+      {
+        "answer_reencoded": 10,
+        "id": "quality-portugues_concordancia",
+        "prompt": 94,
+        "tokens": 10
+      },
+      {
+        "answer_reencoded": 1024,
+        "id": "quality-portugues_porques",
+        "prompt": 81,
+        "tokens": 1024
+      },
+      {
+        "answer_reencoded": 328,
+        "id": "quality-portugues_subjuntivo",
+        "prompt": 91,
+        "tokens": 332
+      },
+      {
+        "answer_reencoded": 444,
+        "id": "quality-programacao_python",
+        "prompt": 104,
+        "tokens": 444
+      },
+      {
+        "answer_reencoded": 51,
+        "id": "quality-programacao_sql",
+        "prompt": 141,
+        "tokens": 51
+      },
+      {
+        "answer_reencoded": 219,
+        "id": "quality-programacao_javascript",
+        "prompt": 105,
+        "tokens": 219
+      },
+      {
+        "answer_reencoded": 336,
+        "id": "quality-programacao_fila",
+        "prompt": 99,
+        "tokens": 336
+      },
+      {
+        "answer_reencoded": 108,
+        "id": "routine-rotina_recarga",
+        "prompt": 125,
+        "tokens": 108
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_biblioteca",
+        "prompt": 117,
+        "tokens": 7
+      },
+      {
+        "answer_reencoded": 49,
+        "id": "routine-rotina_cinema",
+        "prompt": 123,
+        "tokens": 49
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_rastreio",
+        "prompt": 116,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 11,
+        "id": "routine-rotina_visita",
+        "prompt": 113,
+        "tokens": 11
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_python",
+        "prompt": 121,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 7,
+        "id": "routine-rotina_receita",
+        "prompt": 101,
+        "tokens": 7
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_correcao",
+        "prompt": 128,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 131,
+        "id": "routine-rotina_estoque",
+        "prompt": 127,
+        "tokens": 131
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_anexo",
+        "prompt": 120,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 145,
+        "id": "routine-rotina_autoria",
+        "prompt": 90,
+        "tokens": 145
+      },
+      {
+        "answer_reencoded": 1,
+        "id": "routine-rotina_expressao",
+        "prompt": 86,
+        "tokens": 1
+      },
+      {
+        "answer_reencoded": 58,
+        "id": "open-resumo",
+        "prompt": 110,
+        "tokens": 58
+      },
+      {
+        "answer_reencoded": 186,
+        "id": "open-explicacao",
+        "prompt": 103,
+        "tokens": 186
+      },
+      {
+        "answer_reencoded": 119,
+        "id": "open-incerteza",
+        "prompt": 89,
+        "tokens": 119
+      }
+    ]
+  }
+}

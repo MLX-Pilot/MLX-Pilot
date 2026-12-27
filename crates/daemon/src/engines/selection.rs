@@ -24,20 +24,26 @@ pub(crate) struct Selection {
     pub launch: Arc<Launch>,
     pub id: String,
     pub drafting: Drafting,
-    threads: u32,
+    executor: Executor,
     root: PathBuf,
 }
 
 impl Selection {
-    pub fn loaded(&self, log: &Path) -> bool {
+    pub fn loaded(&self, log: &Path, fingerprint: Option<&str>) -> bool {
         let Ok(bytes) = fs::read(log) else {
             return false;
         };
         let content = String::from_utf8_lossy(&bytes);
-        let marker = format!(
-            "[mlx-engine] loaded sm=120 threads={} audit=0",
-            self.threads
-        );
+        let threads = match &self.executor {
+            Executor::Official { runtime } => {
+                return self.launch.profile.as_ref().is_some_and(|profile| {
+                    runtime.loaded(profile, &content, fingerprint)
+                        && runtime.within_limits(&inventory::usage(0))
+                });
+            }
+            Executor::Cuda { threads, .. } => threads,
+        };
+        let marker = format!("[mlx-engine] loaded sm=120 threads={} audit=0", threads);
         content
             .lines()
             .any(|line| line.trim_end().ends_with(&marker))
@@ -95,7 +101,7 @@ pub(crate) async fn selected(
             launch: Arc::new(launch),
             id,
             drafting: manifest.drafting,
-            threads: manifest.threads,
+            executor: manifest.executor,
             root: service.root.clone(),
         }));
     }
@@ -128,7 +134,11 @@ mod tests {
         let selected = Selection {
             root: root.clone(),
             id: "candidate".into(),
-            threads: 128,
+            executor: Executor::Cuda {
+                threads: 128,
+                digest: String::new(),
+                compiler: compiler::compiler_key(),
+            },
             drafting: Drafting::Mtp,
             launch: Arc::new(Launch {
                 profile: None,
@@ -145,10 +155,10 @@ mod tests {
             lines.replace("audit=0", "audit=1"),
         ] {
             fs::write(&log, bad)?;
-            assert!(!selected.loaded(&log));
+            assert!(!selected.loaded(&log, None));
         }
         fs::write(&log, lines)?;
-        assert!(selected.loaded(&log));
+        assert!(selected.loaded(&log, None));
         let before = policy(&root)?;
         fs::write(root.join("drafting-overrides.json"), "{}")?;
         assert_ne!(before, policy(&root)?);

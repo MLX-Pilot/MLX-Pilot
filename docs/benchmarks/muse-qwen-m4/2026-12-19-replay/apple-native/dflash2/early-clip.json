@@ -1,0 +1,41 @@
+{
+  "accepted": 97,
+  "binary_sha256": "4b49013a1b92dd47bcd6bcb9c46a61a9f5ee7e83711ce1ae724fffc6dd1b51f4",
+  "cases": 56,
+  "differences": [
+    {
+      "draft_sha256": "1712a36676d9a1b3a46e4253a6305b315ae3f438562024b93bdf09e27833710e",
+      "row": 5
+    },
+    {
+      "draft_sha256": "017ad56439c534fe2a7f5cb010fac9b3a4eb5b5bf67dc6d7870e3fc27c01be71",
+      "row": 6
+    },
+    {
+      "draft_sha256": "d5b78b60eb4f02718c7254a4aaf72efd6b50b71280216dd34f11298b6b1ce9c5",
+      "row": 15
+    },
+    {
+      "draft_sha256": "9a3a69a6b27e14f846b649c84ef186559a3479fd6c37d4d68320170a773f07ab",
+      "row": 16
+    },
+    {
+      "draft_sha256": "7c75303d2845a55cedc73b4d70b8082768d85b8b6c6ff42e401c73ec1c29bbbb",
+      "row": 17
+    },
+    {
+      "draft_sha256": "f1e8b213ec3c43806f7df59fe81e8eb81a31644cf1cc01056fc0715837472dd5",
+      "row": 26
+    },
+    {
+      "draft_sha256": "6b0ecc60f67b63391b8de622a8c373901ee501143bdaaadca3ca7048fd1ddbd6",
+      "row": 27
+    }
+  ],
+  "eos_checked": true,
+  "exact": 49,
+  "fixture_sha256": "a2ae799d6143fcd9f08b25ea789721134401b93de186f93fed9976c480afb455",
+  "raw_proposals": 1169,
+  "tokens": 548,
+  "verified_proposals": 481
+}

@@ -94,6 +94,14 @@ def listen(pid, port):
                for c in psutil.Process(pid).net_connections('tcp'))
 
 
+def webview_page(context):
+    # The WebView2 debugging port can be ready before the first page exists.
+    if not context.pages:
+        context.wait_for_event('page', timeout=90000)
+    page, = context.pages
+    return page
+
+
 @contextmanager
 def launch(binary, runtime, folder, state, attempt, pw, run, llamacpp=False):
     log = folder / f'desktop-{attempt}.log'
@@ -138,7 +146,7 @@ def launch(binary, runtime, folder, state, attempt, pw, run, llamacpp=False):
         wait(lambda: any(p.name() == 'msedgewebview2.exe' and listen(p.pid, cdp)
                          for p in process.children(recursive=True) if p.is_running()), 120)
         browser = pw.chromium.connect_over_cdp(f'http://127.0.0.1:{cdp}', timeout=90000)
-        page, = browser.contexts[0].pages
+        page = webview_page(browser.contexts[0])
         page.wait_for_url(lambda url: url.startswith(('http://tauri.localhost/', 'https://tauri.localhost/')),
                           wait_until='domcontentloaded', timeout=90000)
         print('Native page', page.url, flush=True)

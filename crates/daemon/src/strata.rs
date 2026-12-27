@@ -9,8 +9,8 @@ use axum::extract::{Query, State};
 use axum::Json;
 use http_llm_provider::{HttpLlmProvider, HttpLlmProviderConfig};
 use mlx_ollama_core::{
-    ChatDeltaCallback, ChatRequest, ChatResponse, ChatToolsRequest, ModelDescriptor, ModelProvider,
-    ProviderError, RuntimeProviderConfig,
+    ChatDeltaCallback, ChatRequest, ChatResponse, ChatToolsRequest, GenerationOptions,
+    ModelDescriptor, ModelProvider, ProviderError, ReasoningEffort, RuntimeProviderConfig,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -284,6 +284,7 @@ impl StrataProvider {
                 ));
             }
         }
+        apply_reasoning_default(&request.model_id, &mut request.options);
         request.model_id = model;
         Ok(RuntimeProviderConfig {
             base_url: Some(format!("{base}/v1")),
@@ -444,6 +445,20 @@ fn artifact_id(value: &str) -> &str {
     id.strip_prefix("strata::")
         .or_else(|| id.strip_prefix("llama::"))
         .unwrap_or(id)
+}
+
+pub(super) fn reasoning_default(model_id: &str) -> Option<ReasoningEffort> {
+    artifact_id(model_id)
+        .rsplit(['/', '\\'])
+        .next()?
+        .eq_ignore_ascii_case(mlx_engine_builder::inventory::Q3_FILE)
+        .then_some(ReasoningEffort::Low)
+}
+
+fn apply_reasoning_default(model_id: &str, options: &mut GenerationOptions) {
+    if options.reasoning_effort.is_none() && options.thinking.is_none() {
+        options.reasoning_effort = reasoning_default(model_id);
+    }
 }
 
 fn invalid(details: impl Into<String>) -> ProviderError {
@@ -774,6 +789,33 @@ pub(crate) async fn capabilities(State(state): State<AppState>) -> Result<Json<V
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn qwen4_q3_defaults_to_low_without_overriding_user_choices() {
+        use ReasoningEffort::{High, Low, Off};
+
+        let id = format!(
+            r"strata::qwen4-35b-a3b-q3_k\{}",
+            mlx_engine_builder::inventory::Q3_FILE
+        );
+        for (effort, thinking, expected) in [
+            (None, None, Some(Low)),
+            (Some(Off), None, Some(Off)),
+            (Some(High), None, Some(High)),
+            (None, Some(false), None),
+            (None, Some(true), None),
+        ] {
+            let mut options = GenerationOptions {
+                reasoning_effort: effort,
+                thinking,
+                ..Default::default()
+            };
+            apply_reasoning_default(&id, &mut options);
+            assert_eq!(options.reasoning_effort, expected);
+            assert_eq!(options.thinking, thinking);
+        }
+        assert_eq!(reasoning_default(&id.replace("Q3_K-", "Q3_K_XXS-")), None);
+    }
 
     #[test]
     fn agent_leaves_generation_room_at_actual_context_size() {

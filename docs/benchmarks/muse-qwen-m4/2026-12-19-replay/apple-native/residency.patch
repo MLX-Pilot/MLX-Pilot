@@ -1,0 +1,69 @@
+--- a/scripts/muse-rtx5070/mac/apple-native/muse.cpp
++++ b/scripts/muse-rtx5070/mac/apple-native/muse.cpp
+@@ -253 +252,0 @@
+-        Arrays eager;
+@@ -263,2 +261,0 @@
+-            } else {
+-                eager.push_back(data);
+@@ -267 +263,0 @@
+-        if (!eager.empty()) mx::eval(eager);
+@@ -270,0 +267,41 @@
++// Evaluating lazy safetensors on the CPU alone lets the compressor evict
++// weights before the GPU first sees their buffers. Schedule a tiny reduction
++// on each buffer and finish a layer before proceeding to the next one.
++void materialize(const Tensors &all, const std::string &prefix) {
++    Arrays reads;
++    for (const auto &[key, tensor] : all) {
++        if (!key.starts_with(prefix)) continue;
++        auto flat = mx::reshape(tensor, {-1});
++        auto part = mx::slice(flat, Shape{0}, Shape{std::min(128, flat.shape(0))});
++        auto converted = mx::astype(part, mx::float32, mx::Device::gpu);
++        reads.push_back(mx::sum(converted, false, mx::Device::gpu));
++    }
++    require(!reads.empty(), "no weights: " + prefix);
++    mx::eval(reads);
++    mx::clear_cache();
++}
++
++// The CLI owns this MLX process. Restore both settings on unload or failure.
++struct Budget {
++    std::optional<size_t> wired;
++    size_t cache;
++    Budget() : cache(mx::set_cache_limit(128ULL << 20)) {
++        try {
++            const auto &info = mx::device_info(mx::Device::gpu);
++            auto it = info.find("max_recommended_working_set_size");
++            if (it != info.end()) wired = mx::set_wired_limit(std::get<size_t>(it->second));
++        } catch (...) {
++            mx::set_cache_limit(cache);
++            throw;
++        }
++    }
++    ~Budget() {
++        try {
++            mx::synchronize();
++            if (wired) mx::set_wired_limit(*wired);
++            mx::set_cache_limit(cache);
++        } catch (...) {
++            record_error();
++        }
++    }
++};
+@@ -273,0 +311 @@
++    Budget budget;
+@@ -285 +322,0 @@
+-        mx::set_cache_limit(256ULL << 20);
+@@ -286,0 +324 @@
++        if (!disk) materialize(all, "model.embed_tokens.");
+@@ -287,0 +326 @@
++        materialize(all, "lm_head.");
+@@ -289,0 +329 @@
++        materialize(all, "model.norm.");
+@@ -293,2 +333,3 @@
+-            auto &l = blocks.emplace_back(all, "model.layers." + std::to_string(i) + ".",
+-                                          (i + 1) % 4 != 0, fuse, mem);
++            const auto prefix = "model.layers." + std::to_string(i) + ".";
++            materialize(all, prefix);
++            auto &l = blocks.emplace_back(all, prefix, (i + 1) % 4 != 0, fuse, mem);
+@@ -297,0 +339 @@
++        mx::clear_cache();

@@ -1,0 +1,102 @@
+{
+  "failed_reference": {
+    "before": {
+      "time": "2026-12-19T17:52:03-03:00",
+      "disk_free": 96337313792,
+      "available_pct": 89,
+      "pressure": 1,
+      "swap_mib": 7473.25
+    },
+    "after": {
+      "time": "2026-12-19T17:52:11-03:00",
+      "disk_free": 95263604736,
+      "available_pct": 84,
+      "pressure": 1,
+      "swap_mib": 7965.38
+    },
+    "exit": -15,
+    "watch_exit": 42,
+    "elapsed_s": 6.033,
+    "samples": [
+      {
+        "pressure": 1,
+        "swap_used_mib": 7473.25,
+        "rss_kib": 81184,
+        "compressor_pages": 34420,
+        "wired_pages": 125884,
+        "page_size_bytes": 16384,
+        "gpu_used_bytes": 328728576
+      },
+      {
+        "pressure": 1,
+        "swap_used_mib": 7473.25,
+        "rss_kib": 98784,
+        "compressor_pages": 34424,
+        "wired_pages": 125793,
+        "page_size_bytes": 16384,
+        "gpu_used_bytes": 328728576
+      },
+      {
+        "pressure": 1,
+        "swap_used_mib": 7473.25,
+        "rss_kib": 3645856,
+        "compressor_pages": 118568,
+        "wired_pages": 126130,
+        "page_size_bytes": 16384,
+        "gpu_used_bytes": 328761344
+      },
+      {
+        "pressure": 1,
+        "swap_used_mib": 7473.25,
+        "rss_kib": 1041536,
+        "compressor_pages": 475064,
+        "wired_pages": 126333,
+        "page_size_bytes": 16384,
+        "gpu_used_bytes": 328761344
+      },
+      {
+        "pressure": 2,
+        "swap_used_mib": 7473.25,
+        "rss_kib": 610080,
+        "compressor_pages": 776277,
+        "wired_pages": 126743,
+        "page_size_bytes": 16384,
+        "gpu_used_bytes": 328761344
+      },
+      {
+        "pressure": 4,
+        "swap_used_mib": 7816.56,
+        "rss_kib": 361680,
+        "compressor_pages": 977944,
+        "wired_pages": 127178,
+        "page_size_bytes": 16384,
+        "gpu_used_bytes": 328728576
+      }
+    ]
+  },
+  "cpu_shards": {
+    "run": "mx4-native-ssd-probe",
+    "sha256": "66877668c90e3187e375ff31faac89cbc12a3335def29e4f25efe710fc9811fd"
+  },
+  "rejected_nested_type": {
+    "before": {
+      "time": "2026-12-19T17:55:12-03:00",
+      "disk_free": 93443158016,
+      "available_pct": 89,
+      "pressure": 1,
+      "swap_mib": 8511.12
+    },
+    "after": {
+      "time": "2026-12-19T17:55:16-03:00",
+      "disk_free": 93443162112,
+      "available_pct": 89,
+      "pressure": 1,
+      "swap_mib": 8511.12
+    },
+    "exit": 1,
+    "watch_exit": 0,
+    "elapsed_s": 2.016,
+    "exception": "ValueError",
+    "configured_type": "muse_glimmer_text"
+  }
+}

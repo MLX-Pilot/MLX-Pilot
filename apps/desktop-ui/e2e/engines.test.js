@@ -26,7 +26,7 @@ function inventory(history = []) {
       { id: second, name: "Second model", compatible: true },
       { id: "strata::other.gguf", name: payload, compatible: false },
     ],
-    runtime: { phase: "stopped", version: "v0.2.32" },
+    runtime: { phase: "stopped", version: "v0.2.37" },
   };
 }
 
@@ -53,7 +53,7 @@ function run(state) {
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-async function fixture(t, history) {
+async function fixture(t, history, kit = true) {
   const dom = new JSDOM(html, {
     url: "http://localhost/?lang=pt-BR", runScripts: "outside-only",
     virtualConsole: new VirtualConsole(), pretendToBeVisual: true,
@@ -80,7 +80,7 @@ async function fixture(t, history) {
     return { url: String(url), ok: true, status: 200, text: async () => JSON.stringify(data), json: async () => data };
   };
 
-  const state = { inventory: inventory(history), preview: { ...preview }, status: null };
+  const state = { inventory: { ...inventory(history), kit }, preview: { ...preview }, status: null };
   const requests = [];
   window.__TAURI__ = { core: { async invoke(command, args) {
     if (command === "desktop_runtime_info") return { daemon_url: window.__MLX_PILOT_DAEMON_URL__, embedded_daemon_enabled: true };
@@ -89,9 +89,11 @@ async function fixture(t, history) {
     requests.push(req);
     switch (req.action) {
       case "inventory": return structuredClone(state.inventory);
+      case "omlx_plan": return state.memory(req.options);
       case "preview": {
         const result = { ...structuredClone(state.preview), model: req.model };
         result.drafting = req.suite === "drafting";
+        result.runtime_profile = req.suite === "runtime";
         if (req.suite === "extended" || result.drafting) result.reference.context = 8192;
         return result;
       }
@@ -136,6 +138,65 @@ async function fixture(t, history) {
   await flush();
   return { document, window, state, requests, mutations, el, tab, change };
 }
+
+test("Runtime calibration uses a 4K preview and starts only on click without a CUDA kit", async t => {
+  const { el, change, requests, mutations } = await fixture(t, [run("recommended")], false);
+  assert.equal(el("suite").value, "runtime");
+  assert.match(el("runtime").textContent, /v0\.2\.37/);
+  assert.match(el("reference").textContent, /4096/);
+  assert.ok(el("build-note").hidden && !el("runtime-note").hidden);
+  assert.match(el("runtime-note").textContent, /sem compilar/);
+  assert.equal(el("apply").disabled, true, "old kernel still requires the kit");
+  await change("suite", "full");
+  assert.equal(el("build").disabled, true);
+  await change("suite", "runtime");
+  assert.deepEqual(requests.at(-1), { action: "preview", model: first, suite: "runtime" });
+  assert.equal(el("build").disabled, false);
+  assert.match(el("build").textContent, /Calibrar Strata/);
+  assert.deepEqual(mutations(), []);
+  el("build").click();
+  await flush();
+  assert.deepEqual(mutations(), [{ action: "build", spec: {
+    model: first, suite: "runtime", minutes: 120, min_ram_mib: 1024, max_vram_mib: null,
+  } }]);
+});
+
+test("Runtime history shows paired timings, settings and time saved before manual apply and restore", async t => {
+  const report = run("recommended");
+  const profile = { prefill: "4096", reserve: 1024, tuning: {
+    pcie_pct: 55, spec: 4, min_p_pct: 65, adapt_fetch: 2, w8a8: false, cpu_share_max: 1024,
+  } };
+  report.spec.suite = "runtime";
+  report.plan = { manifest: { profile, context: 4096 } };
+  report.trials.pop();
+  report.trials[0].first_request = { ttft: 123, total: 543 };
+  report.trials[0].trace = { resident_gib: 7.3, full_arena: false, cache_slots: 4329, file_reads: 0 };
+  report.skipped = [{ reason: "memory" }];
+  report.trials[1].mode = { profile };
+  report.comparisons = [
+    { base: "base", candidate: "probe", score: { speedup: 1, total_speedup: 1, reasons: ["no-measurable-gain", "rp-0"] } },
+    { base: "A1", candidate: "B1", score: { speedup: 1.01, total_speedup: 1.25, reasons: [] } },
+  ];
+  const { el, mutations } = await fixture(t, [report], false);
+  const text = el("results").textContent;
+  for (const label of ["Perfil candidato", "MTP 4", "min-p 65%", "PCIe 55%", "W8A8 Não", "ADAPT_FETCH 2",
+    "CPU_SHARE_MAX", "Rodada 1", "Primeiro token (ms)", "Sem ganho mensurável", "Compra e estoque",
+    "pelo menos 2%", "+1%", "-20%", "Primeiro pedido e repetição", "Perfis ignorados por falta de memória",
+    "Transferência de especialistas", "Leituras do arquivo", "7,3"]) {
+    assert.ok(text.includes(label), label);
+  }
+  assert.match(el("apply").textContent, /Aplicar perfil/);
+  assert.deepEqual(mutations(), []);
+  el("apply").click();
+  await flush();
+  assert.equal(el("apply").disabled, true);
+  el("restore").click();
+  await flush();
+  assert.deepEqual(mutations(), [
+    { action: "apply", id: report.id, model: first, revision: 0 },
+    { action: "restore", model: first, revision: 1 },
+  ]);
+});
 
 test("Drafting is independent from CUDA compilation and requires a measured choice and a separate click", async t => {
   const report = run("recommended");
@@ -249,6 +310,8 @@ test("Polling a completed run with no gain opens its history without applying an
   assert.equal(el("run").value, "job-1");
   assert.match(el("history").textContent, /sem ganho/i);
   assert.match(el("results").textContent, /73[.,]5/);
+  assert.match(el("results").textContent, /Ganho inferior a 5%/);
+  assert.doesNotMatch(el("results").textContent, /NaN|undefined|—%|pelo menos 2%/);
   assert.ok(el("apply").disabled || el("apply").hidden);
   el("apply").click();
   await flush();
@@ -309,4 +372,62 @@ test("Engine controls fit the desktop viewport at 900 and 1280 pixels", async t 
     const overflow = await page.locator("#panel-engines").evaluate(panel => panel.scrollWidth - panel.clientWidth);
     assert.ok(overflow <= 1, "Engine panel overflows by " + overflow + "px at " + width + "px");
   }
+});
+
+test("Native oMLX preview stays opt-in, exports preferences and drops a stale budget", async t => {
+  const { el, state, requests, change } = await fixture(t, []);
+  assert.ok(el("omlx").hidden);
+  state.inventory.omlx_preview = true;
+  el("refresh").click();
+  await flush();
+  assert.equal(el("omlx").hidden, false);
+  assert.equal(requests.some(r => r.action === "omlx_plan"), false);
+  await change("omlx-bits", "4");
+  await change("omlx-context", "8192");
+  await change("omlx-chunk", "128");
+  await change("omlx-slots", "192");
+  await change("omlx-kv", "8");
+  const reference = { resident_slots: 192, kv_bits: 8, chunk_bytes: 128 << 20,
+    estimated_peak_bytes: 16 * 2 ** 30, resident_bytes: 14 * 2 ** 30, kv_bytes: 115 << 20 };
+  state.memory = () => ({ plan: {action:"defer", reason:"insufficient_headroom", budget_bytes: 9 * 2 ** 30}, reference });
+  el("omlx-check").click();
+  await flush();
+  assert.deepEqual(requests.at(-1), {action:"omlx_plan", options: {
+    bits:4, context:8192, chunk_mib:128, resident_slots:192, kv_bits:8, allow_kv8:false
+  }});
+  assert.match(el("omlx-result").textContent, /Carga adiada.*Memória insuficiente/);
+  assert.equal(el("omlx-result").querySelector("code"), null);
+  state.memory = () => ({plan:{...reference,action:"load",reason:"expert_offload",budget_bytes:17 * 2 ** 30}});
+  el("omlx-check").click();
+  await flush();
+  const command = el("omlx-result").querySelector("code").textContent;
+  assert.match(command, /--omlx-plan .*mxq-auto-bit4-kv8:q53:/);
+  assert.doesNotMatch(command, /budget|peak|sample/);
+  assert.match(el("omlx-result").textContent, /192 \/ 256.*128 MiB/);
+  let resolve;
+  state.memory = () => new Promise(done => {resolve = done;});
+  el("omlx-check").click();
+  await change("omlx-slots", "204");
+  resolve({plan: reference});
+  await flush();
+  assert.equal(el("omlx-result").textContent, "");
+  const count = requests.length;
+  await change("omlx-slots", "7");
+  el("omlx-check").click();
+  await flush();
+  assert.equal(requests.length, count);
+});
+
+test("Strata displays missing observations and a real arena above its plan separately", async t => {
+  const { el, state } = await fixture(t, []);
+  const profile = { metal_expert_cache: {budget_bytes: 64 << 20, arena_floor_bytes: 3010461696, estimated_kv_bytes: 40 << 20} };
+  state.inventory.runtime.launch_profile = profile;
+  el("refresh").click();
+  await flush();
+  assert.match(el("runtime").textContent, /Não verificado/);
+  profile.metal_observed = {state:"degraded",engine_planned_arena_gb:1.8,arena_gb:3.01,
+    arena_status:"over_plan",system:{swap_growth_bytes:768 << 20}};
+  el("refresh").click();
+  await flush();
+  assert.match(el("runtime").textContent, /comprometida.*1,8 GB.*Acima do plano.*768 MiB/);
 });

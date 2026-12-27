@@ -1,0 +1,386 @@
+{
+  "mxq-chunks-hc3-high-q53-a": [
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 943526,
+      "inactive_pages": 230698,
+      "pressure": 1,
+      "compressor_pages": 53821,
+      "swapouts": 2597407,
+      "gpu_used_bytes": 363888640,
+      "elapsed_ms": 0
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 931299,
+      "inactive_pages": 232719,
+      "pressure": 1,
+      "compressor_pages": 53678,
+      "swapouts": 2597407,
+      "gpu_used_bytes": 363626496,
+      "elapsed_ms": 1007
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 876505,
+      "inactive_pages": 238021,
+      "pressure": 1,
+      "compressor_pages": 51807,
+      "swapouts": 2597407,
+      "gpu_used_bytes": 360955904,
+      "elapsed_ms": 5021
+    }
+  ],
+  "mxq-chunks-hc3-high-q53-b": [
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 931583,
+      "inactive_pages": 214132,
+      "pressure": 1,
+      "compressor_pages": 57253,
+      "swapouts": 2867481,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 0
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 919547,
+      "inactive_pages": 216131,
+      "pressure": 1,
+      "compressor_pages": 57129,
+      "swapouts": 2867481,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 1003
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 895793,
+      "inactive_pages": 224887,
+      "pressure": 1,
+      "compressor_pages": 55050,
+      "swapouts": 2867481,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 5018
+    }
+  ],
+  "mxq-chunks-hc3-high-q53-room-a": [
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 1012320,
+      "inactive_pages": 172889,
+      "pressure": 1,
+      "compressor_pages": 88710,
+      "swapouts": 3058189,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 0
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 1000152,
+      "inactive_pages": 174773,
+      "pressure": 1,
+      "compressor_pages": 88600,
+      "swapouts": 3058189,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 1011
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 975753,
+      "inactive_pages": 178207,
+      "pressure": 1,
+      "compressor_pages": 86389,
+      "swapouts": 3058189,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 5023
+    }
+  ],
+  "mxq-chunks-hc3-high-q53-room-b": [
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 961968,
+      "inactive_pages": 162750,
+      "pressure": 1,
+      "compressor_pages": 126607,
+      "swapouts": 3131944,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 0
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 950479,
+      "inactive_pages": 164750,
+      "pressure": 1,
+      "compressor_pages": 126483,
+      "swapouts": 3131944,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 1005
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 958007,
+      "inactive_pages": 158823,
+      "pressure": 1,
+      "compressor_pages": 123647,
+      "swapouts": 3131944,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 5029
+    }
+  ],
+  "mxq-chunks-hc3-high-q53-wide-a": [
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 1010079,
+      "inactive_pages": 168527,
+      "pressure": 1,
+      "compressor_pages": 89554,
+      "swapouts": 3316362,
+      "gpu_used_bytes": 261537792,
+      "elapsed_ms": 0
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 996005,
+      "inactive_pages": 170500,
+      "pressure": 1,
+      "compressor_pages": 89371,
+      "swapouts": 3316362,
+      "gpu_used_bytes": 261537792,
+      "elapsed_ms": 1005
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 970127,
+      "inactive_pages": 173847,
+      "pressure": 1,
+      "compressor_pages": 87126,
+      "swapouts": 3316362,
+      "gpu_used_bytes": 261537792,
+      "elapsed_ms": 5023
+    }
+  ],
+  "mxq-chunks-hc3-q53-a": [
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 937676,
+      "inactive_pages": 160019,
+      "pressure": 1,
+      "compressor_pages": 141695,
+      "swapouts": 2677945,
+      "gpu_used_bytes": 463978496,
+      "elapsed_ms": 0
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 927323,
+      "inactive_pages": 161955,
+      "pressure": 1,
+      "compressor_pages": 141569,
+      "swapouts": 2677945,
+      "gpu_used_bytes": 377438208,
+      "elapsed_ms": 1004
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 907560,
+      "inactive_pages": 166105,
+      "pressure": 1,
+      "compressor_pages": 141055,
+      "swapouts": 2677945,
+      "gpu_used_bytes": 477495296,
+      "elapsed_ms": 5018
+    }
+  ],
+  "mxq-chunks-hc3-q53-a2": [
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 1007832,
+      "inactive_pages": 160770,
+      "pressure": 1,
+      "compressor_pages": 33381,
+      "swapouts": 2794245,
+      "gpu_used_bytes": 380485632,
+      "elapsed_ms": 0
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 998381,
+      "inactive_pages": 161964,
+      "pressure": 1,
+      "compressor_pages": 33318,
+      "swapouts": 2794245,
+      "gpu_used_bytes": 377307136,
+      "elapsed_ms": 1003
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 990654,
+      "inactive_pages": 162630,
+      "pressure": 1,
+      "compressor_pages": 31844,
+      "swapouts": 2794245,
+      "gpu_used_bytes": 372899840,
+      "elapsed_ms": 5024
+    }
+  ],
+  "mxq-chunks-hc3-q53-b": [
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 1007668,
+      "inactive_pages": 160576,
+      "pressure": 1,
+      "compressor_pages": 90462,
+      "swapouts": 2794245,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 0
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 995040,
+      "inactive_pages": 162751,
+      "pressure": 1,
+      "compressor_pages": 90335,
+      "swapouts": 2794245,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 1004
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 966400,
+      "inactive_pages": 171659,
+      "pressure": 1,
+      "compressor_pages": 87882,
+      "swapouts": 2794245,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 5021
+    }
+  ],
+  "mxq-chunks-hc3-q53-room-a": [
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 997790,
+      "inactive_pages": 162914,
+      "pressure": 1,
+      "compressor_pages": 97258,
+      "swapouts": 2974801,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 0
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 985295,
+      "inactive_pages": 165502,
+      "pressure": 1,
+      "compressor_pages": 97112,
+      "swapouts": 2974801,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 1002
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 960024,
+      "inactive_pages": 172993,
+      "pressure": 1,
+      "compressor_pages": 94813,
+      "swapouts": 2974801,
+      "gpu_used_bytes": 306561024,
+      "elapsed_ms": 5017
+    }
+  ],
+  "mxq-chunks-hc3-q53-room-b": [
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 921125,
+      "inactive_pages": 191601,
+      "pressure": 1,
+      "compressor_pages": 114140,
+      "swapouts": 3216538,
+      "gpu_used_bytes": 261537792,
+      "elapsed_ms": 0
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 908833,
+      "inactive_pages": 193565,
+      "pressure": 1,
+      "compressor_pages": 114019,
+      "swapouts": 3216538,
+      "gpu_used_bytes": 261537792,
+      "elapsed_ms": 1011
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 882901,
+      "inactive_pages": 202780,
+      "pressure": 1,
+      "compressor_pages": 111729,
+      "swapouts": 3216538,
+      "gpu_used_bytes": 261537792,
+      "elapsed_ms": 5042
+    }
+  ],
+  "mxq-chunks-hc3-q53-room-b2": [
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 956809,
+      "inactive_pages": 177630,
+      "pressure": 1,
+      "compressor_pages": 36004,
+      "swapouts": 3316362,
+      "gpu_used_bytes": 261537792,
+      "elapsed_ms": 0
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 950277,
+      "inactive_pages": 178452,
+      "pressure": 1,
+      "compressor_pages": 35933,
+      "swapouts": 3316362,
+      "gpu_used_bytes": 261537792,
+      "elapsed_ms": 1012
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 929181,
+      "inactive_pages": 185046,
+      "pressure": 1,
+      "compressor_pages": 36082,
+      "swapouts": 3316362,
+      "gpu_used_bytes": 319094784,
+      "elapsed_ms": 5031
+    }
+  ],
+  "mxq-hc3-high-q53-a": [
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 3771,
+      "inactive_pages": 490081,
+      "pressure": 1,
+      "compressor_pages": 336924,
+      "swapouts": 2179067,
+      "gpu_used_bytes": 360923136,
+      "elapsed_ms": 0
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 4012,
+      "inactive_pages": 522119,
+      "pressure": 1,
+      "compressor_pages": 336916,
+      "swapouts": 2179067,
+      "gpu_used_bytes": 360923136,
+      "elapsed_ms": 1004
+    },
+    {
+      "page_size_bytes": 16384,
+      "free_pages": 9455,
+      "inactive_pages": 446021,
+      "pressure": 1,
+      "compressor_pages": 505259,
+      "swapouts": 2179067,
+      "gpu_used_bytes": 360923136,
+      "elapsed_ms": 5026
+    }
+  ]
+}

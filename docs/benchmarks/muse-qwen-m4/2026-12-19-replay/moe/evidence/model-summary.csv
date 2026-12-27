@@ -1,0 +1,7 @@
+test_method,mean_loss12,mean_loss11
+uniform_expected,0.076923077,0.153846154
+contiguous_static,0.064738012,0.130895703
+contiguous_oracle,0.045649233,0.094903346
+clustered_static,0.059645687,0.121786487
+clustered_trained,0.055812346,0.113310069
+clustered_oracle,0.043822321,0.091085670

@@ -1,0 +1,3 @@
+{"client":"rust","peak_bytes":56,"output":[0.49656343,1.3241692]}
+{"client":"swift","peak_bytes":56,"output":[0.49656343,1.3241692]}
+{"client":"mlx-swift","output":[0.49656343, 1.3241692]}

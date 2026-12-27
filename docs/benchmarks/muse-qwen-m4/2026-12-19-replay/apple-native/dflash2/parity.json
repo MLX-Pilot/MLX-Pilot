@@ -1,0 +1,15 @@
+{
+  "assistant_sha256": "682d1f95b311a1075df86fd043d5fe693607fe31f34e92d5ed4be31d2cd623cc",
+  "binary_sha256": "e14897cf1bdf60fc56bf8c2a8ffb84ba78bacbd68f6836ca53a2d48e7f3ccef3",
+  "delta_swap_mib": -88.0,
+  "delta_swapout_pages": 0,
+  "elapsed_s": 53.799,
+  "exit": 0,
+  "output_sha256": "767fe0d2a4d81bdf6721a0c41ba6c4f153003b8de3f5e739da4ca0f4f35ae1b4",
+  "peak_global_gpu_bytes": 17523867648,
+  "peak_rss_kib": 7011616,
+  "pressure_max": 2,
+  "reference_sha256": "380e491893db93114c51f27f3f53fbeb9b666c5d9cc110abcf6cfa8e2c56b749",
+  "samples": 53,
+  "watch_exit": 0
+}

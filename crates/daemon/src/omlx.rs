@@ -1,4 +1,6 @@
 //! Opt-in client for an already running oMLX server. The server owns models and drafting.
+pub(crate) mod preview;
+
 use super::{AppConfig, AppError, AppState, ChatStreamEvent};
 use async_trait::async_trait;
 use axum::{extract::State, Json};

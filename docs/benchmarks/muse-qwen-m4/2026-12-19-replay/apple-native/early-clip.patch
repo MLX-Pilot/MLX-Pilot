@@ -1,0 +1,50 @@
+--- a/scripts/muse-rtx5070/mac/apple-native/flash.cpp
++++ b/scripts/muse-rtx5070/mac/apple-native/flash.cpp
+@@ -235,4 +235,5 @@
+     std::vector<DraftLayer> blocks;
+     std::optional<Selector> selector;
+     Arrays features;
++    int prompt_discarded = 0;
+     Trial trial;
+@@ -272,7 +273,16 @@
+             if (std::find(taps.begin(), taps.end(), i) != taps.end()) parts.push_back(h);
+         }
+         features.push_back(mx::concatenate(parts, -1));
+-        if (!verify) model.offset += n;
++        if (!verify) {
++            model.offset += n;
++            // Bound retained taps even for a 4095-token prompt. A full
++            // trailing chunk may be partly inaccessible until propose().
++            while (features.size() > 1 &&
++                   prompt_discarded + features.front().shape(1) <= model.offset - (window - 1)) {
++                prompt_discarded += features.front().shape(1);
++                features.erase(features.begin());
++            }
++        }
+         if (!out) {
+             Arrays pending{features.back()};
+             for (const auto &c : model.caches) pending.insert(pending.end(), {c.keys, c.values});
+@@ -295,12 +305,10 @@
+         auto x = embedded(model, ids, n, raw);
+         auto input = features.size() == 1 ? features.front() : mx::concatenate(features, 1);
+         features.clear();
+-        // Project before clipping to match the reference QMM dispatch.
+-        // Early clipping changed raw draft IDs in the synthetic test.
++        // Each tap is position-wise projected. Discard inaccessible prompt
++        // positions before fc to bound its workspace for long prompts.
++        if (input.shape(1) >= window) input = rows(input, input.shape(1) - window + 1, input.shape(1));
+         auto context = mx::fast::rms_norm((*fc)(input), *hidden_norm, eps);
+-        if (context.shape(1) >= window) {
+-            context = rows(context, context.shape(1) - window + 1, context.shape(1));
+-        }
+         *kv_bytes = 0;
+         for (auto &block : blocks) {
+             x = block.forward(x, context, model.offset, model.ops);
+@@ -330,6 +338,7 @@
+     try {
+         require(flash, "missing assistant");
+         flash->features.clear();
++        flash->prompt_discarded = 0;
+         flash->trial = Trial{};
+         for (auto &block : flash->blocks) block.history = History{};
+         return 0;

@@ -1,0 +1,2 @@
+check-metal <IQ2_XXS> --extended, b13514 stock GGML, exit 139
+ggml_metal_library_compile_pipeline: kernel not found in any metal library: base = 'kernel_mul_mm_id_map0_ne20_12', name = 'kernel_mul_mm_id_map0_ne20_12_ne02=13'

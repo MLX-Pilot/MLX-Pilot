@@ -25,6 +25,7 @@
   const runs = () => inventory?.history.filter(run => run.model === model()?.id) || [];
   const selected = () => runs().find(run => run.id === $('run').value);
   const drafting = () => $('suite').value === 'drafting';
+  const runtimeProfile = () => $('suite').value === 'runtime';
   const running = () => ['queued', 'running'].includes(job?.status);
   const occupied = () => ['ready', 'starting', 'stopping', 'installing'].includes(inventory?.runtime?.phase);
 
@@ -53,6 +54,98 @@
     block.append(el('summary', t(title)), content);
     return block;
   }
+
+  const amount = (n, divisor = 2 ** 20, unit = 'MiB') =>
+    Number.isFinite(n) ? num(n / divisor) + ' ' + unit : t('Unverified');
+  const gb = n => amount(n, 1, 'GB');
+  const memoryStates = {
+    unverified: 'Unverified', degraded: 'Memory limits exceeded', sampled: 'Sampled',
+    critical: 'Critical pressure', within_log_precision: 'Within reported precision',
+    over_budget: 'Above budget', over_plan: 'Above plan', not_applicable: 'Not applicable',
+  };
+  const observed = key => t(memoryStates[key] || 'Unverified');
+
+  function renderStrataMemory(launch) {
+    const plan = launch?.metal_expert_cache;
+    if (!plan) return;
+    const actual = launch.metal_observed || {};
+    const vm = actual.system || {};
+    const state = el('p', join(t('Metal memory'), observed(actual.state)));
+    if (['critical', 'degraded'].includes(actual.state)) state.className = 'engine-warning';
+    $('runtime').append(state, details('Memory plan and observations', facts([
+      ['Initial expert budget', amount(plan.budget_bytes)],
+      ['Initial cache', join(amount(actual.cache_gib, 1 / 1024), observed(actual.cache_status))],
+      ['Arena floor', amount(plan.arena_floor_bytes, 1e9, 'GB')],
+      ['Engine arena plan', gb(actual.engine_planned_arena_gb)],
+      ['Measured arena', join(gb(actual.arena_gb), observed(actual.arena_status))],
+      ['Footprint / limit', gb(actual.footprint_gb) + ' / ' + gb(actual.footprint_cap_gb)],
+      ['KV estimate', amount(plan.estimated_kv_bytes)], ['KV allocation', observed(actual.kv_status)],
+      ['Pressure / peak', num(vm.pressure) + ' / ' + num(vm.pressure_max)],
+      ['System swap increase', amount(vm.swap_growth_bytes)],
+    ])));
+  }
+
+  let memoryEpoch = 0;
+  function invalidatePlan() {
+    memoryEpoch++;
+    $('omlx-result').replaceChildren();
+    $('omlx-check').disabled = false;
+  }
+  const reasons = {
+    critical_pressure: 'Critical pressure', pressure_not_normal: 'Memory pressure is not normal.',
+    vm_churn: 'Swap or compression is growing too quickly.',
+    insufficient_headroom: 'Too little memory for this configuration.',
+    vm_activity: 'Reserved extra memory for system activity.',
+    expert_offload: 'Load missing experts from SSD.', resident: 'All experts fit the estimate.',
+  };
+  const memoryForm = $('omlx-form');
+  memoryForm.addEventListener('input', invalidatePlan);
+  memoryForm.addEventListener('change', invalidatePlan);
+  memoryForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (!visible || !inventory?.omlx_preview || $('omlx-check').disabled || !memoryForm.reportValidity()) return;
+    const epoch = ++memoryEpoch;
+    const field = key => $('omlx-' + key).value;
+    const options = {
+      bits: Number(field('bits')), context: Number(field('context')),
+      resident_slots: Number(field('slots')) || null, chunk_mib: Number(field('chunk')) || null,
+      kv_bits: Number(field('kv')) || null, allow_kv8: field('kv') === 'auto8',
+    };
+    const result = $('omlx-result');
+    result.replaceChildren(el('p', t('Checking available memory…')));
+    $('omlx-check').disabled = true;
+    try {
+      const response = await request('omlx_plan', { options });
+      if (epoch !== memoryEpoch || !visible) return;
+      const plan = response.plan;
+      const load = plan.action === 'load';
+      const choice = load ? plan : response.reference;
+      const status = el('p', t(load ? 'Estimated to fit' : 'Load deferred'), load ? null : 'engine-warning');
+      result.replaceChildren(status, el('p', t(reasons[plan.reason] || 'Unverified')));
+      if (!load) result.append(el('p', t('Reference only. Automatic fields show the starting configuration.')));
+      result.append(facts([
+        ['Memory budget', plan.budget_bytes ? amount(plan.budget_bytes, 2 ** 30, 'GiB') : '—'],
+        ['Estimated peak', amount(choice.estimated_peak_bytes, 2 ** 30, 'GiB')],
+        ['Resident weights', amount(choice.resident_bytes, 2 ** 30, 'GiB')],
+        ['Expert slots per layer', choice.resident_slots + ' / 256'],
+        ['Load batch', amount(choice.chunk_bytes)], ['Context', num(options.context)],
+        ['KV estimate', join(choice.kv_bits === 16 ? 'BF16' : 'affine' + choice.kv_bits, amount(choice.kv_bytes))],
+      ]));
+      if (load) {
+        // Only numeric choices and booleans from the form may enter this command.
+        // Never interpolate server text, a model path or a user-supplied name.
+        const name = 'mxq-auto' + (options.bits === 4 ? '-bit4' : '')
+          + ([4, 8].includes(options.kv_bits) ? '-kv' + options.kv_bits : '');
+        const command = `python3 -B "$MAC/replay.py" --omlx-plan '${JSON.stringify(options)}' ${name}:q53:m4-$(date +%s)`;
+        result.append(el('p', t('Run from the private lab with MAC set. The loader checks the weights and memory again.')),
+          el('code', command, 'engine-lab-command'));
+      }
+    } catch (error) {
+      if (epoch === memoryEpoch && visible) result.replaceChildren(el('p', error?.message || String(error), 'engine-warning'));
+    } finally {
+      if (epoch === memoryEpoch) $('omlx-check').disabled = false;
+    }
+  });
 
   function renderHardware(hw, runtime) {
     const p = hw.profile;
@@ -134,13 +227,57 @@
     short: 'Short', long: 'Long', repeat: 'Repeated', json60: 'JSON × 60',
     quality: 'Accuracy', code: 'Code', prosa: 'Portuguese', novo: 'New prompt',
     extenso: '2K output', extended: 'Long context', json: 'JSON', loja: 'Stationery', tools: 'Tools',
+    rp: 'Purchase and inventory', continuation: 'Follow-up',
+  };
+  const reasonNames = {
+    'no-measurable-gain': 'No measurable gain',
+    'rp-0': 'Purchase and inventory', 'continuation-0': 'Follow-up',
   };
   const delta = (a, b) => a > 0 && Number.isFinite(b)
     ? (b > a ? '+' : '') + num(b - a) + ' (' + num((b / a - 1) * 100) + '%)' : '—';
+  const change = ratio => ratio > 0 && Number.isFinite(ratio)
+    ? (ratio > 1 ? '+' : '') + num((ratio - 1) * 100) + '%' : '—';
+
+  function profileSettings(profile) {
+    const p = profile.tuning;
+    return join('Prefill ' + profile.prefill, t('VRAM reserve') + ' ' + mib(profile.reserve),
+      'PCIe ' + num(p.pcie_pct) + '%', 'MTP ' + num(p.spec) + ' (min-p ' + num(p.min_p_pct) + '%)',
+      'ADAPT_FETCH ' + num(p.adapt_fetch), 'W8A8 ' + t(p.w8a8 ? 'Yes' : 'No'),
+      'CPU_SHARE_MAX ' + num(p.cpu_share_max));
+  }
 
   function comparisons(run) {
     const trials = run.trials || [];
     const blocks = document.createDocumentFragment();
+    const runtime = run.spec?.suite === 'runtime';
+    if (runtime) {
+      const candidate = run.plan?.manifest?.profile;
+      if (candidate?.tuning) blocks.append(facts([['Candidate profile', profileSettings(candidate)]]));
+      if (run.adaptive_fetch_available === false) {
+        blocks.append(el('p', t('Adaptive transfers were inactive in the reference run. The calibration skipped this option.')));
+      }
+      if (run.skipped?.length) blocks.append(facts([['Profiles skipped due to memory limits', num(run.skipped.length)]]));
+      if (trials.length) {
+        blocks.append(details('Expert transfers', table('Expert memory by trial', [
+          'Trial', 'Full RAM copy', 'Partial RAM copy (GiB)', 'VRAM slots', 'Reads from file', 'Cache hit rate',
+        ], trials.map(({ name, trace }) => [
+          name, trace?.full_arena == null ? '—' : t(trace.full_arena ? 'Yes' : 'No'),
+          num(trace?.resident_gib), num(trace?.cache_slots), num(trace?.file_reads),
+          trace?.hit_rate == null ? '—' : num(trace.hit_rate) + '%',
+        ]))));
+      }
+      const profiles = trials.filter(trial => trial.mode?.profile?.tuning);
+      if (profiles.length) blocks.append(details('Tested profiles', facts(profiles.map(trial =>
+        [trial.name, profileSettings(trial.mode.profile)]))));
+      if (trials.some(row => row.first_request)) {
+        blocks.append(details('First request and repeated prompt', table('Rates in tok/s and latencies in ms', [
+          'Trial', 'Startup', 'First TTFT', 'First total', 'Repeated TTFT', 'Repeated total', 'Cached',
+        ], trials.map(({name, startup_ms, first_request, groups}) => [
+          name, num(startup_ms), num(first_request?.ttft), num(first_request?.total),
+          num(groups.repeat?.ttft), num(groups.repeat?.total), num(groups.repeat?.cached_tokens),
+        ]))));
+      }
+    }
     if (run.drafting) {
       blocks.append(el('p', join(t('Drafting'), run.drafting.winner?.toUpperCase() || t('No recommendation'),
         !run.drafting.dflash2_candidate && t('No compatible local DFlash2 pack detected.'))));
@@ -151,7 +288,17 @@
     for (const round of ['1', '2', 'historico']) {
       const [a, b, c] = ['A', 'B', 'C'].map(key =>
         trials.find(trial => trial.name === (round === 'historico' ? 'historico-' + key : key + round)));
-      if (!a || !c) continue;
+      if (!a || !(runtime ? b : c)) continue;
+      if (runtime) {
+        const rows = [a, b].flatMap(trial => ['short', 'long'].map(key => {
+          const group = trial.groups[key];
+          return [join(trial === a ? t('A · Reference') : t('B · Tuned'), t(scenarios[key])), num(group?.prefill), num(group?.decode),
+            num(group?.ttft), num(group?.total)];
+        }));
+        blocks.append(table(t('Round') + ' ' + round,
+          ['Trial', 'Prefill (tok/s)', 'Decode (tok/s)', 'TTFT (ms)', 'Total (ms)'], rows));
+        continue;
+      }
       const rows = [];
       for (const key of Object.keys(scenarios)) {
         const base = a.groups[key]?.decode;
@@ -184,13 +331,20 @@
         trace?.hit_rate == null ? '—' : num(trace.hit_rate) + '%',
       ]))));
     }
-    if (run.comparisons?.length) blocks.append(details('Validation', table(run.drafting ? 'Combined decode for 512 and 2,048 tokens' : 'Combined short and long decode', [
-      'Trial', 'Change', 'Changed answers', 'Unstable reference', 'Reasons',
-    ], run.comparisons.map(({base, candidate, score}) => [
-      base + ' → ' + candidate, num((score.speedup - 1) * 100) + '%',
-      num(score.changed_answers?.length), num(score.unstable_reference?.length),
-      score.reasons?.map(reason => t(reason)).join(' · ') || '—',
-    ]))));
+    if (run.comparisons?.length) {
+      const title = run.drafting ? 'Outputs of 512 and 2,048 tokens' : 'Short and long prompts combined';
+      const validation = details('Validation', table(title, [
+        'Trial', 'Decode rate change', 'Total time change', 'Changed answers', 'Unstable reference', 'Reasons',
+      ], run.comparisons.map(({base, candidate, score}) => [
+        base + ' → ' + candidate, change(score.speedup), change(1 / score.total_speedup),
+        num(score.changed_answers?.length), num(score.unstable_reference?.length),
+        score.reasons?.map(reason => t(reasonNames[reason] || reason)).join(' · ') || '—',
+      ])));
+      if (run.comparisons.some(row => row.score.total_speedup > 0)) {
+        validation.append(el('p', t('A recommendation requires at least 2% faster generation or 2% less total time, with quality and stability checks.')));
+      }
+      blocks.append(validation);
+    }
     return blocks;
   }
 
@@ -215,7 +369,7 @@
     const history = runs();
     selector.replaceChildren(...history.map(run => new Option(join(run.started + ' UTC', run.spec?.suite,
       displayState(run.state), short(run.id), run.id === preview?.active && t('Active')), run.id)));
-    if (!history.length) selector.add(new Option(t('No builds for this model'), ''));
+    if (!history.length) selector.add(new Option(t('No tests for this model'), ''));
     else selector.value = [prefer, current].find(id => history.some(run => run.id === id)) || history[0].id;
     const active = history.find(run => run.id === preview?.active);
     $('binding').textContent = preview ? join(t('Next compatible Strata session'), short(preview.active),
@@ -251,25 +405,30 @@
 
   function updateControls() {
     const current = model();
+    const needsKit = !drafting() && !runtimeProfile();
     const locked = pending || running() || occupied() || !preview || preview.model !== current?.id;
     const blocked = !current ? t('No installed model found.')
-      : !current.compatible ? t('This kit requires the prepared Qwen4 GSQ-RCO Q3_K model.')
-      : preview?.blocked || (!drafting() && !inventory.kit && t('The local build kit is missing.'))
+      : !current.compatible ? t('Select the prepared Qwen4 GSQ-RCO Q3_K model.')
+      : preview?.blocked || (needsKit && !inventory.kit && t('The local build kit is missing.'))
       || (occupied() && t('Stop the active Strata session and refresh before continuing.'));
     message('blocked', inventory && blocked);
     $('refresh').disabled = pending;
     $('model').disabled = pending || running() || !inventory?.models.length;
     $('limits').disabled = pending || running();
-    $('build-note').hidden = drafting();
+    $('build-note').hidden = !needsKit;
     $('draft-note').hidden = !drafting();
-    $('build').textContent = t(drafting() ? 'Compare drafting' : 'Build and test');
+    $('runtime-note').hidden = !runtimeProfile();
+    $('build').textContent = t(drafting() ? 'Compare drafting' : runtimeProfile() ? 'Calibrate Strata' : 'Build and test');
     $('build').disabled = locked || !!blocked;
     $('cancel').disabled = pending || !running() || cancelling === job?.id;
     $('run').disabled = pending || !runs().length;
     const run = selected();
     const draftRun = run?.spec?.suite === 'drafting';
+    const runtimeRun = run?.spec?.suite === 'runtime';
     $('apply').hidden = draftRun;
+    $('apply').textContent = t(runtimeRun ? 'Apply profile' : 'Apply engine');
     $('apply').disabled = locked || draftRun || !!blocked || !!preview?.draft_active
+      || (!runtimeRun && !inventory?.kit)
       || run?.state !== 'recommended' || preview.active === run.id;
     $('draft-apply').hidden = !draftRun;
     $('draft-apply').disabled = locked || !draftRun || run?.state !== 'recommended' || !run.drafting?.winner
@@ -283,7 +442,7 @@
     preview = null;
     try {
       if (model()?.compatible) preview = await request('preview', {
-        model: model().id, ...(['extended','drafting'].includes($('suite').value) ? { suite: $('suite').value } : {}),
+        model: model().id, ...(['extended','drafting','runtime'].includes($('suite').value) ? { suite: $('suite').value } : {}),
       });
     } finally {
       renderPreview();
@@ -295,10 +454,14 @@
     const previous = $('model').value;
     preview = null;
     const [data, status] = await Promise.all([request('inventory'), request('status')]);
+    if (!inventory && !data.kit && data.hardware.compute_capability === '12.0') $('suite').value = 'runtime';
     inventory = data;
     job = status;
     renderJob();
     renderHardware(data.hardware, data.runtime);
+    renderStrataMemory(data.runtime.launch_profile);
+    invalidatePlan();
+    $('omlx').hidden = !data.omlx_preview;
     const models = data.models;
     $('model').replaceChildren(...models.map(m =>
       new Option(join(m.name, m.compatible ? t('Compatible') : t('Unsupported')), m.id)));
@@ -347,10 +510,10 @@
 
   $('model').addEventListener('change', () => perform(loadModel));
   $('suite').addEventListener('change', () => {
-    if (model()?.compatible && (!preview || !!preview.drafting !== drafting()
+    if (model()?.compatible && (!preview || !!preview.drafting !== drafting() || !!preview.runtime_profile !== runtimeProfile()
         || (preview.reference.context === 8192) !== (drafting() || $('suite').value === 'extended'))) {
       void perform(() => loadModel(selected()?.id));
-    }
+    } else updateControls();
   });
   $('refresh').addEventListener('click', () => perform(refresh));
   $('run').addEventListener('change', () => {
@@ -402,6 +565,7 @@
   };
   window.closeEngines = () => {
     visible = false;
+    invalidatePlan();
     clearTimeout(poll);
   };
 })();

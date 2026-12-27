@@ -174,7 +174,13 @@ export async function smoke(args) {
       if (current.phase !== "ready") throw new Error(current.message || `Strata did not become ready for ${artifact}`);
       strataActive = true;
       if (values.drafting) ownedUrl = current.base_url;
-      result.strata_start = { elapsed_ms: Math.round(performance.now() - started), previous_phase: previous.phase, version: current.version, context: current.context, launch_profile: current.launch_profile, drafting_decision: current.drafting_decision };
+      result.strata_start = {
+        elapsed_ms: Math.round(performance.now() - started),
+        profile_prepare_duration_ms: current.profile_prepare_duration_ms,
+        model_load_duration_ms: current.model_load_duration_ms,
+        previous_phase: previous.phase, version: current.version, context: current.context,
+        launch_profile: current.launch_profile, drafting_decision: current.drafting_decision,
+      };
     } else if (strataActive) {
       const stopped = await (await request(daemon.origin, "/runtime/strata/stop", {})).json();
       if (stopped.phase !== "stopped") throw new Error(stopped.message || "Strata did not stop before the comparison");
