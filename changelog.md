@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0
+
+**PT-BR** — O Engine Builder compara perfis do Strata e preserva o ranking Q3_K e a escolha manual. O Windows usa Strata 0.2.37. A verificação de hashes do Ollama, ammonia 4.2.7 e Baileys 7.3.1 reforçam a segurança. Os novos ajustes de memória no Apple Silicon e os perfis experimentais da RTX continuam opcionais.
+
+**EN** — Engine Builder compares Strata profiles and preserves Q3_K rankings and manual choices. Windows uses Strata 0.2.37. Security updates cover Ollama archive verification, ammonia 4.2.7 and Baileys 7.3.1. The new Apple Silicon memory settings and experimental RTX profiles remain optional.
+
+[Notas da versão / Release notes](docs/releases/v0.2.0.md)
+
+## Histórico por sprint
+
 Este arquivo organiza a evolucao funcional da branch `main` por sprint. O foco aqui e registrar o que entrou na entrega, como essas partes foram implementadas e por que cada bloco foi importante para transformar o prototipo em uma versao mais completa do produto.
 
 ## Sprint 1

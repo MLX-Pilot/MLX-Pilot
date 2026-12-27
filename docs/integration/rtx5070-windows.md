@@ -1,6 +1,6 @@
 # Integração Windows e Apple Silicon
 
-26/12/2026 · Candidata 0.2.0 · **Publicação suspensa**. A auditoria independente do Windows foi conferida. A validação gráfica e os gates oficiais da árvore final continuam pendentes. Os números históricos abaixo identificam os controles. Nenhuma política nova foi promovida.
+26/12/2026 · Registro histórico da candidata 0.2.0. A auditoria independente do Windows foi conferida. Os números abaixo identificam os controles. Consulte a [revalidação física de 27/12](rtx5070-revalidation.md) para os resultados posteriores com arena integral. Nenhuma política nova foi promovida.
 
 ## Histórico e isolamento
 
