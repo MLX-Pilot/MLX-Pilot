@@ -6,7 +6,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node --test test/*.test.mjs",
-    "build:wasm": "cargo build --release --target wasm32-unknown-unknown --manifest-path guest/Cargo.toml && node copy-wasm.mjs"
+    "build:wasm": "node build-wasm.mjs"
   },
   "dependencies": {
     "html-to-image": "1.11.13",
