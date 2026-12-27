@@ -14,6 +14,18 @@ PREFERENCES = {'llamacpp_context_size': 8192, 'catalog_search_limit': 13}
 SESSION = 'Windows upgrade 0.1.8'
 
 
+def manual_profiles(state):
+    # Use the Windows path identity and manual settings from strata-profile-bench.test.mjs.
+    model = state / 'models' / 'Q3_K' / 'Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf'
+    key = hashlib.sha256(('\\\\?\\' + str(model)).encode()).hexdigest()
+    for context, strategy in ((4096, 'mtp'), (8192, 'dflash2')):
+        folder = state / 'strata' / 'profiles' / f'{key}-{context}'
+        profile = {'mtp': True, 'qwen4_mtp_mode': 'on', 'drafting': strategy,
+                   'user_args': ['--prefill', '1024', '--vram-reserve-mib', '1536', '--spec', '3']}
+        data = json.dumps(profile, separators=(',', ':')).encode() + b'\r\n'
+        yield folder / 'strata-qwen4-35b-a3b-gsq-rco-q3_k.json', data
+
+
 def check_hash(path, expected):
     with path.open('rb') as stream:
         if hashlib.file_digest(stream, 'sha256').hexdigest() != expected.lower():
@@ -72,11 +84,17 @@ class WindowsUpgrade:
 
     def install_candidate(self):
         self.verify_install(PREVIOUS, OLD_DESKTOP)
+        self.verify_profiles()
         check_hash(self.setup, self.setup_hash)
         # Let NSIS rediscover the previous installation, without supplying /D again.
         subprocess.run([self.setup, '/S', '/UPDATE'], check=True, timeout=240,
                        creationflags=subprocess.CREATE_NO_WINDOW)
         self.verify_install(self.target, self.desktop_hash)
+        self.verify_profiles()
+
+    def verify_profiles(self):
+        for path, digest in self.profiles.items():
+            check_hash(path, digest)
 
     def verify(self, request, base, runtime, model_sha, current):
         first = current['attempt'] == 1
@@ -84,6 +102,12 @@ class WindowsUpgrade:
         self.verify_install(version, digest)
         if first:
             request(base, '/config', {**request(base, '/config'), **PREFERENCES})
+            self.profiles = {}
+            for path, data in manual_profiles(runtime.parent):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                with path.open('xb') as stream:
+                    stream.write(data)
+                self.profiles[path] = hashlib.sha256(data).hexdigest()
             self.session = request(base, '/agent/sessions', {'name': SESSION})['id']
             self.messages = [('user', 'Say hello in one short sentence. /no_think'),
                              ('assistant', current['answer'])]
@@ -92,6 +116,7 @@ class WindowsUpgrade:
             self.model_sha = model_sha
         if model_sha != self.model_sha:
             raise AssertionError('Model manifest changed')
+        self.verify_profiles()
         disk = json.loads((runtime.parent / 'settings.json').read_bytes())
         for config in (disk, request(base, '/config')):
             if any(config.get(k) != v for k, v in PREFERENCES.items()):
@@ -109,6 +134,7 @@ class WindowsUpgrade:
         self.launches.append({'version': version, 'desktop_sha256': digest,
                               'runtime': current['installed_version'], 'model_manifest_sha256': model_sha,
                               'settings_verified': True, 'history_verified': True,
+                              'manual_profile_files_verified': len(self.profiles),
                               'webview_connected': current['webview_connected'],
                               'inference_verified': current['inference_verified'],
                               'model': current['inference']['chat']['model_id']})

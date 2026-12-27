@@ -3,12 +3,12 @@ import hashlib
 import importlib.util
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import tempfile
 import unittest
 from unittest.mock import patch
 
-from windows_upgrade import PREFERENCES, PREVIOUS, SESSION, WindowsUpgrade, check_hash
+from windows_upgrade import PREFERENCES, PREVIOUS, SESSION, WindowsUpgrade, check_hash, manual_profiles
 
 spec = importlib.util.spec_from_file_location('runtime_reopen', Path(__file__).with_name('runtime-reopen.py'))
 reopen = importlib.util.module_from_spec(spec)
@@ -65,6 +65,25 @@ class UpgradeTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 WindowsUpgrade(self.binary, self.runtime)
             run.assert_not_called()
+
+    def test_profile_identity_matches_windows_engine_builder(self):
+        state = PureWindowsPath('D:/a/_temp/upgrade-evidence/state')
+        key = '2fc7ff97ca1378b83a34c3b953058add052da0db560668f3bd7b805e58316432'
+        profiles = {path.parent.name: json.loads(data)['drafting'] for path, data in manual_profiles(state)}
+        self.assertEqual(profiles, {key + '-4096': 'mtp', key + '-8192': 'dflash2'})
+
+    def test_detects_manual_profile_overwrite_or_loss(self):
+        self.verify(1)
+        mtp, dflash = self.gate.profiles
+        data = mtp.read_bytes()
+        mtp.write_bytes(data.replace(b'1024', b'2048'))
+        with self.assertRaisesRegex(ValueError, 'SHA-256'):
+            self.verify(2)
+        mtp.write_bytes(data)
+        self.verify(2)
+        dflash.unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.verify(3)
 
     def test_checks_payload_and_registration(self):
         digest = hashlib.sha256(b'desktop').hexdigest()
