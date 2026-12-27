@@ -401,7 +401,7 @@ jobs:
 
   verify:
     name: Verify all eight packages and checksums
-    needs: [version, linux, windows, windows-upgrade, macos]
+    needs: [version, linux, windows, windows-upgrade, macos, upstream-ollama-cpu]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -409,7 +409,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-*
+          pattern: release-*-*-v*
           path: ${{ runner.temp }}/release-assets
           merge-multiple: true
       - name: Check the complete distribution even on validation runs
