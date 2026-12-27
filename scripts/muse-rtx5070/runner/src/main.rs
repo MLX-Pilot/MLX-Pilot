@@ -153,13 +153,13 @@ impl Capture {
         let Some(line) = s.trim().strip_prefix("data:") else {
             return Ok(());
         };
+        ensure!(!self.done, "event after [DONE]");
         if line.trim() == "[DONE]" {
             self.done = true;
             return Ok(());
         }
         let v: Value = serde_json::from_str(line)?;
         ensure!(v["error"].is_null(), "server stream error");
-        ensure!(!self.done, "event after [DONE]");
         ensure!(
             v["choices"].as_array().is_none_or(|c| c.len() <= 1),
             "multiple choices"
@@ -173,6 +173,7 @@ impl Capture {
             let Some(piece) = choice["delta"][key].as_str().filter(|s| !s.is_empty()) else {
                 continue;
             };
+            ensure!(self.finish.is_none(), "delta after finish_reason");
             self.first.get_or_insert(ms);
             if key == "content" {
                 if !piece.trim().is_empty() {
@@ -188,6 +189,7 @@ impl Capture {
             }
         }
         if let Some(reason) = choice["finish_reason"].as_str() {
+            ensure!(self.finish.is_none(), "duplicate finish_reason");
             ensure!(matches!(reason, "stop" | "length"), "invalid finish_reason");
             self.finish = Some(reason.to_owned())
         }
@@ -526,6 +528,34 @@ mod tests {
         );
         assert_eq!(c.usage["completion_tokens"], 8);
     }
+    #[test]
+    fn streaming_rejects_duplicate_done_after_split_usage() -> Result<()> {
+        let mut c = Capture::default();
+        c.push(r#"data: {"choices":[{"finish_reason":"stop"}]}"#, 1.)?;
+        c.push(
+            r#"data: {"choices":[],"usage":{"completion_tokens":3}}"#,
+            2.,
+        )?;
+        c.push("data: [DONE]", 3.)?;
+        c.push(": keep-alive", 4.)?;
+        assert_eq!(c.usage["completion_tokens"], 3);
+        assert!(c.push("data: [DONE]", 5.).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn streaming_rejects_revised_finish_and_late_content() -> Result<()> {
+        let mut c = Capture::default();
+        c.push(r#"data: {"choices":[{"finish_reason":"length"}]}"#, 1.)?;
+        let revised = r#"data: {"choices":[{"finish_reason":"stop"}]}"#;
+        let late = r#"data: {"choices":[{"delta":{"content":"x"}}]}"#;
+        assert!(c.push(revised, 2.).is_err());
+        assert!(c.push(late, 3.).is_err());
+        assert_eq!(c.finish.as_deref(), Some("length"));
+        assert!(c.answer.is_empty());
+        Ok(())
+    }
+
     #[test]
     fn strata_control_keeps_split_usage_and_native_timings() -> Result<()> {
         let mut c = Capture::default();
