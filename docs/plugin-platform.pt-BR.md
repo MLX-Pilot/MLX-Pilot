@@ -332,7 +332,7 @@ cargo test -p mlx-presentation -p mlx-plugin-runtime -p mlx-ollama-daemon -p mlx
 cargo clippy -p mlx-presentation -p mlx-plugin-runtime -p mlx-ollama-daemon --all-targets -- -D warnings
 ```
 
-Ao mudar o contrato Rust ou o guest, recompile o WASM embarcado **antes** do daemon:
+O comando abaixo recompila os dois plugins de apresentação com as dependências fixadas e remove caminhos locais de compilação. Execute-o antes de recompilar o daemon se mudar o contrato Rust ou algum dos plugins.
 
 ```sh
 rustup target add wasm32-unknown-unknown
