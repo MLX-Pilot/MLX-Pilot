@@ -170,7 +170,12 @@ def copy_offline_runtime(source, runtime, model):
     manifest = json.loads((runtime / 'active.json').read_bytes())
     offline_executable(runtime, manifest)
 
-    # Reject missing or incomplete local models before booting either process.
+    verify_model(runtime, model)
+    return manifest_identity(manifest)
+
+
+def verify_model(runtime, model):
+    # Check every referenced blob against both its declared size and its SHA-256.
     parts = model.split('/')
     name, _, tag = parts.pop().partition(':')
     if not parts:
@@ -181,7 +186,8 @@ def copy_offline_runtime(source, runtime, model):
     if len(parts) != 4 or any(not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]*', p) for p in parts):
         raise ValueError('Invalid local Ollama model name')
     store = runtime / 'models'
-    data = json.loads((store / 'manifests').joinpath(*parts).read_bytes())
+    raw = (store / 'manifests').joinpath(*parts).read_bytes()
+    data = json.loads(raw)
     if not data['layers']:
         raise ValueError('Missing local Ollama model layers')
     for item in [data['config'], *data['layers']]:
@@ -192,7 +198,7 @@ def copy_offline_runtime(source, runtime, model):
         with blob.open('rb') as stream:
             if blob.stat().st_size != item['size'] or hashlib.file_digest(stream, 'sha256').hexdigest() != digest[7:]:
                 raise ValueError('Incomplete or corrupted local model')
-    return manifest_identity(manifest)
+    return hashlib.sha256(raw).hexdigest()
 
 
 def main():
@@ -201,8 +207,11 @@ def main():
     parser.add_argument('evidence', type=Path)
     parser.add_argument('--model', default='qwen3:0.6b')
     parser.add_argument('--offline-runtime', type=Path, help='existing managed Ollama QA directory with local model')
+    parser.add_argument('--windows-upgrade', action='store_true', help='CI only: test the previous NSIS and upgrade')
     args = parser.parse_args()
-    binary = args.binary.resolve(strict=True)
+    if args.windows_upgrade and args.offline_runtime:
+        parser.error('The Windows upgrade test must bootstrap its own runtime')
+    binary = args.binary.resolve(strict=not args.windows_upgrade)
     evidence = args.evidence.resolve()
     offline = args.offline_runtime is not None
     if offline and evidence.is_relative_to(args.offline_runtime.resolve(strict=True)):
@@ -233,7 +242,13 @@ def main():
     try:
         if offline:
             manifest_before = copy_offline_runtime(args.offline_runtime, runtime, args.model)
-        for attempt in (1, 2):
+        upgrade = None
+        if args.windows_upgrade:
+            from windows_upgrade import WindowsUpgrade
+            upgrade = WindowsUpgrade(binary, evidence)
+        for attempt in ((1, 2, 3) if upgrade else (1, 2)):
+            if upgrade and attempt == 2:
+                upgrade.install_candidate()
             daemon_base = f'http://127.0.0.1:{port()}'
             env['APP_BIND_ADDR'] = daemon_base.removeprefix('http://')
             desktop_log = evidence / f'desktop-{attempt}.log'
@@ -318,6 +333,12 @@ def main():
                     assert snapshot['provider_ready'] and snapshot['model_available'] and snapshot['model_warmup_succeeded'], snapshot
                     assert snapshot['selected_model'] == args.model, snapshot
                     current['answer'] = answer['message']['content']
+                    if upgrade:
+                        if (answer['model_id'] != args.model or active['version'] != '0.30.7'
+                                or Path(snapshot['executable_path']).resolve(strict=True) != offline_executable(runtime, active)
+                                or (attempt > 1 and snapshot['bytes_downloaded'] != 0)):
+                            raise AssertionError('Unexpected upgrade model or managed runtime')
+                        upgrade.verify(request, daemon_base, runtime, verify_model(runtime, args.model), current)
                     current['status'] = 'pass'
                 finally:
                     # The next launch overwrites runtime-state.json. Keep the
@@ -331,6 +352,8 @@ def main():
                     except (OSError, ValueError):
                         pass
                     stop(app)
+        if upgrade:
+            upgrade.finish()
         results['status'] = 'pass'
     except Exception as error:
         results['error'] = str(error)
