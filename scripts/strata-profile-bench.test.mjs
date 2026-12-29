@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join, toNamespacedPath } from "node:path";
@@ -90,7 +90,7 @@ test("withProfile restores exact bytes after startup failure and keeps user edit
   assert.equal(await readFile(path, "utf8"), "{}");
 });
 
-async function fixture(t, scenario) {
+async function fixture(t, scenario, diagnostic) {
   const data = await scratch(t);
   const id = join("Q3_K", "Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf");
   const model = join(data, "models", id);
@@ -107,7 +107,7 @@ async function fixture(t, scenario) {
   const cancel = new AbortController();
   const version = { "old control": "v0.2.32", "future control": "v0.2.38" }[scenario] ?? "v0.2.37";
   let state = { phase: scenario === "busy" ? "ready" : "stopped", version };
-  let faster = false, prefill = false, time = 1000;
+  let faster = false, prefill = false, time = 1000, log;
   // The client measures elapsed time, so use a fixed clock independent of CI scheduling.
   t.mock.method(performance, "now", () => time);
 
@@ -118,18 +118,31 @@ async function fixture(t, scenario) {
     if (req.url === "/runtime/strata/start") {
       const request = JSON.parse(body);
       if (request.model_id !== id || request.context_size !== 4096 || request.drafting !== "auto") return fail();
-      const { user_args, drafting } = JSON.parse(await readFile(path, "utf8"));
+      const contents = await readFile(path, "utf8");
+      if (diagnostic && contents !== savedProfile) return fail();
+      const { user_args, drafting } = JSON.parse(contents);
       const gen = ++calls.starts;
       if (scenario === "interrupt" && gen === 2) cancel.abort();
       if (scenario === "start failure" && gen === 2) return fail();
       faster = user_args[1] === "512" && !(scenario === "unconfirmed" && gen > 6);
       prefill = scenario === "prefill" && user_args[1] === "4096";
-      const log = join(data, "strata", ".tmp" + gen, "prepare", name + ".log");
+      log = join(data, "strata", ".tmp" + gen, "prepare", name + ".log");
       // The daemon can return a session another client opened just after the idle check.
       if (scenario !== "existing session") {
         await mkdir(dirname(log), { recursive: true });
         const actual = scenario === "wrong flags" ? ["--prefill", "256", "--vram-reserve-mib", "1024"] : user_args;
         await writeFile(log, "[strata] engine started: strata.exe " + actual.join(" ") + "\n");
+        if (diagnostic) await appendFile(log, diagnostic.trace ?? [
+          "strata generate: expert arena: cudaHostRegister PORTABLE ok",
+          "strata generate: loaded 11.77 GiB at 3.68 GiB/s",
+          "strata serve: CpuMoeMissPool: active (pcie_frac=0.55, calib=off)",
+          "strata prefill: warmed the BF16 and FP16 GEMM libraries on GPU 0 in 9274 ms",
+          "strata serve: window warm-up: ms per width 1:18 2:17 3:15, total 189 ms",
+          "strata serve: STRATA_ADAPT_FETCH=2: the PCIe share takes each layer's most-routed misses",
+          "prefill gemm: W8A8 INT8 Tensor Core path active",
+          "strata: prompt kernels: chunks of 1024 tokens or more run 40 of 40 layers on the fused kernels",
+          "private details must stay local\n",
+        ].join("\n"));
       }
       state = {
         phase: "ready", version, base_url: "http://127.0.0.1:" + (14000 + gen),
@@ -142,14 +155,23 @@ async function fixture(t, scenario) {
       if (scenario === "changed repeat" && gen === 7) state.drafting_decision.fingerprint = hash("other profile");
       if (scenario === "missing identity") delete state.drafting_decision.comparison_fingerprint;
     } else if (req.url === "/chat/stream") {
-      const { options, model_id } = JSON.parse(body);
+      const { options, model_id, messages } = JSON.parse(body);
       if (model_id !== "strata::" + id) return fail();
-      const i = calls.chats++ % 20;
+      const i = diagnostic ? calls.chats++ : calls.chats++ % 20;
       if (scenario === "stream failure") return fail();
       if (i === 0 && await readFile(path, "utf8") !== savedProfile) return fail();
       time += prefill ? 70 : faster ? 80 : 100;
       res.writeHead(200, { "Content-Type": "application/x-ndjson" });
       res.write(JSON.stringify({ event: "answer_delta", delta: "90" }) + "\n");
+      if (diagnostic) {
+        const n = i ? 2774 : 41, rate = diagnostic.rates?.[i - 1] ?? 4535.21;
+        if (i === 1) await appendFile(log, "strata: prompt experts on the fused int8 kernels\n");
+        await appendFile(log, `strata serve: prompt ${n} tokens\nstrata serve: decode expert cache hit rate: 92.7%\n`);
+        const event = { event: "done", prompt_tokens: n, completion_tokens: options.max_tokens, generation_tps: 150,
+          cached_prompt_tokens: 0, prompt_tps: rate, prefill_duration_ms: n * 1000 / rate };
+        diagnostic.change?.(i, event, options, messages);
+        return res.end(JSON.stringify(event) + "\n");
+      }
       return res.end(JSON.stringify({ event: "done", generation_tps: faster ? 130 : 100,
         prompt_tokens: 40, cached_prompt_tokens: i > 0 && i < 4 ? 36 : 0,
         completion_tokens: options.max_tokens === 32 ? 2 : options.max_tokens }) + "\n");
@@ -169,6 +191,89 @@ async function fixture(t, scenario) {
   const args = ["--data", data, "--model", id, "--output", output, "--daemon", "http://127.0.0.1:" + server.address().port];
   return { args, calls, output, path, signal: cancel.signal };
 }
+
+for (const [policy, rates, count, stop] of [
+  ["short", [973.5], 1, "fixed"],
+  ["reference", [], 13, "fixed"],
+  ["adaptive", [], 7, "stable"],
+  ["adaptive", [973.5], 10, "stable"],
+  ["adaptive", Array(18).fill(973.5), 7, "stable"],
+  ["adaptive", [973.5, 4500, 4500, 4500, 973.5, 4500, 4500, 4500, 973.5], 13, "limit"],
+]) {
+  test(`prefill ${policy} after ${count} warmups (${stop}, initial rate ${rates[0]})`, async t => {
+    const hashes = [];
+    const { args, calls, output, path } = await fixture(t, "report", { rates, change(i, event, options, messages) {
+      assert.deepEqual(options, { temperature: 0, max_tokens: i ? 128 : 48, thinking: false });
+      hashes.push(hash(messages[0].content));
+    } });
+    const report = await calibrate([...args, "--warmup", policy]);
+    assert.deepEqual(calls, { starts: 1, chats: count + 12, stops: 1 });
+    assert.equal(report.stop, stop);
+    assert.deepEqual(report.issues, stop === "limit" ? ["warmup-not-stable"] : []);
+    assert.equal(report.warmup.length, count);
+    assert.equal(report.samples.length, 12);
+    assert(Math.abs(report.median.prefill_tps - (rates.length === 18 ? 973.5 : 4535.21)) < 1e-6);
+    assert.equal(report.samples[0].reported.prompt_tps, rates[count - 1] ?? 4535.21);
+    assert.deepEqual([...report.warmup, ...report.samples].map(r => r.prompt_sha256), hashes);
+    assert.equal(new Set(hashes.slice(1)).size, 3);
+    assert.deepEqual(hashes.slice(1, -3), hashes.slice(4));
+    assert.equal(report.trace.gemm_warmup_ms, 9274);
+    assert.equal(report.trace.window_warmup_ms, 189);
+    assert.equal(report.trace.expert_load_gib_s, 3.68);
+    assert.equal(report.trace.fused_request, 2);
+    assert.equal(report.trace.adaptive_fetch, 2);
+    assert.equal(report.trace.fused_layers, 40);
+    assert.equal(report.trace.w8a8_observed, true);
+    assert.equal(await readFile(path, "utf8"), original);
+    const raw = await readFile(join(output, "prefill.json"), "utf8");
+    assert.deepEqual(JSON.parse(raw), report);
+    assert.doesNotMatch(raw, /private details|Frota |"90"|\.gguf/);
+    await assert.rejects(readFile(join(output, "selection.json")), { code: "ENOENT" });
+  });
+}
+
+test("prefill flags partial residence, changing PCIe and file traffic even with zero blob reads", async t => {
+  const { args } = await fixture(t, "report", { trace: [
+    "strata generate: resident RAM mode: 7.36 GiB of experts in RAM",
+    "strata serve: CpuMoeMissPool: active (pcie_frac=0.40, calib=on)",
+    "strata serve: CpuMoeMissPool: CPU pool takes 44 us/expert -> pcie_frac 0.35 (was 0.40)",
+    "strata serve: expert tiers: GPU 100 hits this request; since the start RAM 48 blobs, files 0 blobs 455.1 MB read\n",
+  ].join("\n") });
+  const report = await calibrate([...args, "--warmup", "short"]);
+  assert.deepEqual(report.issues, ["full-arena-unverified", "expert-file-reads", "pcie-changed"]);
+  assert.equal(report.trace.resident_gib, 7.36);
+  assert.deepEqual(report.trace.cumulative_file_reads, [{ blobs: 0, mb: 455.1 }]);
+});
+
+for (const [index, change, error] of [
+  [1, { cached_prompt_tokens: 10 }, /warmup-2\/cache/],
+  [2, { cached_prompt_tokens: undefined }, /cache-unknown/],
+  [3, { prompt_tps: 0 }, /native-timing/],
+  [4, { prefill_duration_ms: 20 }, /native-timing/],
+  [7, { completion_tokens: 12 }, /sample-1\/tokens/],
+  [8, { prompt_tokens: 2750 }, /sample-2\/tokens/],
+]) {
+  test("prefill keeps invalid evidence without reporting a median at request " + index, async t => {
+    const { args, output, calls } = await fixture(t, "report", { change(i, event) {
+      if (i === index) Object.assign(event, change);
+    } });
+    await assert.rejects(calibrate([...args, "--warmup", "adaptive"]), error);
+    const report = JSON.parse(await readFile(join(output, "prefill.json"), "utf8"));
+    assert.equal(report.stop, "invalid");
+    assert.equal(report.median, null);
+    assert.equal(report.warmup.length + report.samples.length, index + 1);
+    assert.equal(calls.stops, 1);
+  });
+}
+
+test("prefill diagnostics reject --apply, bad policies and changed sessions", async t => {
+  const { args, calls, output } = await fixture(t, "different session", {});
+  await assert.rejects(calibrate([...args, "--warmup", "adaptive", "--apply"]), /--warmup/);
+  await assert.rejects(calibrate([...args, "--warmup", "unknown"]), /--warmup/);
+  await assert.rejects(calibrate([...args, "--warmup", "short"]), /Engine changed/);
+  assert.deepEqual(calls, { starts: 1, chats: 13, stops: 0 });
+  await assert.rejects(readFile(join(output, "prefill.json")), { code: "ENOENT" });
+});
 
 for (const scenario of ["report", "apply", "unconfirmed", "prefill"]) {
   test("calibration " + scenario + " requires a second win before applying", async t => {

@@ -2,17 +2,113 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, readdir, readFile, realpath, rename, unlink, writeFile } from "node:fs/promises";
+import { freemem } from "node:os";
 import { basename, join, relative, resolve, toNamespacedPath } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { measurableGain } from "./inference-score.mjs";
-import { parseDaemon, request } from "./strata-hardware-smoke.mjs";
-import { probe } from "./strata-profile-probe.mjs";
+import { defaultPrompt, measureChat, parseDaemon, request } from "./strata-hardware-smoke.mjs";
+import { probe, profilePrompts } from "./strata-profile-probe.mjs";
 
-const usage = "node scripts/strata-profile-bench.mjs --data MLX-Pilot-Data --model RELATIVE.gguf --output NEW_DIR [--daemon http://127.0.0.1:11435] [--apply]";
-const median = values => values.toSorted((a, b) => a - b)[Math.floor(values.length / 2)];
+const usage = "node scripts/strata-profile-bench.mjs --data MLX-Pilot-Data --model RELATIVE.gguf --output NEW_DIR [--daemon http://127.0.0.1:11435] [--apply | --warmup short|reference|adaptive]";
+function median(values) {
+  const sorted = values.toSorted((a, b) => a - b);
+  const mid = Math.floor(values.length / 2);
+  return values.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
 const json = obj => JSON.stringify(obj, null, 2) + "\n";
 const hash = data => createHash("sha256").update(data).digest("hex");
+
+// Compare the same three long prompts in consecutive passes. A slow plateau
+// counts as stable too. No measured request participates in the stopping rule.
+async function prefillProbe(daemon, model, policy, signal) {
+  const prompts = profilePrompts().filter(p => p.group === "long");
+  const warmup = [], samples = [], counts = new Map();
+  const report = { policy, stop: "fixed", warmup, samples, median: null, issues: [] };
+  async function sample(rows, text, cap) {
+    signal?.throwIfAborted();
+    const row = { prompt_sha256: hash(text), cap, started_at: new Date().toISOString(), free_ram_bytes: freemem(), thinking: false };
+    Object.assign(row, await measureChat(daemon, model, text, cap, undefined, {
+      signal, precise: true, redactErrors: true,
+      onEvent(event) { if (event.event === "thinking_delta" && event.delta) row.thinking = true; },
+    }));
+    rows.push(row);
+    const { prompt_tokens: n, completion_tokens: tokens, cached_prompt_tokens: cache,
+      prompt_tps: rate, prefill_duration_ms: ms, generation_tps: decode } = row.reported;
+    const issue = reason => report.issues.push((rows === warmup ? "warmup" : "sample") + "-" + rows.length + "/" + reason);
+    if (cache !== 0) issue(cache == null ? "cache-unknown" : "cache");
+    if (!Number.isSafeInteger(n) || n <= 0 || n + cap > 4096 || (cap === 128 && n < 2048) ||
+      !Number.isSafeInteger(tokens) || tokens !== cap || (counts.has(text) && counts.get(text) !== n)) issue("tokens");
+    counts.set(text, n);
+    if (row.thinking) issue("thinking");
+    if (!(rate > 0 && ms > 0 && decode > 0 && Math.abs(n * 1000 / ms / rate - 1) <= 0.05)) issue("native-timing");
+    if (report.issues.length) report.stop = "invalid";
+    else row.prefill_tps = n * 1000 / ms;
+    return report.stop !== "invalid";
+  }
+  if (!await sample(warmup, defaultPrompt, 48)) return report;
+  for (let pass = 0; policy !== "short" && pass < 4; pass++) {
+    for (const { text, cap } of prompts) if (!await sample(warmup, text, cap)) return report;
+    if (policy !== "adaptive") continue;
+    const rates = warmup.slice(1).map(r => r.prefill_tps);
+    const n = prompts.length;
+    if (pass && rates.slice(-n).every((rate, i) => {
+      const previous = rates[rates.length - 2 * n + i];
+      return Math.max(rate, previous) <= 1.05 * Math.min(rate, previous);
+    })) {
+      report.stop = "stable";
+      break;
+    }
+    report.stop = "limit";
+  }
+  for (let pass = 0; pass < 4; pass++) {
+    for (const { text, cap } of prompts) if (!await sample(samples, text, cap)) return report;
+  }
+  if (report.stop === "limit") report.issues.push("warmup-not-stable");
+  report.median = {
+    prefill_tps: median(samples.map(r => r.prefill_tps)),
+    prefill_ms: median(samples.map(r => r.reported.prefill_duration_ms)),
+    decode_tps: median(samples.map(r => r.reported.generation_tps)),
+    first_output_ms: median(samples.map(r => r.client_first_output_ms)),
+    first_answer_ms: median(samples.map(r => r.client_first_answer_ms)),
+    total_ms: median(samples.map(r => r.client_completion_ms)),
+  };
+  return report;
+}
+
+// Keep numeric evidence only. The engine log can contain paths and model text.
+function prefillTrace(log, report) {
+  const number = pattern => {
+    const match = pattern.exec(log);
+    return match ? Number(match[1]) : null;
+  };
+  const reads = [...log.matchAll(/since the start RAM \d+ blobs, files (\d+) blobs ([\d.]+) MB read/g)];
+  const fused = log.indexOf("strata: prompt experts on the fused int8 kernels");
+  const trace = {
+    cuda_registered: /expert arena: cudaHostRegister .* ok/.test(log),
+    arena_gib: number(/strata generate: loaded ([\d.]+) GiB at /),
+    expert_load_gib_s: number(/strata generate: loaded [\d.]+ GiB at ([\d.]+) GiB\/s/),
+    resident_gib: number(/resident RAM mode: ([\d.]+) GiB/),
+    expert_slots: number(/expert cache (\d+) slots,/),
+    free_vram_mib: number(/(\d+) MiB of VRAM free with everything loaded/),
+    gemm_warmup_ms: number(/warmed the .* GEMM libraries on GPU \d+ in (\d+) ms/),
+    window_warmup_ms: number(/window warm-up: .*?, total (\d+) ms/),
+    fused_layers: number(/run (\d+) of \d+ layers on the fused kernels/),
+    fused_request: fused < 0 ? null : 1 + [...log.slice(0, fused).matchAll(/strata serve: prompt \d+ tokens/g)].length,
+    adaptive_fetch: number(/strata serve: STRATA_ADAPT_FETCH=(\d+):/),
+    w8a8_observed: log.includes("W8A8 INT8 Tensor Core path active"),
+    pcie_fractions: [...log.matchAll(/CpuMoeMissPool: .*pcie_frac[= ]([\d.]+)/g)].map(m => Number(m[1])),
+    cache_hit_pct: [...log.matchAll(/decode expert cache hit rate: ([\d.]+)%/g)].map(m => Number(m[1])),
+    cumulative_file_reads: reads.map(m => ({ blobs: Number(m[1]), mb: Number(m[2]) })),
+  };
+  if (!trace.cuda_registered || trace.arena_gib !== 11.77 || trace.resident_gib ||
+      log.includes("experts via mmap")) report.issues.push("full-arena-unverified");
+  if (trace.cumulative_file_reads.some(r => r.blobs || r.mb) || /[1-9]\d* blob reads from the file/.test(log))
+    report.issues.push("expert-file-reads");
+  if (new Set(trace.pcie_fractions).size > 1) report.issues.push("pcie-changed");
+  if (trace.cache_hit_pct.length !== report.warmup.length + report.samples.length) report.issues.push("log-count-mismatch");
+  return trace;
+}
 
 // Only prompt chunking and reserved VRAM vary. Keep the other user flags intact.
 export function profileWith(profile, prefill, reserve) {
@@ -90,10 +186,12 @@ export async function calibrate(args, signal) {
   const { values: v } = parseArgs({ args, options: {
     data: { type: "string" }, model: { type: "string" }, output: { type: "string" },
     daemon: { type: "string", default: "http://127.0.0.1:11435" },
+    warmup: { type: "string" },
     apply: { type: "boolean" }, help: { type: "boolean", short: "h" },
   } });
   if (v.help) return console.log(usage);
   assert(v.data && v.model && v.output, usage);
+  if (v.warmup !== undefined) assert(!v.apply && ["short", "reference", "adaptive"].includes(v.warmup), usage);
   const url = parseDaemon(v.daemon);
   const api = async (route = "", body) => (await request(url.origin, "/runtime/strata" + route, body)).json();
   const idle = async () => {
@@ -133,9 +231,10 @@ export async function calibrate(args, signal) {
     const previous = new Set(await logDirs());
     let owned, startedHere = false;
     try {
-      await withProfile(path, original, candidate, async () => {
-        owned = await api("/start", { model_id: id, context_size: 4096, drafting: "auto" });
-      });
+      const start = () => api("/start", { model_id: id, context_size: 4096, drafting: "auto" });
+      const free_ram_before_start_bytes = freemem();
+      if (v.warmup) assert(await readFile(path, "utf8") === original, "Profile changed before probe");
+      owned = v.warmup ? await start() : await withProfile(path, original, candidate, start);
       const decision = owned.drafting_decision;
       assert(owned.base_url && owned.phase === "ready" && owned.context === 4096 &&
         owned.launch_profile?.variant?.toLowerCase() === "gsq-rco-" + variant.toLowerCase() &&
@@ -166,13 +265,35 @@ export async function calibrate(args, signal) {
         if (i >= 0) assert(actual === candidate.user_args[i + 1], "Strata changed " + flag);
         if (actual && /^(auto|[0-9]+)$/.test(actual)) effective[flag] = actual;
       }
-      const measurements = await probe(url.origin, "strata::" + id, signal);
+      if (v.warmup) {
+        assert(!owned.engine_run && !owned.engine_fallback && owned.version === "v0.2.37", "Unexpected engine overlay or version");
+        for (const flag of ["--spec", "--spec-min-p", "--pcie-frac", "--expert-cache", "--conversation-cache-mib"]) {
+          const value = flags.includes(flag) && flags[flags.lastIndexOf(flag) + 1];
+          if (value && /^(auto|\d+(\.\d+)?)$/.test(value)) effective[flag] = value;
+        }
+      }
+      const measurements = v.warmup
+        ? await prefillProbe(url.origin, "strata::" + id, v.warmup, signal)
+        : await probe(url.origin, "strata::" + id, signal);
       const current = await api("?verify_drafting=true");
       assert(current.phase === "ready" && current.base_url === owned.base_url &&
+        current.model_id === owned.model_id && current.context === owned.context && current.version === owned.version &&
         current.drafting_decision?.engine_generation === decision.engine_generation &&
         current.drafting_decision.fingerprint === execution &&
         current.drafting_decision.comparison_fingerprint === common &&
         current.drafting_decision.effective === mode, "Engine changed during probe");
+      if (v.warmup) {
+        assert(await readFile(path, "utf8") === original, "Profile changed during probe");
+        const trace = prefillTrace(await readFile(log, "utf8"), measurements);
+        const { version, launch_profile, context, model_load_duration_ms = null, profile_prepare_duration_ms = null } = owned;
+        const report = { schema: 1, protocol: "strata-daemon-prefill", version, context, launch_profile, mode,
+          engine_generation: decision.engine_generation, fingerprint: execution, comparison_fingerprint: common,
+          original_sha256: hash(original), effective, free_ram_before_start_bytes, model_load_duration_ms, profile_prepare_duration_ms,
+          trace, ...measurements };
+        await write(name, report);
+        assert(report.stop !== "invalid", "Invalid prefill evidence: " + report.issues.join(", "));
+        return report;
+      }
       await write(name, { fingerprint: execution, comparison_fingerprint: common, mode, effective, measurements });
       console.log(name, "tok/s", Object.fromEntries(["short", "long", "repeat"].map(group =>
         [group, median(measurements[group].map(r => r.decode))])), "quality", measurements.quality.filter(q => q.ok).length, "/ 8");
@@ -180,12 +301,15 @@ export async function calibrate(args, signal) {
     } finally {
       if (startedHere) {
         const active = await api("?verify_drafting=true");
-        if (active.base_url === owned.base_url && Number.isInteger(owned.drafting_decision?.engine_generation) &&
+        if (active.phase === "ready" && active.base_url === owned.base_url && active.model_id === owned.model_id &&
+          active.context === owned.context && active.drafting_decision?.fingerprint === owned.drafting_decision.fingerprint &&
+          Number.isInteger(owned.drafting_decision?.engine_generation) &&
           active.drafting_decision?.engine_generation === owned.drafting_decision.engine_generation) await api("/stop", {});
       }
     }
   }
   try {
+    if (v.warmup) return await run("prefill", profile);
     const base = await run("baseline", profile);
     const scores = [];
     for (const [prefill, reserve] of [[4096, 1024], [1024, 1536], [1024, 1024], [512, 1024], [256, 1024], ["auto", 1024]]) {
