@@ -19,6 +19,8 @@ use tracing::{info, warn};
 mod kquant;
 mod metal;
 use metal::MetalObserved;
+mod portable;
+pub(crate) use portable::text_profile_dir;
 mod release;
 mod strata_drafting;
 pub(crate) use strata_drafting::manual_profile;
@@ -848,20 +850,12 @@ impl StrataRuntime {
             _ = token.cancelled() => return Err(cancelled()),
             result = release::install_feed(&self.root) => result?,
         }
-        let profile_identity =
-            format!("{:x}", Sha256::digest(model.as_os_str().as_encoded_bytes()));
-        // Keep text and vision profiles independent, including existing manual preferences.
-        let mut profile_name = format!("{profile_identity}-{context}");
-        if requested_drafting != Drafting::Auto {
-            profile_name.push('-');
-            profile_name.push_str(requested_drafting.name());
-        }
-        let profiles = self.root.join("profiles");
-        let text_profile = profiles.join(&profile_name);
+        let text_profile = text_profile_dir(&self.root, &model, context, requested_drafting);
+        let mut profile_dir = text_profile.clone().into_os_string();
         if vision {
-            profile_name.push_str("-vision");
+            profile_dir.push("-vision");
         }
-        let mut profile_dir = profiles.join(profile_name);
+        let mut profile_dir = PathBuf::from(profile_dir);
         if self.experiment.is_none() {
             tokio::fs::create_dir_all(&profile_dir)
                 .await
@@ -871,22 +865,56 @@ impl StrataRuntime {
             tempfile::tempdir_in(&self.root).map_err(io_error("Create Strata run folder"))?;
         let mut saved = None;
         let mut saved_cache = None;
+        let mut transfer = None;
         let metal_gguf = cfg!(all(target_os = "macos", target_arch = "aarch64"))
             && model
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("gguf"));
         if qwen4 && (requested_drafting == Drafting::Auto || metal_gguf) {
             let previous_profile = profile_from_dir(&profile_dir).or_else(|error| {
-                if vision {
+                if vision && !portable::bound(&text_profile) {
                     profile_from_dir(&text_profile)
                 } else {
                     Err(error)
                 }
             });
-            if let Ok(path) = previous_profile {
+            let mut local = if let Ok(path) = previous_profile {
                 let bytes = tokio::fs::read(&path)
                     .await
                     .map_err(io_error("Read saved profile"))?;
+                Some((path, bytes))
+            } else {
+                None
+            };
+            if let Some(files) = selection.kquant.as_ref().filter(|_| {
+                requested_drafting == Drafting::Auto
+                    && !vision
+                    && (self.experiment.is_none() || portable::bound(&profile_dir))
+            }) {
+                match portable::prepare(
+                    &profile_dir,
+                    files,
+                    context,
+                    &mut local,
+                    token,
+                    portable::hardware(),
+                )
+                .await
+                {
+                    Ok(pending) if self.experiment.is_none() => transfer = pending,
+                    Ok(_) => (),
+                    Err(_) if token.is_cancelled() => return Err(cancelled()),
+                    Err(error) => {
+                        warn!(%error, "Ignoring incompatible Strata profile, using private setup");
+                        local = None;
+                        profile_dir = directory.path().join("prepare");
+                        tokio::fs::create_dir(&profile_dir)
+                            .await
+                            .map_err(io_error("Create private profile"))?;
+                    }
+                }
+            }
+            if let Some((path, bytes)) = local {
                 let previous: Value = serde_json::from_slice(&bytes)
                     .map_err(|_| unavailable("Invalid saved Strata profile"))?;
                 if metal_gguf {
@@ -940,6 +968,11 @@ impl StrataRuntime {
         if qwen4 {
             if !config.is_object() {
                 return Err(unavailable("Invalid generated Strata profile"));
+            }
+            if let Some(pending) = &transfer {
+                if !pending.check_backend(&config)? {
+                    transfer = None;
+                }
             }
             if let Some(previous) = &saved {
                 strata_drafting::restore_preferences(previous, &mut config);
@@ -1145,6 +1178,18 @@ impl StrataRuntime {
                                 continue;
                             }
                             return Err(unavailable(message));
+                        }
+                    }
+                    if let Some(pending) = transfer {
+                        if actual_context == Some(context)
+                            && decision.source == "profile"
+                            && decision.fingerprint.is_some()
+                            && decision.effective == Some(decision.mode)
+                            && !token.is_cancelled()
+                        {
+                            if let Err(error) = pending.publish() {
+                                warn!(%error, "Could not save portable Strata preferences");
+                            }
                         }
                     }
                     info!(%model_id, ?actual_context, ?launch_profile, profile_prepare_duration_ms,

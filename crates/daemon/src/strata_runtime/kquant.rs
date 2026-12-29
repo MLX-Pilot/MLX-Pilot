@@ -28,8 +28,8 @@ pub(super) fn projector(dir: &Path) -> Option<PathBuf> {
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Files {
-    shard1: PathBuf,
-    shard2: PathBuf,
+    pub(super) shard1: PathBuf,
+    pub(super) shard2: PathBuf,
     mmproj: Option<PathBuf>,
 }
 

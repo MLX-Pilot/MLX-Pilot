@@ -107,11 +107,13 @@ fn root_for(strata: &Path) -> PathBuf {
 }
 
 fn profile_path(strata: &Path, model: &Path, ctx: u32) -> PathBuf {
-    let id = compiler::hash(model.as_os_str().as_encoded_bytes());
-    strata
-        .join("profiles")
-        .join(format!("{id}-{ctx}"))
-        .join("strata-qwen4-35b-a3b-gsq-rco-q3_k.json")
+    crate::strata_runtime::text_profile_dir(
+        strata,
+        model,
+        ctx,
+        crate::strata_runtime::Drafting::Auto,
+    )
+    .join("strata-qwen4-35b-a3b-gsq-rco-q3_k.json")
 }
 fn current_profile(strata: &Path, model: &Path, ctx: u32) -> Result<(Value, String)> {
     let path = profile_path(strata, model, ctx);

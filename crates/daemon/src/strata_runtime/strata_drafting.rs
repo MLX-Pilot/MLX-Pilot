@@ -304,7 +304,7 @@ pub(super) fn disable_lookup(cfg: &mut Value) -> Result<(), String> {
     Ok(())
 }
 
-fn file_stamp(path: &Path) -> Option<Value> {
+pub(super) fn file_stamp(path: &Path) -> Option<Value> {
     let m = std::fs::metadata(path).ok()?;
     let t = m
         .modified()
@@ -375,7 +375,7 @@ fn can_try_dflash(h: &HardwareProfile) -> bool {
             .is_some_and(|cc| cc.is_finite() && cc >= 7.5)
 }
 
-async fn driver_version(h: &HardwareProfile) -> Option<String> {
+pub(super) async fn driver_version(h: &HardwareProfile) -> Option<String> {
     let mut command = if h
         .gpus
         .iter()
