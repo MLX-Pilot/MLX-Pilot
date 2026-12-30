@@ -573,7 +573,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-engine-builder"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "mlx-hardware-fit",
@@ -593,7 +593,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-hardware-fit"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -607,7 +607,7 @@ dependencies = [
 
 [[package]]
 name = "mlx-ollama-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "serde",

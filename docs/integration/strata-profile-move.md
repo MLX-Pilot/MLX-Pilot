@@ -2,7 +2,7 @@
 
 Antes de mover o modelo, **abra-o uma vez pelo daemon atualizado, no local original, com drafting automático**. Confirme que o perfil manual foi usado e feche a sessão. Guarde a pasta `strata/profiles`, inclusive os arquivos ocultos. Se o modelo já foi movido e só há um JSON antigo sem registro de identidade, o daemon não tenta adivinhar a origem. Volte à cópia original para registrá-lo ou configure o novo perfil manualmente.
 
-## O que mudou na v0.2.0
+## Da v0.2.0 para a v0.2.1
 
 Na base [07fe6ca](https://github.com/MLX-Pilot/MLX-Pilot/commit/07fe6ca24a382b12b101e8fc1cec706a7befc456), as seis branches remotas de trabalho já são ancestrais da entrega. Isso inclui `integration/rtx5070-local-next` em [3f090fc](https://github.com/MLX-Pilot/MLX-Pilot/commit/3f090fc1a02b6dd17d844fbc66e2b86f8df4bb8c), `integration/m4-engine-memory-next` em `daaa582`, `fix/strata-metal-cache` em `50465ab`, `fix/adaptive-engine-memory` em `e1e1723`, `feat/muse-qwen-m4` em `2268ce9` e `docs/prompt-qwen4-mac-m4` em `562b554`. O teste do instalador verifica os bytes dos perfis MTP 4K e DFlash2 8K após atualização e reabertura no mesmo caminho.
 

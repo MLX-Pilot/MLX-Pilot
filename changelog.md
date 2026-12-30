@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+**PT-BR** — O Strata pode recuperar preferências manuais verificadas do Qwen4 após uma mudança de pasta. O Apple Silicon reserva memória durante a carga e interrompe partidas automáticas sob pressão. Os testes da RTX 5070 agora separam aquecimento e medições de prefill.
+
+**EN** — Strata can recover verified manual Qwen4 preferences after a folder move. Apple Silicon reserves memory during loading and stops automatic starts under memory pressure. RTX 5070 benchmarks now separate warm-up from prefill measurements.
+
+[Notas da versão / Release notes](docs/releases/v0.2.1.md)
+
 ## 0.2.0
 
 **PT-BR** — O Engine Builder compara perfis do Strata e preserva o ranking Q3_K e a escolha manual. O Windows usa Strata 0.2.37. A verificação de hashes do Ollama, ammonia 4.2.7 e Baileys 7.3.1 reforçam a segurança. Os novos ajustes de memória no Apple Silicon e os perfis experimentais da RTX continuam opcionais.

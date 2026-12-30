@@ -27,7 +27,7 @@ class UpgradeTests(unittest.TestCase):
         self.messages = []
         self.prefs = {}
         self.gate = object.__new__(WindowsUpgrade)
-        self.gate.target = '0.2.0'
+        self.gate.target = '0.2.1'
         self.gate.desktop_hash = 'd' * 64
         self.gate.launches = []
         self.gate.setup_hash = 'e' * 64

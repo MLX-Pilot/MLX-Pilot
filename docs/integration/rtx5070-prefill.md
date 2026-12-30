@@ -65,7 +65,7 @@ Os registros locais de `sessions.C1.requests` e `sessions.C2.requests` conferem 
 
 ## Como repetir a medição
 
-Execute os comandos na raiz da v0.2.0 com os patches integrados. Guarde as saídas fora do Git. Nenhum dos dois protocolos aplica o perfil vencedor. Uma política que estabiliza em baixa velocidade continua sendo uma execução lenta.
+Execute os comandos na raiz da v0.2.1. Guarde as saídas fora do Git. Nenhum dos dois protocolos aplica o perfil vencedor. Uma política que estabiliza em baixa velocidade continua sendo uma execução lenta.
 
 ### Motor direto no Windows
 

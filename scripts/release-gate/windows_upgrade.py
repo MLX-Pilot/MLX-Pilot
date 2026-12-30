@@ -6,12 +6,12 @@ from pathlib import Path
 import re
 import subprocess
 
-PREVIOUS = '0.1.8'
-OLD_SETUP = '03765e3248c8dc81e208d8ae068c88a9869e149b8c2375242e29895c0dc54e53'
-OLD_DESKTOP = '9095295525ef7aa3025967bdb2a8c60f5f73ddf6539eabbe548ac811600ea727'
+PREVIOUS = '0.2.0'
+OLD_SETUP = '5d22f0de6021bdbb85bbad7fcede9f0a598a8bb9429136530231904a13905498'
+OLD_DESKTOP = 'a2b57847577680622327b712bfeb2079238eec833c65d006b7a2e2e552ecca09'
 UNINSTALL = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\MLX Pilot'
 PREFERENCES = {'llamacpp_context_size': 8192, 'catalog_search_limit': 13}
-SESSION = 'Windows upgrade 0.1.8'
+SESSION = f'Windows upgrade {PREVIOUS}'
 
 
 def manual_profiles(state):
@@ -65,7 +65,7 @@ class WindowsUpgrade:
         self.report = evidence / 'upgrade.json'
         self.write('fail')
         check_hash(self.setup, self.setup_hash)
-        previous = root / 'MLX-Pilot-0.1.8-windows-x64-setup.exe'
+        previous = root / f'MLX-Pilot-{PREVIOUS}-windows-x64-setup.exe'
         check_hash(previous, OLD_SETUP)
         subprocess.run([previous, '/S', f'/D={binary.parent}'], check=True, timeout=240,
                        creationflags=subprocess.CREATE_NO_WINDOW)
