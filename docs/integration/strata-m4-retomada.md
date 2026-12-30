@@ -14,18 +14,36 @@ O relatório do M4 de 24 GiB com macOS 27.3.1 (26C91) confirmou a migração **e
 
 O preflight ABBA admitiu 4/4 com reserva automática de 8 GB e pareada de 10 GB, sem executar a campanha. Em B 8K a pressão atingiu 2 aos 5,66 s, antes de `ready`. A memória wired do sistema passou de 10,05 para 19,19 GB após o plano de arena de 9,1 GB. A partida foi interrompida sem gerações ou registro portátil 8K. A coincidência temporal não identifica sozinha o responsável pelo aumento.
 
-**Para retomar apenas o controle negativo**, siga a preparação e a montagem de QA abaixo. Compile o daemon deste checkout. Rode os filtros Rust `metal`, `strata_runtime::portable` e `physical_profile_move`. O último agora verifica a reabertura e a seleção 8K sem carregar o motor. Dispense o runner e o ABBA nesta retomada.
+Na revisão `7680825`, o monitor interrompeu A 4K antes de `ready` com HTTP 503, `last_observed=arena_planned`, pressão 2 e 19.039 ms. Houve 20 amostras do daemon sem lacunas. A memória wired passou de 5,88 para 12,67 GB durante o plano de arena de 6,8 GB. Foram zero gerações e nenhum registro portátil publicado. A sonda sem carga acertou a reserva de 8K. A partida de 8K ficou pendente porque o roteiro exigia a sessão de 4K primeiro.
 
-1. Recrie A e B 4K com o daemon novo para ter uma origem registrada e um destino migrado. Confira a integridade e a ausência de perfil em B 8K. Pode pular a segunda abertura em 4K. Aguarde a recuperação da memória em repouso entre as partidas. Mantenha a supervisão externa desde antes de cada carga.
-2. Com a sessão 4K encerrada e pressão normal, faça **uma** partida de B 8K. Mantenha a preparação de QA, as proteções e o modo automático.
+## Retomada com 8K primeiro
+
+Use o daemon da revisão nova. Siga a preparação e a montagem dos clones A e B abaixo. Rode os filtros Rust `metal`, `strata_runtime::portable`, `physical_profile_move` e os testes Python Q53. O teste físico dos arquivos já cobre a reabertura e a seleção em 8K sem carregar o motor. Dispense o runner, a campanha ABBA e a sequência completa A → B → B de 4K nesta retomada.
+
+O [planejador](../strata-metal-cache.md) agora antecipa a margem de 2 GB também em 4K. Estes são **cálculos de regressão** para as amostras anteriores. Use a leitura de admissão do novo daemon para conferir cada execução.
+
+| Contexto | Disponível, bytes | Reserva anterior → atual, GB | Teto atual da janela, bytes |
+| --- | ---: | ---: | ---: |
+| 4.096 | 14.538.866.688 | 12 → 14 | 11.769.803.776 |
+| 8.192 | 16.030.924.800 | 12 → 12 | 13.769.803.776 |
+| 8.192 | 18.060.000.000 | 10 → 10 | 15.769.803.776 |
+
+Faça uma sessão por vez. Só prossiga com a anterior encerrada, pressão normal, temperatura segura e memória estabilizada. Mantenha a supervisão externa. Diante de pressão elevada ou desconhecida, degradação ou recusa, interrompa a sequência. Preserve a resposta de início e, se possível, o estado de `GET /runtime/strata` antes de limpar QA. Não atrase uma parada de segurança nem repita uma sessão recusada.
+
+1. **A em 8K, sem perfil.** Inicie o daemon isolado descrito abaixo, sem criar nenhum JSON manual ainda. Confirme que as pastas de perfil estão vazias e execute o primeiro comando. Isso testa a carga e a geração em 8K independentemente da migração.
+
+```sh
+node scripts/strata-hardware-smoke.mjs --daemon "$URL" --model "A/$Q3" --context 8192 --drafting auto --repeats 1 --max-tokens 48
+```
+
+2. **A em 4K, com preferência manual.** Confira que a sessão limpa não registrou uma preferência portátil em 8K. Crie em A apenas o perfil de 4K pelo trecho Python da seção de inferência. Execute o comando de 4K dessa seção uma vez com `d=A`. Exija `profile/off/off`, JSON original intacto e registro `.mlx-pilot-profile-v1.json` legítimo. Anote hashes e datas dos dois arquivos.
+3. **B em 8K, controle negativo.** Confirme que B está vazio, sem outras fontes portáteis 8K. Preserve o registro de A 4K. Execute o comando abaixo. O contexto precisa ser 8192, com `source` diferente de `profile`, sem registro portátil importado e sem alteração dos arquivos 4K. O modo `off` isolado não comprova migração. O Control pode gerar um JSON próprio no destino.
 
 ```sh
 node scripts/strata-hardware-smoke.mjs --daemon "$URL" --model "B/$Q3" --context 8192 --drafting auto --repeats 1 --max-tokens 48
 ```
 
-3. Se houver recusa, guarde a resposta de início e o estado de `GET /runtime/strata` antes de limpar QA. Informe a última fase observada, pressão e tempo. Se for preciso parar por segurança, pare imediatamente. Não repita para obter um resultado favorável.
-4. Confira no plano `context_tokens=8192`, `available_bytes`, `arena_keep_free_gb` e `window_limit_bytes`. Com os mesmos 18,06 GB disponíveis, a [nova projeção](../strata-metal-cache.md) dá KEEP10 e teto de 15.769.803.776 bytes, em lugar de KEEP8 e 17.769.803.776 bytes. A reserva varia com a amostra real. Registre separadamente a arena planejada e a observada, o máximo de wired, pressão, swap, estado térmico e eventuais lacunas da sonda.
-5. Para aprovar a inferência, exija contexto efetivo 8192, respostas não vazias, pressão sempre 1, sem degradação, sem importação do perfil de 4K e sem modificação dos dois perfis e registros de 4K. Confira `source`, modo e fingerprint. O modo `off` isolado não comprova migração. Diferencie o JSON gerado pelo próprio Control em pasta limpa de um registro portátil importado. Se não chegar a `ready`, separe o resultado da seleção sem inferência do resultado de memória.
+Para cada sessão, confira contexto efetivo, duas respostas não vazias, `source/mode/effective`, fingerprint presente, pressão sempre 1, ausência de degradação e lacunas. Registre `context_tokens`, `available_bytes`, `arena_keep_free_gb`, `window_limit_bytes`, arena planejada e observada, pico de wired, pressão, swap e temperatura. Em caso de bloqueio, indique a última fase observada e o tempo. Separe os vereditos de carga 8K, registro 4K e isolamento entre contextos.
 
 ## Preparação
 
@@ -127,7 +145,7 @@ Com o motor parado, use o laboratório Strata já preparado e o Python que cont�
 (cd "${STRATA_LAB:?}" && "${OENV:?}" -B "$Q53/paired.py" preflight strata "m4$(date +%s)" .)
 ```
 
-Registre o código de saída e as quatro decisões. O código 0 indica prontidão para a reserva pareada de 10 GB, 75 indica adiamento e 1 indica falha. O preflight não inicia o motor, mantém `verified=false` e `measured=0`. A regra KEEP10 é exclusiva desta comparação. Se o planejador adiar por `arena_floor`, guarde o mínimo, o teto, o piso e a diferença em bytes.
+Registre o código de saída e as quatro decisões. O código 0 indica prontidão para a reserva pareada de 10 GB, 75 indica adiamento e 1 indica falha. O preflight não inicia o motor, mantém `verified=false` e `measured=0`. A regra KEEP10 é exclusiva desta comparação. A margem nova exige pelo menos 17.769.803.776 bytes disponíveis no M4 de 24 GiB para admitir a comparação. Recompile o runner junto com o daemon se for repetir essa sondagem. Se o planejador adiar por `arena_floor`, guarde o mínimo, o teto, o piso e a diferença em bytes.
 
 ## Resposta para colar no Windows
 
@@ -136,7 +154,7 @@ Envie um único bloco em português de até 24 linhas. Use APROVADO, FALHOU, BLO
 - Data, chip, RAM, macOS/build, versões do runtime, SHA e árvore testados.
 - Contagens por filtro, build, fingerprint local e resultado de `physical_profile_move`.
 - Mach, sysinfo, limite Metal, pressão, variação de swap e estado térmico.
-- Uma linha por abertura A, B e B reaberto com admissão, gerações, contexto, source/mode/effective, fingerprint presente, carga e primeiro token em ms, slots e alertas.
-- Integridade dos dois perfis, registros, reabertura e controle 8K.
-- ABBA, quatro decisões, reserva automática, motivo e código de saída.
+- Uma linha por sessão (A 8K, A 4K, B 8K na retomada) com admissão, KEEP, teto, gerações, contexto, source/mode/effective, fingerprint presente, carga e primeiro token em ms, slots e alertas.
+- Integridade do perfil e do registro 4K, resultado do controle negativo em B 8K.
+- Somente se houver sondagem ABBA, informe as quatro decisões, reserva automática, motivo e código de saída.
 - Primeira divergência, comando e erro sanitizados, conclusão e pendências. Um adiamento antes da carga comprova zero gerações nessa etapa e deixa a inferência pendente.

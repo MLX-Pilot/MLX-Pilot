@@ -184,10 +184,10 @@ fn plan(host: Host, pack: Pack, window: Window) -> Result<Plan> {
         > resident_cap;
     let arena = streaming.then(|| room.min(pack.experts).max(GB).max(pack.floor));
     // Below 64 GB the engine ignores current availability when sizing the
-    // streaming arena. On the 24 GiB M4 at 8K, pages were wired before the
-    // first fill check. Leave arena_grow's 2 GB floor up front for larger
-    // contexts on small hosts. PLE is already charged to the window.
-    let window_available = if physical <= 24 * GIB && window.context > 4096 {
+    // streaming arena. The 24 GiB M4 saw pressure during allocation at
+    // both 4K and 8K. Keep arena_grow's 2 GB floor before the first fill
+    // on small hosts. PLE is already charged to the window.
+    let window_available = if physical <= 24 * GIB {
         available.saturating_sub(2 * GB)
     } else {
         available
@@ -483,13 +483,25 @@ mod tests {
             floor: 83 * ARENA_PAGE * CLASS_SLOTS,
         };
         assert_eq!(plan(M4, xxs, DIRECT).unwrap().requested_slots, 91);
+        let smaller = Host {
+            physical: 16 * GIB,
+            available: 11 * GB,
+            working_set: 12 * GIB,
+        };
+        assert_eq!(
+            plan(smaller, xxs, DIRECT).unwrap().arena_keep_free_gb,
+            Some(9)
+        );
+        assert!(plan(smaller, pack, DIRECT)
+            .unwrap_err()
+            .is::<WindowDeferral>());
     }
 
     #[test]
     fn m4_arena_floor_is_a_separate_phase_and_can_defer_an_affordable_cache() {
         let pack = read_pack(&index(), TRUNK).unwrap();
         let small = Host {
-            available: 11_601_870_848,
+            available: M4.physical - 14 * GB,
             ..M4
         };
         let p = plan(small, pack, DIRECT).unwrap();
@@ -499,10 +511,10 @@ mod tests {
         assert_eq!(p.arena_floor_slots, Some(2304));
         assert_eq!(p.estimated_arena_bytes, p.arena_floor_bytes);
         assert_eq!(p.estimated_kv_bytes, 41_943_040);
-        // daemon.json, 24 Dec: 8 startup units fit, but the engine planned
-        // 1.8 GB and allocated 3.01 GB. Defer before spawning this layout.
+        // The KEEP16 boundary above admits the minimum. One byte less
+        // forces KEEP17, even though the eight startup slots still fit.
         let busy = Host {
-            available: 9_132_982_272,
+            available: small.available - 1,
             ..M4
         };
         let err = plan(
@@ -529,24 +541,45 @@ mod tests {
 
     #[test]
     fn m4_reserve_changes_only_with_the_admitted_memory_sample() {
-        for (available, keep) in [(1_459 * GIB / 100, 11), (1_705 * GIB / 100, 8)] {
+        for (available, keep) in [(1_459 * GIB / 100, 13), (1_705 * GIB / 100, 10)] {
             let p = plan(Host { available, ..M4 }, GSQ, DIRECT).unwrap();
             assert_eq!(p.arena_keep_free_gb, Some(keep));
             assert_eq!(p.arena_floor_bytes, Some(GSQ.floor));
         }
-        let err = plan(
-            Host {
-                available: 585 * GIB / 100,
-                ..M4
-            },
+        for (available, limit) in [
+            (585 * GIB / 100, 3_769_803_776),
+            (9_132_982_272, 6_769_803_776),
+            (11_601_870_848, 8_769_803_776),
+        ] {
+            let err = plan(Host { available, ..M4 }, GSQ, DIRECT).unwrap_err();
+            let deferred = err.downcast_ref::<WindowDeferral>().unwrap();
+            assert_eq!(deferred.available_bytes, available);
+            assert_eq!(deferred.limit_bytes, limit);
+        }
+    }
+
+    #[test]
+    fn m4_4k_keeps_the_initial_cache_and_reserves_room_for_the_arena() {
+        // 30 Dec, A: pressure rose to 2 with KEEP12 after planning a 6.8 GB arena.
+        let host = Host {
+            available: 14_538_866_688,
+            working_set: 19_069_665_280,
+            ..M4
+        };
+        let p = plan(
+            host,
             GSQ,
-            DIRECT,
+            Window {
+                prefill: 4096,
+                ..DIRECT
+            },
         )
-        .unwrap_err();
-        assert_eq!(
-            err.downcast_ref::<WindowDeferral>().unwrap().limit_bytes,
-            5_769_803_776
-        );
+        .unwrap();
+        assert_eq!(p.requested_slots, 8);
+        assert_eq!(p.arena_keep_free_gb, Some(14));
+        assert_eq!(p.window_limit_bytes, Some(11_769_803_776));
+        assert_eq!(p.available_bytes, host.available);
+        assert_eq!(p.footprint_cap_bytes, host.available - 2560 * MIB);
     }
 
     #[test]
@@ -566,27 +599,46 @@ mod tests {
         assert_eq!(p.arena_keep_free_gb, Some(10));
         assert_eq!(p.window_limit_bytes, Some(15_769_803_776));
         assert_eq!(p.available_bytes, host.available);
-        assert_eq!(plan(host, GSQ, DIRECT).unwrap().arena_keep_free_gb, Some(8));
+        let probe = plan(
+            Host {
+                available: 16_030_924_800,
+                ..host
+            },
+            GSQ,
+            long,
+        )
+        .unwrap();
+        assert_eq!(probe.arena_keep_free_gb, Some(12));
+        assert_eq!(probe.window_limit_bytes, Some(13_769_803_776));
+        assert_eq!(
+            plan(host, GSQ, DIRECT).unwrap().arena_keep_free_gb,
+            Some(10)
+        );
         let larger = Host {
             physical: 32 * GIB,
             ..host
         };
         assert_eq!(
+            plan(larger, GSQ, DIRECT).unwrap().arena_keep_free_gb,
+            Some(17)
+        );
+        assert_eq!(
             plan(larger, GSQ, long).unwrap().arena_keep_free_gb,
-            plan(larger, GSQ, DIRECT).unwrap().arena_keep_free_gb
+            Some(17)
         );
         for (available, keep) in [
             (host.physical - 8 * GB, 10),
             (host.physical - 8 * GB - 1, 11),
         ] {
-            let p = plan(Host { available, ..host }, GSQ, long).unwrap();
-            assert_eq!(p.arena_keep_free_gb, Some(keep));
+            for window in [DIRECT, long] {
+                let p = plan(Host { available, ..host }, GSQ, window).unwrap();
+                assert_eq!(p.arena_keep_free_gb, Some(keep));
+            }
         }
         let busy = Host {
             available: 11 * GB,
             ..host
         };
-        assert!(plan(busy, GSQ, DIRECT).is_ok());
         let error = plan(busy, GSQ, long).unwrap_err();
         let deferred = error.downcast_ref::<WindowDeferral>().unwrap();
         assert_eq!(deferred.available_bytes, busy.available);
@@ -642,6 +694,7 @@ mod tests {
         let p = plan(big, GSQ, DIRECT).unwrap();
         assert!(p.estimated_arena_bytes.is_none());
         assert!(p.arena_keep_free_gb.is_none());
+        assert!(p.window_limit_bytes.is_none());
         assert!(p.requested_slots > n && p.requested_slots <= 1500);
         assert!(p.budget_bytes <= 394_854_400);
         assert!(plan(Host { available: 0, ..M4 }, GSQ, DIRECT).is_err());
@@ -663,9 +716,9 @@ mod tests {
             ..M4
         };
         let p = plan(busy, GSQ, DIRECT).unwrap();
-        assert_eq!(p.arena_keep_free_gb, Some(11));
+        assert_eq!(p.arena_keep_free_gb, Some(13));
         assert_eq!(p.requested_slots, 39);
-        assert_eq!(plan(M4, GSQ, DIRECT).unwrap().arena_keep_free_gb, Some(8));
+        assert_eq!(plan(M4, GSQ, DIRECT).unwrap().arena_keep_free_gb, Some(10));
         for host in [
             Host {
                 available: 20 * GIB,
@@ -686,14 +739,13 @@ mod tests {
 
     #[test]
     fn m4_physical_runs_reproduce_the_startup_grants() {
-        // 24 December, Q3_K without MTP. The matched lab reserve overrides
-        // only the later Metal window, after the grant was computed.
+        // 24 December, Q3_K without MTP. The grants still fit, but a
+        // paired KEEP10 run would now weaken the automatic reserve.
         for (available, slots) in [
             (15_294_971_904, 39),
             (15_379_808_256, 40),
             (15_473_311_744, 41),
             (15_435_825_152, 41),
-            (11_601_870_848, 8),
         ] {
             let host = Host {
                 available,
@@ -703,9 +755,7 @@ mod tests {
             let p = plan(host, GSQ, DIRECT).unwrap();
             assert_eq!(p.requested_slots, slots);
             assert_eq!(p.budget_bytes, slots * GSQ.largest);
-            if slots == 8 {
-                assert_eq!(p.arena_keep_free_gb, Some(15));
-            }
+            assert_eq!(p.arena_keep_free_gb, Some(13));
         }
     }
 
@@ -852,8 +902,8 @@ mod tests {
             ..M4
         };
         let p = apply(&mut streaming, || Ok(Some(small))).unwrap().unwrap();
-        assert_eq!(p.arena_keep_free_gb, Some(14));
-        assert_eq!(streaming["env"]["STRATA_METAL_KEEP_FREE_GB"], "14");
+        assert_eq!(p.arena_keep_free_gb, Some(16));
+        assert_eq!(streaming["env"]["STRATA_METAL_KEEP_FREE_GB"], "16");
         assert_eq!(streaming["env"]["STRATA_PREFILL_CPU_SHARE"], "1");
         assert!(streaming["env"].get("STRATA_METAL_ARENA_GB").is_none());
         assert_eq!(p.ple_reserve_bytes, 500_000_000);

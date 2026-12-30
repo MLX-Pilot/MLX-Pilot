@@ -95,12 +95,14 @@ class Selection(unittest.TestCase):
 
     def test_matched_metal_admission(self):
         admission = dict(action="load", reason="matched_reserve", pressure=1, requested_slots=64,
-                         initial_budget_bytes=64 * 1_785_856, available_bytes=18 << 30,
+                         initial_budget_bytes=64 * 1_785_856, available_bytes=17_769_803_776,
+                         window_limit_bytes=15_769_803_776,
                          matched_keep_free_gb=10, automatic_keep_free_gb=10, arena_floor_bytes=3_010_461_696,
                          estimated_kv_bytes=41_943_040)
         log = paired_lab.ADMISSION_MARKER + json.dumps(admission)
         self.assertEqual(paired_lab.admission(log, dict(requested=64))["requested_slots"], 64)
         for change in (dict(pressure=2), dict(automatic_keep_free_gb=11),
+                       dict(available_bytes=17_769_803_775), dict(window_limit_bytes=15_769_803_777),
                        dict(action="defer"), dict(requested_slots=41), dict(available_bytes=10 << 30)):
             with self.assertRaises(ValueError):
                 paired_lab.admission(paired_lab.ADMISSION_MARKER + json.dumps(admission | change), dict(requested=64))

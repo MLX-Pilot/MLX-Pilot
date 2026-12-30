@@ -25,7 +25,7 @@ class MatchedStrataAdmission(unittest.TestCase):
         self.cfg = {"backend": "metal", "args": ["--expert-cache", "auto", "--prefill", "1024"],
                     "env": {"OTHER": "1"}, "exe": "/private/executable"}
         self.plan = dict(requested_slots=41, budget_bytes=41 * 1_785_856, largest_blob_bytes=1_785_856,
-                         physical_bytes=24 << 30, available_bytes=(24 << 30) - 10_000_000_000,
+                         physical_bytes=24 << 30, available_bytes=17_769_803_776, window_limit_bytes=15_769_803_776,
                          expert_bytes=12_635_340_800, dense_bytes=3_492_609_344,
                          arena_floor_bytes=3_010_461_696, arena_floor_slots=2304, arena_size_classes=4,
                          estimated_arena_bytes=4_000_000_000, arena_keep_free_gb=10,
@@ -69,6 +69,7 @@ class MatchedStrataAdmission(unittest.TestCase):
             self.assertNotIn("private", self.output.getvalue())
             admission, = self.marker(lab.ADMISSION_MARKER)
             self.assertEqual(admission["action"], "load")
+            self.assertEqual(admission["window_limit_bytes"], 15_769_803_776)
             self.assertEqual(admission["requested_slots"], expected)
             self.assertEqual(admission["initial_budget_bytes"], expected * self.plan["largest_blob_bytes"])
             self.assertEqual(self.marker(lab.CACHE_MARKER), [self.plan] if arm == "guarded" else [])
@@ -78,10 +79,16 @@ class MatchedStrataAdmission(unittest.TestCase):
     def test_fixed_margin_never_weakens_a_stricter_reserve(self):
         for arm in ("64", "guarded"):
             self.deferred(arm, "insufficient_matched_reserve", arena_keep_free_gb=11,
-                          available_bytes=15_294_971_904)
+                          available_bytes=17_769_803_775, window_limit_bytes=14_769_803_776)
+            self.deferred(arm, "insufficient_matched_reserve", arena_keep_free_gb=14,
+                          available_bytes=14_538_866_688, window_limit_bytes=11_769_803_776)
             self.deferred(arm, "insufficient_matched_reserve", arena_keep_free_gb=None,
                           available_bytes=self.plan["available_bytes"] - 1)
-            self.invoke(arm, arena_keep_free_gb=None, available_bytes=20_000_000_000)
+            self.deferred(arm, "insufficient_matched_reserve", arena_keep_free_gb=8,
+                          available_bytes=18_131_927_040, window_limit_bytes=17_769_803_776)
+            self.invoke(arm, available_bytes=18_131_927_040)
+            self.invoke(arm, arena_keep_free_gb=None, available_bytes=21_000_000_000,
+                        window_limit_bytes=18_769_803_776)
 
     def test_pressure_must_be_normal_before_and_after_planning(self):
         for arm in ("64", "guarded"):
@@ -98,6 +105,7 @@ class MatchedStrataAdmission(unittest.TestCase):
     def test_malformed_or_stale_helpers_do_not_start_a_worker(self):
         for arm in ("64", "guarded"):
             for changes in (dict(arena_floor_bytes=None), dict(estimated_arena_bytes=1_800_000_000),
+                            dict(window_limit_bytes=None), dict(window_limit_bytes=18_000_000_000),
                             dict(arena_keep_free_gb=True), dict(available_bytes=True), dict(context_tokens=8192)):
                 with self.assertRaises(ValueError):
                     self.invoke(arm, **changes)

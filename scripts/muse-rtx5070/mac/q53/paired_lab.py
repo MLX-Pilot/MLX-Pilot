@@ -267,12 +267,12 @@ def admission(log, cache):
     require(evidence["action"] == "load" and evidence["reason"] == "matched_reserve"
             and evidence["pressure"] == 1 and evidence["matched_keep_free_gb"] == 10
             and (keep is None or type(keep) is int and 1 <= keep <= 10)
-            and (24 << 30) - 10_000_000_000 <= evidence["available_bytes"] <= 24 << 30
+            and strata_m4.matched_window_fits(evidence["available_bytes"], evidence.get("window_limit_bytes"))
             and evidence["requested_slots"] == slots and 8 <= slots <= 1500
             and evidence["initial_budget_bytes"] == slots * 1_785_856
             and evidence["arena_floor_bytes"] == 3_010_461_696
             and evidence["estimated_kv_bytes"] == 41_943_040, "different GSQ admission")
-    return {k: evidence[k] for k in ("initial_budget_bytes", "requested_slots", "available_bytes",
+    return {k: evidence[k] for k in ("initial_budget_bytes", "requested_slots", "available_bytes", "window_limit_bytes",
                                      "automatic_keep_free_gb", "arena_floor_bytes", "estimated_kv_bytes")}
 
 

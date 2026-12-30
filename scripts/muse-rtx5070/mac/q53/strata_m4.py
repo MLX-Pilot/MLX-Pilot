@@ -149,6 +149,12 @@ def matched_arm(args):
             and args.prefill == "1024" and args.ple_io in (None, "direct") and not args.mtp)
 
 
+def matched_window_fits(available, limit):
+    # KEEP10 must fit alongside the 2 GB transient margin, even with a stale helper.
+    return (type(available) is int and type(limit) is int and available <= 24 << 30
+            and (24 << 30) - 10_000_000_000 <= limit <= available - 2_000_000_000)
+
+
 def check_matched_plan(plan, choice):
     # Bind both arms to the 24 GiB M4, Q3_K trunk, direct PLE and 4K window.
     # Reject old planner binaries without the upstream allocation floor.
@@ -160,15 +166,19 @@ def check_matched_plan(plan, choice):
             or not 8 <= plan["requested_slots"] <= 1500
             or type(plan.get("available_bytes")) is not int
             or not 0 < plan["available_bytes"] <= plan["physical_bytes"]
+            or type(plan.get("window_limit_bytes")) is not int
+            or not 0 < plan["window_limit_bytes"] <= plan["available_bytes"]
             or type(plan.get("estimated_arena_bytes")) is not int
             or plan["estimated_arena_bytes"] < plan["arena_floor_bytes"]):
         raise ValueError("unexpected paired Metal memory plan")
     required = plan["arena_keep_free_gb"]
     available = plan["available_bytes"]
-    evidence = dict(available_bytes=available, automatic_keep_free_gb=required, matched_keep_free_gb=10)
+    limit = plan["window_limit_bytes"]
+    evidence = dict(available_bytes=available, window_limit_bytes=limit,
+                    automatic_keep_free_gb=required, matched_keep_free_gb=10)
     # KEEP10 is a decimal GB reserve. Never weaken a stricter automatic
     # reserve to achieve matching conditions. Defer instead of switching arms.
-    if (required is not None and required > 10) or available < plan["physical_bytes"] - 10_000_000_000:
+    if (required is not None and required > 10) or not matched_window_fits(available, limit):
         defer("insufficient_matched_reserve", **evidence)
     slots = 64 if choice == "64" else plan["requested_slots"]
     evidence.update(pressure=normal_pressure(), requested_slots=slots,
