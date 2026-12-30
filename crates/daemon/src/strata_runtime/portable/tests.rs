@@ -37,6 +37,50 @@ async fn lookup(
     .await
 }
 
+async fn assert_reopen_and_context_isolation(
+    root: &Path,
+    files: &kquant::Files,
+    source: &Path,
+    target: &Path,
+    host: &str,
+) {
+    let snapshot = || {
+        [source, target].map(|path| {
+            (
+                fs::read(path).unwrap(),
+                fs::read(path.with_file_name(RECORD)).unwrap(),
+            )
+        })
+    };
+    let before = snapshot();
+    for context in [4096, 8192] {
+        let dir = folder(root, files, context);
+        let mut local = profile_from_dir(&dir).ok().map(|path| {
+            let bytes = fs::read(&path).unwrap();
+            (path, bytes)
+        });
+        let expected = (context == 4096).then(|| (target.to_owned(), fs::read(target).unwrap()));
+        assert_eq!(local, expected);
+        assert!(prepare(
+            &dir,
+            files,
+            context,
+            &mut local,
+            &CancellationToken::new(),
+            ready(Some(host.to_owned())),
+        )
+        .await
+        .unwrap()
+        .is_none());
+        assert_eq!(local, expected);
+        assert_eq!(snapshot(), before);
+        if context == 8192 {
+            assert!(candidates(&dir, context).unwrap().is_empty());
+            assert!(fs::read_dir(&dir).unwrap().next().is_none());
+        }
+    }
+}
+
 #[test]
 fn windows_upgrade_fixtures_and_metal_are_restricted_to_portable_settings() {
     let path = Path::new(
@@ -106,9 +150,6 @@ async fn move_is_verified_idempotent_and_never_overwrites_a_concurrent_edit() {
     assert!(lookup(&target, &b, None).await.unwrap().is_none());
     assert!(lookup(&target, &b, Some("other")).await.unwrap().is_none());
     assert!(lookup(&source, &a, Some("other")).await.is_err());
-    assert!(candidates(&folder(&root, &b, 8192), 8192)
-        .unwrap()
-        .is_empty());
     for changed in [&b.shard1, &b.shard2] {
         let original = fs::read(changed).unwrap();
         fs::write(changed, b"other").unwrap();
@@ -138,7 +179,7 @@ async fn move_is_verified_idempotent_and_never_overwrites_a_concurrent_edit() {
         preferences(&fs::read(&dest).unwrap(), false),
         preferences(MANUAL, false)
     );
-    assert!(lookup(&target, &b, Some("GPU")).await.unwrap().is_none());
+    assert_reopen_and_context_isolation(&root, &b, &path, &dest, "GPU").await;
     fs::write(source.join(RECORD), b"{}").unwrap();
     assert!(lookup(&source, &a, Some("GPU")).await.is_err());
 }
@@ -254,23 +295,28 @@ async fn physical_profile_move() {
         } else {
             None
         };
+        let host = hardware().await.expect("identifiable hardware required");
         prepare(
             &dir,
             &files,
             4096,
             &mut local,
             &CancellationToken::new(),
-            hardware(),
+            ready(Some(host.clone())),
         )
         .await
         .unwrap()
-        .expect("identifiable hardware, eligible profile and verified weights required")
+        .expect("eligible profile and verified weights required")
         .publish()
         .unwrap();
         assert_eq!(
-            preferences(&fs::read(path).unwrap(), false).unwrap()["drafting"],
+            preferences(&fs::read(&path).unwrap(), false).unwrap()["drafting"],
             mode
         );
+        if step == "relocated" {
+            let (source, _) = previous.as_ref().unwrap();
+            assert_reopen_and_context_isolation(root, &files, source, &path, &host).await;
+        }
     }
     let (path, bytes) = previous.unwrap();
     assert_eq!(fs::read(path).unwrap(), bytes);

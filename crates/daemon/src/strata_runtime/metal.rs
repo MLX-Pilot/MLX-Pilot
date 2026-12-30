@@ -108,6 +108,11 @@ impl System {
             || self.swap_growth_bytes.is_some_and(|n| n >= SWAP_WARNING)
     }
 
+    pub(super) fn startup_safe(&self) -> bool {
+        // A brief warning can clear before readiness. Never lose it to a newer sample.
+        self.pressure_max == Some(1) && self.snapshot().pressure == Some(1) && !self.degraded()
+    }
+
     fn snapshot(&self) -> Self {
         let mut snapshot = self.clone();
         if self.updated.is_none_or(|at| at.elapsed() > 3 * SAMPLE) {
@@ -122,6 +127,20 @@ impl System {
 // belongs to OwnedServer; failed starts, cancellation and unload end the task.
 pub(super) fn monitor() -> Result<watch::Receiver<System>, &'static str> {
     begin(sample())
+}
+
+pub(super) async fn startup_veto(monitor: Option<&watch::Receiver<System>>) {
+    let Some(mut rx) = monitor.cloned() else {
+        return std::future::pending().await;
+    };
+    while rx.borrow_and_update().startup_safe() {
+        if !matches!(
+            tokio::time::timeout(3 * SAMPLE, rx.changed()).await,
+            Ok(Ok(()))
+        ) {
+            return;
+        }
+    }
 }
 
 fn begin(initial: Reading) -> Result<watch::Receiver<System>, &'static str> {
@@ -238,6 +257,25 @@ fn matching_start(log: &str, requested: u64) -> Option<&str> {
 }
 
 impl MetalObserved {
+    pub(super) fn startup_failure(&self, context: u32, elapsed_ms: u128) -> String {
+        let stage = if self.footprint_gb.is_some() {
+            "filled"
+        } else if self.arena_gb.is_some() {
+            "arena_allocated"
+        } else if self.engine_planned_arena_gb.is_some() {
+            "arena_planned"
+        } else if self.cache_slots.is_some() {
+            "initial_cache"
+        } else {
+            "unverified"
+        };
+        let peak = self
+            .system
+            .pressure_max
+            .map_or_else(|| "unknown".into(), |p| p.to_string());
+        format!("Strata Metal load deferred: unsafe or unconfirmed memory during starting (context={context}, last_observed={stage}, pressure_max={peak}, elapsed_ms={elapsed_ms})")
+    }
+
     pub(super) fn read(log: &str, plan: &Plan, system: &System) -> Self {
         Self::parse(
             log,
@@ -370,6 +408,56 @@ strata metal stream: resident footprint after the fill: the process holds 6.6 GB
         assert_eq!(obs.state, "degraded");
         assert_eq!(obs.kv_status, "unverified");
         assert!(!serde_json::to_string(&obs).unwrap().contains("private"));
+    }
+
+    #[tokio::test]
+    async fn startup_aborts_on_the_first_warning_even_if_it_recovers_before_ready() {
+        let mut s = System::default();
+        s.record(reading(1, 2));
+        let (tx, rx) = watch::channel(s);
+        let veto = startup_veto(Some(&rx));
+        tokio::pin!(veto);
+        tokio::select! {
+            biased;
+            _ = &mut veto => panic!("normal startup was vetoed"),
+            _ = std::future::ready(()) => {}
+        }
+        tx.send_modify(|s| s.record(reading(2, 2)));
+        tx.send_modify(|s| s.record(reading(1, 2)));
+        tokio::time::timeout(SAMPLE, veto).await.unwrap();
+        assert!(!rx.borrow().degraded());
+        let log = format!(
+            "{START}{}",
+            LOG.lines().take(2).collect::<Vec<_>>().join("\n")
+        );
+        let obs = MetalObserved::parse(&log, 8, 8 * 1_785_856, None, &rx.borrow());
+        let message = obs.startup_failure(8192, 5660);
+        assert!(message.contains(
+            "context=8192, last_observed=arena_planned, pressure_max=2, elapsed_ms=5660"
+        ));
+        assert!(!message.contains("private"));
+    }
+
+    #[tokio::test]
+    async fn startup_requires_live_normal_pressure_and_bounded_swap() {
+        for next in [Reading::default(), reading(4, 1), reading(1, 513)] {
+            let mut s = System::default();
+            s.record(reading(1, 1));
+            s.record(next);
+            assert!(!s.startup_safe());
+        }
+        let mut normal = System::default();
+        normal.record(reading(1, 1));
+        let (tx, rx) = watch::channel(normal);
+        drop(tx);
+        tokio::time::timeout(SAMPLE, startup_veto(Some(&rx)))
+            .await
+            .unwrap();
+        tokio::select! {
+            biased;
+            _ = startup_veto(None) => panic!("unmonitored backend was vetoed"),
+            _ = std::future::ready(()) => {}
+        }
     }
 
     #[test]

@@ -2,6 +2,31 @@
 
 Execute em um worktree limpo da branch `fix/strata-m4-portability` no SHA informado. A branch já contém os dois commits sobre a v0.2.0 e a correção de memória. Dispense os ZIPs e mantenha o patch local `strata-metal-admission.patch` fora deste teste. As 16 gerações de 29/12 e o resultado KEEP8 pertencem ao ensaio anterior em árvores diferentes. Esta revisão precisa de evidências próprias.
 
+## Resultado de 30/12 e retomada em 8K
+
+O relatório do M4 de 24 GiB com macOS 27.3.1 (26C91) confirmou a migração **em 4K** na revisão `acfea8a`. As três sessões confirmaram `profile/off/off`, com seis gerações e 288 tokens de hashes idênticos. A origem ficou intacta, B foi normalizado automaticamente e a reabertura preservou os arquivos. A pressão permaneceu em 1 e o swap em 2,06 MiB. As taxas após aquecimento reutilizaram 36 dos 41 tokens de entrada. Não use esses dados para comparar prefill frio.
+
+| Sessão 4K | Mach inicial, GB | KEEP, GB | Carga, ms | Primeiro token, ms | Arena, GB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 13,42 | 14 | 36.846 | 301 | 4,76 |
+| B | 16,52 | 10 | 9.027 | 137 | 7,32 |
+| B reaberto | 17,07 | 9 | 6.020 | 134 | 8,29 |
+
+O preflight ABBA admitiu 4/4 com reserva automática de 8 GB e pareada de 10 GB, sem executar a campanha. Em B 8K a pressão atingiu 2 aos 5,66 s, antes de `ready`. A memória wired do sistema passou de 10,05 para 19,19 GB após o plano de arena de 9,1 GB. A partida foi interrompida sem gerações ou registro portátil 8K. A coincidência temporal não identifica sozinha o responsável pelo aumento.
+
+**Para retomar apenas o controle negativo**, siga a preparação e a montagem de QA abaixo. Compile o daemon deste checkout. Rode os filtros Rust `metal`, `strata_runtime::portable` e `physical_profile_move`. O último agora verifica a reabertura e a seleção 8K sem carregar o motor. Dispense o runner e o ABBA nesta retomada.
+
+1. Recrie A e B 4K com o daemon novo para ter uma origem registrada e um destino migrado. Confira a integridade e a ausência de perfil em B 8K. Pode pular a segunda abertura em 4K. Aguarde a recuperação da memória em repouso entre as partidas. Mantenha a supervisão externa desde antes de cada carga.
+2. Com a sessão 4K encerrada e pressão normal, faça **uma** partida de B 8K. Mantenha a preparação de QA, as proteções e o modo automático.
+
+```sh
+node scripts/strata-hardware-smoke.mjs --daemon "$URL" --model "B/$Q3" --context 8192 --drafting auto --repeats 1 --max-tokens 48
+```
+
+3. Se houver recusa, guarde a resposta de início e o estado de `GET /runtime/strata` antes de limpar QA. Informe a última fase observada, pressão e tempo. Se for preciso parar por segurança, pare imediatamente. Não repita para obter um resultado favorável.
+4. Confira no plano `context_tokens=8192`, `available_bytes`, `arena_keep_free_gb` e `window_limit_bytes`. Com os mesmos 18,06 GB disponíveis, a [nova projeção](../strata-metal-cache.md) dá KEEP10 e teto de 15.769.803.776 bytes, em lugar de KEEP8 e 17.769.803.776 bytes. A reserva varia com a amostra real. Registre separadamente a arena planejada e a observada, o máximo de wired, pressão, swap, estado térmico e eventuais lacunas da sonda.
+5. Para aprovar a inferência, exija contexto efetivo 8192, respostas não vazias, pressão sempre 1, sem degradação, sem importação do perfil de 4K e sem modificação dos dois perfis e registros de 4K. Confira `source`, modo e fingerprint. O modo `off` isolado não comprova migração. Diferencie o JSON gerado pelo próprio Control em pasta limpa de um registro portátil importado. Se não chegar a `ready`, separe o resultado da seleção sem inferência do resultado de memória.
+
 ## Preparação
 
 Confirme Apple M4, 24 GiB, macOS arm64, Node 22+ e Rust. Use uma sessão de terminal exclusiva, um diretório novo no mesmo volume APFS dos pesos e uma porta livre em loopback. Preserve a instalação pessoal, os processos do usuário e os dados de produção. Não baixe pesos, publique commits ou reduza limites.

@@ -55,6 +55,7 @@ pub struct Plan {
     pub estimated_kv_bytes: u64,
     pub context_tokens: u64,
     arena_keep_free_gb: Option<u64>,
+    window_limit_bytes: Option<u64>,
     available_bytes: u64,
     working_set_bytes: u64,
     footprint_cap_bytes: u64,
@@ -183,15 +184,25 @@ fn plan(host: Host, pack: Pack, window: Window) -> Result<Plan> {
         > resident_cap;
     let arena = streaming.then(|| room.min(pack.experts).max(GB).max(pack.floor));
     // Below 64 GB the engine ignores current availability when sizing the
-    // streaming arena. Its initial Metal buffers can fault in before the fill
-    // checks pressure. Lower the footprint ceiling to available RAM, keeping
-    // the engine's PLE charge, shrink and growth checks. The startup margin
-    // above is for a different phase and must not be subtracted twice.
+    // streaming arena. On the 24 GiB M4 at 8K, pages were wired before the
+    // first fill check. Leave arena_grow's 2 GB floor up front for larger
+    // contexts on small hosts. PLE is already charged to the window.
+    let window_available = if physical <= 24 * GIB && window.context > 4096 {
+        available.saturating_sub(2 * GB)
+    } else {
+        available
+    };
     let arena_keep_free_gb = (streaming
         && physical < 64 * GB
-        && available < working_set.min(physical.saturating_sub(leave)))
-    .then(|| physical.saturating_sub(available).div_ceil(GB));
-    if streaming {
+        && window_available < working_set.min(physical.saturating_sub(leave)))
+    .then(|| physical.saturating_sub(window_available).div_ceil(GB));
+    let window_limit_bytes = streaming.then(|| {
+        let kept = arena_keep_free_gb.map_or(leave, |gb| gb.saturating_mul(GB));
+        window_available
+            .min(working_set)
+            .min(physical.saturating_sub(kept))
+    });
+    if let Some(limit) = window_limit_bytes {
         // Separate phases. The startup cache is released. Even an empty arena
         // needs its class floors and the prompt buffers may be separate. Use
         // the 1024-token M4 chunk for this minimum estimate, not the full
@@ -201,10 +212,6 @@ fn plan(host: Host, pack: Pack, window: Window) -> Result<Plan> {
             .saturating_add(kv)
             .saturating_add(window.prefill.min(1024) * MIB)
             .saturating_add(window.pinned_ple.max(GB / 2));
-        let kept = arena_keep_free_gb.map_or(leave, |gb| gb.saturating_mul(GB));
-        let limit = available
-            .min(working_set)
-            .min(physical.saturating_sub(kept));
         if minimum > limit {
             return Err(WindowDeferral {
                 action: "defer",
@@ -243,6 +250,7 @@ fn plan(host: Host, pack: Pack, window: Window) -> Result<Plan> {
         estimated_kv_bytes: kv,
         context_tokens: window.context,
         arena_keep_free_gb,
+        window_limit_bytes,
         available_bytes: available,
         working_set_bytes: working_set,
         footprint_cap_bytes: cap,
@@ -542,6 +550,51 @@ mod tests {
     }
 
     #[test]
+    fn m4_8k_reserves_transient_room_before_wiring_the_arena() {
+        let host = Host {
+            available: 18_060_000_000,
+            working_set: 19_069_665_280,
+            ..M4
+        };
+        let long = Window {
+            context: 8192,
+            prefill: 4096,
+            ..DIRECT
+        };
+        let p = plan(host, GSQ, long).unwrap();
+        assert_eq!(p.requested_slots, 35);
+        assert_eq!(p.arena_keep_free_gb, Some(10));
+        assert_eq!(p.window_limit_bytes, Some(15_769_803_776));
+        assert_eq!(p.available_bytes, host.available);
+        assert_eq!(plan(host, GSQ, DIRECT).unwrap().arena_keep_free_gb, Some(8));
+        let larger = Host {
+            physical: 32 * GIB,
+            ..host
+        };
+        assert_eq!(
+            plan(larger, GSQ, long).unwrap().arena_keep_free_gb,
+            plan(larger, GSQ, DIRECT).unwrap().arena_keep_free_gb
+        );
+        for (available, keep) in [
+            (host.physical - 8 * GB, 10),
+            (host.physical - 8 * GB - 1, 11),
+        ] {
+            let p = plan(Host { available, ..host }, GSQ, long).unwrap();
+            assert_eq!(p.arena_keep_free_gb, Some(keep));
+        }
+        let busy = Host {
+            available: 11 * GB,
+            ..host
+        };
+        assert!(plan(busy, GSQ, DIRECT).is_ok());
+        let error = plan(busy, GSQ, long).unwrap_err();
+        let deferred = error.downcast_ref::<WindowDeferral>().unwrap();
+        assert_eq!(deferred.available_bytes, busy.available);
+        assert_eq!(deferred.minimum_bytes, 8_966_005_312);
+        assert_eq!(deferred.limit_bytes, 8_769_803_776);
+    }
+
+    #[test]
     fn guard_tracks_available_ram_working_set_and_window_costs() {
         let slots = |h, w| plan(h, GSQ, w).unwrap().requested_slots;
         let n = slots(M4, DIRECT);
@@ -809,6 +862,15 @@ mod tests {
         assert!(apply(&mut cfg, || panic!("must not reapply"))
             .unwrap()
             .is_none());
+
+        let mut long = original.clone();
+        for key in ["args", "args_written"] {
+            long[key][9] = json!("8192");
+        }
+        let p = apply(&mut long, || Ok(Some(small))).unwrap().unwrap();
+        assert_eq!(p.context_tokens, 8192);
+        assert_eq!(long["env"]["STRATA_METAL_KEEP_FREE_GB"], "16");
+        assert_eq!(p.window_limit_bytes, Some(small.physical - 16 * GB));
 
         let mut mapped = original.clone();
         mapped["args"]

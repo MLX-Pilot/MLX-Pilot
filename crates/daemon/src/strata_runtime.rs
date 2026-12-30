@@ -1111,29 +1111,48 @@ impl StrataRuntime {
                 .map(|_| metal::monitor())
                 .transpose()
                 .map_err(unavailable)?;
+            if metal_monitor.is_some() {
+                serve.env("STRATA_START_RETRIES", "0");
+            }
             let mut child = serve.spawn().map_err(io_error("Start Strata server"))?;
             // Windows can exit the desktop before Tokio drops the Control process and its engine.
             #[cfg(windows)]
             let job = mlx_ollama_core::windows_job::attach_kill_on_close_job(&child)?;
+            let observe_metal = || {
+                let plan = launch_profile.metal_expert_cache.as_ref()?;
+                let rx = metal_monitor.as_ref()?;
+                let log = log_offset
+                    .map(|offset| log_tail(&engine_log, offset, 128 * 1024))
+                    .unwrap_or_default();
+                Some(MetalObserved::read(&log, plan, &rx.borrow()))
+            };
+            let interrupted = || {
+                let Some(observed) = observe_metal() else {
+                    return unavailable("Strata Metal load deferred: startup monitor unavailable");
+                };
+                let message =
+                    observed.startup_failure(context, serve_started.elapsed().as_millis());
+                warn!(plan = ?launch_profile.metal_expert_cache, ?observed, %message);
+                unavailable(message)
+            };
             let ready_model = tokio::select! {
-                _ = token.cancelled() => Err(cancelled()),
+                biased;
+                _ = token.cancelled() => {
+                    if let Some(observed) = observe_metal() {
+                        info!(context, ?observed, "Strata Metal startup canceled");
+                    }
+                    Err(cancelled())
+                }
+                _ = metal::startup_veto(metal_monitor.as_ref()) => {
+                    let error = interrupted();
+                    stop_child(&mut child).await?;
+                    return Err(error);
+                }
                 result = wait_ready(&mut child, &ready, &base_url, &key) => result,
             };
             match ready_model {
                 Ok((model_id, actual_context)) => {
                     let model_load_duration_ms = serve_started.elapsed().as_millis() as u64;
-                    if let (Some(plan), Some(rx)) =
-                        (&launch_profile.metal_expert_cache, &metal_monitor)
-                    {
-                        let log = log_offset
-                            .map(|offset| log_tail(&engine_log, offset, 128 * 1024))
-                            .unwrap_or_default();
-                        let observed = MetalObserved::read(&log, plan, &rx.borrow());
-                        if observed.state != "sampled" {
-                            warn!(?plan, ?observed, "Check Strata Metal memory observations");
-                        }
-                        launch_profile.metal_observed = Some(observed);
-                    }
                     if vision {
                         if actual_context != Some(context) {
                             let _ = stop_child(&mut child).await;
@@ -1171,6 +1190,14 @@ impl StrataRuntime {
                             decision.effective = Some(mode);
                             decision.engine_generation = generation;
                         }
+                        // Authentication and mode verification can outlive the ready signal.
+                        if metal_monitor.as_ref().is_some_and(|rx| {
+                            rx.has_changed().is_err() || !rx.borrow().startup_safe()
+                        }) {
+                            let error = interrupted();
+                            stop_child(&mut child).await?;
+                            return Err(error);
+                        }
                         if let Err(message) = decision.verify(context, actual_context) {
                             stop_child(&mut child).await?;
                             if retry_original_drafting(&mut decision, self.experiment.is_some()) {
@@ -1179,6 +1206,12 @@ impl StrataRuntime {
                             }
                             return Err(unavailable(message));
                         }
+                    }
+                    if let Some(observed) = observe_metal() {
+                        if observed.state != "sampled" {
+                            warn!(plan = ?launch_profile.metal_expert_cache, ?observed, "Check Strata Metal memory observations");
+                        }
+                        launch_profile.metal_observed = Some(observed);
                     }
                     if let Some(pending) = transfer {
                         if actual_context == Some(context)
