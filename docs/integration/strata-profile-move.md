@@ -34,6 +34,8 @@ python -B -m unittest discover -s scripts/release-gate -p test_windows_upgrade.p
 
 **Mac M4, terminal arm64**
 
+Para validar também a admissão de memória, a migração completa e a reabertura, siga o [roteiro do M4 de 24 GiB](strata-m4-retomada.md).
+
 ```sh
 test "$(uname -m)" = arm64 || exit 1
 export MLX_ENGINE_TEST_MODEL="$HOME/QA/models/qwen4-35b-a3b-q3_k/Qwen4-35B-A3B-GSQ-RCO-Q3_K-00001-of-00002.gguf"

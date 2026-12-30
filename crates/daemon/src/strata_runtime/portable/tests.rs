@@ -71,6 +71,14 @@ fn windows_upgrade_fixtures_and_metal_are_restricted_to_portable_settings() {
     }
     assert!(preferences(br#"{"drafting":"off"}"#, true).is_none());
     assert_eq!(
+        preferences(
+            br#"{"drafting":"off","mtp":false,"qwen4_mtp_mode":"auto"}"#,
+            true
+        ),
+        preferences(br#"{"mtp":false}"#, true)
+    );
+    assert!(preferences(br#"{"mtp":false,"qwen4_mtp_mode":"on"}"#, true).is_none());
+    assert_eq!(
         preferences(br#"{"mtp":false,"drafting":"off"}"#, true).unwrap()["mtp"],
         false
     );

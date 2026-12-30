@@ -1,0 +1,5 @@
+# The Q53 runner validates the exact bytes of both copies.
+scripts/muse-rtx5070/mac/q53/prompts.json text eol=lf
+scripts/muse-rtx5070/mac/q53/gabarito.json text eol=lf
+docs/benchmarks/muse-qwen-m4/2026-12-20-qwen4/prompts.json text eol=lf
+docs/benchmarks/muse-qwen-m4/2026-12-20-qwen4/gabarito.json text eol=lf

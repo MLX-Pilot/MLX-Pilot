@@ -2139,7 +2139,10 @@ dependencies = [
 name = "mlx-hardware-fit"
 version = "0.2.0"
 dependencies = [
+ "anyhow",
  "chrono",
+ "libc",
+ "mach2",
  "serde",
  "serde_json",
  "sysinfo",

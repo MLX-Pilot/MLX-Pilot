@@ -24,7 +24,21 @@ O pedido `long-0` de F4/C1 levou **2.849,5 ms de prefill** e 2.859,0 ms até o p
 
 Em H24, o primeiro `long-0` ainda fazia parte da preparação. O log de cada processo registra o aquecimento das bibliotecas GEMM BF16/FP16 na partida e a primeira indicação de especialistas com kernels INT8 fundidos no primeiro longo. O pedido curto inicial não cobre esse caminho. A lentidão de F4/C1 já era visível na carga e na geração curta. O histórico não isola o custo da primeira execução dos kernels, a carga concorrente nem o estado dos caches do sistema. Duas partidas por campanha são insuficientes para estimar a frequência do atraso.
 
-Para testar a hipótese de aquecimento, repetir o mesmo conjunto de longos na mesma ordem em processos novos, alternando as políticas de preparação. Guardar também o custo até a primeira resposta, as tentativas de aquecimento e os casos sem estabilização. Um primeiro pedido lento continua relevante para quem abre o aplicativo.
+## Repetição física de 29/12
+
+Na revisão `010fb5f`, seis processos novos alternaram as políticas na ordem abaixo. Foram 150 pedidos, dos quais 72 longos medidos com a mesma sequência, 24 por política. A preparação é a média por processo. Cada taxa é a mediana dos pedidos, calculada antes do arredondamento. A RTX 5070 usou o driver 621.01. Os 11,77 GiB de especialistas ficaram em RAM, sem leituras de especialistas em disco durante a geração ou reaproveitamento de prefixo nos longos. O pico foi de 71 °C.
+
+| Aquecimento | Pedidos por partida | Preparação | Prefill mediano, tok/s | Mínimo, tok/s | TTFT mediano |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Curto | 1 | 0,70 s | 4.916,92 | 4.620,25 | 669,36 ms |
+| Referência | 13 | 13,98 s | 5.031,97 | 4.698,51 | 663,77 ms |
+| Adaptativo | 7 | 8,24 s | 4.933,71 | 4.558,75 | 673,86 ms |
+
+O adaptativo estabilizou na primeira checagem em ambas as partidas. O ganho de 0,34% sobre o curto custou mais 7,55 s de preparação, considerando os tempos sem arredondamento. A variação entre as duas partidas adaptativas foi maior que essa diferença. Mantivemos os padrões do aplicativo.
+
+Para testar a posição original do pedido lento, duas partidas separadas repetiram os nove pedidos de F4/C. O primeiro longo, logo após o aquecimento curto, atingiu **4.559,50 e 4.647,34 tok/s**. A carga levou 30,52 e 27,59 s. A queda para 973,50 tok/s não se repetiu. O estado da memória, os caches do sistema e o custo da inicialização continuam sendo hipóteses. A máquina não foi reiniciada entre as partidas.
+
+**Ressalva de qualidade.** F4/C acertou quatro das seis verificações. Nas duas partidas, `purchase` escolheu 303, com apenas 11 das 12 peças exigidas. A resposta esperada era 202. Uma terceira partida diagnóstica confirmou a saída e ficou fora das medianas. O teste de compras não comparou as três políticas. Esse resultado impede recomendar o perfil apenas pela velocidade.
 
 <details>
 <summary>Tempos nativos para reproduzir as medianas</summary>
@@ -79,7 +93,7 @@ Get-Content -LiteralPath "$out/summary.json"
 
 O primeiro comando de auditoria recalcula os 6 longos de F4, os 24 de H24 e os 12 com hashes de entrada em comum. O segundo confere também o inventário do espelho. Só a execução completa exige os hashes integrais dos pesos e lança o motor. Requer 21.600 MiB de RAM livre, 27.000 MiB de compromisso disponível, 10.500 MiB de VRAM livre, temperatura abaixo de 75 °C e ausência de builds ou motores concorrentes. A supervisão interrompe a carga abaixo de 3.072 MiB em RAM ou compromisso ou a partir de 85 °C. Uma recusa não produz resultado de velocidade.
 
-Em 29/12, a auditoria local confirmou os hashes dos 16 arquivos do ensaio em uma cópia separada. A segunda tentativa tinha 17.690 MiB livres de RAM, 26.195 MiB de compromisso, 11.488 MiB de VRAM e temperatura de 44,14 °C. A admissão interrompeu a execução antes da carga. A hipótese de aquecimento continua sem confirmação física nessa data.
+Em 29/12, a auditoria local confirmou os hashes dos 16 arquivos do ensaio em uma cópia separada. A segunda tentativa foi adiada antes da carga, com 17.690 MiB livres de RAM e 26.195 MiB de compromisso. A repetição admitida começou com 21.959 MiB e 30.975 MiB, respectivamente. As proteções permaneceram ativas.
 
 A ordem de seis processos é `short → reference → adaptive → adaptive → reference → short`. Todos usam o perfil C e os dois blocos finais idênticos de H24. Cada política produz 24 longos em dois processos. O primeiro bloco começa com um curto e depois `hot1-long-1`. A primeira requisição longa de F4 era `long-0` logo depois de `warmup-0`. O replay controla a composição dos blocos e não reproduz literalmente essa posição de F4.
 

@@ -22,7 +22,7 @@ pub(crate) fn host() -> Result<Option<Host>> {
     system.refresh_memory();
     Ok(Some(Host {
         physical: system.total_memory(),
-        available: system.available_memory(),
+        available: mlx_hardware_fit::available_memory(&system)?,
         working_set: gpu.recommendedMaxWorkingSetSize(),
     }))
 }
@@ -30,4 +30,20 @@ pub(crate) fn host() -> Result<Option<Host>> {
 #[cfg(not(all(target_os = "macos", target_arch = "aarch64")))]
 pub(crate) fn host() -> Result<Option<Host>> {
     Ok(None)
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn real_metal_host_reports_bounded_memory() {
+    let h = host().unwrap().unwrap();
+    let mut system = sysinfo::System::new();
+    system.refresh_memory();
+    assert!(h.working_set > 0 && h.available <= h.physical);
+    eprintln!(
+        "physical_bytes={} mach_available_bytes={} sysinfo_available_bytes={} working_set_bytes={}",
+        h.physical,
+        h.available,
+        system.available_memory(),
+        h.working_set
+    );
 }

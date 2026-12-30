@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -102,9 +103,31 @@ def cache_option(value):
     raise argparse.ArgumentTypeError("expected auto, guarded or a nonnegative integer")
 
 
+class Deferred(Exception):
+    pass
+
+
 def defer(reason, **evidence):
-    print(ADMISSION_MARKER + json.dumps(dict(action="defer", reason=reason, **evidence)), flush=True)
-    raise SystemExit(75)
+    raise Deferred(dict(action="defer", reason=reason, **evidence))
+
+
+def window_deferral(record):
+    fields = {"available_bytes", "working_set_bytes", "minimum_bytes", "limit_bytes", "arena_floor_bytes"}
+    if (not isinstance(record, dict) or record.keys() != fields | {"action", "reason"}
+            or record["action"] != "defer" or record["reason"] != "arena_floor"
+            or any(type(record[k]) is not int or not 0 <= record[k] < 2**64 for k in fields)
+            or record["minimum_bytes"] <= record["limit_bytes"]
+            or record["arena_floor_bytes"] > record["minimum_bytes"]
+            or record["limit_bytes"] > min(record["available_bytes"], record["working_set_bytes"])):
+        raise ValueError("invalid Metal window deferral")
+    return record
+
+
+def unique_object(pairs):
+    data = dict(pairs)
+    if len(data) != len(pairs):
+        raise ValueError("duplicate Metal planner field")
+    return data
 
 
 def normal_pressure():
@@ -151,16 +174,13 @@ def check_matched_plan(plan, choice):
     evidence.update(pressure=normal_pressure(), requested_slots=slots,
                     initial_budget_bytes=slots * plan["largest_blob_bytes"],
                     arena_floor_bytes=plan["arena_floor_bytes"], estimated_kv_bytes=plan["estimated_kv_bytes"])
-    print(ADMISSION_MARKER + json.dumps(dict(action="load", reason="matched_reserve", **evidence)), flush=True)
+    return dict(action="load", reason="matched_reserve", **evidence)
 
 
-def configure_cache(cfg, choice, *, paired=False):
-    flags = cfg["args"]
-    index = flags.index("--expert-cache") + 1
-    if choice != "guarded" and not paired:
-        flags[index] = choice
-        return
+def probe_cache(cfg, choice, *, paired):
     if paired:
+        flags = cfg["args"]
+        index = flags.index("--expert-cache") + 1
         if choice not in ("64", "guarded") or flags[index] != "auto":
             raise ValueError("unexpected initial paired profile")
         normal_pressure()
@@ -170,27 +190,49 @@ def configure_cache(cfg, choice, *, paired=False):
         result = subprocess.run([PLANNER], input=json.dumps(cfg), text=True,
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=15)
     except subprocess.CalledProcessError as error:
-        if paired and "Strata Metal load deferred:" in (error.stderr or ""):
+        if error.returncode == 75:
+            record = json.loads(error.stdout or "", object_pairs_hook=unique_object)
+            raise Deferred(window_deferral(record)) from None
+        # The 0.2.0 helper reported the window veto through anyhow on stderr.
+        if paired and error.returncode == 1 and not error.stdout and re.fullmatch(
+                r"(?:Error: Cannot size the Strata Metal expert cache\s+Caused by:\s+)?"
+                r"Strata Metal load deferred: estimated minimum window \d+ bytes exceeds "
+                r"\d+ bytes including the arena floor", (error.stderr or "").strip()):
             defer("arena_floor")
         raise
-    plan = json.loads(result.stdout)
-    slots = cache_plan(plan)["requested_slots"]
+    plan = json.loads(result.stdout, object_pairs_hook=unique_object)
+    cache_plan(plan)
     keep = plan.get("arena_keep_free_gb")
-    if keep is not None and (type(keep) is not int or keep < 1):
+    if "action" in plan or (keep is not None and (type(keep) is not int or keep < 1)):
         raise ValueError("invalid Metal memory reserve")
-    if paired:
-        check_matched_plan(plan, choice)
+    return plan, check_matched_plan(plan, choice) if paired else None
+
+
+def configure_cache(cfg, choice, *, paired=False):
+    flags = cfg["args"]
+    index = flags.index("--expert-cache") + 1
+    if choice != "guarded" and not paired:
+        flags[index] = choice
+        return
+    try:
+        plan, decision = probe_cache(cfg, choice, paired=paired)
+    except Deferred as error:
+        print(ADMISSION_MARKER + json.dumps(error.args[0]), flush=True)
+        raise SystemExit(75) from None
+    if decision:
+        print(ADMISSION_MARKER + json.dumps(decision), flush=True)
     if choice == "64":
         # A keeps its manual cache, never emit B's cache marker for this arm.
         flags[index] = choice
         return
-    flags[index] = str(slots)
+    flags[index] = str(plan["requested_slots"])
+    keep = plan.get("arena_keep_free_gb")
     if keep is not None:
         cfg.setdefault("env", {})["STRATA_METAL_KEEP_FREE_GB"] = str(keep)
     print(CACHE_MARKER + json.dumps(plan), flush=True)
 
 
-def serve(q, build, dest, args):
+def launch_profile(q, build, dest, args):
     mode = "mtp" if args.mtp else "plain"
     pack = dest / "pack"
     trunk = dest / q.gguf_trunk_view(build)
@@ -219,13 +261,18 @@ def serve(q, build, dest, args):
         # Metal drops --spec-min-p during launch. Control sends the threshold
         # through its documented per-request tuning channel instead.
         cfg["sampling"]["strata_tune"] = {"spec_min_p": 0.5}
+    return cfg
+
+
+def serve(q, build, dest, args):
+    cfg = launch_profile(q, build, dest, args)
     configure_cache(cfg, args.expert_cache, paired=matched_arm(args))
     if args.keep_free_gb is not None:
         # Matched experiment only. Set the same minimum system reserve on both
         # arms after planning the startup cache. Metal still sizes the arena.
         cfg["env"] = dict(cfg["env"], STRATA_METAL_KEEP_FREE_GB=str(args.keep_free_gb))
         print("MLX Pilot benchmark Metal keep GB", args.keep_free_gb, flush=True)
-    path = dest / f"config-{mode}.json"
+    path = dest / ("config-mtp.json" if args.mtp else "config-plain.json")
     path.write_text(json.dumps(cfg, indent=2))
     os.chdir(CONTROL)
     os.execv(PY, [str(PY), "-m", "serve.server", "--engine", "strata", "--config", str(path),
@@ -233,7 +280,7 @@ def serve(q, build, dest, args):
                   "--no-fit-max-tokens"])
 
 
-def main():
+def parser():
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="command", required=True)
     for command in ("prepare", "serve"):
@@ -248,6 +295,11 @@ def main():
             sub.add_argument("--expert-cache", type=cache_option, default="auto", metavar="auto|guarded|N",
                              help="historical engine auto (default), MLX Pilot guard or an explicit budget")
             sub.add_argument("--prefill", choices=("auto", "1024"), default="1024")
+    return cli
+
+
+def main():
+    cli = parser()
     args = cli.parse_args()
     os.umask(0o077)
     if ROOT.is_symlink() or not PY.is_file() or not EXE.is_file():

@@ -6,6 +6,7 @@ from pathlib import Path
 import json
 import math
 import subprocess
+import sys
 import tempfile
 import time
 
@@ -14,6 +15,7 @@ import paired
 from paired import HERE, REFERENCE, require
 import results
 import strata_cache_report
+import strata_m4
 from strata_m4 import ADMISSION_MARKER
 from report import digest
 from replay import BIN, ROOT, mlx_server, record_memory, strata_args
@@ -149,6 +151,33 @@ def stamp(lab, plan):
     require(not any((lab / "q-runs" / r["run"]).exists() for r in plan["runs"]), "tag reused")
     identity = fingerprint(lab, plan["kind"])
     return dict(plan=plan, identity=identity, before=int(time.time()))
+
+
+def preflight(lab, plan):
+    """Probe the four planned starts without writing profiles or starting a worker."""
+    require(plan["kind"] == "strata" and lab.samefile(strata_m4.LAB)
+            and not strata_m4.ROOT.is_symlink() and strata_m4.PY.is_file(), "expected isolated Strata lab")
+    stamp(lab, plan)
+    sys.path.insert(0, str(strata_m4.CONTROL))
+    try:
+        from strata_control import qwen4_family as q
+    finally:
+        sys.path.pop(0)
+    require(Path(q.__file__).samefile(strata_m4.CONTROL / "strata_control/qwen4_family.py"), "different Control")
+    probes = []
+    for run in plan["runs"]:
+        cmd = strata_args(run["profile"].split("-")[1:], "0")
+        args = strata_m4.parser().parse_args(cmd[2:])
+        require(strata_m4.matched_arm(args), "unexpected Strata preflight profile")
+        cfg = strata_m4.launch_profile(q, strata_m4.BUILDS[args.variant], strata_m4.ROOT / args.variant, args)
+        try:
+            _, evidence = strata_m4.probe_cache(cfg, args.expert_cache, paired=True)
+        except strata_m4.Deferred as error:
+            evidence = error.args[0]
+        probes.append(dict(arm=run["arm"], **evidence))
+    ready = all(p["action"] == "load" for p in probes)
+    return dict(action="ready" if ready else "defer", plan=plan, probes=probes,
+                decision="retain", verified=False, measured=0)
 
 
 def check_omlx(path, kind, arm, item, engine, rows):
@@ -341,6 +370,8 @@ def evaluate(lab, plan, saved, extra):
         trial = dict(arm=run["arm"], status=status)
         if reason:
             trial["reason"] = reason
+            if reason == "arena_floor" and plan["kind"] == "strata" and len(source) > 2:
+                trial["window"] = strata_m4.window_deferral(source)
         trials.append(trial)
     if any(t["status"] != "ok" for t in trials):
         return dict(paired.decide(trials), plan=plan, runs=trials)

@@ -233,9 +233,9 @@ def main():
     sub = cli.add_subparsers(dest="action", required=True)
     sub.add_parser("history")
     sub.add_parser("strata-tokenizer").add_argument("lab", type=Path)
-    for action in ("plan", "stamp", "evaluate"):
+    for action in ("plan", "preflight", "stamp", "evaluate"):
         p = sub.add_parser(action)
-        p.add_argument("kind", choices=ARMS)
+        p.add_argument("kind", choices=("strata",) if action == "preflight" else ARMS)
         p.add_argument("tag")
         if action != "plan":
             p.add_argument("lab", type=Path)
@@ -254,6 +254,8 @@ def main():
         return dict(protocol_sha256=checksum, checked_prompts=53, vocabulary=tokenizer.get_vocab_size(),
                     template_overhead_tokens=23)
     plan = campaign(args.kind, args.tag)
+    if args.action == "preflight":
+        return paired_lab.preflight(args.lab, plan)
     if args.action == "stamp":
         return paired_lab.stamp(args.lab, plan)
     return paired_lab.evaluate(args.lab, plan, json.loads(args.stamp.read_text()), args.review)
@@ -263,8 +265,10 @@ if __name__ == "__main__":
     try:
         data = main()
         print(json.dumps(data, indent=2, allow_nan=False))
+        if data.get("action") == "defer":
+            raise SystemExit(75)
         if data.get("blockers"):
             raise SystemExit(1)
-    except (ValueError, TypeError, OSError, KeyError, IndexError, ImportError, subprocess.CalledProcessError) as exc:
+    except (ValueError, TypeError, OSError, KeyError, IndexError, ImportError, subprocess.SubprocessError) as exc:
         # Never echo raw model data, command lines or private paths.
         raise SystemExit("Incomplete or inconsistent campaign evidence (" + type(exc).__name__ + ")")

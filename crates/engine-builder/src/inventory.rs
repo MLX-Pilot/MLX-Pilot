@@ -165,7 +165,7 @@ pub fn usage(root_pid: u32) -> Usage {
         }
     }
     Usage {
-        available_mib: system.available_memory() / MIB,
+        available_mib: mlx_hardware_fit::available_memory(&system).unwrap_or(0) / MIB,
         rss_mib: rss / MIB,
         #[cfg(windows)]
         vram_mib: windows::used_mib(),

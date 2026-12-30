@@ -10,6 +10,9 @@ use std::sync::Mutex;
 use std::time::Instant;
 use tracing::debug;
 
+mod memory;
+pub use memory::available_memory;
+
 // ── Types ──────────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -110,10 +113,20 @@ pub async fn detect_system(fresh: bool) -> Result<HardwareProfile, String> {
     let platform = std::env::consts::OS.to_string();
     debug!("Detecting hardware on platform: {platform}");
 
-    let mut cpu_name = get_cpu_name();
-    let cpu_cores = get_cpu_count();
-    let ram_gb = get_ram_gb();
-    let available_ram_gb = get_available_ram_gb();
+    let mut sys = sysinfo::System::new();
+    sys.refresh_cpu_all();
+    sys.refresh_memory();
+    let mut cpu_name = sys
+        .cpus()
+        .first()
+        .map(|cpu| cpu.brand().to_string())
+        .unwrap_or_else(|| "Unknown CPU".to_string());
+    let cpu_cores = sys
+        .physical_core_count()
+        .unwrap_or_else(|| sys.cpus().len());
+    let ram_gb = sys.total_memory() as f64 / (1u64 << 30) as f64;
+    let available_ram_gb = available_memory(&sys).unwrap_or(0) as f64 / (1u64 << 30) as f64;
+    drop(sys);
     let mut gpus: Vec<GpuInfo> = Vec::new();
 
     // Try platform-specific GPU detection
@@ -539,36 +552,6 @@ pub fn apple_silicon_spec(
         (6, Base) => spec(12, 170.0),
         _ => return None,
     })
-}
-
-// ── sysinfo helpers ────────────────────────────────────────────────────────
-
-fn get_cpu_name() -> String {
-    use sysinfo::System;
-    let sys = System::new_all();
-    sys.cpus()
-        .first()
-        .map(|cpu| cpu.brand().to_string())
-        .unwrap_or_else(|| "Unknown CPU".to_string())
-}
-
-fn get_cpu_count() -> usize {
-    use sysinfo::System;
-    let sys = System::new_all();
-    sys.physical_core_count()
-        .unwrap_or_else(|| sys.cpus().len())
-}
-
-fn get_ram_gb() -> f64 {
-    use sysinfo::System;
-    let sys = System::new_all();
-    sys.total_memory() as f64 / (1024.0 * 1024.0 * 1024.0)
-}
-
-fn get_available_ram_gb() -> f64 {
-    use sysinfo::System;
-    let sys = System::new_all();
-    sys.available_memory() as f64 / (1024.0 * 1024.0 * 1024.0)
 }
 
 // ── GPU bandwidth estimation ───────────────────────────────────────────────

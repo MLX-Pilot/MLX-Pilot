@@ -5,11 +5,16 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+anyhow.workspace = true
 serde.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 sysinfo = "0.32"
 chrono.workspace = true
+
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+libc = "0.2"
+mach2 = "0.6"
 
 [dev-dependencies]
 serde_json.workspace = true

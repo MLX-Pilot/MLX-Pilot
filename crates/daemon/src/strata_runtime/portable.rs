@@ -84,7 +84,7 @@ fn preferences(bytes: &[u8], metal: bool) -> Option<Value> {
         cfg["mtp"].as_bool(),
         cfg["qwen4_mtp_mode"].as_str(),
     ) {
-        (Some("off") | None, Some(false), Some("off") | None) => {
+        (Some("off") | None, Some(false), Some("off" | "auto") | None) => {
             json!({"drafting":"off", "mtp":false, "qwen4_mtp_mode":"off"})
         }
         (Some(mode @ ("mtp" | "dflash2")), Some(true), Some("on" | "auto"))

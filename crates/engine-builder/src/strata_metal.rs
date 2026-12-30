@@ -20,6 +20,25 @@ const ARENA_PAGE: u64 = 16384;
 const CLASS_SLOTS: u64 = 576;
 const PLE_ROWS: u64 = 160_003_584;
 
+#[derive(Debug, Serialize)]
+pub struct WindowDeferral {
+    action: &'static str,
+    reason: &'static str,
+    available_bytes: u64,
+    working_set_bytes: u64,
+    minimum_bytes: u64,
+    limit_bytes: u64,
+    arena_floor_bytes: u64,
+}
+
+impl std::fmt::Display for WindowDeferral {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Strata Metal load deferred: estimated minimum window {} bytes exceeds {} bytes including the arena floor", self.minimum_bytes, self.limit_bytes)
+    }
+}
+
+impl std::error::Error for WindowDeferral {}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Plan {
     pub requested_slots: u64,
@@ -186,10 +205,18 @@ fn plan(host: Host, pack: Pack, window: Window) -> Result<Plan> {
         let limit = available
             .min(working_set)
             .min(physical.saturating_sub(kept));
-        ensure!(
-            minimum <= limit,
-            "Strata Metal load deferred: estimated minimum window {minimum} bytes exceeds {limit} bytes including the arena floor"
-        );
+        if minimum > limit {
+            return Err(WindowDeferral {
+                action: "defer",
+                reason: "arena_floor",
+                available_bytes: available,
+                working_set_bytes: working_set,
+                minimum_bytes: minimum,
+                limit_bytes: limit,
+                arena_floor_bytes: pack.floor,
+            }
+            .into());
+        }
     }
     let pool = room.min(arena.unwrap_or(room));
     // Half the routed fraction of this pool, up to one token's logical traffic.
@@ -480,6 +507,38 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.to_string().contains("arena floor"));
+        let refusal = err.downcast_ref::<WindowDeferral>().unwrap();
+        assert_eq!(
+            serde_json::to_value(refusal).unwrap(),
+            json!({
+                "action":"defer", "reason":"arena_floor",
+                "available_bytes":busy.available, "working_set_bytes":busy.working_set,
+                "minimum_bytes":8_924_062_272_u64, "limit_bytes":8_769_803_776_u64,
+                "arena_floor_bytes":3_010_461_696_u64
+            })
+        );
+    }
+
+    #[test]
+    fn m4_reserve_changes_only_with_the_admitted_memory_sample() {
+        for (available, keep) in [(1_459 * GIB / 100, 11), (1_705 * GIB / 100, 8)] {
+            let p = plan(Host { available, ..M4 }, GSQ, DIRECT).unwrap();
+            assert_eq!(p.arena_keep_free_gb, Some(keep));
+            assert_eq!(p.arena_floor_bytes, Some(GSQ.floor));
+        }
+        let err = plan(
+            Host {
+                available: 585 * GIB / 100,
+                ..M4
+            },
+            GSQ,
+            DIRECT,
+        )
+        .unwrap_err();
+        assert_eq!(
+            err.downcast_ref::<WindowDeferral>().unwrap().limit_bytes,
+            5_769_803_776
+        );
     }
 
     #[test]
