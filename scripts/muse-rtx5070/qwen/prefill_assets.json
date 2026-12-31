@@ -1,0 +1,18 @@
+{
+  "strata.exe": "550129391014c53d14b43a15e3ba86286d2f1995c4a2b5a6b391b44e9f124755",
+  "models/qwen4-35b-a3b-q3_k/Qwen4-35B-A3B-ngram-Q8_0.gguf": "537fac733dd303202d4d13e517fd27eb0726b4e6452a45ae6540fa5db067ba0e",
+  "strata/data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K/trunk40-GSQ-RCO-Q3_K.gguf": "d99f55483b2c389f3b8be7426bfea8d41e79f9e037f162d143d1db525e496538",
+  "strata/data/packs/qwen4-35b-a3b-gsq-rco-q3_k/dense.bin": "91a03984bc98782ae1f8c616a865c805259c8e475168672500ab553d703fb561",
+  "strata/data/packs/qwen4-35b-a3b-gsq-rco-q3_k/tokenizer/tokenizer.json": "3fb7a67360ce4d41c7092eb6411f8f4925bed65ea99cbe57ed19f2ffe4ae7ea5",
+  "strata/data/packs/qwen4-35b-a3b-gsq-rco-q3_k/tokenizer/chat_template.jinja": "fa5c7fb06ab489f810663114f507c0473460162d89721c3b6b85081a1b65da4f",
+  "strata/data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K/mtp-rt-blk40/dense.bin": "cb512f573d974727a837ff88e91bc34069fe51882e778d8618a97375dea05bea",
+  "strata/data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K/mtp-rt-blk40/experts.bin": "c123e97c0b9d763cb3954f72882f55e6d3319ca54f586571283e834df0298f4b",
+  "strata/data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K/mtp-rt-blk40/draft_vocab.bin": "b1e1d3a7a9e4bf862dcd5923ce661fb59bbd07907e594df5cf86a62ac235cb91",
+  "strata/data/packs/qwen4-35b-a3b-gsq-rco-q3_k/native_experts.txt": "39ecb1080de2897c433dfe1a56726b0ecd454288dbd00cc9763aeb1a4f38994d",
+  "strata/data/packs/qwen4-35b-a3b-gsq-rco-q3_k/index.txt": "dab6d41eeef9d930fc4c09835c6fd87d78d3f40c661ec542d63d8341ffc8fddd",
+  "strata/data/packs/qwen4-35b-a3b-gsq-rco-q3_k/tokenizer/vocab.json": "4ba64f0332abcfb0b600b7df1537d1e836e68009d5fb7cdb77339738dc6365c4",
+  "strata/data/packs/qwen4-35b-a3b-gsq-rco-q3_k/tokenizer/token_type.json": "4b6efcb1612066847b5ad7522d44908d311484f022bd521f470daa621c29db36",
+  "strata/data/packs/qwen4-35b-a3b-gsq-rco-q3_k/tokenizer/merges.txt": "080cf95432173729d160346b7882bd2a644b07f7a3813a3eb73f4e66787bfde9",
+  "strata/data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K/mtp-rt-blk40/dense.txt": "e6be583a122872803dd3c02b476ca5a31de32e9c3a882c254b43a5d8830aad83",
+  "strata/data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K/mtp-rt-blk40/experts.txt": "3e4feb5c22de67a3f02049bec1491167d15d1ffb9e490428e4088e2c4d210ad1"
+}
