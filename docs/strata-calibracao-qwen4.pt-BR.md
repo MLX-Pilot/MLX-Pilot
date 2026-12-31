@@ -4,9 +4,9 @@
 
 ## No aplicativo
 
-Abra **Motores de inferência**, selecione o Qwen4 GSQ-RCO Q3_K preparado pelo Strata e confira a compatibilidade. Pare a sessão do Strata e ajuste os limites de tempo e memória. No Windows com CUDA 13 e GPU sm_120, escolha [**Calibrar Strata · 4K**](plano-motores-de-inferencia.md#calibração-do-strata-em-4k) para comparar perfis sem precisar de um compilador. Com o kit CUDA compatível, **Construir e testar** também compara o kernel especializado. As duas opções usam perfis privados e pedem confirmação para aplicar uma recomendação. O desktop dispensa Node.js e npm nesse fluxo. O Strata usa seu próprio Python para o Control.
+Abra **Motores de inferência**, selecione o Qwen4 GSQ-RCO Q3_K preparado pelo Strata e confira a compatibilidade. Pare a sessão do Strata e ajuste os limites de tempo e memória. No Windows com CUDA 13 e GPU sm_120, escolha [**Calibrar Strata · 4K**](plano-motores-de-inferencia.pt-BR.md#calibração-do-strata-em-4k) para comparar perfis sem precisar de um compilador. Com o kit CUDA compatível, **Construir e testar** também compara o kernel especializado. As duas opções usam perfis privados e pedem confirmação para aplicar uma recomendação. O desktop dispensa Node.js e npm nesse fluxo. O Strata usa seu próprio Python para o Control.
 
-Consulte o [relatório dos motores](resultado-motores-de-inferencia.md) para ver os critérios e os resultados do aplicativo. A seguir está o procedimento original de medição, preservado para comparar com os testes históricos.
+Consulte o [relatório dos motores](resultado-motores-de-inferencia.pt-BR.md) para ver os critérios e os resultados do aplicativo. A seguir está o procedimento original de medição, preservado para comparar com os testes históricos.
 
 ## Calibração histórica por parâmetros
 
@@ -14,7 +14,7 @@ O [calibrador de terminal](../scripts/strata-profile-bench.mjs) compara perfis d
 
 **Resultado local.** No [perfil salvo na RTX 5070](#validação-do-perfil-salvo), três listas JSON de 60 itens atingiram mediana de 193,9 tokens/s na geração e 189,0 de ponta a ponta. Para prosa em português, as medições foram bem menores. A reserva passou de 1.536 para 1.024 MiB. O modelo continua sendo o Q3_K com MTP.
 
-Para medir outros motores com os mesmos prompts e comparar qualidade, latência e memória, use a [suíte de benchmarks de inferência](benchmark-inferencia.md).
+Para medir outros motores com os mesmos prompts e comparar qualidade, latência e memória, use a [suíte de benchmarks de inferência](benchmark-inferencia.pt-BR.md).
 
 ### Como reproduzir no repositório
 
@@ -43,7 +43,7 @@ Por padrão, a execução só gera um relatório. Para aplicar o vencedor, adici
 
 Cada partida fria do motor gera 20 solicitações sequenciais com temperatura zero e raciocínio desligado. A [sonda](../scripts/strata-profile-probe.mjs) aquece uma vez, repete três vezes um texto em inglês (64 tokens de saída), alterna cinco entradas curtas com três longas em português (128 tokens de saída) e corrige oito questões breves. As entradas longas têm cerca de 2.800 tokens. As repetições ficam fora da decisão. Entradas avaliadas precisam ter zero tokens reutilizados. O teste interrompe a comparação se uma geração de velocidade terminar antes do limite.
 
-O script testa 4.096/1.024, 1.024/1.536, 1.024/1.024, 512/1.024, 256/1.024 e automático/1.024, em tokens por bloco de entrada e MiB reservados. A configuração atual entra primeiro. A regra de [tempo total e geração](plano-motores-de-inferencia.md#calibração-do-strata-em-4k) combina as medianas de entradas curtas e longas. Exige-se também preservar cada acerto da referência. O melhor perfil elegível roda outra vez antes de uma nova referência em ordem inversa. Se não repetir a vitória, o perfil original fica ativo.
+O script testa 4.096/1.024, 1.024/1.536, 1.024/1.024, 512/1.024, 256/1.024 e automático/1.024, em tokens por bloco de entrada e MiB reservados. A configuração atual entra primeiro. A regra de [tempo total e geração](plano-motores-de-inferencia.pt-BR.md#calibração-do-strata-em-4k) combina as medianas de entradas curtas e longas. Exige-se também preservar cada acerto da referência. O melhor perfil elegível roda outra vez antes de uma nova referência em ordem inversa. Se não repetir a vitória, o perfil original fica ativo.
 
 A [taxa do Strata](https://github.com/Niko1221/Strata/blob/v0.2.32/terminal/serve/server_parts/core.py#L360-L394) divide tokens de saída pelos segundos de decodificação do motor. A espera pelo primeiro texto visível (TTFT) e a duração total são medidas pelo cliente a partir do envio da solicitação, sem a inicialização do motor. O [guia de métricas da NVIDIA](https://docs.nvidia.com/nim/benchmarking/llm/metrics) distingue essas grandezas. A taxa agregada de várias conversas também é outra medida. Para reproduzir uma marca de terceiros, guarde os hashes dos pesos, versões, prompt exato, tokens de entrada e saída, histórico reaproveitado, paralelismo, amostragem, uso de raciocínio e definição do cronômetro.
 

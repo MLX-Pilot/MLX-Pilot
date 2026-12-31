@@ -1,12 +1,14 @@
-# Ativações para calibrar o Muse 1.5
+# Activations for calibrating Muse 1.5
 
-Os experimentos usam o GGUF IQ2_XXS de SHA-256 `e47bd96abd79f277b86a73869b8cdcd29236b8a3a292940aff608cf5ea921339` e o llama.cpp b13514. As duas coletas do professor denso ocorreram com as DLLs originais no Windows x64, RTX 5070, 53 de 53 camadas na CUDA e o embedding de entrada no host. Consulte `capture.err` e `../teacher/capture.err` para as configurações e alocação efetivas. O servidor interativo e a geração de texto não participam desta coleta.
+English · [Português (Brasil)](README.pt-BR.md)
 
-## Dados
+The experiments use the IQ2_XXS GGUF with SHA-256 `e47bd96abd79f277b86a73869b8cdcd29236b8a3a292940aff608cf5ea921339` and llama.cpp b13514. Both captures from the dense teacher used the original DLLs on Windows x64 with an RTX 5070, 53 of 53 layers on CUDA and the input embedding on the host. See `capture.err` and `../teacher/capture.err` for the actual settings and allocations. The capture runs independently of the interactive server and text generation.
 
-O script `corpus.ps1` lê documentos de `bb6b487f89cffbb354cc9cd4c185004fef74f0e1` do Pilot via Git e registra caminhos e hashes em `sources.csv`. Use PowerShell 7.4 ou posterior para preservar os bytes. Cada sessão usa os primeiros 512 tokens do documento, com os tokens especiais de início definidos pelo vocabulário e sem interpretar marcações de controle no texto. O programa limpa todo o cache KV antes de cada sessão e rejeita duplicatas de sequências inteiras.
+## Data
 
-Treino, 4.096 tokens em oito sessões
+The `corpus.ps1` script reads documents from Pilot commit `bb6b487f89cffbb354cc9cd4c185004fef74f0e1` through Git and records paths and hashes in `sources.csv`. Use PowerShell 7.4 or later to preserve the bytes. Each session uses the first 512 tokens of a document, with the initial special tokens defined by the vocabulary and without interpreting control markup in the text. The program clears the entire KV cache before each session and rejects duplicate full sequences.
+
+Training uses 4,096 tokens in eight sessions.
 
 1. `docs/local-runtime-doctor.pt-BR.md`
 2. `docs/plugin-platform.pt-BR.md`
@@ -17,28 +19,28 @@ Treino, 4.096 tokens em oito sessões
 7. `crates/providers/llamacpp/src/lib.rs`
 8. `crates/daemon/src/runtime_doctor.rs`
 
-Reserva, 1.024 tokens em duas sessões
+The holdout uses 1,024 tokens in two sessions.
 
 1. `docs/brand-identity.pt-BR.md`
 2. `crates/daemon/src/lib.rs`
 
-A reserva contém documentos diferentes do mesmo repositório. Não é uma avaliação de generalização para outros domínios. Se for usada para escolher hiperparâmetros, reporte-a como validação.
+The holdout contains different documents from the same repository. It cannot assess generalization to other domains. If you use it to select hyperparameters, report it as validation.
 
-## Formato
+## Format
 
-Cada arquivo binário tem uma linha por token, em ordem de documento e posição. FP32 little endian, sem cabeçalho. Para cada uma das 52 camadas L de 0 a 51, os callbacks de avaliação capturam os seguintes dados.
+Each binary file contains one row per token in document and position order, stored as little-endian FP32 without a header. For each of the 52 layers L from 0 to 51, the evaluation callbacks capture the following data.
 
-- `x-L.bin` com 6.656 elementos por linha da entrada `ffn_norm-L`, após a normalização do FFN.
-- `y-L.bin` com 78 elementos por linha. Cada elemento é a soma dos quadrados de 256 canais contíguos de `ffn_swiglu-L`, acumulada em FP64 e gravada em FP32. É uma aproximação da importância dos grupos antes da projeção de saída, sem incluir a interação entre as contribuições projetadas.
-- O modo `run-z.ps1` realiza uma nova passagem nos mesmos tokens e grava `z-L.bin` com 6.656 elementos por linha de `ffn_post_norm-L`, antes do residual. A série densa de referência está em `../teacher/{train,test}`. O estudante precisa usar o mesmo vocabulário e política de início do professor.
+- `x-L.bin` contains 6,656 elements per row of the `ffn_norm-L` input after FFN normalization.
+- `y-L.bin` contains 78 elements per row. Each element is the sum of squares of 256 contiguous channels of `ffn_swiglu-L`, accumulated in FP64 and saved in FP32. This approximates group importance before the output projection and excludes interactions between projected contributions.
+- The `run-z.ps1` mode makes another pass over the same tokens and writes `z-L.bin` with 6,656 elements per row of `ffn_post_norm-L` before the residual addition. The dense reference series is in `../teacher/{train,test}`. The student must use the teacher’s vocabulary and start-token policy.
 
-O lote e microlote têm 128 posições. Todas solicitam saída para que a camada final mantenha as 128 linhas. As verificações incluem nomes, tipos, dimensões, contiguidade, contagem por lote, valores finitos, buffers não vazios e tamanhos finais. Os diretórios são promovidos de `.pending` somente ao término da coleta.
+The batch and microbatch each have 128 positions. All positions request output so that the final layer retains all 128 rows. Checks cover names, types, dimensions, contiguity, counts per batch, finite values, nonempty buffers and final sizes. Directories move out of `.pending` only after capture finishes.
 
-O modo Z também aceita `pilot_route-L` inteiro contíguo de dimensão k × 128 e conta a seleção de cada especialista em `routes.csv` por sessão agregada (train ou test) e camada. Para uma camada com roteamento, verifica k entre 1 e 13, IDs distintos no intervalo 0..12 em cada token, número esperado de tokens e total de seleções igual a k vezes esse número. Camadas sem o callback aparecem com k zero. A coleta original do professor precedeu essa instrumentação de roteamento e não tem CSV. Nenhum número de velocidade obtido durante callbacks deve ser usado como benchmark.
+Z mode also accepts a contiguous integer `pilot_route-L` tensor of shape k × 128 and counts selections of each expert in `routes.csv` by session group (train or test) and layer. For a routed layer, it checks that k is between 1 and 13, each token has distinct IDs in the range 0..12, the token count matches expectations and total selections equal k times that count. Layers without the callback appear with k equal to zero. The original teacher capture predates this routing instrumentation and has no CSV. Never use speed measurements taken during callbacks as benchmarks.
 
-## Reprodução
+## Reproduction
 
-Use PowerShell 7.4+, Git, MSVC x64 e a disposição local de arquivos do experimento, sob `scripts/muse-rtx5070/moe`. Em uma cópia de trabalho nova, com o modelo original, a árvore de fontes e as bibliotecas de importação já preparadas.
+Use PowerShell 7.4+, Git, MSVC x64 and the experiment’s local file layout under `scripts/muse-rtx5070/moe`. Start with a fresh working copy and prepare the original model, source tree and import libraries in advance.
 
 ```powershell
 Set-Location scripts\muse-rtx5070\moe\capture
@@ -50,4 +52,4 @@ $gguf = "$env:MLX_PILOT_DATA_DIR\models\muse-glimmer-1.5-30b-ud-iq2_xxs\Muse-Gli
 .\run-z.ps1 -Runtime ..\bin -Model $modeloConvertido -Dest ..\student
 ```
 
-Antes da última chamada, defina `$modeloConvertido` com o caminho absoluto do GGUF do estudante. Use destinos novos e apenas DLLs locais confiáveis. Os scripts não instalam nada globalmente. Dados brutos de treino e teste são regeneráveis e volumosos.
+Before the final call, set `$modeloConvertido` to the absolute path of the student GGUF. Use new destinations and only trusted local DLLs. The scripts install nothing globally. Raw training and test data are large and can be regenerated.

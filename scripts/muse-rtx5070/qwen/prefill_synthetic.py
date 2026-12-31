@@ -3,6 +3,7 @@ import argparse
 import csv
 import ctypes
 import hashlib
+from itertools import permutations
 import json
 import math
 import os
@@ -14,8 +15,9 @@ import subprocess
 import threading
 import time
 
-PROTOCOL = "strata-qwen4-synthetic-v3"
+PROTOCOL = "strata-qwen4-synthetic-v5"
 ORDER = ("short", "reference", "adaptive", "adaptive", "reference", "short")
+ORDERS = tuple(p + p[::-1] for p in permutations(ORDER[:3]))
 MODEL = Path("strata/data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K")
 PACK = Path("strata/data/packs/qwen4-35b-a3b-gsq-rco-q3_k")
 PLE = Path("models/qwen4-35b-a3b-q3_k/Qwen4-35B-A3B-ngram-Q8_0.gguf")
@@ -32,8 +34,14 @@ WORDS = {"Blue": 8432, "Box": 8003, "Green": 7592, "Return": 3301, "The": 561, "
          "log": 1433, "north": 9897, "number": 1324, "on": 383, "only": 1132, "parts": 5306,
          "red": 2438, "row": 2713, "sent": 3106, "single": 3074, "station": 7803, "team": 2015,
          "the": 279, "this": 411, "to": 310, "with": 440, "words": 4105,
-         "three": 2250, "digits": 17955, "Use": 5272, "plain": 13983, "text": 1414, "Do": 3054,
-         "not": 524, "use": 958, "Markdown": 70703, "or": 466, "bold": 13539}
+         "three": 2250, "digits": 17955, "$": 393, "is": 369, "larger": 7875, "or": 466}
+# Qwen4's reasoning-off system turn, then "Output exactly one integer. Use digits only. No words, punctuation or Markdown."
+QUALITY_SYSTEM = [248045, 8678, 198, 24342, 286, 4879, 369, 716, 310, 974, 13, 248046, 198,
+                  248045, 8678, 198, 4935, 6681, 799, 7308, 13, 5272, 17955, 1132, 13, 2233,
+                  4105, 11, 59429, 466, 70703, 13, 248046, 198]
+INITIAL = {"Choose": 23298, "Add": 2143, "Red": 5844, "Double": 7144, "Which": 22365}
+EXAMPLES = (("Double 13. Return only the number.", "26"),
+            ("Which is larger, 147 or 368? Return only the number.", "368"))
 QUALITY = {
     "purchase": ("Choose the cheapest single box with at least 12 parts. Box 101 has 14 for $30. "
                  "Box 202 has 12 for $20. Box 303 has 11 for $10. Return only the three digits.", "202"),
@@ -50,14 +58,19 @@ def tokens(text):
     # Deliberate token-level construction. Each space-prefixed word is a single Qwen4 token.
     return [WORDS[t[1:]] if t.startswith(" ") and len(t) > 1 else
             220 if t == " " else 198 if t == "\n" else ord(t) - 33
-            for t in re.findall(r" [A-Za-z]+|\n|.", text)]
+            for t in re.findall(r" [A-Za-z]+| \$|\n|.", text)]
 
 
 def job(name, family, limit, size=None, variant=0):
     start = [248045, 846, 198]
     end = [248046, 198, 248045, 74455, 198, 248068, 248069]
     if family == "quality":
-        ids = start + tokens(QUALITY[name][0] + " Use plain text. Do not use Markdown or bold.") + end
+        ids = QUALITY_SYSTEM.copy()
+        for prompt, example in (*EXAMPLES, (QUALITY[name][0], None)):
+            first, rest = prompt.split(" ", 1)
+            ids += start + [INITIAL[first]] + tokens(" " + rest) + end
+            if example is not None:
+                ids += tokens(example) + [248046, 198]
     else:
         body = tokens(f"Log {variant}.\n")
         goal = tokens("\nWrite 500 words about this log.") + end
@@ -118,7 +131,8 @@ def done(fields, case, output):
     # DONE counts the Qwen4 stop token even when it is absent from the T stream.
     if finish == "stop" and output and output[-1] in (248044, 248046):
         output = output[:-1]
-    if (not output or n != len(output) + (finish == "stop") or n > case["limit"]
+    if (not output or any(t in (248044, 248046) for t in output)
+            or n != len(output) + (finish == "stop") or n > case["limit"]
             or not (finish == "length" and n == case["limit"] or quality and finish == "stop")):
         raise ValueError("Incomplete or abnormal generation")
     row = {k: v for k, v in case.items() if k != "ids"}
@@ -131,6 +145,7 @@ def done(fields, case, output):
         answer = "".join(chr(t + 33) if 15 <= t <= 24 else " " if t in whitespace else "?"
                          for t in output).strip()
         row["passed"] = finish == "stop" and answer == QUALITY[case["id"]][1]
+        row["answer_ids"] = output
     return row
 
 
@@ -313,6 +328,10 @@ def execute(folder, command, env, policy, plan, device):
     start = time.monotonic()
     deadline = start + 180
 
+    def check_deadline():
+        if time.monotonic() >= deadline:
+            raise ValueError("Engine deadline exceeded")
+
     def watch():
         try:
             with (folder / "telemetry.jsonl").open("x") as stream:
@@ -322,8 +341,7 @@ def execute(folder, command, env, policy, plan, device):
                     samples.append(data)
                     print(json.dumps(data), file=stream, flush=True)
                     guard(data, device, False)
-                    if time.monotonic() >= deadline:
-                        raise ValueError("Engine deadline exceeded")
+                    check_deadline()
                     stopped.wait(0.5)
         except Exception as error:
             errors.append(error)
@@ -332,7 +350,9 @@ def execute(folder, command, env, policy, plan, device):
     def send(case):
         nonlocal deadline
         deadline = time.monotonic() + 90
-        return request(proc, case)
+        row = request(proc, case)
+        check_deadline()
+        return row
 
     with log.open("xb") as stderr, (folder / "results.jsonl").open("x") as stream:
         proc = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr,
@@ -346,6 +366,7 @@ def execute(folder, command, env, policy, plan, device):
                 line = receive(proc)
             if line[:2] != ["READY", "4096"]:
                 raise ValueError("Expected READY 4096")
+            check_deadline()
             load_s = time.monotonic() - start
             actual = identity(log.read_text(encoding="utf-8", errors="replace"))
             report, rows = session(policy, plan, send, stream)
@@ -381,17 +402,17 @@ def save(path, data):
     path.write_text(json.dumps(data, indent=2, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def campaign(root, engine, weights, assets, manifest, plan, device):
+def campaign(root, engine, weights, assets, manifest, plan, device, order=ORDER):
     root.mkdir()
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("STRATA_", "CUDA_", "NVIDIA_"))}
     env.update(ENV)
     ranking = uniform_ranking()
-    metadata = dict(protocol=PROTOCOL, source_sha256=sha(Path(__file__)), order=ORDER, plan_digest=digest(plan),
+    metadata = dict(protocol=PROTOCOL, source_sha256=sha(Path(__file__)), order=order, plan_digest=digest(plan),
                     ranking_sha256=hashlib.sha256(ranking).hexdigest(), assets=manifest, flags=FLAGS, env=ENV)
     save(root / "plan.json", dict(metadata, requests=plan))
     runs = {}
     groups = {p: [] for p in ORDER}
-    for i, policy in enumerate(ORDER, 1):
+    for i, policy in enumerate(order, 1):
         for path, expected in assets.items():
             stat = path.stat()
             if (stat.st_size, stat.st_mtime_ns) != expected or path.resolve() != path or stat.st_nlink != 1:
@@ -416,13 +437,30 @@ def campaign(root, engine, weights, assets, manifest, plan, device):
         stats = summary(rows)
         results[policy] = dict(stats, prefill_vs_reference_pct=100 * (stats["median"]["prefill"] / base - 1),
                                mean_warmup_ms=mean(r["warmup_ms"] for r in runs.values() if r["policy"] == policy))
-    passed = all(all(r["quality"].values()) for r in runs.values())
+    passed = all(r["quality"] == dict.fromkeys(QUALITY, True) for r in runs.values())
     evidence = "measured-direct-cuda" if manifest else "simulation"
     save(root / "summary.json", dict(metadata, evidence=evidence, quality_passed=passed,
                                      runs=runs, groups=results))
     if not passed:
         raise ValueError("Quality gate failed. Timings are diagnostic only")
-    print(json.dumps(dict(evidence=evidence, groups=results), indent=2))
+    print(json.dumps(dict(evidence=evidence, groups=results), indent=2), flush=True)
+    return results
+
+
+def replicate(root, engine, weights, assets, manifest, plan, device):
+    root.mkdir()
+    save(root / "design.json", dict(orders=ORDERS, prefill_margin_pct=5, plan_digest=digest(plan)))
+    groups = []
+    for i, order in enumerate(ORDERS, 1):
+        print(f"Campaign {i}/{len(ORDERS)}: {' '.join(order)}", flush=True)
+        groups.append(campaign(root / f"campaign-{i}", engine, weights, assets, manifest, plan, device, order))
+    deltas = {policy: [g[policy]["prefill_vs_reference_pct"] for g in groups]
+              for policy in ("short", "adaptive")}
+    consistent = all(abs(x) <= 5 for values in deltas.values() for x in values)
+    save(root / "replication.json", dict(protocol=PROTOCOL, evidence="measured-direct-cuda" if manifest else "simulation",
+                                         groups=groups, prefill_vs_reference_pct=deltas, consistent=consistent))
+    if not consistent:
+        raise ValueError("At least one campaign exceeded the 5% prefill margin")
 
 
 def check_output(root, weights, engine):
@@ -442,6 +480,7 @@ def main():
     mode.add_argument("--probe", action="store_true", help="Check admission without starting the engine")
     mode.add_argument("--check", action="store_true", help="Verify the engine and isolated weights on CPU")
     mode.add_argument("--output", type=Path, help="Launch six new processes in a fresh private directory")
+    mode.add_argument("--replicate", type=Path, help="Run six balanced campaigns in a fresh private directory")
     parser.add_argument("--engine", type=Path, help="Official CUDA 0.1.89 strata.exe")
     parser.add_argument("--weights", type=Path, help="Separate prepared copy containing models/ and strata/")
     args = parser.parse_args()
@@ -452,7 +491,8 @@ def main():
                                   requests=[[{k: v for k, v in j.items() if k != "ids"} for j in part]
                                             for part in plan]), indent=2))
             return
-        if args.probe or args.output:
+        output = args.output or args.replicate
+        if args.probe or output:
             data = sample()
             print(json.dumps(data), flush=True)
             device = (data["device"], data["driver"])
@@ -462,14 +502,15 @@ def main():
         if not args.engine or not args.weights:
             parser.error("Supply --engine and --weights")
         engine, weights = args.engine.absolute(), args.weights.absolute()
-        if args.output:
-            root = args.output.resolve()
+        if output:
+            root = output.resolve()
             check_output(root, weights, engine)
         assets, manifest = inventory(engine, weights)
         if args.check:
             print(f"Verified {len(assets)} files. No inference was run.")
             return
-        campaign(root, engine, weights, assets, manifest, plan, device)
+        run = replicate if args.replicate else campaign
+        run(root, engine, weights, assets, manifest, plan, device)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.error(str(exc))
 

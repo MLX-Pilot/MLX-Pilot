@@ -4,7 +4,7 @@
 
 Antes de mover um modelo, consulte a [migração dos perfis de texto e a validação no Windows e no Mac M4](integration/strata-profile-move.pt-BR.md).
 
-O desktop agora inclui **Motores de inferência → Comparar drafting · 8K** para o Q3_K preparado. A medição, comparação e preferência são executadas em Rust. Veja [oMLX e comparação nativa](omlx-e-drafting-nativo.md) para o procedimento e os limites. Os comandos Node abaixo são utilitários de desenvolvimento do checkout e não acompanham o portátil.
+O desktop agora inclui **Motores de inferência → Comparar drafting · 8K** para o Q3_K preparado. A medição, comparação e preferência são executadas em Rust. Veja [oMLX e comparação nativa](omlx-e-drafting-nativo.pt-BR.md) para o procedimento e os limites. Os comandos Node abaixo são utilitários de desenvolvimento do checkout e não acompanham o portátil.
 
 Para medir blocos de leitura e reserva de VRAM com MTP já habilitado, veja a [calibração de perfis do Qwen4](strata-calibracao-qwen4.pt-BR.md).
 

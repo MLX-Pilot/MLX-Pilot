@@ -56,7 +56,10 @@ class SyntheticPrefill(unittest.TestCase):
         self.root = Path(tmp.name)
 
     def test_plan_and_uniform_ranking(self):
-        self.assertEqual(bench.digest(self.plan), "f9f030b64e6250d9f7d9b47dafd2b53c2b4a0616137ff9ade3c07c8561dc661c")
+        self.assertEqual(bench.digest(self.plan), "5defb40e69ba44031be6fbfd45f726986ad7df80fc95d9a95f2cc31760164162")
+        for _, expected in bench.QUALITY.values():
+            for prompt, example in bench.EXAMPLES:
+                self.assertNotIn(expected, prompt + " " + example)
         # Warm-up and timed inputs must remain identical to v1.
         self.assertEqual(bench.digest(self.plan[:2]), "2a599d1081b0c250c2d3839a35eae3a379cb92404b56bf8958e97c1f13ffaca2")
         self.assertEqual(hashlib.sha256(bench.uniform_ranking()).hexdigest(),
@@ -81,7 +84,9 @@ class SyntheticPrefill(unittest.TestCase):
         case = self.plan[2][0]
         line = f"DONE 4 {case['input']} 20 35 stop 1 2 0 1 2 0 0 0 {case['input']} 0".split()
         self.assertFalse(bench.done(line, case, bench.tokens("303"))["passed"])
-        self.assertTrue(bench.done(line, case, bench.tokens("202"))["passed"])
+        correct = bench.done(line, case, bench.tokens("202"))
+        self.assertTrue(correct["passed"])
+        self.assertEqual(correct["answer_ids"], [17, 15, 17])
         self.assertTrue(bench.done(line, case, bench.tokens("202") + [248046])["passed"])
         self.assertTrue(bench.done(line, case, bench.tokens("202") + [248044])["passed"])
         line[1] = "5"
@@ -136,6 +141,9 @@ class SyntheticPrefill(unittest.TestCase):
         case = self.plan[0][0]
         fields = "DONE 48 41 10 320 length 1 2 0 10 15 0 0 0.0 41 2".split()
         self.assertEqual(bench.done(fields, case, [1] * 48)["prefill"], 4100)
+        for index, eos in ((17, 248044), (47, 248046)):
+            with self.assertRaises(ValueError):
+                bench.done(fields, case, [1] * index + [eos] + [1] * (47 - index))
         for i, bad in [(1, "47"), (2, "40"), (3, "nan"), (4, "0"), (5, "cancel"), (6, "3"),
                        (8, "1"), (12, "1"), (13, "0.1"), (14, "40"), (15, "-1")]:
             with self.subTest(field=i), self.assertRaises(ValueError):
@@ -162,6 +170,50 @@ class SyntheticPrefill(unittest.TestCase):
                 bench.execute(self.root, [sys.executable, "-c", "import time;time.sleep(10)"],
                               None, "short", self.plan, DEVICE)
         self.assertFalse((self.root / "summary.json").exists())
+
+    def test_delayed_ready_cannot_reset_deadline(self):
+        with patch.object(bench, "sample", return_value=SAMPLE), patch.object(bench, "guard"), \
+                patch.object(bench.threading, "Thread"), patch.object(bench.time, "monotonic", side_effect=[0, 180]), \
+                patch.object(bench.subprocess, "Popen") as popen:
+            popen.return_value.stdout = io.StringIO("READY 4096 stop\n")
+            popen.return_value.poll.return_value = None
+            with self.assertRaisesRegex(ValueError, "deadline"):
+                bench.execute(self.root, ["fake"], None, "short", self.plan, DEVICE)
+            popen.return_value.kill.assert_called_once()
+
+    def test_missing_quality_rejects_replication(self):
+        def incomplete(*args):
+            return dict(quality={}, warmup_ms=1), [
+                dict(id="fake", phase="measurement", family="records", prefill=1, decode=1,
+                     pp_ms=1, tg_ms=1, ttft_ms=1, total_ms=1)] * 12
+
+        root = self.root / "rejected"
+        with patch.object(bench, "execute", side_effect=incomplete), redirect_stdout(io.StringIO()):
+            with self.assertRaisesRegex(ValueError, "Quality gate"):
+                bench.replicate(root, Path("unused"), self.root, {}, {}, self.plan, DEVICE)
+        self.assertFalse((root / "replication.json").exists())
+        self.assertFalse((root / "campaign-2").exists())
+
+    def test_replication_order_and_margin(self):
+        self.assertEqual(len(set(bench.ORDERS)), 6)
+        for order in bench.ORDERS:
+            self.assertEqual(order[:3], order[5:2:-1])
+            self.assertCountEqual(order[:3], bench.ORDER[:3])
+        for column in zip(*bench.ORDERS):
+            self.assertCountEqual(column, bench.ORDER)
+        for delta in (-5, 5, -5.01, 5.01):
+            groups = {k: dict(prefill_vs_reference_pct=delta) for k in bench.ORDER}
+            folder = self.root / str(delta)
+            with patch.object(bench, "campaign", return_value=groups) as run, redirect_stdout(io.StringIO()):
+                if abs(delta) > 5:
+                    with self.assertRaisesRegex(ValueError, "margin"):
+                        bench.replicate(folder, None, None, {}, {}, self.plan, DEVICE)
+                else:
+                    bench.replicate(folder, None, None, {}, {}, self.plan, DEVICE)
+                self.assertEqual(tuple(call.args[-1] for call in run.call_args_list), bench.ORDERS)
+            result = json.loads((folder / "replication.json").read_text())
+            self.assertEqual(result["consistent"], abs(delta) <= 5)
+            self.assertEqual(result["evidence"], "simulation")
 
     def test_six_processes_over_real_pipes(self):
         execute = bench.execute

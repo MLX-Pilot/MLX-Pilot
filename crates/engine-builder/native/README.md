@@ -1,12 +1,18 @@
-# Variante CUDA do MLX Pilot
+# MLX Pilot CUDA variant
 
-Este componente é opcional. O daemon oficial e a instalação Strata do usuário permanecem separados. A compilação de distribuição usa MSVC e CUDA. A compilação de kernels em uso normal usa o código Rust, NVRTC e as bibliotecas locais do kit, sem Node.js, nvcc ou MSVC no computador de destino.
+<a id="variante-cuda-do-mlx-pilot"></a>
 
-## Reproduzir o kit x64
+[Português (Brasil)](README.pt-BR.md)
 
-Usar PowerShell 7 em um terminal x64 de desenvolvimento Visual Studio 2022. Versões validadas de MSVC 14.44, CMake 4.2.3, Ninja 1.13.2 e CUDA 13.0.2. As ferramentas devem estar no PATH. Definir CUDA_PATH para o toolkit com nvcc 13.0.88, nvvm, crt, cccl, cudart, NVRTC e cuBLAS. Os pacotes [redistribuíveis NVIDIA](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.0.2.json) permitem conferir as versões e os SHA-256.
+This component is optional. The official daemon and the user’s Strata installation remain separate. Distribution builds use MSVC and CUDA. Normal kernel compilation uses Rust code, NVRTC and local kit libraries with no need for Node.js, nvcc or MSVC on the target machine.
 
-Partir da pasta deste README e abrir um diretório temporário novo fora de qualquer repositório Git. Definir STRATA_COMPONENT para a pasta local autenticada do componente oficial q4_lite 0.1.89 Windows x64 cuda13. O kit usa as duas DLLs cuBLAS e o tamanho de janela de verificação de 128 linhas desse componente. O BUILD.json oficial identifica a revisão eeafb7efee3c. O kit compila o código da [tag v0.2.37](https://github.com/Niko1221/Strata/tree/7c98495a367b22cd968bb46f0a474058dbaf377b) com o patch local para sm_120. A soma do arquivo tar foi calculada com Git 2.52.0 para Windows e finais de linha LF.
+<a id="reproduzir-o-kit-x64"></a>
+
+## Reproduce the x64 kit
+
+Use PowerShell 7 in a Visual Studio 2022 x64 developer shell. Validated versions include MSVC 14.44, CMake 4.2.3, Ninja 1.13.2 and CUDA 13.0.2. The tools must be on PATH. Set CUDA_PATH to the toolkit with nvcc 13.0.88, nvvm, crt, cccl, cudart, NVRTC and cuBLAS. Use the [NVIDIA redistributables](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.0.2.json) to verify versions and SHA-256 hashes.
+
+Start in the directory containing this README and open a new temporary directory outside any Git repository. Set STRATA_COMPONENT to the authenticated local directory of the official q4_lite 0.1.89 Windows x64 cuda13 component. The kit uses the two cuBLAS DLLs and 128-row verification window size from this component. The official BUILD.json identifies revision eeafb7efee3c. The kit compiles the code from [tag v0.2.37](https://github.com/Niko1221/Strata/tree/7c98495a367b22cd968bb46f0a474058dbaf377b) with the local patch for sm_120. The tar archive checksum was computed with Git 2.52.0 for Windows and LF line endings.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -15,20 +21,20 @@ $native = (Get-Location).Path
 $base = New-Item -ItemType Directory -Path (Join-Path $env:TEMP ("pilot-kit-" + [guid]::NewGuid()))
 Set-Location $base.FullName
 $component = Get-Content "$env:STRATA_COMPONENT\BUILD.json" -Raw | ConvertFrom-Json
-if ($component.version -ne '0.1.89' -or $component.commit -ne 'eeafb7efee3c' -or $component.cuda -ne '13.0' -or $component.verify_max_t -ne 128) { throw "Componente inesperado" }
+if ($component.version -ne '0.1.89' -or $component.commit -ne 'eeafb7efee3c' -or $component.cuda -ne '13.0' -or $component.verify_max_t -ne 128) { throw "Unexpected component" }
 $rev = "7c98495a367b22cd968bb46f0a474058dbaf377b"
 git clone --bare --depth 1 --branch v0.2.37 https://github.com/Niko1221/Strata.git upstream.git
-if ((git -C upstream.git rev-parse HEAD) -ne $rev) { throw "Tag do Strata alterada" }
+if ((git -C upstream.git rev-parse HEAD) -ne $rev) { throw "Strata tag changed" }
 git -C upstream.git -c core.autocrlf=false archive -o "$($base.FullName)\source.tar" $rev -- engine LICENSE
-if ((Get-FileHash .\source.tar).Hash -ne "A13F7B00CC702E2EB874DD04BA904FD86B2551C12D197012D98C31E0C0EFF8B3") { throw "Arquivo fonte diferente da revisão auditada" }
+if ((Get-FileHash .\source.tar).Hash -ne "A13F7B00CC702E2EB874DD04BA904FD86B2551C12D197012D98C31E0C0EFF8B3") { throw "Source archive differs from the audited revision" }
 New-Item -ItemType Directory -Path source,kit,kit\licenses
 tar -xf source.tar -C source
 git -C source -c core.autocrlf=false apply --check "$native\strata.patch"
 git -C source -c core.autocrlf=false apply "$native\strata.patch"
-# Dentro de outro repositório, git apply pode pular os três arquivos e ainda retornar sucesso.
+# Inside another repository, git apply can skip all three files and still report success.
 if (!(Select-String -Quiet -SimpleMatch 'mlx_pilot::load()' source\engine\src\program\generate.cpp) -or
     !(Select-String -Quiet -SimpleMatch 'mlx_pilot::down(' source\engine\src\kernels\cuda\iq_kernels.cu) -or
-    !(Select-String -Quiet -SimpleMatch 'MLX_PILOT_Q3' source\engine\cmake\strata_gpu_engine.cmake)) { throw "Patch do MLX Pilot ausente ou incompleto" }
+    !(Select-String -Quiet -SimpleMatch 'MLX_PILOT_Q3' source\engine\cmake\strata_gpu_engine.cmake)) { throw "Missing or incomplete MLX Pilot patch" }
 Copy-Item "$native\mlx_pilot.hpp" source\engine\include\strata\kernels
 Copy-Item "$native\mlx_pilot.cpp" source\engine\src\kernels
 cmake -S source\engine -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CUDA_ARCHITECTURES=120-real -DSTRATA_GEOMETRY=q4_lite -DSTRATA_ENABLE_CUDA=ON -DSTRATA_NATIVE_EXPERTS=ON -DSTRATA_BUILD_TESTS=OFF -DSTRATA_PORTABLE=ON -DSTRATA_Q6K_EXPERTS=ON "-DCUDAToolkit_ROOT=$env:CUDA_PATH" -DCMAKE_CUDA_RUNTIME_LIBRARY=Shared -DSTRATA_WINDOW_MAX_T=128
@@ -43,25 +49,29 @@ foreach ($name in 'cublas64_13.dll','cublasLt64_13.dll') {
 Copy-Item "$env:STRATA_COMPONENT\licenses\*.txt" kit\licenses
 Copy-Item source\LICENSE kit\licenses\Strata-MIT.txt
 $env:MLX_ENGINE_KIT = (Resolve-Path .\kit).Path
-if ((.\kit\strata.exe --version) -ne 'strata 0.1.89') { throw "Versão do executor incorreta" }
-if ((.\kit\strata.exe --geometry) -ne 'q4_lite') { throw "Geometria incorreta" }
+if ((.\kit\strata.exe --version) -ne 'strata 0.1.89') { throw "Incorrect executor version" }
+if ((.\kit\strata.exe --geometry) -ne 'q4_lite') { throw "Incorrect geometry" }
 ```
 
-Conservar também os arquivos de licença dos redistribuíveis cuda_cudart, cuda_nvrtc e libcublas em kit\licenses. Revisar os termos para cada versão antes de distribuir. Ao compilar o aplicativo no mesmo terminal, o build.rs exige a marca de compatibilidade da versão no executor e fixa os hashes do kit definido em MLX_ENGINE_KIT. A marca evita empacotar por engano o kit antigo. A verificação de origem depende da revisão das fontes e da cadeia de compilação. A geração do link MSVC pode incluir dados específicos da máquina, por isso recalcular os hashes em cada distribuição.
+Keep the license files for the cuda_cudart, cuda_nvrtc and libcublas redistributables in kit\licenses as well. Review the terms for each version before distribution. When you build the application in the same shell, build.rs requires the version compatibility marker in the executor and pins hashes of the kit defined by MLX_ENGINE_KIT. The marker prevents accidentally packaging the old kit. Verifying provenance depends on reviewing the sources and build toolchain. MSVC linking can include machine-specific data, so recalculate hashes for every distribution.
 
-## Operação e prova de uso
+<a id="operação-e-prova-de-uso"></a>
 
-O módulo fica vinculado à sessão antes da captura de grafos CUDA. A ausência de MLX_PILOT_CUBIN mantém o despacho normal. Uma seleção explícita exige caminho local absoluto de um binário CUDA validado pelo chamador. O loader verifica cabeçalho, arquitetura, ABI e símbolos e termina com erro em caso de divergência. O chamador deve restringir o módulo ao conteúdo autenticado da construção local e protegê-lo de troca durante o carregamento. Nunca apontar para um arquivo recebido de terceiros.
+## Operation and proof of use
 
-A especialização cobre a projeção down em Q3_K com linha de 220 bytes, 512 entradas Q8_1, 2.048 saídas FP32 e sem transformação adicional. Há dois pontos de despacho em `native_expert_grouped`, um para o modo 8 ativado em sm_120 e outro para o caminho CUDA usado quando a grade percorre grupos em passos. A auditoria seleciona a referência correspondente a cada caminho. Cada meia warp lê dois blocos Q3_K por linha, reutiliza os pesos entre entradas do grupo e conserva a ordem de redução da implementação de referência. O restante do grafo segue o mesmo motor.
+The module is bound to the session before CUDA graph capture. Leaving MLX_PILOT_CUBIN unset preserves normal dispatch. Explicit selection requires the absolute local path to a CUDA binary validated by the caller. The loader checks the header, architecture, ABI and symbols, and exits with an error on a mismatch. The caller must restrict the module to authenticated content from the local build and protect it against substitution during loading. Never point to a file received from a third party.
 
-Nas duas variantes, MLX_THREADS vale 128 ou 256. O Rust passa a fonte q3_down.cu para NVRTC com `--gpu-architecture=sm_120 --std=c++17 -DMLX_THREADS=128` ou `256`. Em Windows, carregar nvrtc-builtins64_130.dll antes de nvrtc64_130_0.dll. O CUBIN tem os símbolos mlx_q3_down, mlx_abi e mlx_count. Com MLX_PILOT_AUDIT=1 o motor primeiro escreve a referência nativa no mesmo stream e compara bit a bit cada elemento antes de substituí-lo. Divergência ou valor não finito reprova a execução.
+Specialization covers the Q3_K down projection with a 220-byte row, 512 Q8_1 inputs, 2,048 FP32 outputs and no additional transformation. There are two dispatch points in `native_expert_grouped`, one for mode 8 enabled on sm_120 and one for the CUDA path used when the grid strides over groups. The audit selects the matching reference for each path. Each half-warp reads two Q3_K blocks per row, reuses weights across group inputs and retains the reference implementation’s reduction order. The rest of the graph uses the same engine.
 
-O prefixo `[mlx-engine]` identifica logs em stderr. O contador cumulativo `down` soma entradas de especialistas realmente processadas na GPU, incluindo replays de grafos. `audited` conta elementos FP32 comparados. `mismatches` registra divergências. Na auditoria, exigir `audited == 2048 × down`. Em ambos os modos exigir delta positivo de `down` e zero divergências. Uma linha de carregamento isolada não comprova execução.
+The two variants set MLX_THREADS to 128 or 256. Rust passes the q3_down.cu source to NVRTC with `--gpu-architecture=sm_120 --std=c++17 -DMLX_THREADS=128` or `256`. On Windows, load nvrtc-builtins64_130.dll before nvrtc64_130_0.dll. The CUBIN exposes the symbols mlx_q3_down, mlx_abi and mlx_count. With MLX_PILOT_AUDIT=1 the engine first writes the native reference in the same stream and compares each element bit by bit before replacing it. A mismatch or nonfinite value fails the run.
 
-## Teste unitário na GPU
+The `[mlx-engine]` prefix identifies logs on stderr. The cumulative `down` counter sums expert inputs actually processed on the GPU, including graph replays. `audited` counts compared FP32 elements. `mismatches` records discrepancies. During the audit, require `audited == 2048 × down`. In both modes, require a positive `down` delta and zero discrepancies. A load log line alone cannot prove execution.
 
-Após gerar cada CUBIN local, compilar test_q3.cpp e mlx_pilot.cpp no terminal de desenvolvimento x64 com o mesmo toolkit. Usar como diretório atual a raiz temporária acima. Definir MLX_PILOT_CUBIN para um dos dois módulos gerados pelo próprio construtor e repetir o teste para o outro.
+<a id="teste-unitário-na-gpu"></a>
+
+## GPU unit test
+
+After generating each local CUBIN, compile test_q3.cpp and mlx_pilot.cpp in the x64 developer shell with the same toolkit. Use the temporary root above as your working directory. Set MLX_PILOT_CUBIN to one of the two modules generated by the builder itself and repeat the test for the other.
 
 ```powershell
 $env:PATH = "$env:MLX_ENGINE_KIT;$env:PATH"
@@ -70,14 +80,14 @@ $env:MLX_PILOT_AUDIT = '1'
 $log = .\test_q3.exe 2>&1
 $status = $LASTEXITCODE
 $log
-if ($status -or -not ($log -match 'down=288 audited=589824 mismatches=0') -or -not ($log -match 'fp64_max_abs=')) { throw 'Falha de execução ou paridade Q3_K' }
+if ($status -or -not ($log -match 'down=288 audited=589824 mismatches=0') -or -not ($log -match 'fp64_max_abs=')) { throw 'Q3_K execution or parity failure' }
 Remove-Item Env:MLX_PILOT_AUDIT,Env:MLX_PILOT_CUBIN
 ```
 
-Cada módulo deve concluir 32 replays CUDA Graph, um por semente, com grupos de 1, 0, 2 e 6 entradas. São 288 entradas de especialistas e 589.824 elementos FP32 por módulo. As três entradas originais por semente permanecem idênticas. O grupo de seis cruza o limite de quatro ativações por vez. Os vetores exercitam ativações e pesos zerados, pesos de −4 a +3, escalas inteiras −32 e +31 e escalas FP16 de zero, mínimo subnormal, mínimo normal, um e extremos finitos positivo e negativo. Verificar a integridade de todos os buffers de entrada e de três linhas sentinela na saída, incluindo um destino não usado.
+Each module must complete 32 CUDA Graph replays, one per seed, with groups of 1, 0, 2 and 6 inputs. This gives 288 expert inputs and 589,824 FP32 elements per module. The three original inputs per seed remain identical. The group of six crosses the limit of four activations at a time. Vectors exercise zero activations and weights, weights from −4 to +3, integer scales of −32 and +31 and FP16 scales of zero, minimum subnormal, minimum normal, one and the positive and negative finite extremes. Check the integrity of all input buffers and three sentinel rows in the output, including an unused destination.
 
-A referência escalar em CPU decodifica os pesos separadamente e exige igualdade bit a bit com a redução FP32 nativa. Essa exigência implica erro zero entre os dois resultados FP32. Em paralelo, a CPU acumula os 16 produtos em FP64 e compara o resultado da GPU com esse valor por elemento. O teste informa `fp64_max_abs` e `fp64_max_rel_nonzero`, este último calculado apenas para referências diferentes de zero. Os dois valores medidos devem ser registrados por módulo.
+The scalar CPU reference decodes weights separately and requires bitwise equality with the native FP32 reduction. This requirement implies zero error between the two FP32 results. In parallel, the CPU accumulates the 16 products in FP64 and compares the GPU result against that value per element. The test reports `fp64_max_abs` and `fp64_max_rel_nonzero`, the latter calculated only for nonzero references. Record both measured values for each module.
 
-O limite adicional contra FP64 é `(g32 + g64) / (1 − g64) × soma dos valores absolutos dos 16 termos`, com `g32 = 5 × 2⁻²⁴ / (1 − 5 × 2⁻²⁴)` e `g64 = 15 × 2⁻⁵³ / (1 − 15 × 2⁻⁵³)`. O produto das duas escalas FP16 é exato em FP32. A multiplicação pela soma inteira e as quatro adições da árvore FP32 admitem cinco arredondamentos por caminho. A soma sequencial FP64 e a soma dos módulos admitem 15 cada. Esse limite trata cancelamento sem flexibilizar a igualdade FP32. Qualquer divergência, valor não finito ou violação do limite reprova o teste.
+The additional bound against FP64 is `(g32 + g64) / (1 − g64) × sum of absolute values of the 16 terms`, with `g32 = 5 × 2⁻²⁴ / (1 − 5 × 2⁻²⁴)` and `g64 = 15 × 2⁻⁵³ / (1 − 15 × 2⁻⁵³)`. The product of the two FP16 scales is exact in FP32. Multiplication by the integer sum and the four additions in the FP32 tree allow five roundings per path. The sequential FP64 sum and the sum of magnitudes allow 15 each. This bound accounts for cancellation while preserving the FP32 equality requirement. Any mismatch, nonfinite value or bound violation fails the test.
 
-Caminho relativo, arquivo inexistente ou arquivo diferente de um CUBIN devem falhar. Esse ensaio mede correção, sem substituir o benchmark de ponta a ponta com o modelo real.
+A relative path, missing file or file other than a CUBIN must fail. This trial measures correctness. End-to-end benchmarking with the actual model is still required.

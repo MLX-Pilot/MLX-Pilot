@@ -74,7 +74,7 @@ python -m unittest discover -s scripts/muse-rtx5070/qwen -v
 cargo test --locked --manifest-path scripts/muse-rtx5070/runner/Cargo.toml
 ```
 
-Para medir na máquina, use PowerShell 7.2+, o [cliente Rust do laboratório](../scripts/muse-rtx5070/runner/README.md) com suporte a planos externos, o perfil 4K já preparado e nenhum servidor de inferência ativo. Os comandos abaixo partem da raiz do projeto. Extraia os dois pacotes da release em uma pasta isolada. Confira o SHA-256 antes da extração.
+Para medir na máquina, use PowerShell 7.2+, o [cliente Rust do laboratório](../scripts/muse-rtx5070/runner/README.pt-BR.md) com suporte a planos externos, o perfil 4K já preparado e nenhum servidor de inferência ativo. Os comandos abaixo partem da raiz do projeto. Extraia os dois pacotes da release em uma pasta isolada. Confira o SHA-256 antes da extração.
 
 | Arquivo da release 0.2.37 | SHA-256 |
 |---|---|

@@ -4,12 +4,16 @@
 
 These local experiments run separately from MLX Pilot's distributed Chat and Agent. They use local text and never execute model-generated code.
 
-- [Next Mac mini run](mac/PROXIMA-RODADA.md) and [cross-platform Rust client](runner/README.md).
+- [Next Mac mini run](mac/PROXIMA-RODADA.en.md) and [cross-platform Rust client](runner/README.md).
 - [Strata 0.2.32 and 0.2.37 with identical Qwen4 weights](../../docs/strata-0.2.37-rtx5070.md), covering prefill, first token, first visible answer and generation with MTP 3 or DFlash 2.
 - [Qwen4 and Muse Q4](../../docs/muse-glimmer-vs-qwen4-rtx5070.md), [IQ2_XS and IQ2_XXS](../../docs/muse-glimmer-vram-moe-rtx5070.md) and [21 series](../../docs/benchmarks/muse-rtx5070-2026-12-19/README.md).
 - [52-layer MoE](../../docs/muse-moe-rtx5070.md), [graph patch](moe/muse.patch) and [paired results](../../docs/benchmarks/muse-moe-rtx5070/README.md).
 
 ## Shared historical protocol
+
+[Mac mini instructions in English](mac/PROMPT-MAC-MINI.en.md) · [Qwen4 M4 instructions in English](mac/PROMPT-QWEN4-MAC-M4.en.md)
+
+Use the original protocol files when verifying historical hashes. The English editions explain those experiments and preserve the original test inputs.
 
 The Mac directory holds nine files unpacked from `Muse-Qwen4-Mac-mini.zip` and the next run plan. The initial [PR #84](https://github.com/MLX-Pilot/MLX-Pilot/pull/84) used the historical suite. The [Windows suite](mac/suite.json) fixes 25 main and four probe requests including one warm-up each. Its SHA-256 is `c03ad2e92e06735272ed269edf7da2621e2912b965675ad8aa195f323619e462`. Texts and answer keys are synthetic or public. Keep answer keys out of prompts.
 

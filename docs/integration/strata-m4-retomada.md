@@ -1,53 +1,55 @@
-# Validação do Strata no M4 de 24 GiB
+# Validating Strata on the 24 GiB M4
 
-Execute em um worktree limpo da branch `fix/strata-m4-portability` no SHA informado. A branch já contém os dois commits sobre a v0.2.0 e a correção de memória. Dispense os ZIPs e mantenha o patch local `strata-metal-admission.patch` fora deste teste. As 16 gerações de 29/12 e o resultado KEEP8 pertencem ao ensaio anterior em árvores diferentes. Esta revisão precisa de evidências próprias.
+English · [Português (Brasil)](strata-m4-retomada.pt-BR.md)
 
-## Resultado de 30/12 e retomada em 8K
+Run these checks in a clean worktree of the `fix/strata-m4-portability` branch at the specified SHA. The branch already includes the two commits on top of v0.2.0 and the memory fix. Skip the ZIP archives and leave the local `strata-metal-admission.patch` out of this test. The 16 generations from December 29 and the KEEP8 result came from an earlier trial on different trees. This revision needs its own evidence.
 
-O relatório do M4 de 24 GiB com macOS 27.3.1 (26C91) confirmou a migração **em 4K** na revisão `acfea8a`. As três sessões confirmaram `profile/off/off`, com seis gerações e 288 tokens de hashes idênticos. A origem ficou intacta, B foi normalizado automaticamente e a reabertura preservou os arquivos. A pressão permaneceu em 1 e o swap em 2,06 MiB. As taxas após aquecimento reutilizaram 36 dos 41 tokens de entrada. Não use esses dados para comparar prefill frio.
+## December 30 results and resuming at 8K
 
-| Sessão 4K | Mach inicial, GB | KEEP, GB | Carga, ms | Primeiro token, ms | Arena, GB |
+The report from the 24 GiB M4 running macOS 27.3.1 (26C91) confirmed migration **at 4K** on revision `acfea8a`. All three sessions confirmed `profile/off/off`, with matching hashes across six generations totaling 288 tokens. The source stayed intact, B was normalized automatically and reopening preserved the files. Memory pressure stayed at 1 and swap at 2.06 MiB. The throughput measurements after warm-up reused 36 of the 41 input tokens. Do not use these rates to compare cold prefill.
+
+| 4K session | Initial Mach, GB | KEEP, GB | Load, ms | First token, ms | Arena, GB |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| A | 13,42 | 14 | 36.846 | 301 | 4,76 |
-| B | 16,52 | 10 | 9.027 | 137 | 7,32 |
-| B reaberto | 17,07 | 9 | 6.020 | 134 | 8,29 |
+| A | 13.42 | 14 | 36,846 | 301 | 4.76 |
+| B | 16.52 | 10 | 9,027 | 137 | 7.32 |
+| B reopened | 17.07 | 9 | 6,020 | 134 | 8.29 |
 
-O preflight ABBA admitiu 4/4 com reserva automática de 8 GB e pareada de 10 GB, sem executar a campanha. Em B 8K a pressão atingiu 2 aos 5,66 s, antes de `ready`. A memória wired do sistema passou de 10,05 para 19,19 GB após o plano de arena de 9,1 GB. A partida foi interrompida sem gerações ou registro portátil 8K. A coincidência temporal não identifica sozinha o responsável pelo aumento.
+The ABBA preflight admitted 4/4 runs with an automatic reserve of 8 GB and a paired reserve of 10 GB. The campaign did not run. In B at 8K, pressure reached 2 at 5.66 s, before `ready`. System wired memory rose from 10.05 to 19.19 GB after the planner selected a 9.1 GB arena. Startup stopped with zero generations and no portable 8K record. Timing alone cannot identify what caused the increase.
 
-Na revisão `7680825`, o monitor interrompeu A 4K antes de `ready` com HTTP 503, `last_observed=arena_planned`, pressão 2 e 19.039 ms. Houve 20 amostras do daemon sem lacunas. A memória wired passou de 5,88 para 12,67 GB durante o plano de arena de 6,8 GB. Foram zero gerações e nenhum registro portátil publicado. A sonda sem carga acertou a reserva de 8K. A partida de 8K ficou pendente porque o roteiro exigia a sessão de 4K primeiro.
+On revision `7680825`, the monitor stopped A at 4K before `ready`, with HTTP 503, `last_observed=arena_planned`, pressure 2 and 19,039 ms elapsed. The daemon collected 20 samples with no gaps. Wired memory rose from 5.88 to 12.67 GB during planning for a 6.8 GB arena. The session produced zero generations and published no portable record. The no-load probe selected the correct reserve for 8K. The 8K startup remained pending because the procedure required the 4K session first.
 
-## Retomada com 8K primeiro
+## Resume with 8K first
 
-Use o daemon da revisão nova. Siga a preparação e a montagem dos clones A e B abaixo. Rode os filtros Rust `metal`, `strata_runtime::portable`, `physical_profile_move` e os testes Python Q53. O teste físico dos arquivos já cobre a reabertura e a seleção em 8K sem carregar o motor. Dispense o runner, a campanha ABBA e a sequência completa A → B → B de 4K nesta retomada.
+Use the daemon from the new revision. Follow the preparation and A/B clone setup below. Run the Rust test filters `metal`, `strata_runtime::portable` and `physical_profile_move`, plus the Q53 Python tests. The physical file test already covers reopening and selection at 8K without loading the engine. Skip the runner, the ABBA campaign and the full 4K A → B → B sequence when resuming.
 
-O [planejador](../strata-metal-cache.md) agora antecipa a margem de 2 GB também em 4K. Estes são **cálculos de regressão** para as amostras anteriores. Use a leitura de admissão do novo daemon para conferir cada execução.
+The [planner](../strata-metal-cache.md) now accounts for the 2 GB margin up front at 4K as well. The table shows **regression calculations** for the earlier samples. Check each run against the new daemon's admission reading.
 
-| Contexto | Disponível, bytes | Reserva anterior → atual, GB | Teto atual da janela, bytes |
+| Context | Available, bytes | Previous → current reserve, GB | Current window limit, bytes |
 | --- | ---: | ---: | ---: |
-| 4.096 | 14.538.866.688 | 12 → 14 | 11.769.803.776 |
-| 8.192 | 16.030.924.800 | 12 → 12 | 13.769.803.776 |
-| 8.192 | 18.060.000.000 | 10 → 10 | 15.769.803.776 |
+| 4,096 | 14,538,866,688 | 12 → 14 | 11,769,803,776 |
+| 8,192 | 16,030,924,800 | 12 → 12 | 13,769,803,776 |
+| 8,192 | 18,060,000,000 | 10 → 10 | 15,769,803,776 |
 
-Faça uma sessão por vez. Só prossiga com a anterior encerrada, pressão normal, temperatura segura e memória estabilizada. Mantenha a supervisão externa. Diante de pressão elevada ou desconhecida, degradação ou recusa, interrompa a sequência. Preserve a resposta de início e, se possível, o estado de `GET /runtime/strata` antes de limpar QA. Não atrase uma parada de segurança nem repita uma sessão recusada.
+Run one session at a time. Wait until the previous session has ended, pressure is normal, temperature is safe and memory has stabilized. Maintain external monitoring. Stop the sequence if pressure is elevated or unknown, performance degrades or admission is denied. Save the startup response and, if possible, the state from `GET /runtime/strata` before cleaning up QA. Never delay a safety stop or retry a rejected session.
 
-1. **A em 8K, sem perfil.** Inicie o daemon isolado descrito abaixo, sem criar nenhum JSON manual ainda. Confirme que as pastas de perfil estão vazias e execute o primeiro comando. Isso testa a carga e a geração em 8K independentemente da migração.
+1. **A at 8K, no profile.** Start the isolated daemon described below. Do not create any JSON files manually yet. Confirm that the profile directories are empty and run the first command. This tests 8K loading and generation independently of migration.
 
 ```sh
 node scripts/strata-hardware-smoke.mjs --daemon "$URL" --model "A/$Q3" --context 8192 --drafting auto --repeats 1 --max-tokens 48
 ```
 
-2. **A em 4K, com preferência manual.** Confira que a sessão limpa não registrou uma preferência portátil em 8K. Crie em A apenas o perfil de 4K pelo trecho Python da seção de inferência. Execute o comando de 4K dessa seção uma vez com `d=A`. Exija `profile/off/off`, JSON original intacto e registro `.mlx-pilot-profile-v1.json` legítimo. Anote hashes e datas dos dois arquivos.
-3. **B em 8K, controle negativo.** Confirme que B está vazio, sem outras fontes portáteis 8K. Preserve o registro de A 4K. Execute o comando abaixo. O contexto precisa ser 8192, com `source` diferente de `profile`, sem registro portátil importado e sem alteração dos arquivos 4K. O modo `off` isolado não comprova migração. O Control pode gerar um JSON próprio no destino.
+2. **A at 4K, manual preference.** Check that the clean session did not register a portable 8K preference. In A, create only the 4K profile using the Python snippet in the inference section. Run that section's 4K command once with `d=A`. Require `profile/off/off`, an intact original JSON file and a valid `.mlx-pilot-profile-v1.json` record. Note the hashes and timestamps of both files.
+3. **B at 8K, negative control.** Confirm that B is empty and no other portable 8K sources exist. Preserve A's 4K record. Run the command below. Require context 8192, a `source` value other than `profile`, no imported portable record and no changes to the 4K files. Mode `off` alone cannot prove migration. Control may generate its own JSON file at the destination.
 
 ```sh
 node scripts/strata-hardware-smoke.mjs --daemon "$URL" --model "B/$Q3" --context 8192 --drafting auto --repeats 1 --max-tokens 48
 ```
 
-Para cada sessão, confira contexto efetivo, duas respostas não vazias, `source/mode/effective`, fingerprint presente, pressão sempre 1, ausência de degradação e lacunas. Registre `context_tokens`, `available_bytes`, `arena_keep_free_gb`, `window_limit_bytes`, arena planejada e observada, pico de wired, pressão, swap e temperatura. Em caso de bloqueio, indique a última fase observada e o tempo. Separe os vereditos de carga 8K, registro 4K e isolamento entre contextos.
+For each session, check the effective context, two nonempty responses, `source/mode/effective`, the presence of a fingerprint, pressure at 1 throughout, and the absence of degradation or monitoring gaps. Record `context_tokens`, `available_bytes`, `arena_keep_free_gb`, `window_limit_bytes`, the planned and observed arena sizes, peak wired memory, pressure, swap and temperature. If blocked, report the last observed phase and elapsed time. Report separate verdicts for 8K loading, 4K registration and isolation between contexts.
 
-## Preparação
+## Preparation
 
-Confirme Apple M4, 24 GiB, macOS arm64, Node 22+ e Rust. Use uma sessão de terminal exclusiva, um diretório novo no mesmo volume APFS dos pesos e uma porta livre em loopback. Preserve a instalação pessoal, os processos do usuário e os dados de produção. Não baixe pesos, publique commits ou reduza limites.
+Confirm an Apple M4, 24 GiB, macOS arm64, Node 22+ and Rust. Use a dedicated terminal session, a new directory on the same APFS volume as the weights and an available loopback port. Preserve the personal installation, user processes and production data. Do not download weights, publish commits or lower limits.
 
 ```sh
 git rev-parse HEAD HEAD^{tree}
@@ -64,9 +66,9 @@ RUNNER="$PWD/scripts/muse-rtx5070/runner"
 Q53="$PWD/scripts/muse-rtx5070/mac/q53"
 ```
 
-Antes da compilação e novamente antes de carregar cada modelo, colete três amostras em repouso, separadas por cinco segundos. Confira `sysctl -n kern.memorystatus_vm_pressure_level`, `sysctl vm.swapusage`, `vm_stat` e o estado térmico. Monitore também em carga. Só inicie inferência com pressão normal (1), estado térmico seguro e admissão do daemon. Interrompa com pressão elevada ou desconhecida, degradação, adiamento ou falha. Não transforme uma recusa em tentativa automática.
+Before compiling and again before loading each model, collect three idle samples five seconds apart. Check `sysctl -n kern.memorystatus_vm_pressure_level`, `sysctl vm.swapusage`, `vm_stat` and thermal state. Keep monitoring under load. Start inference only with normal pressure (1), a safe thermal state and admission from the daemon. Stop if pressure is elevated or unknown, performance degrades, the daemon defers admission or a failure occurs. Never automatically retry a rejected session.
 
-## Testes independentes
+## Independent tests
 
 ```sh
 cargo test --locked -p mlx-hardware-fit --lib memory::
@@ -79,11 +81,11 @@ CARGO_TARGET_DIR="$RUNNER/target" cargo build --locked --manifest-path "$RUNNER/
 python3 -B -m unittest discover -s "$Q53"
 ```
 
-Confira que cada filtro executou testes. Anote os bytes de `real_metal_host_reports_bounded_memory` e repita esse filtro após a compilação. Mach e sysinfo são amostras próximas. O limite recomendado pelo Metal é independente. A [sonda](../../crates/hardware-fit/src/memory.rs) usa `HOST_VM_INFO64` em macOS arm64. Como [o XNU inclui páginas especulativas nas livres](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/mach/vm_statistics.h#L149-L168), a estimativa é `(livres − especulativas + min(inativas + especulativas, páginas de arquivo)) × tamanho da página`. O cache recuperável é uma estimativa. Mantenha as proteções de [memória Metal](../strata-metal-cache.md).
+Verify that every filter ran tests. Record the byte counts from `real_metal_host_reports_bounded_memory` and repeat that filter after compiling. Mach and sysinfo sample memory close together in time. Metal's recommended limit is independent. The [probe](../../crates/hardware-fit/src/memory.rs) uses `HOST_VM_INFO64` on macOS arm64. Since [XNU counts speculative pages as free](https://github.com/apple-oss-distributions/xnu/blob/main/osfmk/mach/vm_statistics.h#L149-L168), the estimate is `(free − speculative + min(inactive + speculative, file-backed pages)) × page size`. Reclaimable cache is an estimate. Keep the [Metal memory](../strata-metal-cache.md) safeguards in place.
 
-## Arquivos e hardware
+## Files and hardware
 
-Defina `PESOS` e `TABELA` com os caminhos absolutos dos dois arquivos verificados do laboratório. Defina `VOLUME_QA` com uma pasta gravável no mesmo volume. Se faltar algum arquivo, relate o bloqueio e conclua os testes independentes.
+Set `PESOS` and `TABELA` to the absolute paths of the two verified lab files. Set `VOLUME_QA` to a writable directory on the same volume. If either file is missing, report the blocker and finish the independent tests.
 
 ```sh
 QA="$(mktemp -d "${VOLUME_QA:?}/strata-m4.XXXXXXXX")" || exit 1
@@ -104,13 +106,13 @@ shasum -a 256 "$QA"/models/*/*.gguf
 cargo test --locked -p mlx-ollama-daemon --lib physical_profile_move -- --ignored --nocapture
 ```
 
-Confira hashes iguais por par, caminhos canônicos distintos e ausência de links simbólicos. O teste usa hardware e arquivos reais, com publicação simulada e zero inferências. No Metal, `device_key` pode ser nulo. A [identidade portátil](../../crates/daemon/src/strata_runtime/portable.rs) verifica o chip, a GPU, a memória unificada, a CPU, a arquitetura e o build do sistema separadamente.
+Check for matching hashes within each pair, distinct canonical paths and no symbolic links. The test uses real hardware and files, simulates publication and performs zero inference runs. On Metal, `device_key` may be null. The [portable identity](../../crates/daemon/src/strata_runtime/portable.rs) checks the chip, GPU, unified memory, CPU, architecture and system build separately.
 
-## Daemon e inferência A → B → B
+## Daemon and A → B → B inference
 
-Inicie `target/debug/mlx-ollama-daemon` com as variáveis acima. Confirme que o processo de QA possui a porta antes de chamar `GET /runtime/strata`. Se necessário, instale o runtime verificado do projeto em QA por `POST /runtime/strata/install`. Confira Strata 0.2.32 e Control 0.1.82. Registre a versão efetiva do Metal. Não use o pacote CUDA do Windows.
+Start `target/debug/mlx-ollama-daemon` with the variables above. Confirm that the QA process owns the port before calling `GET /runtime/strata`. If necessary, install the project's verified runtime in QA via `POST /runtime/strata/install`. Check for Strata 0.2.32 and Control 0.1.82. Record the effective Metal version. Do not use the Windows CUDA package.
 
-Crie somente o perfil de A. O destino B precisa estar vazio.
+Create only A's profile. Destination B must be empty.
 
 ```sh
 python3 - <<'PY'
@@ -126,35 +128,35 @@ print("SHA-256 A", hashlib.sha256(data).hexdigest())
 PY
 ```
 
-Execute o comando abaixo três vezes, primeiro com `d=A`, depois com `d=B` e novamente com `d=B`. Confira cada etapa antes de prosseguir. O script aquece uma vez, mede uma vez, confere a geração do motor e encerra a sessão. Guarde cada saída separadamente.
+Run the following command three times, first with `d=A`, then with `d=B` and again with `d=B`. Check each step before continuing. The script warms up once, measures once, checks the engine's generation and ends the session. Save each output separately.
 
 ```sh
 node scripts/strata-hardware-smoke.mjs --daemon "$URL" --model "${d:?}/$Q3" --context 4096 --drafting auto --repeats 1 --max-tokens 48
 ```
 
-1. Exija resposta não vazia, contexto 4096 e `results[0].verified_drafting` com `source=profile`, `mode=off`, `effective=off` e fingerprint presente. Confira `strata_start`, métricas, alertas e estado parado após cada sessão.
-2. Após A, exija `.mlx-pilot-profile-v1.json` ao lado do perfil. Mantenha esse registro. Não copie o JSON para B. Após B, compare `schema=1`, `scope` e `weights` iguais, `local_stamp` distintos e `profile` igual ao SHA-256 do JSON respectivo. O original deve permanecer intacto. B pode ser normalizado. Verifique hashes e datas de modificação de B antes e depois da reabertura.
-3. Os fingerprints de execução podem mudar. Overrides, benchmarks e caches permanecem locais. Se houver margem, faça o controle negativo em B com 8192 e pasta limpa. Uma preferência 4K não deve aparecer como `source=profile` em 8K.
-4. Em caso de erro, confira se o motor de QA ainda está ativo. Pare apenas esse motor via `POST /runtime/strata/stop` com `{}`. Encerre o daemon de QA ao final. Preserve os resultados e remova apenas os clones temporários que criou.
+1. Require a nonempty response, context 4096 and `results[0].verified_drafting` with `source=profile`, `mode=off`, `effective=off` and a fingerprint. Check `strata_start`, metrics, alerts and the stopped state after every session.
+2. After A, require `.mlx-pilot-profile-v1.json` alongside the profile. Keep this record. Do not copy the JSON file to B. After B, verify `schema=1`, matching `scope` and `weights`, distinct `local_stamp` values and a `profile` matching the SHA-256 of each corresponding JSON file. The original must remain intact. B may be normalized. Verify B's hashes and modification times before and after reopening.
+3. Run fingerprints may change. Overrides, benchmarks and caches remain local. If there is enough headroom, run the negative control in B with 8192 and a clean directory. A 4K preference must never appear as `source=profile` at 8K.
+4. If an error occurs, check whether the QA engine is still active. Stop only that engine via `POST /runtime/strata/stop` with `{}`. Shut down the QA daemon at the end. Preserve the results and remove only the temporary clones you created.
 
-## Sondagem ABBA separada
+## Separate ABBA probe
 
-Com o motor parado, use o laboratório Strata já preparado e o Python que contém a versão verificada de `tokenizers`. Defina `STRATA_LAB` e `OENV` como caminhos absolutos. [O roteiro do laboratório](m4-engine-memory-handoff.md) descreve o ambiente. Não execute a campanha completa.
+With the engine stopped, use the existing Strata lab setup and the Python interpreter with the verified version of `tokenizers`. Set `STRATA_LAB` and `OENV` to absolute paths. The [lab procedure](m4-engine-memory-handoff.md) describes the environment. Do not run the full campaign.
 
 ```sh
 (cd "${STRATA_LAB:?}" && "${OENV:?}" -B "$Q53/paired.py" preflight strata "m4$(date +%s)" .)
 ```
 
-Registre o código de saída e as quatro decisões. O código 0 indica prontidão para a reserva pareada de 10 GB, 75 indica adiamento e 1 indica falha. O preflight não inicia o motor, mantém `verified=false` e `measured=0`. A regra KEEP10 é exclusiva desta comparação. A margem nova exige pelo menos 17.769.803.776 bytes disponíveis no M4 de 24 GiB para admitir a comparação. Recompile o runner junto com o daemon se for repetir essa sondagem. Se o planejador adiar por `arena_floor`, guarde o mínimo, o teto, o piso e a diferença em bytes.
+Record the exit code and all four decisions. Code 0 means ready for the paired 10 GB reserve, 75 means deferred and 1 means failed. The preflight leaves the engine stopped and keeps `verified=false` and `measured=0`. The KEEP10 rule applies only to this comparison. With the new margin, admission requires at least 17,769,803,776 available bytes on the 24 GiB M4. Rebuild the runner along with the daemon before repeating this probe. If the planner defers due to `arena_floor`, save the minimum, limit, floor and gap in bytes.
 
-## Resposta para colar no Windows
+## Report to paste on Windows
 
-Envie um único bloco em português de até 24 linhas. Use APROVADO, FALHOU, BLOQUEADO ou NÃO EXECUTADO por etapa e N/D para valores ausentes. Omita caminhos pessoais, UUIDs, credenciais e logs brutos.
+Send one block in Portuguese of up to 24 lines. Use APROVADO, FALHOU, BLOQUEADO or NÃO EXECUTADO for each stage and N/D for missing values. Omit personal paths, UUIDs, credentials and raw logs.
 
-- Data, chip, RAM, macOS/build, versões do runtime, SHA e árvore testados.
-- Contagens por filtro, build, fingerprint local e resultado de `physical_profile_move`.
-- Mach, sysinfo, limite Metal, pressão, variação de swap e estado térmico.
-- Uma linha por sessão (A 8K, A 4K, B 8K na retomada) com admissão, KEEP, teto, gerações, contexto, source/mode/effective, fingerprint presente, carga e primeiro token em ms, slots e alertas.
-- Integridade do perfil e do registro 4K, resultado do controle negativo em B 8K.
-- Somente se houver sondagem ABBA, informe as quatro decisões, reserva automática, motivo e código de saída.
-- Primeira divergência, comando e erro sanitizados, conclusão e pendências. Um adiamento antes da carga comprova zero gerações nessa etapa e deixa a inferência pendente.
+- Date, chip, RAM, macOS/build, runtime versions, SHA and tree tested.
+- Counts by filter, build, local fingerprint and `physical_profile_move` result.
+- Mach, sysinfo, Metal limit, pressure, change in swap and thermal state.
+- One line per session (A 8K, A 4K, B 8K when resuming) with admission, KEEP, limit, generations, context, source/mode/effective, fingerprint presence, load and first-token times in ms, slots and alerts.
+- Integrity of the 4K profile and record, and result of the negative control in B at 8K.
+- Only if you ran the ABBA probe, include the four decisions, automatic reserve, reason and exit code.
+- First discrepancy, sanitized command and error, conclusion and outstanding work. A deferral before loading confirms zero generations at that stage and leaves inference pending.

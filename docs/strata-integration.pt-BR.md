@@ -80,7 +80,7 @@ O Strata também testou placas de 12 GB com parte dos especialistas na RAM. Uso 
 
 ### Plataformas e calibração
 
-No Apple Silicon, o Pilot converte o cache inicial automático do Metal em orçamento de bytes no perfil temporário para GGUF do Qwen4 com ranking. A janela Metal escolhe a arena. Consulte `launch_profile.metal_expert_cache`, `launch_profile.metal_observed` e os [comandos de validação M4](strata-metal-cache.md).
+No Apple Silicon, o Pilot converte o cache inicial automático do Metal em orçamento de bytes no perfil temporário para GGUF do Qwen4 com ranking. A janela Metal escolhe a arena. Consulte `launch_profile.metal_expert_cache`, `launch_profile.metal_observed` e os [comandos de validação M4](strata-metal-cache.pt-BR.md).
 
 CUDA, HIP, SYCL e Metal usam o motor principal do pacote strata-q4-lite. Em perfis descartáveis GSQ-RCO-Q3_K no Windows CUDA, o daemon usa `STRATA_PREFILL_LAYER_MAJOR=0` após falha de memória em pedido longo. A medida vale para referências, calibração e uso normal. Preserva perfis salvos e outras variantes.
 

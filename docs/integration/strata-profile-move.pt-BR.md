@@ -16,7 +16,7 @@ O daemon e o Engine Builder mantêm o endereço original `strata/profiles/<SHA-2
 4. Só uma pasta de destino vazia recebe a migração. Sem vínculo válido, com fontes divergentes, perfil editado sem confirmação ou identidade desconhecida, nenhuma preferência anterior é importada. Um vínculo local incompatível leva a uma preparação temporária isolada. Consulte o aviso no log. O conteúdo existente fica no disco.
 5. O Control gera os caminhos locais e valida os componentes. A preferência transferida só é publicada depois de `ready`, com modo e contexto conferidos. Cada arquivo é escrito por temporário no mesmo diretório, sem substituir o JSON destino. Uma interrupção entre os dois arquivos pode deixar apenas o registro. Nesse caso, guarde essa pasta incompleta fora de `profiles` e reinicie com o destino vazio.
 
-O conjunto aceito inclui MTP e desligamento explícito. No Windows também inclui DFlash2 com o pacote compatível local e os pares validados de `--prefill`, `--vram-reserve-mib` e `--spec`. O [controle de drafting](../strata-drafting.pt-BR.md) continua verificando o modo real. No Mac, argumentos manuais e DFlash2 ficam fora da migração para preservar a [proteção de memória Metal](../strata-metal-cache.md). Caminhos, executáveis, variáveis de ambiente, caches, rankings, medições, overrides por fingerprint e motores compilados não são transferidos. Visão e modos explícitos mantêm pastas próprias. Os demais modelos usam a leitura local legada.
+O conjunto aceito inclui MTP e desligamento explícito. No Windows também inclui DFlash2 com o pacote compatível local e os pares validados de `--prefill`, `--vram-reserve-mib` e `--spec`. O [controle de drafting](../strata-drafting.pt-BR.md) continua verificando o modo real. No Mac, argumentos manuais e DFlash2 ficam fora da migração para preservar a [proteção de memória Metal](../strata-metal-cache.pt-BR.md). Caminhos, executáveis, variáveis de ambiente, caches, rankings, medições, overrides por fingerprint e motores compilados não são transferidos. Visão e modos explícitos mantêm pastas próprias. Os demais modelos usam a leitura local legada.
 
 ## Validação física dos arquivos
 
@@ -36,7 +36,7 @@ python -B -m unittest discover -s scripts/release-gate -p test_windows_upgrade.p
 
 **Mac M4, terminal arm64**
 
-Para validar também a admissão de memória, a migração completa e a reabertura, siga o [roteiro do M4 de 24 GiB](strata-m4-retomada.md).
+Para validar também a admissão de memória, a migração completa e a reabertura, siga o [roteiro do M4 de 24 GiB](strata-m4-retomada.pt-BR.md).
 
 ```sh
 test "$(uname -m)" = arm64 || exit 1

@@ -1,120 +1,122 @@
-# Qual nível de raciocínio usar no Qwen4 do MLX Pilot?
+# Which Qwen4 reasoning level should you use in MLX Pilot?
 
-Medição local de 20 de dezembro de 2026 na RTX 5070 de 12 GB, com o Qwen4-35B-A3B GSQ-RCO Q3_K original.
+English · [Português (Brasil)](qwen4-niveis-raciocinio-rtx5070.pt-BR.md)
 
-**Low é o melhor padrão para uso diário nesta bateria.** Custou 2,49 segundos e 328 tokens por acerto. **High é a melhor escolha quando errar uma decisão custa caro.** Ele resolveu mais 17 questões que o Low, com 0,54 s a mais na resposta mediana. O Extra High acertou uma questão a mais que o High. A diferença foi pequena demais para distinguir uma vantagem consistente.
+These local measurements used the original Qwen4-35B-A3B GSQ-RCO Q3_K on a 12 GB RTX 5070 on December 20, 2026.
 
-## Prova principal
+**Low was the best everyday default in this suite.** It cost 2.49 seconds and 328 tokens per correct answer. **High was the best choice when a wrong decision would be costly.** It answered 17 more questions correctly than Low, adding 0.54 s to the median response time. Extra High answered one more question correctly than High. The gap was too small to establish a consistent advantage.
 
-As 240 perguntas em português formam 120 pares. Cada par altera uma regra, como a ordem de desempate, a versão máxima ou o prazo de compra. Cada família tem 80 questões. A última coluna exige acertar as duas variantes de um mesmo problema.
+## Main test
 
-| Perfil | Saldos e desempates | Revisões | Compras | Acertos | Precisão | Pares completos |
+The 240 questions in Portuguese form 120 pairs. Each pair changes one rule, such as the tie-break order, maximum version or purchase deadline. Each family has 80 questions. The final column counts pairs in which the model answered both variants correctly.
+
+| Profile | Balances and tie-breaks | Revisions | Purchases | Correct | Accuracy | Complete pairs |
 |---|---:|---:|---:|---:|---:|---:|
-| Off | 0 | 8 | 3 | 11/240 | 4,6% | 0/120 |
-| Low | 62 | 77 | 72 | 211/240 | 87,9% | 94/120 |
-| High | 74 | 77 | 77 | 228/240 | 95,0% | 109/120 |
-| Extra High | 73 | 78 | 78 | 229/240 | 95,4% | 110/120 |
+| Off | 0 | 8 | 3 | 11/240 | 4.6% | 0/120 |
+| Low | 62 | 77 | 72 | 211/240 | 87.9% | 94/120 |
+| High | 74 | 77 | 77 | 228/240 | 95.0% | 109/120 |
+| Extra High | 73 | 78 | 78 | 229/240 | 95.4% | 110/120 |
 
-Dos 17 acertos líquidos a mais do High sobre o Low, **12 vieram de saldos e desempates**. Nessa família a resposta mediana passou de 2,50 s para 3,66 s. Em revisões ambos acertaram 77, com medianas de 1,65 s e 2,00 s.
+Of the 17 net additional correct answers for High over Low, **12 came from balances and tie-breaks**. Median response time for that family rose from 2.50 s to 3.66 s. Both levels answered 77 revision questions correctly, with medians of 1.65 s and 2.00 s.
 
-O corretor de conteúdo exige o resultado correto sem valores concorrentes. Em uma lista, tanto a ordem dos IDs quanto a soma precisam estar certas. Uma resposta com mais de um candidato pode ser rejeitada mesmo quando termina no correto. O corretor encontrou 20 conflitos no Off, dois no Low, nenhum no High e um no Extra High.
+The content grader requires the correct result without competing values. For a list, both the ID order and the sum must be correct. The grader may reject a response with multiple candidates even when it ends with the right one. It found 20 conflicts for Off, two for Low, none for High and one for Extra High.
 
-### O que acontece quando o modelo pensa mais
+### What changes when the model reasons more?
 
-| Mudança | Erros corrigidos | Acertos perdidos | Saldo | Variação em pontos percentuais | Intervalo de 95% |
+| Change | Errors corrected | Correct answers lost | Net | Change in percentage points | 95% interval |
 |---|---:|---:|---:|---:|---:|
-| Low → High | 25 | 8 | +17 | +7,08 | +2,92 a +11,25 |
-| Low → Extra High | 28 | 10 | +18 | +7,50 | +2,50 a +12,50 |
-| High → Extra High | 7 | 6 | +1 | +0,42 | −2,92 a +3,75 |
+| Low → High | 25 | 8 | +17 | +7.08 | +2.92 to +11.25 |
+| Low → Extra High | 28 | 10 | +18 | +7.50 | +2.50 to +12.50 |
+| High → Extra High | 7 | 6 | +1 | +0.42 | −2.92 to +3.75 |
 
-O Extra High usou mais tokens internos que o High em **142 das 240** questões. Nessas 142, corrigiu seis respostas e perdeu duas. Das seis perdas no conjunto inteiro, quatro ocorreram com menos tokens internos. Portanto, aumentar o nível às vezes piorou a resposta, mas os dados não permitem atribuir a piora ao tempo pensando.
+Extra High used more internal tokens than High on **142 of the 240** questions. Within those 142, it corrected six answers and lost two. Four of the six losses in the full set occurred with fewer internal tokens. Increasing the level sometimes made the answer worse. The data cannot attribute that decline to time spent reasoning.
 
-Em `low-final-decisoes-22-0`, era preciso comprar 11 itens de um fornecedor com entrega em até oito dias. Com 434 tokens de raciocínio, High escolheu F52, com 11 em estoque e custo de 11 × 34 + 2 = 376. Com 497 tokens, Extra High escolheu F89, que só tinha dez unidades.
+In `low-final-decisoes-22-0`, the task required buying 11 items from a supplier offering delivery within eight days. After 434 reasoning tokens, High chose F52 with 11 in stock at a cost of 11 × 34 + 2 = 376. After 497 tokens, Extra High chose F89, which had only ten units.
 
-Os intervalos usam 10 mil reamostragens dos pares completos dentro de cada família. Medem a variação entre casos desta prova. Uma execução por nível não estima a variação entre repetições do próprio modelo, que pode mudar respostas com MTP mesmo à temperatura zero.
+The intervals use 10,000 resamples of intact pairs within each family. They measure variation across the cases in this test. A single run at each level cannot estimate variation across model repetitions. With MTP the model can change answers even at zero temperature.
 
-### Respostas aproveitáveis por uma automação
+### Responses that automation can use directly
 
-O critério estrito também exige o formato solicitado, por exemplo um ID sozinho ou JSON puro. A coluna final simula remover somente um par de marcadores Markdown que envolve toda a resposta. É uma análise separada, sem alterar a nota ou o aplicativo.
+The strict criterion also requires the requested format, such as a single ID or raw JSON. The final column simulates removing only one pair of Markdown markers around the entire answer. This separate analysis left the scores and application unchanged.
 
-| Perfil | Corretas no formato exigido | Só bloco de código extra | Só negrito extra | Após remover esses marcadores |
+| Profile | Correct in required format | Extra code fence only | Extra bold only | After stripping those markers |
 |---|---:|---:|---:|---:|
 | Off | 9 | 0 | 2 | 11 |
 | Low | 129 | 61 | 21 | 211 |
 | High | 52 | 64 | 102 | 218 |
 | Extra High | 17 | 60 | 139 | 216 |
 
-Para quem precisa consumir diretamente a saída, o Low seguiu melhor o formato. No High, o conteúdo estava certo em 228 questões, mas 166 dessas respostas só precisavam perder os marcadores para passar pelo critério estrito.
+Low followed the format best for direct consumption. High returned correct content on 228 questions. Of those responses, 166 needed only the surrounding markers removed to pass the strict criterion.
 
-## Tempo e custo da prova principal
+## Time and cost of the main test
 
-| Perfil | Até o texto visível¹ | Até terminar¹ | P95 até terminar | Tokens/s de geração¹ | Tempo das 240 | Segundos/acerto |
+| Profile | Time to visible text¹ | Time to completion¹ | P95 completion time | Generation tokens/s¹ | Time for 240 | Seconds per correct answer |
 |---|---:|---:|---:|---:|---:|---:|
-| Off | 0,83 s | 0,88 s | 2,09 s | 175,8 | 249,4 s | 22,67 |
-| Low | 2,16 s | 2,23 s | 2,83 s | 220,2 | 525,0 s | 2,49 |
-| High | 2,72 s | 2,77 s | 4,37 s | 214,1 | 689,8 s | 3,03 |
-| Extra High | 2,80 s | 2,83 s | 4,64 s | 218,1 | 710,7 s | 3,10 |
+| Off | 0.83 s | 0.88 s | 2.09 s | 175.8 | 249.4 s | 22.67 |
+| Low | 2.16 s | 2.23 s | 2.83 s | 220.2 | 525.0 s | 2.49 |
+| High | 2.72 s | 2.77 s | 4.37 s | 214.1 | 689.8 s | 3.03 |
+| Extra High | 2.80 s | 2.83 s | 4.64 s | 218.1 | 710.7 s | 3.10 |
 
-¹ Mediana por pedido. A primeira coluna considera apenas respostas com texto visível, 239 no Low. O P95 é o tempo dentro do qual terminaram 95% dos pedidos. A geração inclui tokens internos. O tempo total inclui processamento da entrada e espera pelo fim da resposta, com o modelo já carregado.
+¹ Median per request. The first timing column counts only responses with visible text, including 239 for Low. P95 is the time by which 95% of requests had finished. Generation includes internal tokens. Total time includes input processing and the wait for completion with the model already loaded.
 
-| Perfil | Tokens gerados | Desses, raciocínio | Média por resposta | Tokens/acerto | Tokens/s incluindo a entrada no tempo |
+| Profile | Generated tokens | Of which reasoning | Mean per response | Tokens per correct answer | Tokens/s including input time |
 |---|---:|---:|---:|---:|---:|
-| Off | 10.064 | 0 | 41,9 | 914,9 | 40,4 |
-| Low | 69.214 | 64.955 | 288,4 | 328,0 | 131,8 |
-| High | 103.024 | 94.980 | 429,3 | 451,9 | 149,3 |
-| Extra High | 108.907 | 99.374 | 453,8 | 475,6 | 153,2 |
+| Off | 10,064 | 0 | 41.9 | 914.9 | 40.4 |
+| Low | 69,214 | 64,955 | 288.4 | 328.0 | 131.8 |
+| High | 103,024 | 94,980 | 429.3 | 451.9 | 149.3 |
+| Extra High | 108,907 | 99,374 | 453.8 | 475.6 | 153.2 |
 
-O custo por acerto divide o tempo ou os tokens de **todas** as respostas pelo número de acertos. Assim, os erros também custam. A taxa de geração caiu menos de 3% do Low para o High. A principal diferença foi o volume gerado, 49% maior no High. Os 17 acertos líquidos adicionais do High custaram 164,8 s no total, cerca de 9,7 s por erro evitado. O Extra High consumiu mais 5.883 tokens e 20,9 s que o High para obter um acerto líquido a mais.
+Cost per correct answer divides the time or tokens of **all** responses by the number of correct answers, so errors count toward the cost. Generation throughput fell by less than 3% from Low to High. The main difference was the amount generated, 49% higher for High. The 17 net additional correct answers took 164.8 s more in total, about 9.7 s per error avoided. Extra High used 5,883 more tokens and 20.9 s more than High for one net additional correct answer.
 
-### Energia da GPU
+### GPU energy
 
-O contador acumulado de energia da NVIDIA começou durante a série Off. A comparação usa o mesmo trecho nas três séries novas, da questão 61 à 240, com leituras de fronteira após as respostas 60 e 240. O Low anterior não teve essa medição.
+NVIDIA's cumulative energy counter started during the Off series. The comparison uses the same segment of the three new series, questions 61 through 240, with boundary readings taken after responses 60 and 240. The earlier Low series had no energy readings.
 
-| Perfil | Energia em 180 questões | Acertos nesse trecho | Wh/acerto |
+| Profile | Energy over 180 questions | Correct in this segment | Wh per correct answer |
 |---|---:|---:|---:|
-| Off | 4,15 Wh | 9 | 0,461 |
-| High | 20,08 Wh | 170 | 0,118 |
-| Extra High | 21,24 Wh | 172 | 0,123 |
+| Off | 4.15 Wh | 9 | 0.461 |
+| High | 20.08 Wh | 170 | 0.118 |
+| Extra High | 21.24 Wh | 172 | 0.123 |
 
-As leituras NVML incluem toda a atividade da placa, com pequena imprecisão nas fronteiras de amostragem. Não medimos o computador na tomada. Para obter um valor em reais seria preciso conhecer o consumo total e a tarifa de energia.
+NVML readings include all activity on the card, with slight uncertainty at the sampling boundaries. We did not measure the computer's wall power. Calculating a cost in Brazilian reais would require total energy use and the applicable tariff.
 
-## Outras baterias
+## Other suites
 
-| Bateria | Off | Low | High | Extra High |
+| Suite | Off | Low | High | Extra High |
 |---|---:|---:|---:|---:|
-| Diagnóstico, de 60 | 17 | 56 | 60 | 58 |
-| Mesmo diagnóstico com dicas, de 60 | 21 | 54 | 57 | 60 |
-| Validação com mudança na ordem das colunas, de 60 | 4 | 48 | 56 | 55 |
-| Mesma prova principal com dicas, de 240 | 31 | 212 | 232 | 228 |
-| Regressão automática, de 30 | 14 | 22 | 21 | 22 |
-| Regressão com revisão de conteúdo, de 30 | 22 | 30 | 30 | 30 |
-| Prova histórica, de 9 | 6 | 9 | 9 | 9 |
-| Prova histórica no formato exato, de 9 | 1 | 5 | 4 | 4 |
-| Listas JSON de dez produtos, de 3 | 3 | 3 | 3 | 3 |
+| Diagnostic, out of 60 | 17 | 56 | 60 | 58 |
+| Same diagnostic with hints, out of 60 | 21 | 54 | 57 | 60 |
+| Validation with reordered columns, out of 60 | 4 | 48 | 56 | 55 |
+| Same main test with hints, out of 240 | 31 | 212 | 232 | 228 |
+| Automated regression, out of 30 | 14 | 22 | 21 | 22 |
+| Regression with content review, out of 30 | 22 | 30 | 30 | 30 |
+| Historical test, out of 9 | 6 | 9 | 9 | 9 |
+| Historical test with exact format, out of 9 | 1 | 5 | 4 | 4 |
+| JSON lists of ten products, out of 3 | 3 | 3 | 3 | 3 |
 
-As dicas lembravam a ordem das operações, como conferir estoque e prazo antes de calcular o desconto. Com elas, **High acertou 232/240**, incluindo as 80 compras, com 97.102 tokens e mediana de 2,73 s. Corrigiu dez erros e perdeu seis acertos. O intervalo de 95% para essa mudança vai de −1,67 a +5,00 pontos percentuais. O ganho observado precisa de confirmação em perguntas inéditas. Já o Extra High corrigiu oito erros e perdeu nove acertos, caindo de 229 para 228. As dicas ficaram só no teste.
+The hints reminded the model of the order of operations, such as checking stock and delivery deadlines before calculating the discount. With hints, **High scored 232/240**, including all 80 purchases, using 97,102 tokens with a median of 2.73 s. It corrected ten errors and lost six correct answers. The 95% interval for the change spans −1.67 to +5.00 percentage points. The observed gain needs confirmation on new questions. Extra High corrected eight errors and lost nine correct answers, dropping from 229 to 228. The hints were confined to the test.
 
-Na regressão, os oito problemas matemáticos tinham conclusão certa nos quatro níveis. O corretor penalizou as contas intermediárias. Também rejeitou uma resposta correta do High em português por ela citar a outra alternativa. A revisão preservou como erros cinco listas de programação incorretas e três respostas contraditórias do Off. As notas automáticas permanecem registradas.
+In the regression suite, all four levels reached correct conclusions on the eight math problems. The grader penalized intermediate calculations. It also rejected one correct Portuguese answer from High because it mentioned the other option. Content review retained five incorrect programming lists and three contradictory Off responses as errors. The automated scores remain on record.
 
-### Velocidade com respostas abertas
+### Throughput with open-ended answers
 
-Cada série teve duas passagens de cinco entradas curtas, cinco longas, um pedido de código e um de manual. A tabela usa medianas por pedido. Só medimos o desempenho nessa etapa.
+Each series ran two passes with five short inputs, five long inputs, one code request and one manual request per pass. The table uses per-request medians. This stage measured performance only.
 
-| Perfil | Curta, tokens/s | Curta, duração | Longa, tokens/s | Longa, duração | Código, duração | Manual, duração |
+| Profile | Short, tokens/s | Short, duration | Long, tokens/s | Long, duration | Code, duration | Manual, duration |
 |---|---:|---:|---:|---:|---:|---:|
-| Off | 131,3 | 7,86 s | 142,6 | 9,92 s | 45,67 s | 14,88 s |
-| High | 148,3 | 10,14 s | 167,5 | 22,77 s | 68,54 s | 28,94 s |
-| Extra High | 158,6 | 6,83 s | 173,5 | 24,19 s | 69,90 s | 26,65 s |
+| Off | 131.3 | 7.86 s | 142.6 | 9.92 s | 45.67 s | 14.88 s |
+| High | 148.3 | 10.14 s | 167.5 | 22.77 s | 68.54 s | 28.94 s |
+| Extra High | 158.6 | 6.83 s | 173.5 | 24.19 s | 69.90 s | 26.65 s |
 
-Nas entradas longas, o Extra High gerou em média 3.665 tokens contra 3.336 do High. A taxa maior não compensou todo o texto adicional. Nas curtas, o Extra High gerou menos tokens e terminou antes. A referência antiga do Low media somente os primeiros 128 tokens em entradas curtas e longas, com 141,5 e 166,6 tokens/s. Os pedidos de código e manual do Low paravam em 512. As durações antigas não são comparáveis às respostas completas.
+On long inputs, Extra High generated 3,665 tokens on average versus 3,336 for High. Higher throughput did not offset all the extra text. On short inputs, Extra High generated fewer tokens and finished sooner. The old Low baseline measured only the first 128 tokens on short and long inputs, reaching 141.5 and 166.6 tokens/s respectively. Low's code and manual requests stopped at 512 tokens. Those earlier durations cannot be compared with full responses.
 
-## Como foi medido
+## Measurement method
 
-- A [rodada anterior](qwen4-wsp-low-rtx5070.md) forneceu o Low original. O Off anterior usou outra bateria. Por isso, o teste novo executou Off, High e Extra High, os três perfis restantes do modelo. O Strata agrupa `medium` com `high` e `max` com `xhigh`.
-- Cada nível novo teve 726 medições, somando 2.178. Há perguntas repetidas com instruções adicionais e duas passagens de velocidade. O placar principal usa exclusivamente as 240 perguntas sem dicas. Aquecimentos e tentativas substituídas ficam fora dos totais.
-- Windows, Strata 0.2.32, motor CUDA 0.1.81, MTP 3, KV INT8, temperatura zero, pedidos em série, sem cache de conversa. Os testes de qualidade usaram janela de 4.096 tokens. A verificação compara IDs, hashes das perguntas, o modelo e os parâmetros do protocolo.
-- O cliente novo deixou o motor gerar até encerrar, sem teto de resposta, orçamento de raciocínio ou reserva forçada para a resposta final. Três pedidos de código esgotaram a janela inicial de 8.192 tokens. Foram repetidos integralmente com 16.384 e terminaram, um em High e dois em Extra High. O maior gerou 14.295 tokens. A tabela de duração considera a tentativa completa.
-- No Low anterior, uma questão principal esgotou o limite de 512 tokens. Excluindo-a de todos os perfis, os resultados em 239 são 11, 211, 227 e 228. A ordem permanece a mesma. O limite antigo também afetou uma resposta do diagnóstico, duas da validação e uma da prova com dicas, além das medições de velocidade. Na prova principal, 71 respostas do High passaram de 512 tokens e no Extra High foram 88. O ensaio compara os perfis como executados e não isola totalmente o efeito do limite anterior.
-- Todas as 2.178 medições novas terminaram com `finish=stop` após as três repetições de código. Os 12 arquivos do inventário instalado mantiveram os mesmos hashes SHA-256 da campanha original. O laboratório ficou sem arquivos GGUF e o perfil padrão do Pilot continua em Low com MTP 3.
+- The [previous round](qwen4-wsp-low-rtx5070.md) supplied the original Low results. The earlier Off run used another suite. The new test therefore covered Off, High and Extra High, the three remaining model profiles. Strata groups `medium` with `high` and `max` with `xhigh`.
+- Each new level had 726 measurements, totaling 2,178. They included repeated questions with extra instructions and two speed passes. The main score uses only the 240 questions without hints. Totals exclude warm-ups and superseded attempts.
+- The tests used Windows, Strata 0.2.32, CUDA engine 0.1.81, MTP 3, INT8 KV, zero temperature, sequential requests and no conversation cache. Quality tests used a 4,096-token window. Verification compares IDs, question hashes, the model and protocol parameters.
+- The new client let the engine generate until completion without a response cap, reasoning budget or forced reserve for the final answer. Three code requests exhausted the initial 8,192-token window. Full reruns at 16,384 finished, one on High and two on Extra High. The longest generated 14,295 tokens. The duration table uses the completed attempt.
+- In the earlier Low run, one main-test question hit the 512-token cap. Excluding it across all profiles gives scores of 11, 211, 227 and 228 out of 239, preserving the order. The old cap also affected one diagnostic answer, two validation answers and one answer on the test with hints, along with the speed measurements. In the main test, 71 High responses and 88 Extra High responses exceeded 512 tokens. This comparison covers profiles as run and cannot fully isolate the effect of the earlier cap.
+- All 2,178 new measurements ended with `finish=stop` after the three code reruns. The 12 files in the installed inventory retained the SHA-256 hashes of the original campaign. No GGUF files remained in the lab. Pilot's default profile remained Low with MTP 3.
 
-Veja as [instruções de reprodução](../scripts/qwen4-wsp/README.md#comparar-os-níveis-do-qwen4-original). Os resultados locais ficam em `output/qwen4-wsp/effort01`. O painel `comparacao.html` filtra a prova principal por família e permite retirar a questão incompleta do Low. O arquivo `comparison.json` contém as métricas automáticas de todas as séries.
+See the [reproduction instructions](../scripts/qwen4-wsp/README.md#comparar-os-níveis-do-qwen4-original). Local results live in `output/qwen4-wsp/effort01`. The `comparacao.html` dashboard filters the main test by family and can exclude the incomplete Low question. The `comparison.json` file contains automated metrics for all series.

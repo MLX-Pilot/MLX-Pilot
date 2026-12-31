@@ -2,7 +2,7 @@
 
 [Português (Brasil)](rtx5070-synthetic.pt-BR.md) · [Historical results](rtx5070-prefill.md) · [Runner](../../scripts/muse-rtx5070/qwen/prefill_synthetic.py)
 
-[The 31 December campaign](rtx5070-synthetic-20261231.md) completed 72 long synthetic requests and passed all 18 checks. The 72 long requests in [04b0ad8](https://github.com/MLX-Pilot/MLX-Pilot/blob/04b0ad8c8508ba996a6ae66baeee15a0da262eb0/docs/integration/rtx5070-prefill.md) used different inputs. Treat them as historical measurements. Neither the CPU plan nor the fake engine estimates throughput. Keep daemon HTTP, archived GEN and synthetic GEN results in separate series.
+[The 36-start replication](../benchmarks/strata-rtx5070-2026-12-31/README.md) evaluates protocol v5. Keep the [initial v3 campaign](rtx5070-synthetic-20261231.md) separate. The 72 long requests in [04b0ad8](https://github.com/MLX-Pilot/MLX-Pilot/blob/04b0ad8c8508ba996a6ae66baeee15a0da262eb0/docs/integration/rtx5070-prefill.md) used different inputs. Treat them as historical measurements. Neither the CPU plan nor the fake engine estimates throughput. Keep daemon HTTP, archived GEN and synthetic GEN results in separate series.
 
 ## Validate with Codex on Windows
 
@@ -44,7 +44,7 @@ foreach ($p in 'short','reference','adaptive') {
 $r.groups | ConvertTo-Json -Depth 5
 ```
 
-The check hashes every asset. The probe reads sensors and checks for competing processes. Only `--output` starts inference. Keep the new directory outside Git or in a directory ignored by every enclosing checkout. Logs can contain local paths. No downloads, generated code execution, profile writes or automatic tuning occur.
+The check hashes every asset. The probe reads sensors and checks for competing processes. Only `--output` and `--replicate` start inference. Keep the new directory outside Git or in a directory ignored by every enclosing checkout. Logs can contain local paths. No downloads, generated code execution, profile writes or automatic tuning occur.
 
 ### Recover a missing copy
 
@@ -66,13 +66,33 @@ foreach ($name in $pins.PSObject.Properties.Name) {
 if ($LASTEXITCODE) { throw 'Isolated copy is incomplete or incompatible' }
 ```
 
-## Protocol v3
+## Replicate across 36 starts
 
-The purchase probe originally elicited `**Box 202**`. Version 2 requested three digits and still received `**202**` in some runs. Version 3 appends `Use plain text. Do not use Markdown or bold.` to all three quality prompts. The correct answers, exact-match rule and all warm-up and timed inputs remain unchanged. The combined SHA-256 of the warm-up and measurement lists is `2a599d1081b0c250c2d3839a35eae3a379cb92404b56bf8958e97c1f13ffaca2`. The native stream may report both `RESUME 0` and `REUSED 0`. Any nonzero reuse invalidates the run.
+Use the same Python, engine and weight variables as above. For a replication, replace the single `--output` run with the following command. The runner verifies the assets once, checks their sizes and modification times before every start and repeats hardware admission for each process.
 
-The plan SHA-256 is `f9f030b64e6250d9f7d9b47dafd2b53c2b4a0616137ff9ade3c07c8561dc661c`. The generator assembles Qwen4 IDs directly from fixed English fragments, ASCII digits, line breaks and chat delimiters with thinking closed. A deterministic sequence varies the records. The 4,096-token context includes the reply. Profile C uses prefill 4,096, INT8 KV, W8A8, MTP 4 at 0.65, PCIe 0.55, fetch 2, greedy sampling, seed 42, no conversation cache and automatic expert slots.
+```powershell
+$series = Join-Path $HOME "strata-replication-$(Get-Date -Format yyyyMMdd-HHmmss)"
+& $py -X utf8 -B $script --engine $engine --weights $weights --replicate $series
+if ($LASTEXITCODE) { throw "Replication failed. Inspect $series" }
+$r = Get-Content -Raw -LiteralPath "$series/replication.json" | ConvertFrom-Json
+if ($r.protocol -ne 'strata-qwen4-synthetic-v5' -or $r.evidence -ne 'measured-direct-cuda' -or
+    !$r.consistent -or $r.groups.Count -ne 6) { throw 'Insufficient evidence' }
+$r.prefill_vs_reference_pct | ConvertTo-Json
+```
 
-Each process starts from scratch. Run **short → reference → adaptive → adaptive → reference → short**. This balances order across two starts per policy. OS caches can persist.
+Before inference, `design.json` fixes six campaigns and a 5% margin. Each campaign uses one permutation of short, reference and adaptive, then reverses that order. Each policy occupies each position twice. That gives 12 fresh processes and 144 long samples per policy. The earlier single campaigns are separate.
+
+Each of the six folders must contain a complete `summary.json`. Within every campaign, compare the median of 24 long prefill rates per policy with that campaign’s reference. Both differences must stay within ±5%, inclusive. A missing check, a wrong answer or a hardware failure stops the series. A complete series outside the margin records `consistent: false` and exits with an error. Never resume by selecting runs from different series.
+
+This is a practical consistency threshold for this workload and machine. It does not test statistical superiority. The repeated prompts share process state. Assess variation across starts and campaigns as well as individual request times.
+
+## Protocol v5
+
+The quality probes use Qwen4’s reasoning-off chat template and a system instruction that requires a single integer. Two examples illustrate the required format. Doubling 13 gives `26`, and choosing the larger of 147 and 368 gives `368`. The examples are identical for all checks and contain no answer key. All three input sequences were checked against the Strata 0.2.37 tokenizer. The runner records `answer_ids` after removing a terminal stop token. The answer keys, exact scoring rule and all warm-up and timed inputs are unchanged. The combined SHA-256 of those last two lists is `2a599d1081b0c250c2d3839a35eae3a379cb92404b56bf8958e97c1f13ffaca2`. Both `RESUME 0` and `REUSED 0` are valid messages. Any reuse invalidates the run.
+
+The plan SHA-256 is `5defb40e69ba44031be6fbfd45f726986ad7df80fc95d9a95f2cc31760164162`. The generator assembles Qwen4 IDs directly from fixed English fragments, ASCII digits, line breaks and chat delimiters with thinking closed. A deterministic sequence varies the records. The 4,096-token context includes the reply. Profile C uses prefill 4,096, INT8 KV, W8A8, MTP 4 at 0.65, PCIe 0.55, fetch 2, greedy sampling, seed 42, no conversation cache and automatic expert slots.
+
+A single `--output` campaign starts six fresh processes in the order **short → reference → adaptive → adaptive → reference → short**. This balances order across two starts per policy. OS caches can persist.
 
 | Policy | Preparation before the common blocks |
 | --- | --- |

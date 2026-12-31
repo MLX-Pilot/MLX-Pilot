@@ -1,116 +1,120 @@
-# Muse Glimmer 1.5 e Qwen4 na RTX 5070
+# Muse Glimmer 1.5 and Qwen4 on the RTX 5070
 
-[Dados públicos e metodologia](benchmarks/muse-rtx5070-2026-12-19/README.md) · [Kit para reprodução](../scripts/muse-rtx5070/README.md) · [Conversão completa em MoE](muse-moe-rtx5070.md)
+English · [Português (Brasil)](muse-glimmer-vs-qwen4-rtx5070.pt-BR.md)
 
-**Conclusão.** Manteria o Qwen4 Q3_K com MTP 3 e raciocínio desligado para conversa interativa. Ele gerou 119,8 tokens/s nas entradas curtas e 121,9 nas longas, contra 8,05 e 6,36 do Muse otimizado. Quando é importante devolver apenas uma expressão, um código ou um objeto JSON para uma ferramenta, o Muse mostrou melhor cumprimento das instruções nas nove questões verificáveis. Com raciocínio baixo em ambos, foram 9/9 contra 4/9 no critério estrito e 9/9 contra 8/9 ao avaliar só o conteúdo sem contradições. Nas três listas JSON de dez produtos todos passaram.
+[Public data and methodology](benchmarks/muse-rtx5070-2026-12-19/README.md) · [Reproduction kit](../scripts/muse-rtx5070/README.md) · [Full MoE conversion](muse-moe-rtx5070.md)
 
-O [guia da Unsloth](https://unsloth.ai/docs/models/muse-glimmer) recomenda pelo menos 17 GB combinando RAM e VRAM para este GGUF e menciona 170 tokens/s na RTX 5090. A postagem cita 270 tokens/s. Não confirmei esse valor. Só o arquivo principal supera a VRAM da RTX 5070. Uma parte dos blocos do Muse denso precisa passar pela CPU a cada token. O Qwen4 MoE ativa uma fração dos especialistas. O custo dessas duas rotas de inferência é diferente.
+**Conclusion.** For interactive chat, I would keep Qwen4 Q3_K with MTP 3 and reasoning off. It generated 119.8 tokens/s on short inputs and 121.9 on long ones, compared with 8.05 and 6.36 for optimized Muse. When a tool needed just an expression, a code snippet or a JSON object, Muse followed instructions more closely on the nine verifiable questions. With low reasoning on both models, Muse scored 9/9 and Qwen4 scored 4/9 under the strict criterion. For correct content without contradictions, the scores were 9/9 and 8/9. All profiles passed the three JSON lists of ten products.
 
-**Escopo.** Usei a quantização solicitada sem trocar os pesos para ganhar velocidade. A otimização combina distribuição de camadas, carregamento dos pesos e decodificação especulativa do llama.cpp. Não houve treinamento, compilação de novos kernels ou modificação do aplicativo. Testei texto em 4K. Não medi 1M de contexto, imagens, vídeo, Terminal-Bench, DeepSWE, OSWorld ou o benchmark histórico de 60 produtos. As taxas de JSON aqui não são diretamente comparáveis com as de 60 produtos.
+The [Unsloth guide](https://unsloth.ai/docs/models/muse-glimmer) recommends at least 17 GB of combined RAM and VRAM for this GGUF and mentions 170 tokens/s on an RTX 5090. A post cited 270 tokens/s. I could not confirm that figure. The main file alone exceeds the RTX 5070's VRAM. Some blocks of dense Muse must run through the CPU for every token. Qwen4 MoE activates a fraction of its experts. These inference paths have different costs.
 
-## Comparação dos três perfis
+**Scope.** I used the requested quantization and kept the same weights throughout optimization. Tuning combined layer placement, weight loading and llama.cpp speculative decoding. No training, custom kernel compilation or application changes took place. The test covered 4K text. It excluded 1M context, images, video, Terminal-Bench, DeepSWE, OSWorld and the historical 60-product benchmark. The JSON rates here cannot be compared directly with the 60-product results.
 
-As taxas são medianas em tokens/s. A última coluna mostra propostas aceitas sobre o total de propostas, somadas dentro do grupo. As taxas incluem raciocínio, por isso o número de respostas com texto e o tempo até o primeiro conteúdo visível são importantes. As medições de código e do manual são recortes de vazão com uma amostra por perfil. Não avaliam a qualidade de um programa ou manual completo.
+## Three-profile comparison
 
-| Teste | Perfil | N | Decode | Prefill | Ponta a ponta | TTFT s | Visível s | Com texto | Total s | Aceitos |
+Rates are medians in tokens/s. The final column divides accepted proposals by total proposals summed within each group. Rates include reasoning, so the number of responses with text and the delay until the first visible content matter. The code and manual measurements are throughput samples with one observation per profile. They do not assess the quality of a complete program or manual.
+
+| Test | Profile | N | Decode | Prefill | End to end | TTFT s | Visible s | With text | Total s | Accepted |
 |---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| Curta | Muse low | 5 | 8,05 | 167,41 | 7,58 | 1,72 | 7,28 | 5/5 | 16,89 | 482/997 |
-| Curta | Qwen4 off | 5 | 119,80 | 248,70 | 98,90 | 0,24 | 0,24 | 5/5 | 1,29 | 237/518 |
-| Curta | Qwen4 low | 5 | 130,60 | 231,20 | 104,11 | 0,26 | 0,98 | 5/5 | 1,23 | 329/508 |
-| Longa | Muse low | 5 | 6,36 | 521,56 | 5,29 | 4,74 | 21,45 | 3/5 | 24,18 | 455/1095 |
-| Longa | Qwen4 off | 5 | 121,90 | 760,70 | 26,82 | 3,76 | 3,76 | 5/5 | 4,77 | 288/512 |
-| Longa | Qwen4 low | 5 | 152,80 | 756,40 | 28,23 | 3,68 | — | 0/5 | 4,53 | 373/453 |
-| Código | Muse low | 1 | 6,34 | 160,61 | 6,26 | 1,77 | 15,83 | 1/1 | 81,79 | 335/1034 |
-| Código | Qwen4 off | 1 | 114,50 | 145,60 | 105,53 | 0,39 | 0,39 | 1/1 | 4,85 | 302/408 |
-| Código | Qwen4 low | 1 | 130,00 | 163,60 | 119,85 | 0,35 | — | 0/1 | 4,27 | 287/387 |
-| Manual | Muse low | 1 | 5,83 | 107,01 | 5,73 | 2,36 | 5,16 | 1/1 | 89,32 | 261/683 |
-| Manual | Qwen4 off | 1 | 97,80 | 115,00 | 90,15 | 0,46 | 0,46 | 1/1 | 5,68 | 205/433 |
-| Manual | Qwen4 low | 1 | 111,30 | 142,90 | 103,41 | 0,37 | 1,37 | 1/1 | 4,95 | 241/392 |
-| JSON | Muse low | 3 | 11,06 | 195,09 | 10,80 | 1,60 | 7,75 | 3/3 | 39,27 | 1046/2093 |
-| JSON | Qwen4 off | 3 | 184,20 | 115,70 | 139,67 | 0,68 | 0,68 | 3/3 | 2,77 | 672/819 |
-| JSON | Qwen4 low | 3 | 164,00 | 116,20 | 124,20 | 0,67 | 0,94 | 3/3 | 2,74 | 583/740 |
-| Verificáveis | Muse low | 9 | 14,49 | 209,67 | 12,68 | 1,63 | 11,97 | 9/9 | 12,20 | 1185/2088 |
-| Verificáveis | Qwen4 off | 9 | 122,10 | 117,40 | 31,74 | 0,88 | 0,88 | 9/9 | 1,25 | 364/460 |
-| Verificáveis | Qwen4 low | 9 | 129,10 | 112,20 | 70,29 | 0,86 | 1,73 | 8/9 | 2,02 | 860/1135 |
+| Short | Muse low | 5 | 8.05 | 167.41 | 7.58 | 1.72 | 7.28 | 5/5 | 16.89 | 482/997 |
+| Short | Qwen4 off | 5 | 119.80 | 248.70 | 98.90 | 0.24 | 0.24 | 5/5 | 1.29 | 237/518 |
+| Short | Qwen4 low | 5 | 130.60 | 231.20 | 104.11 | 0.26 | 0.98 | 5/5 | 1.23 | 329/508 |
+| Long | Muse low | 5 | 6.36 | 521.56 | 5.29 | 4.74 | 21.45 | 3/5 | 24.18 | 455/1095 |
+| Long | Qwen4 off | 5 | 121.90 | 760.70 | 26.82 | 3.76 | 3.76 | 5/5 | 4.77 | 288/512 |
+| Long | Qwen4 low | 5 | 152.80 | 756.40 | 28.23 | 3.68 | — | 0/5 | 4.53 | 373/453 |
+| Code | Muse low | 1 | 6.34 | 160.61 | 6.26 | 1.77 | 15.83 | 1/1 | 81.79 | 335/1034 |
+| Code | Qwen4 off | 1 | 114.50 | 145.60 | 105.53 | 0.39 | 0.39 | 1/1 | 4.85 | 302/408 |
+| Code | Qwen4 low | 1 | 130.00 | 163.60 | 119.85 | 0.35 | — | 0/1 | 4.27 | 287/387 |
+| Manual | Muse low | 1 | 5.83 | 107.01 | 5.73 | 2.36 | 5.16 | 1/1 | 89.32 | 261/683 |
+| Manual | Qwen4 off | 1 | 97.80 | 115.00 | 90.15 | 0.46 | 0.46 | 1/1 | 5.68 | 205/433 |
+| Manual | Qwen4 low | 1 | 111.30 | 142.90 | 103.41 | 0.37 | 1.37 | 1/1 | 4.95 | 241/392 |
+| JSON | Muse low | 3 | 11.06 | 195.09 | 10.80 | 1.60 | 7.75 | 3/3 | 39.27 | 1046/2093 |
+| JSON | Qwen4 off | 3 | 184.20 | 115.70 | 139.67 | 0.68 | 0.68 | 3/3 | 2.77 | 672/819 |
+| JSON | Qwen4 low | 3 | 164.00 | 116.20 | 124.20 | 0.67 | 0.94 | 3/3 | 2.74 | 583/740 |
+| Verifiable | Muse low | 9 | 14.49 | 209.67 | 12.68 | 1.63 | 11.97 | 9/9 | 12.20 | 1185/2088 |
+| Verifiable | Qwen4 off | 9 | 122.10 | 117.40 | 31.74 | 0.88 | 0.88 | 9/9 | 1.25 | 364/460 |
+| Verifiable | Qwen4 low | 9 | 129.10 | 112.20 | 70.29 | 0.86 | 1.73 | 8/9 | 2.02 | 860/1135 |
 
-Os três perfis receberam os mesmos 24 prompts, mais o aquecimento, com hashes e limites iguais. O servidor reportou zero tokens de entrada em cache em todas essas medições. Cada prompt longo consumiu de 2,1 a 2,9 mil tokens conforme o tokenizador. A geração curta e longa usou os limites do calibrador. O Muse demorou 16,89 s e 24,18 s respectivamente para completar esses recortes, contra 1,29 s e 4,77 s do Qwen4 off.
+All three profiles received the same 24 prompts plus warm-up with matching hashes and limits. The server reported zero cached input tokens in all of these measurements. Each long prompt used 2.1 to 2.9 thousand tokens depending on the tokenizer. Short and long generation used the calibrator's limits. Muse took 16.89 s and 24.18 s respectively to complete these samples, compared with 1.29 s and 4.77 s for Qwen4 off.
 
-## Qualidade e cumprimento do pedido
+<a id="qualidade-e-cumprimento-do-pedido"></a>
 
-As nove tarefas têm gabarito fixo em `runner/src/quality.rs`. O critério estrito exige conclusão normal e a resposta no formato solicitado. Nas chamadas simuladas, por exemplo, texto em volta do objeto JSON impede o uso direto pelo consumidor. A revisão de conteúdo abaixo distingue essas falhas dos erros de conteúdo. Não executei código gerado nem ferramentas propostas pelos modelos.
+## Quality and instruction following
 
-| Tarefa | Muse low | Qwen4 off | Qwen4 low |
+The nine tasks have fixed answer keys in `runner/src/quality.rs`. Strict scoring requires normal completion and the answer in the requested format. In simulated calls, for example, text around a JSON object prevents direct consumption. The content review below distinguishes formatting failures from incorrect content. I ran no generated code or tools proposed by either model.
+
+| Task | Muse low | Qwen4 off | Qwen4 low |
 |---|---|---|---|
-| Expressão Rust `xs.get(i).copied()` | Correto | Incluiu a função inteira e Markdown | Correto |
-| Saída de Python com captura de variável | Correto | Correto | Sem resposta visível em 512 tokens |
-| Consultar pedido sem cancelar | Correto | JSON correto em Markdown | JSON correto em Markdown |
-| Reservar o lote suficiente mais barato | Correto | JSON correto em Markdown | JSON correto em Markdown |
-| Contar kits completos | Correto | 43 correto com explicação | Correto |
-| Ordenação lógica de cinco tarefas | Correto | Começou com DABEC e terminou com DBEAC | DBEAC correto com explicação |
-| Filtrar e ordenar registros | Correto | Trocou P02 e P06 no desempate | JSON correto em Markdown |
-| Recuperar o lacre da revisão mais nova | Correto | Retornou M9742 da revisão anterior | Correto |
-| Concordância em português | Correto | Correto | Correto |
-| **Critério estrito** | **9/9** | **2/9** | **4/9** |
-| **Conteúdo correto sem contradições, tolerando texto extra** | **9/9** | **6/9** | **8/9** |
-| **Listas JSON adicionais** | **3/3** | **3/3** | **3/3** |
+| Rust expression `xs.get(i).copied()` | Correct | Included the entire function and Markdown | Correct |
+| Python output with variable capture | Correct | Correct | No visible response within 512 tokens |
+| Look up an order without canceling it | Correct | Correct JSON in Markdown | Correct JSON in Markdown |
+| Reserve the cheapest lot with enough units | Correct | Correct JSON in Markdown | Correct JSON in Markdown |
+| Count complete kits | Correct | Correct value 43 with explanation | Correct |
+| Logically order five tasks | Correct | Started with DABEC and ended with DBEAC | Correct order DBEAC with explanation |
+| Filter and sort records | Correct | Swapped P02 and P06 in the tie-break | Correct JSON in Markdown |
+| Retrieve the seal from the latest revision | Correct | Returned M9742 from the preceding revision | Correct |
+| Grammatical agreement in Portuguese | Correct | Correct | Correct |
+| **Strict score** | **9/9** | **2/9** | **4/9** |
+| **Correct content without contradictions, allowing extra text** | **9/9** | **6/9** | **8/9** |
+| **Additional JSON lists** | **3/3** | **3/3** | **3/3** |
 
-A segunda contagem é revisão manual. Na tarefa de ordenação, a resposta do Qwen4 off termina correta, mas traz duas respostas incompatíveis. As listas adicionais pedem dez produtos distintos em três categorias, sem Markdown, com IDs inteiros de 1 a 10, nomes distintos, preço positivo e estoque inteiro não negativo. O validador conferiu a estrutura e os valores básicos. O conjunto é pequeno, em português, com uma tentativa por questão e perfil. Não mede sucesso em tarefas completas de agente, programação em repositórios reais ou uso de um computador.
+The second tally comes from manual review. On the ordering task, Qwen4 off ended with the correct result but gave two incompatible answers. The additional lists requested ten distinct products in three categories without Markdown, with integer IDs from 1 to 10, distinct names, positive prices and nonnegative integer stock counts. The validator checked structure and basic values. This small Portuguese-language set allowed one attempt per question and profile. It cannot measure success on complete agent tasks, programming in real repositories or computer use.
 
-Com 128 tokens de saída em contexto longo, o Muse só mostrou texto em 3 de 5 casos (23 a 48 caracteres). O Qwen4 low consumiu todo o limite no raciocínio nos cinco e também na geração de código de 512 tokens. O perfil off mostrou texto em todos. Para tarefas complexas, reservar mais saída para raciocínio é importante. O teste diagnóstico com `--reasoning-budget 0` no Muse ainda produziu 329 caracteres de raciocínio em `short-0`, tantos quanto na execução sem esse parâmetro. Por isso o lançador conserva `low`.
+With a 128-token output budget in long context, Muse showed text in only 3 of 5 cases (23 to 48 characters). Qwen4 low spent the entire budget on reasoning in all five and also in the 512-token code generation. The off profile showed text in every case. Complex tasks require enough output budget for reasoning. The Muse diagnostic with `--reasoning-budget 0` still produced 329 reasoning characters in `short-0`, the same as the run without that parameter. The launcher therefore keeps `low`.
 
-## Calibração do Muse
+## Muse calibration
 
-Taxas em tokens/s. Cada linha usa os mesmos três recortes após o aquecimento. Com seis threads de CPU, exceto onde indicado. A coluna de aceitação soma as propostas aceitas e o total proposto nesses três pedidos.
+Rates are in tokens/s. Each row uses the same three samples after warm-up. The tests used six CPU threads unless specified. Acceptance pools accepted proposals and total proposals across those three requests.
 
-| Configuração | Decode | Ponta a ponta | Prefill | Aceitação | RSS GiB | VRAM GiB |
+| Configuration | Decode | End to end | Prefill | Acceptance | RSS GiB | VRAM GiB |
 |---|---:|---:|---:|---:|---:|---:|
-| Ajuste automático, reserva 1.024 MiB | 5,96 | 5,57 | 100,93 | — | 14,58 | 10,65 |
-| Ajuste automático, reserva 512 MiB (37 camadas) | 6,79 | 6,30 | 124,74 | — | 14,64 | 10,96 |
-| 38 camadas, 6 threads | 7,16 | 6,65 | 124,45 | — | 14,57 | 11,01 |
-| 38 camadas, 4 threads de geração | 7,01 | 6,47 | 139,55 | — | 14,57 | 11,00 |
-| 30 camadas, DFlash2 até 4 | 7,56 | 6,66 | 99,74 | 254/370 | 16,68 | 11,08 |
-| 30 camadas, DFlash2 até 7 | 8,28 | 6,88 | 81,53 | 274/515 | 16,75 | 11,07 |
-| 30 camadas, DFlash2 até 7, sem mmap | 10,26 | 9,21 | 158,70 | 274/515 | 7,59 | 10,99 |
-| 31 camadas, DFlash2 até 15, p mínimo 0,40, sem mmap | 10,85 | 9,72 | 164,81 | 282/553 | 7,34 | 11,24 |
+| Auto fit, 1,024 MiB reserve | 5.96 | 5.57 | 100.93 | — | 14.58 | 10.65 |
+| Auto fit, 512 MiB reserve (37 layers) | 6.79 | 6.30 | 124.74 | — | 14.64 | 10.96 |
+| 38 layers, 6 threads | 7.16 | 6.65 | 124.45 | — | 14.57 | 11.01 |
+| 38 layers, 4 generation threads | 7.01 | 6.47 | 139.55 | — | 14.57 | 11.00 |
+| 30 layers, DFlash2 up to 4 | 7.56 | 6.66 | 99.74 | 254/370 | 16.68 | 11.08 |
+| 30 layers, DFlash2 up to 7 | 8.28 | 6.88 | 81.53 | 274/515 | 16.75 | 11.07 |
+| 30 layers, DFlash2 up to 7, no mmap | 10.26 | 9.21 | 158.70 | 274/515 | 7.59 | 10.99 |
+| 31 layers, DFlash2 up to 15, minimum p 0.40, no mmap | 10.85 | 9.72 | 164.81 | 282/553 | 7.34 | 11.24 |
 
-Na primeira rodada, o perfil selecionado passou de 5,96 para 10,85 tokens/s (**+82,0%**) e de 5,57 para 9,72 de ponta a ponta (**+74,3%**). Repeti em ordem inversa, recarregando os motores. O ajuste automático fez 6,17 e o perfil calibrado fez 10,48 (**+69,9%**). De ponta a ponta foram 5,78 e 9,43 (**+63,2%**). Percentuais calculados antes do arredondamento. O ganho vale para esses três recortes, cujos comprimentos e proporções de raciocínio diferem dos testes de 128 e 512 tokens. A comparação completa entre modelos usa o perfil escolhido. Não extrapolei a melhoria da triagem para as demais tarefas.
+In the first round, the selected profile improved decode from 5.96 to 10.85 tokens/s (**+82.0%**) and end-to-end throughput from 5.57 to 9.72 (**+74.3%**). I repeated the test in reverse order, reloading the engines. Auto fit reached 6.17 and the calibrated profile reached 10.48 (**+69.9%**). End-to-end rates were 5.78 and 9.43 (**+63.2%**). Percentages were calculated before rounding. These gains apply to the three samples, whose lengths and proportions of reasoning differ from the 128- and 512-token tests. The full model comparison uses the selected profile. I did not extrapolate the screening improvement to the other tasks.
 
-O principal ajuste de memória foi `--load-mode none`. Com a mesma janela de 7, o pico residente caiu de 16,75 para 7,59 GiB e o Windows passou de 1,18 para 12,52 GiB livres no ponto de menor disponibilidade. O custo foi maior memória privada comprometida. As duas execuções aceitaram 274 das 515 propostas. O ajuste final usa `-ngl 31 -ngld all --spec-type draft-dflash --spec-draft-n-max 15 --spec-draft-p-min 0.4`. A janela pode terminar antes do máximo quando a probabilidade estimada pelo seletor cai abaixo do limite. A camada adicional na GPU e a mudança de janela foram testadas juntas.
+The main memory change was `--load-mode none`. With the same window of 7, peak resident memory dropped from 16.75 to 7.59 GiB. At the point of lowest availability, Windows free memory rose from 1.18 to 12.52 GiB. This cost more private committed memory. Both runs accepted 274 of 515 proposals. The final configuration uses `-ngl 31 -ngld all --spec-type draft-dflash --spec-draft-n-max 15 --spec-draft-p-min 0.4`. The window can end early when the selector's estimated probability falls below the threshold. The test combined the extra GPU layer and the change in window size.
 
-## Recursos e inicialização
+## Resources and startup
 
-| Perfil | Pico RSS GiB | Pico de memória privada comprometida GiB | RAM disponível mínima GiB | Pico VRAM total GiB | Partida s |
+| Profile | Peak RSS GiB | Peak private commit GiB | Minimum available RAM GiB | Peak total VRAM GiB | Startup s |
 |---|---:|---:|---:|---:|---:|
-| Muse low | 7,79 | 18,60 | 12,11 | 11,27 | 12,29 |
-| Qwen4 off | 8,37 | 22,06 | 9,53 | 9,98 | 55,12 |
-| Qwen4 low | 8,39 | 22,07 | 9,38 | 10,00 | 54,23 |
+| Muse low | 7.79 | 18.60 | 12.11 | 11.27 | 12.29 |
+| Qwen4 off | 8.37 | 22.06 | 9.53 | 9.98 | 55.12 |
+| Qwen4 low | 8.39 | 22.07 | 9.38 | 10.00 | 54.23 |
 
-A memória privada comprometida inclui alocações que podem não estar residentes na RAM. Nos dois testes do Strata, o log indicou cerca de 15,8–15,9 GiB disponíveis no momento de reservar a área de especialistas. O alvo era 18,77 GiB incluindo 7 GiB de folga. Após esperar cerca de 20 s, o motor usou os especialistas por arquivo mapeado, com 4.304 slots na GPU no teste de referência. Mantive a reserva do usuário. O resultado representa o estado real desta máquina durante a sessão. Os caches do sistema operacional e os demais aplicativos variam ao longo das cargas.
+Private committed memory includes allocations that may be outside physical RAM. In both Strata tests the log showed about 15.8–15.9 GiB available when reserving the expert arena. The target was 18.77 GiB including 7 GiB of headroom. After waiting about 20 s, the engine used memory-mapped files for the experts, with 4,304 GPU slots in the reference test. I kept the user's reserve. The result reflects the actual machine state during that session. OS caches and other applications vary across loads.
 
-## Ambiente e método
+## Environment and method
 
-Teste local de texto em 19/12/2026, Windows x64, Core i5-11400F (6 núcleos, 12 threads), 32 GiB de RAM (2 × 16 GiB a 2.667 MT/s), GeForce RTX 5070 de 12 GB, driver 621.01. Uma sequência de cada vez, com os dois servidores executados separadamente em loopback. Nenhum ajuste de clock ou alteração do perfil padrão.
+This local text test ran on December 19, 2026, on Windows x64 with a Core i5-11400F (6 cores, 12 threads), 32 GiB of RAM (2 × 16 GiB at 2,667 MT/s), a 12 GB GeForce RTX 5070 and driver 621.01. The servers ran separately on loopback with one sequence at a time. Clock settings and the default profile stayed unchanged.
 
-- **Muse Glimmer 1.5 30B**. [UD-Q4_K_XL da Unsloth](https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/tree/2f2d818a542e31d00203291df69713c8fbbf11bf), 15.686.273.120 bytes (14,61 GiB), e auxiliar Q4_K_M de 1.883.987.232 bytes. Os SHA-256 de ambos conferem com o repositório. O auxiliar ficou separado da pasta dos modelos do Pilot. [llama.cpp b13514](https://github.com/ggml-org/llama.cpp/releases/tag/b13514), CUDA 13.5, atenção Flash, lotes 512/256, KV F16, template do GGUF e esforço `low`. O servidor identificou 52 blocos mais a saída. A contagem de camadas na GPU inclui a saída. Nos testes especulativos, o log confirma o seletor [DFlash2](https://github.com/ggml-org/llama.cpp/blob/b13514/docs/speculative.md#dflash2-draft-dflash2) e as seis camadas do auxiliar na GPU.
-- **Qwen4-35B-A3B**. GSQ-RCO Q3_K já instalado, Strata 0.2.32, Control 0.1.82 e engine 0.1.81. MTP com janela 3, prefill 1.024, reserva de 1.024 MiB, KV INT8 e raciocínio desligado no perfil habitual. Na rodada adicional, o pedido enviou `reasoning_effort=low`. Houve raciocínio nos 25 fluxos dessa rodada e em nenhum dos 25 do perfil habitual. O lançador verifica os parâmetros efetivos do processo e o hash do perfil original, usa um diretório de trabalho exclusivo e monitora reinicializações do engine.
-- O cliente em Rust usa os prompts de `crates/engine-builder/src/bench.rs`, lê o streaming SSE até `[DONE]`, exige contagem de tokens e mede latência no cliente. Contexto 4.096, temperatura zero, uma conversa nova por solicitação, sem histórico. No Muse, `cache_prompt=false` e cache de RAM zerado. No Strata, cache de conversas zerado, com possibilidade de reutilização do prefixo ativo. Os contadores reais ficam em `timings.cache_n`. A comparação mede as duas configurações disponíveis no PC. Tokenizadores, templates, arquiteturas, quantizações, KV, raciocínio e motores diferem.
-- Uma geração de aquecimento de até 48 tokens por carga, excluída das medidas de velocidade. A triagem usa três recortes idênticos de até 96, 160 e 96 tokens (duas perguntas de manutenção e início de uma lista JSON). A amostra é curta e exploratória. A prova comparativa alterna cinco pares de prompts curtos e longos sobre frotas de veículos, até 128 tokens de saída. Os testes de código Python e manual em português medem 512 tokens cada. Esses recortes deliberadamente limitados servem para medir vazão. A correção é avaliada nas tarefas separadas que pedem respostas completas.
-- **Decode** e **prefill** são taxas informadas pelo servidor. **Ponta a ponta** divide todos os tokens gerados pelo tempo da requisição, inclusive a leitura da entrada. Os tokens de raciocínio contam na taxa do Muse. **TTFT** mede até o primeiro trecho de texto ou raciocínio no fluxo. **Visível** mede até o primeiro conteúdo não branco da resposta. Ausência de conteúdo visível fica sem valor, com a quantidade de respostas visíveis informada à parte. As medianas são calculadas por métrica, sem dividir medianas de colunas diferentes.
-- **Memória**. Picos amostrados durante as requisições, incluindo aquecimento. RSS é o conjunto residente do processo do motor, inclusive páginas mapeadas. RAM livre é a menor memória física disponível no sistema. A VRAM é o total em uso na placa, incluindo a área de trabalho, lido pelo `nvidia-smi` a cada 550 ms. A placa usava cerca de 1.010 MiB antes da bateria. Os picos podem ocorrer em instantes diferentes. Não se deve somá-los para estimar o mínimo de memória. Inicialização inclui a espera pelo servidor e depende do cache de arquivos do Windows.
+- **Muse Glimmer 1.5 30B** used [Unsloth UD-Q4_K_XL](https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-GGUF/tree/2f2d818a542e31d00203291df69713c8fbbf11bf), 15,686,273,120 bytes (14.61 GiB), and a Q4_K_M drafter of 1,883,987,232 bytes. Both SHA-256 values matched the repository. The drafter stayed outside Pilot's model folder. The configuration used [llama.cpp b13514](https://github.com/ggml-org/llama.cpp/releases/tag/b13514), CUDA 13.5, Flash Attention, batches of 512/256, F16 KV, the GGUF template and `low` effort. The server identified 52 blocks plus the output. The GPU layer count includes the output. In speculative tests, the log confirms the [DFlash2](https://github.com/ggml-org/llama.cpp/blob/b13514/docs/speculative.md#dflash2-draft-dflash2) selector and all six drafter layers on the GPU.
+- **Qwen4-35B-A3B** used the existing GSQ-RCO Q3_K installation, Strata 0.2.32, Control 0.1.82 and engine 0.1.81. The usual profile had MTP with a window of 3, prefill 1,024, a 1,024 MiB reserve, INT8 KV and reasoning off. In the additional run, the request sent `reasoning_effort=low`. Reasoning appeared in all 25 streams of this run and none of the 25 streams with the usual profile. The launcher verifies the effective process parameters and original profile hash, uses an exclusive working directory and monitors engine restarts.
+- The Rust client uses prompts from `crates/engine-builder/src/bench.rs`, reads the SSE stream through `[DONE]`, requires token counts and measures client latency. The test used a 4,096-token context, zero temperature and a new conversation without history for each request. Muse used `cache_prompt=false` and zero RAM cache. Strata used zero conversation cache, with possible reuse of the active prefix. Actual counts appear in `timings.cache_n`. The comparison covers the two configurations available on this PC. Tokenizers, templates, architectures, quantizations, KV, reasoning and engines differ.
+- Each load included one warm-up generation of up to 48 tokens, excluded from speed measurements. Screening used the same three samples capped at 96, 160 and 96 tokens, covering two maintenance questions and the start of a JSON list. This short sample was exploratory. The comparative test alternated five pairs of short and long vehicle fleet prompts with up to 128 output tokens. The Python code and Portuguese manual tests measured 512 tokens each. These deliberately capped excerpts measure throughput. Separate tasks asking for complete answers assess correctness.
+- **Decode** and **prefill** use server-reported rates. **End to end** divides all generated tokens by request duration, including input processing. Muse's rate includes reasoning tokens. **TTFT** ends at the first text or reasoning fragment in the stream. **Visible** ends at the first nonblank answer content. When no content appears, visible time remains unset and the number of visible responses is reported separately. Medians are calculated independently for each metric, never by dividing medians from different columns.
+- **Memory** peaks were sampled during requests including warm-up. RSS is the engine process's resident set including mapped pages. Free RAM is the minimum physical memory available on the system. VRAM covers all usage on the card including the desktop, read by `nvidia-smi` every 550 ms. The card used about 1,010 MiB before the suite. Peaks may occur at different times. Do not add them to estimate minimum memory. Startup includes waiting for the server and depends on the Windows file cache.
 
-## Uso e reprodução local
+## Local use and reproduction
 
-O GGUF está em `$env:MLX_PILOT_DATA_DIR\models\muse-glimmer-1.5-30b-ud-q4_k_xl\`. O auxiliar, o runtime CUDA e os experimentos estão em `scripts\muse-rtx5070`. A pasta de trabalho é necessária para usar o lançador e o experimento. Não substituí o runtime interno do Pilot, não alterei o padrão do Chat ou do Agente e não iniciei serviços permanentes.
+The GGUF is in `$env:MLX_PILOT_DATA_DIR\models\muse-glimmer-1.5-30b-ud-q4_k_xl\`. The drafter, CUDA runtime and experiments are under `scripts\muse-rtx5070`. The launcher and experiment require the working folder. I kept the internal Pilot runtime and the Chat and Agent defaults intact and started no persistent services.
 
-Para usar o perfil medido, descarregue os outros modelos e execute o comando no PowerShell.
+To use the measured profile, unload other models and run this command in PowerShell.
 
 ```powershell
 & "scripts\muse-rtx5070\Abrir-Muse.ps1"
 ```
 
-Aguarde o carregamento e abra [a interface local](http://127.0.0.1:18085). Encerre com Ctrl+C. O servidor só escuta em loopback e as ferramentas de agente estão desativadas. Não há senha. Evite deixá-lo ativo em uma máquina compartilhada. Na bateria, restaram cerca de 400 MiB de VRAM nas amostras mais apertadas. Feche outros programas que usam a GPU se faltar memória.
+Wait for loading to finish and open the [local interface](http://127.0.0.1:18085). Stop with Ctrl+C. The server listens only on loopback and agent tools are disabled. It has no password. Avoid leaving it running on a shared computer. The tightest samples had about 400 MiB of free VRAM left. Close other programs using the GPU if memory runs low.
 
-Para reproduzir na mesma instalação, use PowerShell 7 e o cliente Rust. Os nomes de rodada precisam ser inéditos. O Strata continua usando o Control que acompanha a instalação existente. O teste não depende de Node.
+To reproduce on the same installation, use PowerShell 7 and the Rust client. Use fresh run names. Strata continues to use the Control package bundled with the existing installation. Node is unnecessary for this test.
 
 ```powershell
 $w = (Resolve-Path 'scripts/muse-rtx5070').Path
@@ -124,6 +128,6 @@ cargo build --locked --manifest-path "$w\runner\Cargo.toml"
 & "$w\stats.ps1" -Labels q3,m3,qlow3 -ByGroup
 ```
 
-O cliente usa o crate `mlx-engine-builder` da árvore local. Os testes de streaming, composição da bateria e validadores passaram (4/4), assim como o Clippy com avisos tratados como erros. O arquivo privado da execução original preserva os fontes, versões, verificações dos downloads, comandos do Muse, medições, respostas visíveis, hashes dos prompts, registros do servidor e verificações locais. Não contém pesos, chaves ou cópias do perfil privado. As medições principais estão nas pastas `muse-main`, `qwen-main` e `qwen-low`. A coleta só registra o comprimento do raciocínio separado pelo servidor.
+The client uses the local tree's `mlx-engine-builder` crate. The streaming, suite composition and validator tests passed (4/4), as did Clippy with warnings treated as errors. The original private archive preserves sources, versions, download checks, Muse commands, measurements, visible answers, prompt hashes, server logs and local checks. It excludes weights, keys and copies of the private profile. The main measurements are under `muse-main`, `qwen-main` and `qwen-low`. For reasoning separated by the server, the collector records only its length.
 
-O teste do lançador recebeu HTTP 200 da interface, confirmou força 8 no template (equivalente a `low`) e obteve 42 para 6 × 7. O servidor reportou 53 de 127 propostas aceitas. Os servidores foram encerrados e o SHA-256 do perfil do Qwen4 após a bateria continuou `3244fa6bcc23aa2e4cae071b7edd5389b473326d8d0b032c6b9efffaedc8e004`.
+The launcher test received HTTP 200 from the interface, confirmed template strength 8 (equivalent to `low`) and obtained 42 for 6 × 7. The server reported 53 of 127 proposals accepted. Both servers stopped and the Qwen4 profile SHA-256 remained `3244fa6bcc23aa2e4cae071b7edd5389b473326d8d0b032c6b9efffaedc8e004` after the suite.

@@ -1,12 +1,14 @@
-# MLX-Pilot · entrega do Mac para o Windows
+# MLX-Pilot · Mac to Windows handoff
 
-**26/12/2026 · [integration/m4-engine-memory-next](https://github.com/MLX-Pilot/MLX-Pilot/tree/integration/m4-engine-memory-next) · aplicativo 0.1.8**
+English · [Português (Brasil)](m4-engine-memory-handoff.pt-BR.md)
 
-A base está disponível para combinar o trabalho local da RTX 5070. A política do oMLX continua experimental e os perfis calibrados continuam vigentes. As quatro tentativas do Strata foram adiadas antes de gerar. Ainda faltam medições pareadas com os modelos completos. [Evidência sanitizada](m4-validation-2026-12-26.json) · [protocolo e avaliação](m4-paired-benchmarks.md).
+**December 26, 2026 · [integration/m4-engine-memory-next](https://github.com/MLX-Pilot/MLX-Pilot/tree/integration/m4-engine-memory-next) · app 0.1.8**
 
-## Identidade da entrega
+The base is ready for integration with the local RTX 5070 work. The oMLX policy remains experimental and the calibrated profiles remain in effect. All four Strata attempts were deferred before generation. Paired measurements with the full models are still pending. [Sanitized evidence](m4-validation-2026-12-26.json) · [Protocol and evaluation](m4-paired-benchmarks.md).
 
-O SHA final do código compilado e testado é [`5bccd312f51aa48a45ece29fccacef7157d8df11`](https://github.com/MLX-Pilot/MLX-Pilot/commit/5bccd312f51aa48a45ece29fccacef7157d8df11). O [commit que adicionou este documento](https://github.com/MLX-Pilot/MLX-Pilot/commits/integration/m4-engine-memory-next/docs/integration/m4-engine-memory-handoff.md) encerra a etapa com este texto e o JSON. Para obter o SHA exato da entrega mesmo após novos commits do Windows, use a inclusão do arquivo no histórico completo. A última linha consulta o HEAD atual do GitHub.
+## Handoff identity
+
+The final SHA of the code built and tested is [`5bccd312f51aa48a45ece29fccacef7157d8df11`](https://github.com/MLX-Pilot/MLX-Pilot/commit/5bccd312f51aa48a45ece29fccacef7157d8df11). The [commit that added this document](https://github.com/MLX-Pilot/MLX-Pilot/commits/integration/m4-engine-memory-next/docs/integration/m4-engine-memory-handoff.md) closes this stage with the text and JSON file. To find the exact handoff SHA even after further Windows commits, look up the file's addition in the full history. The last line queries the current HEAD on GitHub.
 
 ```powershell
 git fetch --no-tags origin
@@ -14,89 +16,89 @@ git log -1 --first-parent --diff-filter=A --format=%H origin/integration/m4-engi
 git ls-remote origin refs/heads/integration/m4-engine-memory-next
 ```
 
-A integração partiu da main remota em worktree separada. A [PR 84](https://github.com/MLX-Pilot/MLX-Pilot/pull/84) era a única aberta, como rascunho. Nenhuma ação de publicação ou merge na main foi executada.
+Integration started from the remote main branch in a separate worktree. [PR 84](https://github.com/MLX-Pilot/MLX-Pilot/pull/84) was the only open pull request and was still a draft. Nothing was published or merged into main.
 
-| Referência | SHA incorporado | Revisão |
+| Reference | Integrated SHA | Review |
 |---|---|---|
-| `main` | `e283f62d6f81cd8286cab6bc251579d930079ee2` | Correção de segurança preexistente |
-| `feat/muse-qwen-m4` | `2268ce92d89b5c2f9f7e1a591f5ddefc37ec0869` | Seis commits exclusivos frente à main, inclusive o cliente Rust |
-| `fix/strata-metal-cache` | `50465ab613b3c6cbdb092dcc8aecc65aff3a523f` | Três commits adicionais |
-| `fix/adaptive-engine-memory` | `e1e1723dc94d9adbb1a4714df3f9b9d94d440e05` | Mais três, incorporando os dois ancestrais |
-| `docs/prompt-qwen4-mac-m4` | `562b5541abce1064e287e8ee189ae8c129bf4782` | Roteiro independente de 53 pedidos |
+| `main` | `e283f62d6f81cd8286cab6bc251579d930079ee2` | Existing security fix |
+| `feat/muse-qwen-m4` | `2268ce92d89b5c2f9f7e1a591f5ddefc37ec0869` | Six commits unique to this branch relative to main, including the Rust client |
+| `fix/strata-metal-cache` | `50465ab613b3c6cbdb092dcc8aecc65aff3a523f` | Three additional commits |
+| `fix/adaptive-engine-memory` | `e1e1723dc94d9adbb1a4714df3f9b9d94d440e05` | Three more commits, incorporating both ancestors |
+| `docs/prompt-qwen4-mac-m4` | `562b5541abce1064e287e8ee189ae8c129bf4782` | Standalone 53-request procedure |
 
-Base comum `c1f3f7065289d666a86a6f930dd970746ef1d392`. O merge `6c3bbef5229e202d1f4c2bbb226faecb7ba3ffff` trouxe a cadeia inteira. A diferença para a ponta adaptativa ficou restrita a versão e checksum do ammonia nos dois lockfiles que o contêm. O merge `b81da83a8461e9b5717ce93f929440e56a2dd325` acrescentou o roteiro. Não houve conflitos textuais. A revisão preservou dependências Metal, runners, daemon e resultados. O [roteiro original](../../scripts/muse-rtx5070/mac/PROMPT-QWEN4-MAC-M4.md) manteve o SHA-256 `ba4b0bfb076f5926aad94b2b5ee7b7987b5ab59fc675df786ba996080f3c6904`. O guia agora lê a cópia integrada.
+The common base was `c1f3f7065289d666a86a6f930dd970746ef1d392`. Merge `6c3bbef5229e202d1f4c2bbb226faecb7ba3ffff` brought in the entire chain. The only differences from the tip of the adaptive branch were the ammonia version and checksum in the two lockfiles that include it. Merge `b81da83a8461e9b5717ce93f929440e56a2dd325` added the procedure. There were no textual conflicts. The review preserved the Metal dependencies, runners, daemon and results. The [original procedure](../../scripts/muse-rtx5070/mac/PROMPT-QWEN4-MAC-M4.md) retained SHA-256 `ba4b0bfb076f5926aad94b2b5ee7b7987b5ab59fc675df786ba996080f3c6904`. The guide now reads the integrated copy.
 
-## Mudanças para revisar
+## Changes to review
 
-| Commit | Escopo e contrato |
+| Commit | Scope and contract |
 |---|---|
-| `63650f2` | [Strata Metal](../strata-metal-cache.md). Separa orçamento inicial, piso da arena, alocação informada pelo motor, estimativa de KV e métricas globais. Recalcula antes de cada partida automática elegível. A leitura ausente, ambígua ou incompleta fica sem confirmação. |
-| `e316d06` | A sonda local do Engine Builder e o monitor Rust compartilham o planejador. A prévia aceita preferências tipadas. Somente o monitor privado do laboratório pode sinalizar o PID conferido em pressão crítica. |
-| `a94ede0` | [oMLX](../omlx-adaptive-memory.md). O worker confere pesos, contexto efetivo, revisão de nove módulos e o KV configurado pelo agendador. Revalida antes do primeiro bloco, pode diminuir blocos automáticos e conserva os fixos. Cancelamento interrompe novas submissões, inclusive com aquisição protegida pelo EnginePool. |
-| `f31bc5b` | Prévia opcional no desktop Apple Silicon. Mostra a referência de pesos, pico, orçamento, contexto, KV, blocos, residência e motivo do adiamento. Quando cabe, fornece o comando para o worker privado. O cliente HTTP externo continua independente. |
-| `bd831a6` | Comparações ABBA e verificação explícita de contexto no cliente Rust. Mantém ordenação, orçamento e hashes do protocolo. A entrada pós-template mais a saída máxima, incluindo raciocínio, precisa caber sem descontar tokens em cache. |
-| `5bccd31` | Smoke offline com cópia isolada de um runtime instalado e modelo local, sem instalação nem pull. Verifica as duas gerações e a reutilização do manifesto. |
+| `63650f2` | [Strata Metal](../strata-metal-cache.md). Separates the initial budget, arena floor, engine-reported allocation, KV estimate and system-wide metrics. Recalculates before every eligible automatic startup. Missing, ambiguous or incomplete readings remain unconfirmed. |
+| `e316d06` | The local Engine Builder probe and Rust monitor share the planner. The preview accepts typed preferences. Only the private lab monitor may send a signal to the verified PID under critical pressure. |
+| `a94ede0` | [oMLX](../omlx-adaptive-memory.md). The worker checks the weights, effective context, revision of nine modules and scheduler-configured KV. It revalidates before the first block, can shrink automatic blocks and preserves fixed sizes. Cancellation stops new submissions, including when EnginePool guards acquisition. |
+| `f31bc5b` | Optional preview in the Apple Silicon desktop app. Shows the weights reference, peak, budget, context, KV, blocks, residency and reason for deferral. If the model fits, the preview provides the private worker command. The external HTTP client remains independent. |
+| `bd831a6` | ABBA comparisons and explicit context checks in the Rust client. Preserves protocol order, budget and hashes. The input after templating plus the maximum output, including reasoning, must fit without deducting cached tokens. |
+| `5bccd31` | Offline smoke test using an isolated copy of an installed runtime and a local model, with no installation or pull. Checks both generations and manifest reuse. |
 
-No Strata, a arena vem após a liberação de cópias do cache inicial. No Q3_K, quatro classes de 576 posições impõem 3.010.461.696 bytes. A alocação real do KV não é exposta pelo motor e permanece `unverified`. Sobrecusto de cache, arena ou memória residente, três avisos seguidos ou crescimento de swap de pelo menos 512 MiB sinalizam degradação. Pressão 4 é crítica. O monitor do daemon sinaliza o estado e a próxima admissão exige pressão normal e espaço. Não há reinício automático, troca de perfil ou garantia rígida sobre o alocador upstream. Uma redução do cache inicial não quantifica a variação da RAM total nem da velocidade.
+In Strata, arena allocation follows the release of the initial cache copies. On Q3_K, four classes of 576 slots impose a floor of 3,010,461,696 bytes. Actual KV allocation remains `unverified` because the engine does not expose it. Degradation indicators include cache, arena or resident memory overruns, three consecutive warnings, or a swap increase of at least 512 MiB. Pressure 4 is critical. The daemon monitor flags the state, and the next admission requires normal pressure and enough headroom. There is no automatic restart, profile switch or hard guarantee about the upstream allocator. Reducing the initial cache does not quantify the change in total RAM use or speed.
 
-## O que foi medido no M4
+## What was measured on the M4
 
-Mac mini Apple M4, 24 GiB unificados, macOS 26.7.3 build 25G342 arm64, Rust 1.100.1, Node 22.22.0, Python 3.14.3 e ambiente existente 3.12.12. Os totais abaixo não somam reexecuções como testes independentes.
+The test host was an Apple M4 Mac mini with 24 GiB of unified memory, macOS 26.7.3 build 25G342 arm64, Rust 1.100.1, Node 22.22.0, Python 3.14.3 and an existing 3.12.12 environment. The totals below exclude reruns from the independent test counts.
 
-| Validação local | Resultado |
+| Local validation | Result |
 |---|---|
-| Rust, formatação e Clippy | `--locked` em testes, builds e Clippy com `-D warnings`. 750 aprovados no workspace, incluindo os dois de hardware. Runner 30, Tauri 1, inventário Metal 3. Laboratório nativo em quatro configurações com 4, 4, 6 e 6 aprovações. |
-| Desktop, API e perfis | 137 testes de interface, 55 de perfis e drafting, 49 de inferência e 6 do daemon real. Smoke de workflows locais passou. |
-| Python | 53 no adaptador Qwen e 40 no q53 em cada interpretador. Mais 35 no gate de desktop, 24 na política RustSec, 6 de protocolo Muse e 11 de Muse sintético no Metal. |
-| App local | Duas compilações com o mesmo SHA-256 do executável no JSON. Arquitetura ARM64, licença e assinatura ad hoc verificadas. Dois ciclos independentes de abertura e reabertura com WebView, daemon e geração não vazia pelo Ollama 0.30.7 com `qwen3:0.6b`. Quatro respostas em quatro aberturas. Nenhum processo da validação permaneceu ativo. |
-| Metal sintético | Cargas de 96 MiB nos hooks reais com 256, 232 e 192 slots, dois blocos de pesos, maior grupo de 64 MiB, monitor com saída 0 nos três casos. HC3 passou 128 testes de códigos e 32 combinações, com erro relativo L2 máximo de 0,00545. |
-| Histórico | 1.590 linhas q53, 72 sondas e 477 linhas HC3 validadas em Rust com janela 4.096. Os relatórios Strata de 24/12 foram recompostos dos registros locais e coincidiram byte a byte com os dois JSON publicados. Foram 232 pedidos históricos incluindo aquecimentos. |
+| Rust, formatting and Clippy | Used `--locked` for tests, builds and Clippy, with `-D warnings` for Clippy. The workspace passed 750 tests, including both hardware tests. The runner passed 30, Tauri 1 and the Metal inventory 3. The native lab passed 4, 4, 6 and 6 tests in four configurations. |
+| Desktop, API and profiles | 137 UI tests, 55 profile and drafting tests, 49 inference tests and 6 real-daemon tests. The local workflow smoke test passed. |
+| Python | 53 tests in the Qwen adapter and 40 in q53 on each interpreter. Another 35 covered the desktop gate, 24 the RustSec policy, 6 the Muse protocol and 11 synthetic Muse on Metal. |
+| Local app | Both builds produced the same executable SHA-256 recorded in the JSON file. ARM64 architecture, license and ad hoc signature verified. Two independent launch and relaunch cycles with WebView, daemon and nonempty generation via Ollama 0.30.7 with `qwen3:0.6b`. Four responses across four launches. No validation process remained active. |
+| Synthetic Metal | 96 MiB loads through the real hooks with 256, 232 and 192 slots, two weight blocks and a largest group of 64 MiB. The monitor exited with code 0 in all three cases. HC3 passed 128 code tests and 32 combinations with a maximum relative L2 error of 0.00545. |
+| Historical records | Rust validated 1,590 q53 rows, 72 probes and 477 HC3 rows with a 4,096-token window. The December 24 Strata reports were reconstructed from local records and matched both published JSON files byte for byte. The historical count was 232 requests, including warm-ups. |
 
-A descoberta conjunta dos testes Python revelou uma colisão entre dois módulos `tables`. O import específico de q53 corrigiu a falha. O primeiro build nativo não encontrou `MLX_ROOT` e a execução seguinte não localizou `libmlx.dylib`. Os testes passaram após apontar os dois caminhos para a mesma instalação local. Não houve reinstalação nem troca de versão.
+Running Python test discovery across the suites exposed a collision between two `tables` modules. A q53-specific import fixed the issue. The first native build could not find `MLX_ROOT` and the next run could not locate `libmlx.dylib`. The tests passed after both paths were set to the same local installation. No reinstall or version change was necessary.
 
-## Campanha de modelos completos
+## Full-model campaign
 
-As duas séries de três amostras em repouso registraram pressão 1 e estado térmico nominal. O macOS forneceu estado térmico, sem temperatura em °C. Os tetos de janela do Strata foram 3.769.803.776 e 1.769.803.776 bytes, ambos abaixo da estimativa mínima de 8.924.062.272. As sondagens prévias estão separadas das tentativas no JSON.
+Both sets of three idle samples recorded pressure 1 and nominal thermal state. macOS provided a thermal state without a temperature in °C. The Strata window limits were 3,769,803,776 and 1,769,803,776 bytes, both below the estimated minimum of 8,924,062,272. The JSON file separates preliminary probes from attempts.
 
-| Comparação | Situação em 26/12 |
+| Comparison | Status on December 26 |
 |---|---|
-| oMLX 3 bits manual e automático, frio e quente | Faltam os shards MLX completos. As seis simulações com o inventário histórico e telemetria atual retornaram `insufficient_headroom`. Nenhuma geração. |
-| HC3 3 bits off e high | Mesma indisponibilidade. O plano pareado fixa o orçamento de saída por caso e controla a diferença de um token do template. |
-| oMLX 4 bits, 192/256 contra automático | Faltam os shards MLX completos e as seis simulações adiaram. O controle de 75% usa oMLX nativo, sem o kernel HC3 de 3 bits. |
-| Strata GSQ Q3_K | Pesos, PLE, tronco, perfil, índice, executável e template conferidos. O BPE do pack reproduziu 53/53 comprimentos de prompt, com 23 tokens de template. Execução serial A/B/B/A via `replay.py`, A com 64 unidades, B com `guarded`, ambos com contexto 4.096, prefill 1.024, PLE direta, margem 10 GB e MTP desligado. As quatro admissões retornaram `deferred/arena_floor` antes do worker. Nenhuma estratégia de drafting pôde ser observada. |
-| MTP e DFlash2 | Não havia pares completos compatíveis de modelo e auxiliares no laboratório. Os testes de contrato e simulados não estabelecem ganho físico. |
+| oMLX 3-bit manual and automatic, cold and warm | The complete MLX shards were missing. All six simulations using the historical inventory and current telemetry returned `insufficient_headroom`. Zero generations. |
+| HC3 3-bit off and high | The same shards were unavailable. The paired plan fixes the output budget per case and accounts for the one-token template difference. |
+| oMLX 4-bit, 192/256 vs. automatic | The complete MLX shards were missing and all six simulations deferred. The 75% control uses native oMLX without the 3-bit HC3 kernel. |
+| Strata GSQ Q3_K | Weights, PLE, trunk, profile, index, executable and template verified. The pack's BPE reproduced 53/53 prompt lengths with 23 template tokens. Serial A/B/B/A execution via `replay.py`, A with 64 units and B with `guarded`, both with context 4,096, prefill 1,024, direct PLE, a 10 GB margin and MTP off. All four admissions returned `deferred/arena_floor` before the worker started. No drafting strategy could be observed. |
+| MTP and DFlash2 | The lab lacked complete compatible pairs of models and auxiliary components. Contract tests and simulations cannot establish gains on real hardware. |
 
-No ABBA real do Strata, houve dois adiamentos em cada braço, 212 pedidos previstos com aquecimento, 208 previstos para medição e zero executados. O swap do sistema ficou em 3.431,75 MiB durante as tentativas, pico de pressão 1 e estado térmico nominal. Resultado `retain`, `verified=false`, bloqueio `incomplete-ABBA`. Não há taxa de vazios, TTFT ou ganho de velocidade mensurável nesta rodada. Nenhuma proteção foi relaxada. Não houve downloads de modelos.
+The real Strata ABBA comparison had two deferrals per arm, 212 planned requests including warm-ups, 208 planned measurements and zero executed requests. System swap stayed at 3,431.75 MiB during the attempts, with peak pressure 1 and nominal thermal state. The result was `retain` with `verified=false` and blocker `incomplete-ABBA`. This round yielded no measurable empty-response rate, TTFT or speedup. All safeguards remained in force. No models were downloaded.
 
-Em [20/12](../benchmarks/muse-qwen-m4/2026-12-20-hc3-high/README.md) houve três partidas críticas em 12. Usando só os limites originais, ocorreram duas em seis. Em cada uma das duas séries completas por esforço, off entregou 14/36 acertos de conteúdo e 8/36 de formato estrito, com 0/52 vazias e 21/52 truncadas. High entregou 9/36 e 5/36, com 34/52 vazias e 38/52 truncadas. A recontagem não fornece prova causal do novo carregador. Os [dados de 24/12](../benchmarks/muse-qwen-m4/2026-12-24-strata-cache/README.md) preservam as rodadas com pressão e crescimento de swap.
+On [December 20](../benchmarks/muse-qwen-m4/2026-12-20-hc3-high/README.md), three of 12 startups reached critical pressure. Counting only the original limits, two of six did. In each of the two complete series per effort level, off scored 14/36 for content and 8/36 for strict format, with 0/52 empty and 21/52 truncated responses. High scored 9/36 and 5/36, with 34/52 empty and 38/52 truncated responses. This recount does not establish a causal effect of the new loader. The [December 24 data](../benchmarks/muse-qwen-m4/2026-12-24-strata-cache/README.md) preserve the rounds with memory pressure and swap growth.
 
-Na retomada, use [os cinco planos seriados](m4-paired-benchmarks.md). Registre a revisão exata, hardware, motor, template, cache, auxiliares e comandos efetivos. Mantenha falhas, adiamentos, respostas vazias e truncamentos no relatório. Compare TTFT, primeiro texto final, tokens úteis, tempo total, qualidade, JSON válido, partida, swap, pressão e residência. Distinga o processo recém-iniciado, repetições e entradas novas. O cache de arquivos do SO pode estar quente. Uma candidatura exige repetibilidade sem perda de qualidade e revisão manual. O avaliador não grava perfis.
+When resuming, use [the five serial plans](m4-paired-benchmarks.md). Record the exact revision, hardware, engine, template, cache, auxiliary components and actual commands. Keep failures, deferrals, empty responses and truncations in the report. Compare TTFT, time to first final text, useful tokens, total time, quality, JSON validity, startup, swap, pressure and residency. Distinguish a fresh process, repeated requests and new inputs. The OS file cache may be warm. A candidate requires repeatable results without quality loss and a manual review. The evaluator does not write profiles.
 
-## Versões mantidas e segurança
+## Retained versions and security
 
-Releases oficiais conferidas em 26/12. As versões de referência abaixo não foram instaladas nem usadas como candidatas de desempenho.
+Official releases were checked on December 26. The reference releases below were neither installed nor used as performance candidates.
 
-| Componente | Base nesta integração | Última release consultada e decisão |
+| Component | Baseline in this integration | Latest release checked and decision |
 |---|---|---|
-| Strata | 0.2.32, Control 0.1.82, Metal q4-lite 0.1.81 | [0.2.44, engine 0.1.96](https://github.com/Niko1221/Strata/releases/tag/v0.2.44). As mudanças em outros modelos e GPUs exigem revalidar argumentos, logs, piso e perfis no PC. |
-| llama.cpp | b9601 | [v1.2.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.2.0). Revalidar artefatos por plataforma, aliases e contratos HTTP antes de atualizar. |
-| Ollama | 0.30.7, faixa `>=0.30.0 <0.31.0` | [0.40.26](https://github.com/ollama/ollama/releases/tag/v0.40.26). Fora da faixa de compatibilidade. |
-| MLX do laboratório | 0.32.5 | [0.33.0](https://github.com/ml-explore/mlx/releases/tag/v0.33.0). Preservar a combinação de bindings, Metal e hooks até comparação isolada. |
-| oMLX do laboratório | 0.8.7, `70b48f6a02321430db2276d0fd7d0454724db2a0` | [0.8.9](https://github.com/jundot/omlx/releases/tag/v0.8.9). O worker recusa módulos divergentes. Portar e testar os hooks separadamente. |
+| Strata | 0.2.32, Control 0.1.82, Metal q4-lite 0.1.81 | [0.2.44, engine 0.1.96](https://github.com/Niko1221/Strata/releases/tag/v0.2.44). Changes affecting other models and GPUs require revalidation of arguments, logs, floor and profiles on the PC. |
+| llama.cpp | b9601 | [v1.2.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.2.0). Revalidate per-platform artifacts, aliases and HTTP contracts before upgrading. |
+| Ollama | 0.30.7, range `>=0.30.0 <0.31.0` | [0.40.26](https://github.com/ollama/ollama/releases/tag/v0.40.26). Outside the compatibility range. |
+| Lab MLX | 0.32.5 | [0.33.0](https://github.com/ml-explore/mlx/releases/tag/v0.33.0). Preserve the combination of bindings, Metal and hooks until an isolated comparison. |
+| Lab oMLX | 0.8.7, `70b48f6a02321430db2276d0fd7d0454724db2a0` | [0.8.9](https://github.com/jundot/omlx/releases/tag/v0.8.9). The worker rejects mismatched modules. Port and test the hooks separately. |
 
-A política [RustSec](../rustsec-audit.md) verificou os sete `Cargo.lock` com cargo-audit 0.23.0, base `bc59f0e1a3b483937cc168f612e1fee83e0216ec`. Zero bloqueios, zero exceções. Avisos informativos de manutenção do `chrono` e `ttf-parser`. [RUSTSEC-2026-0716](https://rustsec.org/advisories/RUSTSEC-2026-0716.html) já estava corrigido em main. O ammonia 4.2.7 aparece somente na raiz e em `apps/desktop-ui/src-tauri`. Os demais cinco lockfiles não o incluem. A [release v0.1.8](https://github.com/MLX-Pilot/MLX-Pilot/releases/tag/v0.1.8) permanece com os artefatos originais. Os dois lockfiles da tag `bb6b487f89cffbb354cc9cd4c185004fef74f0e1` registram 4.2.6. O [sanitizador de pesquisa](../../crates/research/src/lib.rs) usa diretamente o builder do ammonia. A correção na branch não modifica os instaladores distribuídos. Trate o build anterior como potencialmente afetado onde HTML não confiável alcance o sanitizador. Os lockfiles da tag por si só não comprovam explorabilidade em cada binário.
+The [RustSec](../rustsec-audit.md) policy checked all seven `Cargo.lock` files with cargo-audit 0.23.0 and database revision `bc59f0e1a3b483937cc168f612e1fee83e0216ec`. There were zero blockers and zero exceptions. Maintenance advisories for `chrono` and `ttf-parser` were informational. Main already contained the fix for [RUSTSEC-2026-0716](https://rustsec.org/advisories/RUSTSEC-2026-0716.html). Only the root and `apps/desktop-ui/src-tauri` lockfiles include ammonia 4.2.7. The other five lockfiles omit it. The [v0.1.8 release](https://github.com/MLX-Pilot/MLX-Pilot/releases/tag/v0.1.8) retains its original artifacts. Both lockfiles at tag `bb6b487f89cffbb354cc9cd4c185004fef74f0e1` list 4.2.6. The [research sanitizer](../../crates/research/src/lib.rs) uses the ammonia builder directly. The branch fix leaves the distributed installers unchanged. Treat the previous build as potentially affected where untrusted HTML reaches the sanitizer. The tag's lockfiles alone cannot establish exploitability in each binary.
 
 ### Prefill Accelerator V2
 
-O [guia do oMLX 0.8.9](https://github.com/jundot/omlx/blob/v0.8.9/docs/experimental/prefill-accelerator.md) lista Qwen4 35B `qwen4_moe`. O auxiliar processa camadas iniciais de prompts longos e devolve estados e linhas de KV. O Mac continua responsável pelo modelo, decode, cache e API. V2 transfere camadas da RAM ou SSD do PC para a GPU. A capacidade de 12 GB sozinha não determina a viabilidade. Medir PCIe, memória de host, armazenamento e rede. O modelo precisa primeiro caber com segurança no Mac.
+The [oMLX 0.8.9 guide](https://github.com/jundot/omlx/blob/v0.8.9/docs/experimental/prefill-accelerator.md) lists Qwen4 35B `qwen4_moe`. The helper processes early layers for long prompts and returns states and KV rows. The Mac remains responsible for the model, decoding, cache and API. V2 transfers layers from the PC's RAM or SSD to the GPU. A capacity of 12 GB alone cannot determine feasibility. Measure PCIe, host memory, storage and network performance. The model must first fit safely on the Mac.
 
-O [helper CUDA](https://github.com/jundot/omlx/blob/v0.8.9/apps/omlx-cuda-helper/README.md) descreve RTX 50, driver 580 ou posterior para a imagem Docker, contêiner Linux amd64 com acesso à GPU e Docker Desktop com WSL 2 no Windows. O pareamento precisa de um endereço alcançável do Mac. O guia do helper registra falta de validação no Windows e a tabela do helper não identifica explicitamente `qwen4_moe`. Confirmar o adaptador de ponta a ponta. Manter o canal em rede privada confiável, sem expor o serviço nem registrar códigos de pareamento.
+The [CUDA helper](https://github.com/jundot/omlx/blob/v0.8.9/apps/omlx-cuda-helper/README.md) describes RTX 50, driver 580 or later for the Docker image, a Linux amd64 container with GPU access, and Docker Desktop with WSL 2 on Windows. Pairing requires a reachable address for the Mac. The helper guide reports a lack of Windows validation and its table does not explicitly identify `qwen4_moe`. Verify the adapter end to end. Keep the channel on a trusted private network, avoid exposing the service and never log pairing codes.
 
-Na etapa Windows, separar o candidato do oMLX 0.8.7 atual. Fixar imagem por digest, versões, hashes de pesos e template. Comparar o mesmo oMLX candidato com helper desligado e ligado em ABBA, primeiro sem drafting, monitorando camadas realmente delegadas, bytes, TTFT, prefill, texto final, memória dos dois hosts e recuperação da desconexão. Repetir com prompts inéditos longos e cache controlado. Arredondamento CUDA/Metal pode mudar roteamento e respostas. Nenhum ganho observado em outros equipamentos foi extrapolado.
+On Windows, isolate the candidate from the existing oMLX 0.8.7 installation. Pin the image by digest, along with versions, weight hashes and template. Compare the same oMLX candidate with the helper off and on in ABBA order, initially without drafting. Monitor the layers actually delegated, bytes, TTFT, prefill, final text, memory on both hosts and recovery after disconnection. Repeat with previously unseen long prompts and controlled cache state. CUDA/Metal rounding can change routing and responses. No gains observed on other hardware were extrapolated.
 
-## Reproduzir a validação
+## Reproducing the validation
 
-Executar da raiz com dependências de desenvolvimento já preparadas e cargo-audit 0.23.0 no PATH. Os diretórios de trabalho, o laboratório e a fixture de QA ficam fora do repositório. No Mac, defina `LAB` para o ambiente oMLX existente e `QA_OLLAMA` para a raiz isolada que contém `active.json`, `versions` e `models` com o Qwen3 local. Preserve as demais instalações. O gate de reabertura precisa de sessão gráfica.
+Run from the repository root with the development dependencies already prepared and cargo-audit 0.23.0 on PATH. Keep working directories, the lab and the QA fixture outside the repository. On the Mac, set `LAB` to the existing oMLX environment and `QA_OLLAMA` to the isolated root containing `active.json`, `versions` and `models` with the local Qwen3 model. Preserve the other installations. The relaunch gate requires a graphical session.
 
 ```sh
 set -eu
@@ -163,7 +165,7 @@ codesign --verify --deep --strict "$app"
 python3 -B scripts/release-gate/runtime-reopen.py "$bin" "$QA/reopen" --offline-runtime "${QA_OLLAMA:?}"
 ```
 
-Para a parte experimental, com as demais cargas paradas, use o mesmo shell. O código 75 do planejador indica adiamento. Não transforme um adiamento em repetição automática.
+For the experimental work, stop other workloads and use the same shell. Planner exit code 75 means deferred. Never retry a deferral automatically.
 
 ```sh
 printf '%s\n' '{"action":"omlx_plan","options":{"bits":3,"context":4096,"kv_bits":16}}' > "$QA/input.json"
@@ -186,7 +188,7 @@ do
 done
 ```
 
-Para repetir a campanha Strata, use `STRATA_LAB` apontando para a cópia privada já preparada e uma etiqueta inédita. Confira energia, estado térmico, pressão e swap entre partidas e durante a geração. Execute a próxima apenas se houver condições seguras. A avaliação inclui todos os lugares previstos e sai com código 1 diante de bloqueios.
+To repeat the Strata campaign, point `STRATA_LAB` to the prepared private copy and use a new label. Check power, thermal state, pressure and swap between startups and during generation. Proceed to the next startup only when conditions are safe. The evaluation includes every planned slot and exits with code 1 if blocked.
 
 ```sh
 cd "${STRATA_LAB:?}"
@@ -204,9 +206,9 @@ SPECS
 "$OENV" -B "$Q53/paired.py" evaluate strata "$tag" . "$QA/stamp.json" > "$QA/result.json"
 ```
 
-## Próxima etapa no Windows
+## Next steps on Windows
 
-Preserve o diretório atual e os resultados locais. Inspecione o diff antes de transportar mudanças para outra worktree. Os comandos abaixo criam uma nova branch local de trabalho, sem push, se o nome e a pasta estiverem livres.
+Preserve the current directory and local results. Inspect the diff before moving changes to another worktree. The commands below create a new local working branch without pushing, provided the name and directory are available.
 
 ```powershell
 git status --short --branch
@@ -222,10 +224,10 @@ cargo test --locked -p mlx-ollama-daemon local_hardware_fingerprint -- --ignored
 cargo build --release --locked --manifest-path apps/desktop-ui/src-tauri/Cargo.toml
 ```
 
-Em uma nova worktree, as dependências da interface precisam estar disponíveis antes de compilar o desktop. Quando houver sobreposição, transportar os commits ou trechos do PC por subsistema e repetir os testes. Os caminhos que merecem revisão conjunta são os seguintes.
+In a new worktree, the UI dependencies must be available before building the desktop app. Where work overlaps, bring over the PC commits or hunks by subsystem and rerun the tests. Review the following paths together.
 
-- `crates/daemon/src/strata_runtime.rs`, `strata_runtime/strata_drafting.rs`, `strata_runtime/metal.rs` e `engines/drafting.rs`. Preservar recuperação de pinagem, encerramento dos filhos no Windows, prefill calibrado, seleção explícita de MTP/DFlash2 e validação do auxiliar realmente usado.
-- `crates/engine-builder/src/{strata_metal,metal_memory,omlx_memory,omlx_probe}.rs`, `crates/daemon/src/engines/mod.rs` e `apps/desktop-ui/ui/engines.js`. A memória unificada do Mac e a VRAM dedicada da RTX têm limites distintos. Testar que a opção Apple permanece oculta fora do Apple Silicon e que as escolhas do usuário sobrevivem a reinício e atualização.
-- `scripts/strata-profile-*.mjs`, `scripts/strata-drafting-*.mjs`, `scripts/inference-*.mjs` e `scripts/muse-rtx5070/runner`. Separar combinações por pesos, contexto, prefill, backend, driver, auxiliares, template e hardware. Não usar a classificação de um chip para outro.
+- `crates/daemon/src/strata_runtime.rs`, `strata_runtime/strata_drafting.rs`, `strata_runtime/metal.rs` and `engines/drafting.rs`. Preserve pin recovery, child process shutdown on Windows, calibrated prefill, explicit MTP/DFlash2 selection and validation of the auxiliary component actually used.
+- `crates/engine-builder/src/{strata_metal,metal_memory,omlx_memory,omlx_probe}.rs`, `crates/daemon/src/engines/mod.rs` and `apps/desktop-ui/ui/engines.js`. Mac unified memory and dedicated RTX VRAM have different limits. Check that the Apple option stays hidden outside Apple Silicon and user choices survive restarts and updates.
+- `scripts/strata-profile-*.mjs`, `scripts/strata-drafting-*.mjs`, `scripts/inference-*.mjs` and `scripts/muse-rtx5070/runner`. Separate combinations by weights, context, prefill, backend, driver, auxiliary components, template and hardware. Do not apply one chip's rankings to another.
 
-**Bloqueadores para release.** Faltam a integração do trabalho local do PC, regressão Windows/CUDA e reabertura WebView2, validação dos demais alvos, instalação e atualização dos pacotes finais, nova auditoria e evidência dos binários efetivamente distribuídos. Para promover a política adaptativa também faltam partidas e gerações repetíveis dos modelos completos no M4 com qualidade e consumo aceitáveis. O teste Mac + NVIDIA permanece independente e experimental. Não houve mudança de versão, tag, publicação ou alteração dos perfis do PC.
+**Release blockers.** Outstanding work includes integrating the PC's local changes, Windows/CUDA regression testing and WebView2 relaunch, validation of the remaining targets, installation and upgrade of the final packages, another audit and evidence for the binaries actually distributed. Promoting the adaptive policy also requires repeatable full-model startups and generations on the M4 with acceptable quality and resource use. The Mac + NVIDIA test remains independent and experimental. There was no version change, tagging, publication or modification of the PC profiles.

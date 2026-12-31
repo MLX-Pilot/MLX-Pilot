@@ -1,73 +1,75 @@
-# Edição de pesos do Qwen4 no MLX Pilot
+# Editing Qwen4 weights in MLX Pilot
 
-**Atualização de 20/12/2026.** Na [segunda rodada com raciocínio low](qwen4-wsp-low-rtx5070.md), a preferência do Qwen4 no Pilot foi definida como `low` e a cópia temporária da primeira rodada foi removida. Os resultados abaixo descrevem a primeira rodada.
+English · [Português (Brasil)](qwen4-wsp-rtx5070.pt-BR.md)
 
-**Decisão da rodada `run01` de 20/12/2026** — Manter o modelo instalado e o perfil padrão intactos. A edição das camadas 7 e 31 não atingiu os critérios de aprovação. Para resolver tarefas com várias regras, a opção mais eficaz testada no próprio Qwen foi ativar o raciocínio `low` na solicitação. O ganho de conteúdo em relação a `off` foi de **60,42 pontos percentuais** e a mediana de tempo por resposta aumentou **0,46 segundo**.
+**Update, December 20, 2026.** In the [second round with low reasoning effort](qwen4-wsp-low-rtx5070.md), the Qwen4 preference in Pilot was set to `low` and the temporary copy from the first round was removed. The results below describe the first round.
 
-[Como reproduzir e reverter](../scripts/qwen4-wsp/README.md) · [Prova anterior](muse-glimmer-vs-qwen4-rtx5070.md) · [Muse denso e experimentos com MoE](muse-glimmer-vram-moe-rtx5070.md)
+**Decision for `run01` on December 20, 2026.** Keep the installed model and default profile intact. The edit to layers 7 and 31 failed the acceptance criteria. The most effective option tested on Qwen itself for tasks involving multiple rules was to request `low` reasoning. Compared with `off`, content accuracy rose by **60.42 percentage points** and median time per response increased by **0.46 seconds**.
 
-## Prova reservada
+[Reproduction and rollback](../scripts/qwen4-wsp/README.md) · [Earlier test](muse-glimmer-vs-qwen4-rtx5070.md) · [Dense Muse and MoE experiments](muse-glimmer-vram-moe-rtx5070.md)
 
-| Modelo e perfil | Ordenação e desempate /80 | Revisões /80 | Decisões /80 | Conteúdo /240 | Formato exato /240 | Pares completos /120 | Mediana por resposta |
+## Held-out test
+
+| Model and profile | Sorting and tie-breaks /80 | Revisions /80 | Decisions /80 | Content /240 | Exact format /240 | Complete pairs /120 | Median per response |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Qwen padrão, `off` | 22 | 34 | 26 | 82 (34,2%) | 38 | 10 | 1,05 s |
-| Qwen editado, `off` | 24 | 33 | 29 | 86 (35,8%) | 44 | 9 | 0,94 s |
-| Qwen padrão, `off` com lembrete | 28 | 31 | 20 | 79 (32,9%) | 46 | 11 | 0,99 s |
-| Qwen padrão, `low` | **80** | 74 | 73 | **227 (94,6%)** | 152 | 108 | 1,51 s |
-| Muse Glimmer 1.5 30B denso IQ2_XXS, `low` | 79 | **80** | **80** | **239 (99,6%)** | **233** | **119** | 5,11 s |
+| Original Qwen, `off` | 22 | 34 | 26 | 82 (34.2%) | 38 | 10 | 1.05 s |
+| Edited Qwen, `off` | 24 | 33 | 29 | 86 (35.8%) | 44 | 9 | 0.94 s |
+| Original Qwen, `off` with reminder | 28 | 31 | 20 | 79 (32.9%) | 46 | 11 | 0.99 s |
+| Original Qwen, `low` | **80** | 74 | 73 | **227 (94.6%)** | 152 | 108 | 1.51 s |
+| Muse Glimmer 1,5 30B denso IQ2_XXS, `low` | 79 | **80** | **80** | **239 (99.6%)** | **233** | **119** | 5.11 s |
 
-O conteúdo aceita variações de apresentação se o resultado for identificável e sem conflito. O formato exato exige também a estrutura ou o texto pedido. As questões em português tinham limite de 512 tokens por resposta. O cliente mediu o tempo de cada solicitação até o fim da geração com o servidor já carregado. Cada questão teve o mesmo hash nas quatro execuções sem lembrete. Os gabaritos ficaram fora das requisições.
+Content scoring accepts presentation differences if the result is identifiable and unambiguous. Exact format also requires the requested structure or text. The Portuguese questions had a 512-token limit per reply. The client timed each request through the end of generation with the server already loaded. Each question had the same hash across all four runs without a reminder. Requests excluded the answer keys.
 
-O Qwen `low` recuperou 148 erros de `off` e perdeu três acertos. O intervalo de 95% do ganho vai de +54,58 a +66,25 pontos. Ele gerou em média 141,3 tokens por resposta, contra 46,7 de `off`. O Muse acertou 12 questões a mais que o Qwen `low` e levou cerca de 3,4 vezes o tempo mediano. O Muse usou llama.cpp b13514 e uma quantização diferente. A comparação vale para as configurações locais testadas.
+Qwen `low` corrected 148 errors made by `off` and lost three correct answers. The 95% interval for the gain spans +54.58 to +66.25 points. It generated 141.3 tokens per response on average versus 46.7 for `off`. Muse answered 12 more questions correctly than Qwen `low` and took about 3.4 times as long at the median. Muse used llama.cpp b13514 and a different quantization. The comparison applies to the tested local configurations.
 
-## Por que a edição foi reprovada
+## Why the edit failed
 
-A candidata recuperou 16 respostas que o original errou e perdeu 12 que ele acertou. O saldo foi **+4 em 240**. O ganho de 1,67 ponto percentual ficou abaixo da meta de 8 pontos, que exigia ao menos 102 acertos nesta prova. O intervalo de 95% vai de −2,08 a +5,42 pontos. Entre as 230 questões com resposta interpretável dos dois lados, o ganho foi de 2,61 pontos.
+The candidate corrected 16 answers the original got wrong and lost 12 it got right. The net change was **+4 out of 240**. The gain of 1.67 percentage points fell short of the 8-point target, which required at least 102 correct answers on this test. The 95% interval spans −2.08 to +5.42 points. Across the 230 questions for which both versions produced interpretable responses, the gain was 2.61 points.
 
-As 240 questões formam 120 pares. Cada par apresenta os mesmos dados duas vezes e muda uma regra de modo que a resposta correta também mude. A candidata acertou ambas as versões de apenas 9 pares, contra 10 do original e 108 do Qwen `low`. Os intervalos usam 10.000 reamostragens dos pares, separadas por família. Eles refletem a variação entre os casos desta prova sintética. Não medem a variação entre novas execuções, novos geradores de questões ou outros usos do Pilot.
+The 240 questions form 120 pairs. Each pair presents the same data twice and changes one rule so that the correct answer also changes. The candidate got both variants right in only 9 pairs, compared with 10 for the original and 108 for Qwen `low`. The intervals use 10,000 resamples of the pairs separately within each family. They reflect variation among these synthetic cases. They cannot measure variation across new runs, new question generators or other uses of Pilot.
 
-### Exemplo de decisão
+### Example decision
 
-Em `final-decisoes-00`, o pedido era de seis itens. Com nove dias de prazo, F14 custava 6 × 40 + 1 = 241. Ao reduzir o prazo para oito dias, F14 deixou de ser elegível e a melhor escolha passou a ser F19, por 6 × 42 + 2 = 254. Original e candidata responderam F61 nas duas versões. F61 só tinha cinco unidades. O Qwen `low` escolheu F14 e F19, nessa ordem.
+In `final-decisoes-00`, the order required six items. With a nine-day deadline, F14 cost 6 × 40 + 1 = 241. Reducing the deadline to eight days made F14 ineligible. F19 became the best choice at 6 × 42 + 2 = 254. The original and the candidate answered F61 in both variants. F61 had only five units. Qwen `low` chose F14 and F19, in that order.
 
-Na revisão dos 40 casos de fornecedores, o original escolheu 19 opções sem estoque suficiente e 11 fora do prazo. A edição reduziu esses erros para 17 e 11. Com `low`, foram 4 e 0. Os acertos nesse recorte foram respectivamente 6, 8 e 35. Esse detalhamento é exploratório e não entrou na escolha da variante.
+Review of the 40 supplier cases found that the original selected 19 options with insufficient stock and 11 that missed the deadline. The edit produced 17 and 11 such errors, respectively. With `low`, the counts were 4 and 0. The respective scores on this subset were 6, 8 and 35. This exploratory breakdown did not affect variant selection.
 
-### Formato, regressões e velocidade
+### Format, regressions and speed
 
-- **Formato.** No Qwen `low`, 73 das 75 respostas corretas fora do formato pedido passam no critério estrito ao remover somente a marcação de bloco de código Markdown que envolve toda a resposta. A tabela conserva o resultado bruto. Essa verificação posterior não alterou o cliente nem o aplicativo.
-- **Prova histórica.** Original e candidata acertaram o conteúdo de 7/9 questões e as três listas de produtos. No formato exato das nove, o resultado caiu de 3 para 2. Na questão de Rust, o original entregou a expressão pedida e a candidata incluiu a função inteira. A perda desse acerto também bloqueou a aprovação. A [medição do dia anterior](muse-glimmer-vs-qwen4-rtx5070.md) foi feita em outra execução.
-- **Regressão.** O corretor marcou 13/30 para o original e 14/30 para a candidata, sem perdas entre os 13. Ele é conservador com explicações. Nas oito contas, ambas as versões indicaram o número final correto, mas os valores intermediários causaram rejeição automática. Esse controle tem pouca sensibilidade para detectar regressões em contas explicadas. A regra ficou congelada e a revisão manual não alterou a nota.
-- **Velocidade.** Foram duas sessões por modelo em ordem original, candidata, candidata, original. Cada comprimento teve dez gerações de 128 tokens por modelo. A mediana passou de 125,70 para 136,05 tokens/s nas entradas curtas e de 121,45 para 127,30 nas longas. A edição reteve mais que os 75% exigidos. Essas amostras foram usadas para descartar uma perda grande de velocidade e não permitem atribuir uma aceleração aos pesos.
+- **Format.** For Qwen `low`, 73 of the 75 correct responses outside the required format pass the strict criterion when only the Markdown code fence around the entire answer is removed. The table retains the raw score. This post hoc check changed neither the client nor the application.
+- **Historical test.** Both the original and the candidate returned correct content on 7/9 questions and all three product lists. The exact-format score on the nine questions fell from 3 to 2. On the Rust question, the original returned the requested expression and the candidate included the entire function. Losing that point also blocked approval. The [previous day's measurement](muse-glimmer-vs-qwen4-rtx5070.md) came from a separate run.
+- **Regression.** The grader scored the original at 13/30 and the candidate at 14/30, with all 13 earlier successes retained. It judges explanations conservatively. Both versions returned the right final number on all eight calculations, but intermediate values triggered automatic rejection. This control has little sensitivity to regressions on calculations with explanations. The rule remained fixed and manual review left the score unchanged.
+- **Speed.** Two sessions per model ran in the order original, candidate, candidate, original. Each input length had ten 128-token generations per model. Median throughput rose from 125.70 to 136.05 tokens/s on short inputs and from 121.45 to 127.30 on long ones. The edit retained more than the required 75%. These samples ruled out a large slowdown. They cannot establish that the weights caused a speedup.
 
-## O que foi editado
+## What changed in the weights
 
-Usei o Qwen4-35B-A3B **GSQ-RCO Q3_K** preparado no MLX Pilot. A cópia física do tronco de 40 camadas foi o único arquivo de pesos modificado. A execução usou uma RTX 5070 de 12 GB, Strata 0.2.32, engine CUDA 0.1.81, contexto de 4.096 tokens, KV int8, MTP 3 e temperatura zero. O perfil principal manteve o raciocínio desligado.
+The experiment used the Qwen4-35B-A3B **GSQ-RCO Q3_K** prepared in MLX Pilot. The only modified weight file was a separate physical copy of the 40-layer trunk. The run used a 12 GB RTX 5070, Strata 0.2.32, CUDA engine 0.1.81, 4,096-token context, INT8 KV, MTP 3 and zero temperature. The main profile kept reasoning off.
 
-1. Comparei 60 respostas do diagnóstico com e sem um lembrete para conferir critérios, desempates e exceções. O conteúdo passou de 24 para 32 acertos. O lembrete recuperou 14 casos, perdeu 6 e manteve 18 corretos.
-2. Capturei estados internos no último token de entrada em nove blocos de atenção. Em cada bloco, comparei a mudança de ativação nos 14 casos recuperados com a dos 18 estáveis. As camadas 7 e 31 deram as direções mais consistentes entre duas metades da amostra. O sinal medido inclui o bloco completo, portanto não isola a contribuição da atenção.
-3. Testei aumentar e reduzir a projeção da saída de atenção em cada direção. Para cada matriz `attn_output.weight`, apliquei `W' = W + α v (vᵀ W)` em float32 e arredondei os códigos mantendo as escalas Q8_0 existentes. A edição zero preservou o SHA-256 do arquivo. Cada edição real foi revertida antes da próxima.
-4. Escolhi a candidata usando somente 60 questões de validação. Congelei os hashes da edição, do gerador, do corretor e do cliente antes da prova reservada. Não houve treinamento, download de modelo nem transferência de pesos do Muse.
+1. The diagnostic compared 60 responses with and without a reminder to check criteria, tie-breaks and exceptions. Correct content rose from 24 to 32. The reminder recovered 14 cases, lost 6 and retained 18 correct answers.
+2. The experiment captured internal states at the final input token in nine attention blocks. For each block it compared the change in activation on the 14 recovered cases with that on the 18 stable ones. Layers 7 and 31 yielded the most consistent directions across two halves of the sample. The signal includes the whole block, so it cannot isolate the contribution of attention.
+3. The experiment increased and decreased the attention output projection along each direction. For each `attn_output.weight` matrix, it applied `W' = W + α v (vᵀ W)` in float32 and rounded the codes while retaining the existing Q8_0 scales. The zero edit preserved the file's SHA-256. Each actual edit was reverted before the next.
+4. Selection used only 60 validation questions. The hashes of the edit, generator, grader and client were frozen before the held-out test. There was no training, model download or transfer of Muse weights.
 
-| Validação | Acertos em 60 | Formato exato em 60 |
+| Validation | Correct out of 60 | Exact format out of 60 |
 |---|---:|---:|
 | Original | 18 | 15 |
-| Cópia sem edição | 18 | 16 |
-| Camada 7 com α = −0,10 / +0,10 / −0,25 / +0,25 | 19 / 19 / 20 / 17 | 16 / 16 / 17 / 14 |
-| Camada 31 com a mesma sequência | 19 / 18 / 19 / 17 | 15 / 14 / 15 / 15 |
-| Combinação de 7 (−0,25) e 31 (−0,10) | **20** | **18** |
-| Controle aleatório, fora da seleção | 22 | 16 |
+| Unedited copy | 18 | 16 |
+| Layer 7 with α = −0.10 / +0.10 / −0.25 / +0.25 | 19 / 19 / 20 / 17 | 16 / 16 / 17 / 14 |
+| Layer 31 with the same sequence | 19 / 18 / 19 / 17 | 15 / 14 / 15 / 15 |
+| Combination of 7 (−0.25) and 31 (−0.10) | **20** | **18** |
+| Random control, excluded from selection | 22 | 16 |
 
-A combinação venceu o desempate por formato e alterou 1.028.367 códigos quantizados. O controle aleatório teve norma de alteração a menos de 1% da dirigida em cada camada. O resultado desse único controle enfraquece a atribuição do ganho à direção proposta. Ele só participou da validação.
+The combination won the tie-break on format and changed 1,028,367 quantized codes. In each layer, the random control's change norm was within 1% of the directed edit's norm. The result of that single control weakens the case for attributing the gain to the proposed direction. The control ran only during validation.
 
-Mesmo sem edição, original e cópia concordaram sobre o acerto de 54/60 questões em cada conjunto. As respostas foram idênticas em 41/60 no diagnóstico e 40/60 na validação. Temperatura zero não garantiu reprodução exata neste ambiente.
+Even without edits, the original and the copy agreed on whether an answer was correct for 54/60 questions in each set. Responses were identical on 41/60 diagnostic questions and 40/60 validation questions. Zero temperature did not guarantee exact reproduction in this environment.
 
-## Integridade e evidências
+## Integrity and evidence
 
-Os 12 arquivos instalados inventariados tiveram os mesmos hashes SHA-256 antes e depois da prova. A cópia de trabalho foi restaurada e conferida. Nenhum novo modelo foi registrado ou exportado. O cliente dessa prova enviou explicitamente `off` com MTP 3 para a comparação principal.
+The 12 installed files in the inventory had the same SHA-256 hashes before and after the test. The working copy was restored and verified. No new model was registered or exported. The test client explicitly sent `off` with MTP 3 for the main comparison.
 
-| Arquivo | SHA-256 |
+| File | SHA-256 |
 |---|---|
-| Tronco preparado e cópia após a reversão | `d99f55483b2c389f3b8be7426bfea8d41e79f9e037f162d143d1db525e496538` |
-| Edição reversível `combined.npz` | `ecb2dafef545821b1173f38e6588849ccddd9821e88fa5988c200f99f9efd5f8` |
+| Prepared trunk and copy after rollback | `d99f55483b2c389f3b8be7426bfea8d41e79f9e037f162d143d1db525e496538` |
+| Reversible edit `combined.npz` | `ecb2dafef545821b1173f38e6588849ccddd9821e88fa5988c200f99f9efd5f8` |
 
-Os registros locais em `output/qwen4-wsp/run01/` incluem `report.json`, `selection.json`, `contrast.json`, `before.json`, `after.json` e as respostas por sessão em JSONL. O diretório fica fora do Git. A prova de 240 questões já foi aberta. Uma nova edição deve ser validada em casos inéditos.
+Local records under `output/qwen4-wsp/run01/` include `report.json`, `selection.json`, `contrast.json`, `before.json`, `after.json` and per-session JSONL responses. The directory stays outside Git. The 240-question test has already been opened. Validate any new edit on fresh cases.

@@ -1,8 +1,10 @@
-# Qwen4 no Mac mini M4 de 24 GB
+# Qwen4 on the 24 GB M4 Mac mini
 
-## Conferência local sem inferência
+English · [Português (Brasil)](m4-paired-benchmarks.pt-BR.md)
 
-Execute da raiz do repositório. O histórico lê apenas os dados públicos. O plano compara o SHA-256 do [roteiro original](../../scripts/muse-rtx5070/mac/PROMPT-QWEN4-MAC-M4.md) e os dois blocos JSON com as entradas do cliente Rust. Nenhuma dessas operações baixa pesos, grava o histórico ou inicia um servidor.
+## Local checks without inference
+
+Run from the repository root. The history command reads only public data. The plan checks the SHA-256 of the [original procedure](../../scripts/muse-rtx5070/mac/PROMPT-QWEN4-MAC-M4.md) and compares both JSON blocks with the Rust client's inputs. None of these operations downloads weights, writes to the historical record or starts a server.
 
 ```sh
 Q53="$PWD/scripts/muse-rtx5070/mac/q53"
@@ -19,11 +21,11 @@ cargo build --offline --locked --manifest-path "$RUNNER/Cargo.toml" --bins
   docs/benchmarks/muse-qwen-m4/2026-12-20-hc3-high/resultados.jsonl
 ```
 
-Em [20/12/2026](../benchmarks/muse-qwen-m4/2026-12-20-hc3-high/README.md), 9 das 12 tentativas HC3 terminaram, com 477 linhas incluindo aquecimentos. Três chegaram a pressão crítica. Restringindo aos limites originais do q53, terminaram 4 de 6. As duas séries completas sem raciocínio tiveram 14/36 em conteúdo, 8/36 em formato e 0/52 vazias. Em `high` foram 9/36, 5/36 e 34/52. Faltam um braço automático pareado, a identificação por campanha e a validade do JSON bruto. O relatório marca o histórico como não verificado para promoção. As variantes `room` e `wide` permanecem fora da decisão.
+On [December 20, 2026](../benchmarks/muse-qwen-m4/2026-12-20-hc3-high/README.md), 9 of 12 HC3 attempts completed, yielding 477 rows including warm-ups. Three reached critical pressure. With only the original q53 limits, 4 of 6 completed. Both complete series with reasoning disabled scored 14/36 for content and 8/36 for format, with 0/52 empty responses. In `high`, the scores were 9/36, 5/36 and 34/52 respectively. The historical record lacks a paired automatic arm, per-campaign identification and raw JSON validity checks. The report marks it as unverified for promotion. The `room` and `wide` variants remain outside the decision.
 
-## Nova campanha no Mac
+## New campaign on the Mac
 
-Use o [laboratório isolado](../benchmarks/muse-qwen-m4/2026-12-20-qwen4/reproducao.md) já preparado em `$LAB`, fora do Git, com o ambiente `oenv` e os pesos completos do par escolhido. O tokenizador vem da própria pasta de pesos, `qmlx`, `qmlx4` ou do pacote Strata. O exemplo executa inferência. Use etiquetas novas. Faça uma campanha por vez, sem downloads simultâneos. Interrompa em caso de alerta crítico. O orquestrador para na primeira falha. Preserve a pasta e execute a avaliação mesmo nesse caso.
+Use the [isolated lab](../benchmarks/muse-qwen-m4/2026-12-20-qwen4/reproducao.md) already prepared in `$LAB` outside Git, with the `oenv` environment and all weights for the chosen pair. The tokenizer comes from the weights directory itself, `qmlx` or `qmlx4`, or from the Strata package. The example runs inference. Use fresh labels. Run one campaign at a time, with no concurrent downloads. Stop on a critical alert. The orchestrator stops at the first failure. Preserve the directory and run the evaluation even if the campaign fails.
 
 ```sh
 cd "$LAB"
@@ -35,37 +37,37 @@ caffeinate -i python3 -B "$Q53/../replay.py" \
 oenv/bin/python -B "$Q53/paired.py" evaluate hc3 m4 . m4-stamp.json > m4-result.json
 ```
 
-Em cada campanha use as quatro entradas `spec` de `plan` em ordem. Troque o nome e a etiqueta em todos os comandos. São processos novos em duas rodadas AB e BA. Cada comparação mantém os mesmos pesos, uma sequência, temperatura zero, contexto de 4.096 e MTP desligado.
+For each campaign, use all four `spec` entries from `plan` in order. Replace the name and label in every command. Run two rounds, AB and BA, with a fresh process for each run. Each comparison uses the same weights, one sequence, temperature zero, a 4,096-token context and MTP off.
 
-| Plano | A | B | Controle |
+| Plan | A | B | Control |
 |---|---|---|---|
-| `hc3` | blocos de 256 MiB | memória automática | MLX 3 bits e HC3 sem raciocínio |
-| `hc3-high` | blocos de 256 MiB | memória automática | MLX 3 bits e HC3 com raciocínio alto |
-| `hc3-effort` | raciocínio desligado | raciocínio alto | MLX 3 bits, HC3, blocos de 256 MiB e todos os especialistas residentes |
-| `bit4` | perfil histórico de 75%, 192 de 256 especialistas | memória automática | MLX 4 bits nativo sem raciocínio, KV original |
-| `strata` | 64 unidades iniciais | `guarded` | GSQ Q3_K, margem de 10 GB, prefill 1.024 e PLE direta |
+| `hc3` | 256 MiB blocks | Automatic memory | 3-bit MLX and HC3 with reasoning off |
+| `hc3-high` | 256 MiB blocks | Automatic memory | 3-bit MLX and HC3 with high reasoning effort |
+| `hc3-effort` | Reasoning off | High reasoning effort | 3-bit MLX, HC3, 256 MiB blocks and all experts resident |
+| `bit4` | Historical 75% profile, 192 of 256 experts | Automatic memory | Native 4-bit MLX with reasoning off and original KV |
+| `strata` | 64 initial units | `guarded` | GSQ Q3_K, 10 GB headroom, prefill 1,024 and direct PLE |
 
-O par de raciocínio confere a diferença prevista de um token no template contra os 53 comprimentos registrados. O HC3 exige os kernels de geração e prefill de 3 bits. Em 4 bits o controle histórico usa carregamento convencional. A comparação mede o conjunto de mudanças de carga e residência. Em B o relatório distingue o tamanho de bloco planejado do efetivo após revalidação. O Strata ainda pode propor tokens por sufixo. Os controles auxiliares, como Q2_K com MTP, XXS e GSQ com MTP, ficam em campanhas independentes.
+The reasoning pair checks the expected one-token template difference against the 53 recorded lengths. HC3 requires the 3-bit generation and prefill kernels. At 4 bits, the historical control uses conventional loading. The comparison measures the combined changes to loading and residency. For B, the report distinguishes the planned block size from the effective size after revalidation. Strata can still propose tokens by suffix. Auxiliary controls such as Q2_K with MTP, XXS and GSQ with MTP run in separate campaigns.
 
-O manifesto confere hardware, sistema, binários, revisão, hashes dos arquivos e template antes e depois. No Strata o hash de renderização cobre executável, código de serviço e tokenizador. Para validar somente o pacote GSQ local, sem pesos MLX nem inferência, execute o comando abaixo a partir da raiz do laboratório.
+The manifest checks hardware, system, binaries, revision, file hashes and template before and after the run. In Strata, the rendering hash covers the executable, serving code and tokenizer. To validate only the local GSQ package without MLX weights or inference, run the following command from the lab root.
 
 ```sh
 oenv/bin/python -B "$Q53/paired.py" strata-tokenizer .
 ```
 
-O pacote GGUF tem formato próprio. O avaliador recompõe o BPE com a expressão regular do pacote e confere os SHA-256 dos 248.044 tokens comuns e dos 247.587 pares de fusão após restaurar a serialização do manifesto. Verifica também os 33 tokens especiais e os 53 comprimentos observados no Strata com 23 tokens de template. Isso valida a recontagem local nesta bateria. Não estabelece equivalência para todo texto possível.
+The GGUF package has its own format. The evaluator reconstructs the BPE using the package's regular expression and checks the SHA-256 hashes of the 248,044 ordinary tokens and 247,587 merge pairs after restoring the manifest's serialization. It also checks the 33 special tokens and the 53 lengths observed in Strata with 23 template tokens. This validates the local recount for this suite. Equivalence for arbitrary text remains unproven.
 
-As leituras de verificação podem aquecer o cache de arquivos. A primeira requisição mede o processo recém-iniciado. O cache do macOS permanece ativo. O cliente mede TTFT e primeiro texto final separadamente. O avaliador separa o aquecimento das 3 repetições e das 49 entradas novas, soma o tempo dos 52 pedidos e reconta apenas texto final visível com `tokenizers` 0.23.3. Tokens entregues podem incluir erros ou cortes.
+Verification reads can warm the file cache. The first request measures a freshly started process. The macOS cache remains active. The client measures TTFT and time to first final text separately. The evaluator separates the warm-up from the 3 repeats and 49 new inputs, sums the time for the 52 requests and recounts only visible final text with `tokenizers` 0.23.3. Delivered tokens may include errors or truncations.
 
-A avaliação nova lê as respostas localmente para verificar hashes, recontar tokens e analisar JSON bruto nos sete itens de objeto ou array, rejeitando chaves duplicadas e valores não finitos. O critério de formato original permite alguns invólucros Markdown. A revisão de conteúdo reaproveita apenas decisões com mesmo ID e SHA-256. Havendo `pending`, revise localmente a conclusão explícita e inequívoca e repita `evaluate` com `--review revisao-local.json`, um array com `id`, `answer_hash`, `content` booleano e `reason` para cada pendência. Não exporte texto, logs ou arquivos privados.
+The new evaluation reads responses locally to check hashes, recount tokens and parse raw JSON for the seven object or array items, rejecting duplicate keys and nonfinite values. The original format criterion allows some Markdown wrappers. The content review reuses only decisions with the same ID and SHA-256. If any items are `pending`, review each locally for an explicit, unambiguous conclusion and rerun `evaluate` with `--review revisao-local.json`. Supply an array with `id`, `answer_hash`, a boolean `content` and `reason` for each pending item. Do not export text, logs or private files.
 
-## Leitura da decisão
+## Interpreting the decision
 
-`attempts` conserva os quatro lugares previstos em ABBA, dois por braço. `recorded` inclui diretórios de tentativas incompletas e adiadas. `planned_including_warmup` inclui os 53 pedidos de cada lugar, `planned_measured` inclui os 52 sem aquecimento e `measured` conta os pedidos sem aquecimento das séries completas. Esses totais não indicam que o servidor tenha iniciado. Um adiamento do planejador permanece no denominador, com o motivo quando verificável. A saída 1 de `evaluate` indica um bloqueio e exige leitura do relatório.
+`attempts` retains all four planned ABBA slots, two per arm. `recorded` includes directories for incomplete and deferred attempts. `planned_including_warmup` includes all 53 requests per slot, `planned_measured` includes the 52 excluding warm-up and `measured` counts requests excluding warm-up in complete series. These totals do not establish that the server started. A planner deferral stays in the denominator with its reason when verifiable. Exit code 1 from `evaluate` indicates a blocker and requires reading the report.
 
-A conferência portátil aceita `compare-muse --validate-replay ARQUIVO.jsonl --context 4096`. Com essa opção, cada linha precisa informar a entrada renderizada. O teste soma a entrada integral ao limite de saída, inclusive raciocínio, sem descontar acertos de cache.
+The portable check accepts `compare-muse --validate-replay ARQUIVO.jsonl --context 4096`. With this option, each row must supply the rendered input. The test adds the full input to the output limit, including reasoning, without deducting cache hits.
 
 
-A saída preserva o perfil manual ou calibrado. Falhas, adiamentos e partidas ausentes permanecem no quadro de quatro posições. Dados inconsistentes, lacunas de telemetria ou revisão incompleta impedem uma recomendação. O resultado separa os vencedores por conteúdo, formato e tempo das entradas novas. Para conteúdo, o desempate usa duração e depois pico de RSS. Empates completos favorecem A.
+The output preserves the manual or calibrated profile. Failures, deferrals and missing startups remain in the four-slot table. Inconsistent data, telemetry gaps or incomplete reviews prevent a recommendation. The result reports separate winners for content, format and time on new inputs. Content ties are broken first by duration, then by peak RSS. A wins complete ties.
 
-A pressão crítica, três amostras consecutivas em nível 2 ou crescimento do pico de swap de pelo menos 512 MiB em qualquer execução vetam a recomendação, inclusive se os dois braços degradarem. A triagem conservadora exige que B vença em conteúdo ou no desempate, sem perder itens em conteúdo, formato, JSON, visibilidade ou parada normal em nenhum par. Cada par precisa manter pelo menos 97% das taxas de geração, prefill e texto entregue, com até 10% de aumento nos tempos. Também não admite aumento de RSS, AGX global, pressão máxima, proporção de avisos ou swap. São critérios locais de triagem, sensíveis à atividade do sistema. Duas rodadas não estabelecem significância. `eligible-for-review` vale só para a configuração medida e nunca altera o Engine Builder. Bloqueios retornam código 1. Evidência inválida também encerra com erro.
+Withhold a recommendation if any run reaches critical pressure, records three consecutive samples at level 2 or shows a peak swap increase of at least 512 MiB. This applies even if both arms degrade. Conservative screening requires B to win on content or the tiebreaker without losing any items on content, format, JSON, visibility or normal termination in any pair. Each pair must retain at least 97% of the generation, prefill and delivered-text rates, with at most a 10% increase in timings. No increases in RSS, system-wide AGX, peak pressure, warning rate or swap are allowed. These local screening criteria are sensitive to system activity. Two rounds cannot establish statistical significance. `eligible-for-review` applies only to the measured configuration and never changes Engine Builder. Blockers return exit code 1. Invalid evidence also results in an error.

@@ -30,7 +30,7 @@ See the [development guide](README_DEV.md#on-demand-providers) for API examples 
 
 ## Run a model with Strata
 
-[Independent RTX 5070 benchmark](docs/integration/rtx5070-synthetic.md) · [Synthetic results](docs/integration/rtx5070-synthetic-20261231.md) · [Historical measurements](docs/integration/rtx5070-prefill.md) · [Changelog](changelog.md)
+[Independent RTX 5070 benchmark](docs/integration/rtx5070-synthetic.md) · [Synthetic results](docs/benchmarks/strata-rtx5070-2026-12-31/README.md) · [Historical measurements](docs/integration/rtx5070-prefill.md) · [Changelog](changelog.md)
 
 1. Open **Settings → Strata** and install the runtime. MLX Pilot downloads and verifies [Strata v0.2.37](https://github.com/Niko1221/Strata/releases/tag/v0.2.37) on Windows x64 and [v0.2.32](https://github.com/Niko1221/Strata/releases/tag/v0.2.32) on macOS ARM64 and Linux x64. Future releases require a manual change to the pinned version.
 2. Open **Models → Installed** and expand the inference engine options on a local model. The Strata check inspects the installed GGUF or native pack and reports whether it recognizes the file set.
@@ -38,7 +38,7 @@ See the [development guide](README_DEV.md#on-demand-providers) for API examples 
 
 Strata uses supported artifacts in place. Keep the model shards and any required companion files together. Read the [Strata integration and hardware test guide](docs/strata-integration.md) for requirements and validated platforms.
 
-On Windows with a CUDA 13 Blackwell GPU (SM 12.0) and Qwen4 GSQ-RCO Q3_K, use the [4K calibration](docs/plano-motores-de-inferencia.md#calibração-do-strata-em-4k) in Inference engines to compare runtime profiles without a compiler. Review the results and apply or restore a profile manually.
+On Windows with a CUDA 13 Blackwell GPU (SM 12.0) and Qwen4 GSQ-RCO Q3_K, use the [4K calibration](docs/strata-calibracao-qwen4.md#in-the-app) in Inference engines to compare runtime profiles without a compiler. Review the results and apply or restore a profile manually.
 
 ## Reasoning in Chat
 
