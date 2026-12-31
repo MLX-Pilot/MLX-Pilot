@@ -113,6 +113,9 @@ def done(fields, case, output):
             or not (0 < pp < math.inf and 0 < tg < math.inf)):
         raise ValueError("Invalid timings, reuse, file I/O or inconsistent counters")
     quality = case["family"] == "quality"
+    # Some builds include the terminal im_end in the T stream. DONE counts it either way.
+    if finish == "stop" and output[-1:] == [248046]:
+        output = output[:-1]
     if (not output or n != len(output) + (finish == "stop") or n > case["limit"]
             or not (finish == "length" and n == case["limit"] or quality and finish == "stop")):
         raise ValueError("Incomplete or abnormal generation")
@@ -122,7 +125,8 @@ def done(fields, case, output):
                accepted=accepted, offered=offered, reused=cache, hits=hits, lookups=lookups,
                ram_blobs=ram, file_blobs=files, offloaded=offloaded, raw=" ".join(fields))
     if quality:
-        answer = "".join(chr(t + 33) if 15 <= t <= 24 else " " if t in (198, 220) else "?"
+        whitespace = {198, 220, 256, 257, 262, 271, 695, 987, 1358, 2228, 4558, 5690, 13488, 14305, 18050, 25952, 30858}
+        answer = "".join(chr(t + 33) if 15 <= t <= 24 else " " if t in whitespace else "?"
                          for t in output).strip()
         row["passed"] = finish == "stop" and answer == QUALITY[case["id"]][1]
     return row
@@ -247,6 +251,8 @@ def inventory(engine, weights):
     if live and weights.is_relative_to(Path(live).resolve()):
         raise ValueError("Do not use live application data")
     pins = json.loads(Path(__file__).with_name("prefill_assets.json").read_text())
+    if len(pins) != 16 or not {"strata.exe", PLE.as_posix(), TRUNK.as_posix()} <= pins.keys():
+        raise ValueError("Invalid asset manifest")
     assets = {}
     for name in pins:
         path = engine if name == "strata.exe" else weights / name
@@ -385,7 +391,8 @@ def campaign(root, engine, weights, assets, manifest, plan, device):
     groups = {p: [] for p in ORDER}
     for i, policy in enumerate(ORDER, 1):
         for path, expected in assets.items():
-            if (path.stat().st_size, path.stat().st_mtime_ns) != expected or path.resolve() != path:
+            stat = path.stat()
+            if (stat.st_size, stat.st_mtime_ns) != expected or path.resolve() != path or stat.st_nlink != 1:
                 raise ValueError("Asset changed since verification")
         folder = root / f"{i}-{policy}"
         folder.mkdir()
@@ -445,8 +452,9 @@ def main():
         engine, weights = args.engine.absolute(), args.weights.absolute()
         if args.output:
             root = args.output.resolve()
-            if root.is_relative_to(weights) or root.is_relative_to(engine.parent):
-                raise ValueError("Keep results separate from model and engine directories")
+            if root.is_relative_to(weights) or root.is_relative_to(engine.parent) or any(
+                    (parent / ".git").exists() for parent in root.parents):
+                raise ValueError("Keep results outside Git, model and engine directories")
         assets, manifest = inventory(engine, weights)
         if args.check:
             print(f"Verified {len(assets)} files. No inference was run.")

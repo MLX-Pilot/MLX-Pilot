@@ -80,6 +80,26 @@ class SyntheticPrefill(unittest.TestCase):
         line = f"DONE 4 {case['input']} 20 35 stop 1 2 0 1 2 0 0 0 {case['input']} 0".split()
         self.assertFalse(bench.done(line, case, bench.tokens("303"))["passed"])
         self.assertTrue(bench.done(line, case, bench.tokens("202"))["passed"])
+        self.assertTrue(bench.done(line, case, bench.tokens("202") + [248046])["passed"])
+        line[1] = "5"
+        self.assertTrue(bench.done(line, case, [271] + bench.tokens("202"))["passed"])
+        self.assertFalse(bench.done(line, case, bench.tokens("2 02"))["passed"])
+
+    def test_inventory_rejects_live_or_unverified_assets(self):
+        engine = self.root / "strata.exe"
+        engine.write_bytes(b"mock")
+        with patch.dict(bench.os.environ, MLX_PILOT_DATA_DIR=str(self.root)):
+            with self.assertRaisesRegex(ValueError, "live"):
+                bench.inventory(engine, self.root)
+        with patch.dict(bench.os.environ, MLX_PILOT_DATA_DIR=""):
+            with self.assertRaisesRegex(ValueError, "Missing asset"):
+                bench.inventory(engine, self.root)
+            for name in json.loads(Path(bench.__file__).with_name("prefill_assets.json").read_text()):
+                path = self.root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"mock")
+            with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
+                bench.inventory(engine, self.root)
 
     def test_native_counters(self):
         case = self.plan[0][0]
