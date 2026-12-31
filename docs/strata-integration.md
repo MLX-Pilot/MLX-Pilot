@@ -1,5 +1,7 @@
 # Managed Strata inference
 
+[Português (Brasil)](strata-integration.pt-BR.md) · [Independent CUDA benchmark](integration/rtx5070-synthetic.md) · [Historical prefill results](integration/rtx5070-prefill.md)
+
 ## Architecture decision
 
 MLX-Pilot runs the pinned Strata release as an optional sidecar owned by the Rust daemon. The Tauri interface uses the daemon's existing local API. The daemon registers Strata through `ModelProvider`, uses catalog artifacts directly, adapts OpenAI Chat Completions responses and SSE to the existing chat contracts, and routes explicit `strata::` model IDs to the managed engine. The Agent reuses the same provider for tool-enabled inference. Context budgeting, session history, tool execution and fallback remain decisions in MLX-Pilot. [Provider contract](../crates/core/src/lib.rs) · [Provider and routing adapter](../crates/daemon/src/strata.rs) · [Agent architecture](agent_architecture.md)

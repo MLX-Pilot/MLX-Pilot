@@ -1,52 +1,52 @@
-# Benchmark local de inferência
+# Local inference benchmarks
 
-Para reproduzir os testes de texto de [Muse Glimmer 1.5 e Qwen4 no M4](benchmarks/muse-qwen-m4/README.md), use o plano e o cliente HTTP em Rust. A comparação inclui MLX-LM, oMLX, llama.cpp e o motor da Meta.
+[Português (Brasil)](benchmark-inferencia.pt-BR.md) · [Independent CUDA warm-up comparison](integration/rtx5070-synthetic.md) · [Archived RTX 5070 prefill results](integration/rtx5070-prefill.md)
 
-Para comparar modelos diferentes com Thinking no Mac, veja [a bateria de três rodadas](mlx-thinking.md).
+Use [inference-bench.mjs](../scripts/inference-bench.mjs) to compare two builds on an existing server. **A** is the local baseline and **B** is the candidate. Each machine has its own baseline. The suite never installs engines, runs generated code, changes profiles or promotes a candidate.
 
-A suíte [inference-bench.mjs](../scripts/inference-bench.mjs) mede um servidor já preparado. Use **A** para a referência e **B** para uma compilação do futuro construtor. Cada máquina tem seu próprio A. Não há instalação, execução de código produzido pelo modelo, alteração de perfil nem promoção automática de um motor.
+For [Muse Glimmer 1.5 and Qwen4 on M4](benchmarks/muse-qwen-m4/README.md), use the Rust HTTP client and its plan covering MLX-LM, oMLX, llama.cpp and Meta's engine. For different models with reasoning enabled, see the [three-round Mac comparison](mlx-thinking.md).
 
-## Primeiro teste
+## Offline checks
 
-Na raiz do repositório ou do pacote de benchmarks, use Node.js 22.22 ou posterior da série 22. Os testes usam servidores de loopback e dados sintéticos. Dispensam GPU, modelo, npm e internet.
+From the repository or benchmark package root, use Node.js 22.22 or later in the 22 series. Loopback servers and synthetic data cover these tests without a GPU, model, npm or internet.
 
 ```sh
 node --test 'scripts/inference-*.test.mjs' 'scripts/strata-*.test.mjs'
 node scripts/inference-bench.mjs plan
 ```
 
-O plano mostra a ordem, o teto de saída e o SHA-256 das mensagens de cada caso. A [sonda original](../scripts/strata-profile-probe.mjs) continua exigindo um ID Strata. A bateria portátil reutiliza os prompts, a normalização, a validação de loopback e o relógio do [smoke](../scripts/strata-hardware-smoke.mjs). O [adaptador](../scripts/inference-transport.mjs) aceita duas interfaces.
+The plan lists case order, output caps and message SHA-256. The [original probe](../scripts/strata-profile-probe.mjs) requires a Strata ID. The portable benchmark shares prompts, normalization, loopback checks and the clock from the [smoke test](../scripts/strata-hardware-smoke.mjs). The [transport adapter](../scripts/inference-transport.mjs) supports two interfaces.
 
-| `--protocol` | Origem HTTP local | Contrato |
-|---|---|---|
-| `daemon` | Porta do MLX Pilot | `POST /chat/stream`, NDJSON, `model_id` do catálogo, `answer_delta` e `done`. Solicita `thinking: false`. |
-| `openai` | Porta do servidor de inferência | `POST /v1/chat/completions`, SSE com `stream_options.include_usage`, uma escolha, `finish_reason`, `usage` e `[DONE]`. Aceita um ID local sem prefixo. Desative o raciocínio no servidor. |
+| Protocol | Local HTTP origin | Contract |
+| --- | --- | --- |
+| daemon | MLX Pilot port | POST `/chat/stream`, NDJSON, catalog `model_id`, `answer_delta` and `done`. Requests `thinking: false`. |
+| openai | Inference server port | POST `/v1/chat/completions`, SSE with `stream_options.include_usage`, one choice, `finish_reason`, `usage` and `[DONE]`. Local IDs need no prefix. Disable reasoning on the server. |
 
-`--origin` recebe somente a origem, sem `/v1`, credencial ou caminho. Use servidores locais de confiança com roteamento externo desligado. O cliente recusa redirecionamentos. O adaptador não precisa de uma API de gerenciamento de motores. Para um novo protocolo, implemente a mesma interface `measure` e mantenha o corpus e a correção comuns.
+Supply the origin alone to `--origin`. Omit credentials, paths and `/v1`. Use trusted local servers with external routing off. The client rejects redirects. A new transport needs only the same `measure` interface and shared corpus and scoring. No engine management API is required.
 
-## O que reproduzir
+## Historical baseline
 
-No [commit de 18/12/2026](https://github.com/MLX-Pilot/MLX-Pilot/commit/d1152be68a97d8eb94aca499dd7ff610cc9004fb), o [relatório de calibração](https://github.com/MLX-Pilot/MLX-Pilot/blob/main/docs/strata-calibracao-qwen4.md#valida%C3%A7%C3%A3o-do-perfil-salvo) registrou a RTX 5070 de 12 GB, Windows, Core i5-11400F, 32 GiB de RAM e driver 621.01. Usou Qwen4 35B A3B GSQ-RCO Q3_K, Strata v0.2.32, CUDA 13, MTP 3, KV int8, contexto 4.096, bloco 1.024 e reserva de 1.024 MiB.
+The [18 December 2026 revision](https://github.com/MLX-Pilot/MLX-Pilot/commit/d1152be68a97d8eb94aca499dd7ff610cc9004fb) and [calibration report](strata-calibracao-qwen4.md) describe Windows, RTX 5070 12 GB, Core i5-11400F, 32 GiB RAM and driver 621.01. Qwen4 35B A3B GSQ-RCO Q3_K ran on Strata v0.2.32 with CUDA 13, MTP 3, INT8 KV, context 4,096, chunk 1,024 and reserve 1,024 MiB.
 
-| Medida histórica | Resultado |
-|---|---:|
-| Geração de JSON, mediana das três listas válidas | 193,9 tokens/s |
-| JSON de ponta a ponta, mediana | 189,0 tokens/s |
-| Geração curta / longa / repetida | 89,0 / 108,1 / 164,0 tokens/s |
-| Pico da placa / soma dos conjuntos de trabalho | 11,07 / 7,52 GiB |
+| Historical metric | Observation |
+| --- | ---: |
+| Median generation across three valid JSON product lists | 193.9 tokens/s |
+| Median end-to-end JSON | 189.0 tokens/s |
+| Short / long / repeated generation | 89.0 / 108.1 / 164.0 tokens/s |
+| Board peak / combined working sets | 11.07 / 7.52 GiB |
 
-São observações de uma sessão aquecida. Os 193,9 tokens/s descrevem listas de produtos. A aprovação usa novas execuções pareadas locais. Não use os valores históricos como piso do M4 nem deduza o ganho da reserva de VRAM a partir deles.
+These warmed observations cannot establish an M4 threshold or isolate the effect of VRAM reserve. Base approval on fresh local pairs.
 
-### Procedimento comum
+### Shared procedure
 
-1. Separe um diretório novo por máquina e experimento. Registre em `--machine` o hardware e driver. Informe em `--engine` a versão, compilação ou hash, modo de drafting, configuração de KV e parâmetros do motor. Use um rótulo estável e diferente para cada braço. Omita dados pessoais, caminhos e segredos desses rótulos.
-2. Congele pesos, quantização, tokenizador, template, amostragem e orçamento de contexto. Passe cada parte dos pesos com `--weights` na mesma ordem. Inclua os arquivos de configuração e template quando separados. A leitura e o hash ocorrem antes do cronômetro. O programa confere o orçamento declarado em `--context`, sem reconfigurar o servidor. Confira nos logs o modelo efetivo, os parâmetros aplicados, o uso da GPU e a ausência de fallback.
-3. Reserve o servidor para uma sequência, sem downloads, compilações ou outros chats. Mantenha a carga externa e a alimentação estáveis. Comece com o motor carregado, uma sessão nova e sem reaproveitamento de prefixos nas solicitações avaliadas. Registre à parte o tempo e o custo de construção ou de carga se forem relevantes.
-4. Rode **A1 → B1 → B2 → A2**. Finalize apenas o servidor que iniciou, libere sua memória e reinicie a cada rodada, inclusive entre B1 e B2. Repita as mesmas opções de cada braço e atualize o PID. Nunca rode A e B simultaneamente. Uma medição inicial A1 já serve de referência descritiva. Para uma decisão futura, refaça as quatro medições sob as mesmas condições.
+1. Create a directory per experiment and machine. Record hardware and driver in `--machine`. Give each arm a distinct stable `--engine` label with version, build or hash, drafting, KV and options. Omit personal data, paths and secrets.
+2. Freeze weights, quantization, tokenizer, template, sampling and context. Supply each shard with `--weights` in the same order, including separate configuration and template files. Hashing precedes timing. The suite checks the declared `--context` budget without adjusting the server. Verify actual model, options, GPU use and absence of fallback in logs.
+3. Keep the server exclusive, other load and power stable. Start with a loaded engine and fresh session. Prevent prefix reuse on scored requests. Record build and loading costs separately.
+4. Run **A1 → B1 → B2 → A2**. Stop only your server, release memory and restart before each run, even between B1 and B2. Repeat each arm's settings and update its PID. Never overlap arms. A single A1 is descriptive. Rerun all four together for a decision.
 
-## RTX 5070 em Windows
+## RTX 5070 on Windows
 
-Use PowerShell 7, o daemon do MLX Pilot 0.1.7 em loopback e o perfil já salvo. Ajuste a raiz e a porta conforme `logs/desktop.log`. Confirme em `nvidia-smi` que a placa é o índice 0 e que as duas partes estão instaladas. As variáveis a seguir valem para as quatro rodadas.
+The original PowerShell 7 example uses a loopback MLX Pilot 0.1.7 daemon and a saved profile. The verification below expects Strata v0.2.37. Check the actual version before using these labels. Adjust root and port from `logs/desktop.log`. Verify both shards and GPU index 0. Keep these variables for all runs.
 
 ```powershell
 $ErrorActionPreference = 'Stop'
@@ -58,22 +58,22 @@ $second = $first.Replace('00001-of-00002', '00002-of-00002')
 $out = Join-Path $HOME ("bench-5070-" + [guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
 $card = nvidia-smi '--id=0' '--query-gpu=name,driver_version' '--format=csv,noheader'
-if ($LASTEXITCODE -ne 0 -or $card -notmatch '5070') { throw 'Confira o índice da GPU' }
+if ($LASTEXITCODE -ne 0 -or $card -notmatch '5070') { throw 'Check the GPU index' }
 $common = @('--machine', "$card", '--quant', 'Qwen4-35B-A3B GSQ-RCO Q3_K',
             '--weights', $first, '--weights', $second, '--context', '4096', '--gpu', '0')
 function Get-BenchmarkServerPid([string]$Origin) {
     $listeners = @(Get-NetTCPConnection -State Listen -LocalPort ([uri]$Origin).Port |
         Select-Object -ExpandProperty OwningProcess -Unique)
-    if ($listeners.Count -ne 1) { throw 'Porta sem PID único' }
+    if ($listeners.Count -ne 1) { throw 'Expected one PID for this port' }
     return $listeners[0]
 }
 ```
 
-Para A1, verifique se o Strata está instalado e parado. O bloco abaixo é separado da suíte e só controla a sessão iniciada pelo comando. Repita com `$arm = 'A2'` depois de B2. Confira também a linha `engine started:` do log de preparação para o bloco, a janela MTP e a reserva. Se divergirem, descarte a rodada ou registre o perfil real em um novo experimento.
+For A1, start with Strata installed and stopped. Manage only the session you start. Repeat with `$arm = 'A2'` after B2. Verify chunk, MTP window and reserve in the engine startup log. If they differ, discard the run or start another experiment with the actual profile.
 
 ```powershell
 $arm = 'A1'
-if ((Invoke-RestMethod "$daemon/runtime/strata").phase -ne 'stopped') { throw 'Requer Strata parado' }
+if ((Invoke-RestMethod "$daemon/runtime/strata").phase -ne 'stopped') { throw 'Stop Strata first' }
 $body = @{model_id=$model; context_size=4096; drafting='auto'} | ConvertTo-Json
 $start = Invoke-RestMethod "$daemon/runtime/strata/start" -Method Post -ContentType application/json -Body $body
 $verify = "$daemon/runtime/strata?verify_drafting=true"
@@ -82,37 +82,35 @@ $decision = $before.drafting_decision
 if ($before.phase -ne 'ready' -or $before.version -ne 'v0.2.37' -or $before.context -ne 4096 -or
     $before.base_url -ne $start.base_url -or $before.launch_profile.parallel -ne 1 -or
     $before.launch_profile.variant -ne 'gsq-rco-q3_k' -or $decision.effective -ne 'mtp' -or
-    !$decision.fingerprint -or !$decision.engine_generation) { throw 'Perfil não confirmado' }
+    !$decision.fingerprint -or !$decision.engine_generation) { throw 'Unverified profile' }
 $label = "MLX Pilot 0.1.7 Strata $($before.version) MTP3 KV int8 1024/1024 $($decision.fingerprint)"
 node scripts/inference-bench.mjs run @common --protocol daemon --origin $daemon --model "strata::$model" --engine $label --pid (Get-BenchmarkServerPid $daemon) --output "$out/$arm.json"
 $code = $LASTEXITCODE
 $after = Invoke-RestMethod $verify
 if ($after.base_url -ne $before.base_url -or $after.drafting_decision.effective -ne 'mtp' -or
     $after.drafting_decision.fingerprint -ne $decision.fingerprint -or
-    $after.drafting_decision.engine_generation -ne $decision.engine_generation) { throw 'Motor mudou, descarte a rodada' }
+    $after.drafting_decision.engine_generation -ne $decision.engine_generation) { throw 'Engine changed, discard this run' }
 Invoke-RestMethod "$daemon/runtime/strata/stop" -Method Post | Out-Null
-if ($code -ne 0) { throw 'Falha na medição' }
+if ($code -ne 0) { throw 'Measurement failed' }
 node scripts/inference-bench.mjs summary --input "$out/$arm.json" --markdown
 ```
 
-Para B1 e B2, execute separadamente o motor candidato com os mesmos arquivos e um servidor SSE local. Defina `BENCH_ENGINE` com a versão e as opções reais e `BENCH_MODEL` com o nome servido. Use um novo processo para B2 e altere `$arm`. Com o candidato atrás do daemon, ajuste `--protocol`, porta, ID e PID.
+For B1 and B2 start the candidate separately with identical files and a local SSE server. Set `BENCH_ENGINE` to the actual version and options and `BENCH_MODEL` to the served name. Restart for B2 and change `$arm`. For a daemon candidate adjust protocol, port, model ID and PID.
 
 ```powershell
 $arm = 'B1'
 $origin = 'http://127.0.0.1:18088'
-if (!$env:BENCH_ENGINE -or !$env:BENCH_MODEL) { throw 'Informe o motor e o ID servido' }
+if (!$env:BENCH_ENGINE -or !$env:BENCH_MODEL) { throw 'Set engine and served ID' }
 node scripts/inference-bench.mjs run @common --protocol openai --origin $origin --model $env:BENCH_MODEL --engine $env:BENCH_ENGINE --pid (Get-BenchmarkServerPid $origin) --output "$out/$arm.json"
 ```
 
 ## Mac mini M4
 
-Use um modelo MLX local que caiba na memória unificada. O exemplo abaixo usa `mlx-lm 0.32.2`, `mlx 0.32.4` e Qwen3.5 9B MLX 4-bit em duas partes. Aponte `MLX_BENCH_MODEL` para a pasta e `MLX_BENCH_PYTHON` para o Python do ambiente existente. Confirme os nomes dos arquivos e ajuste os rótulos se mudar de modelo. Uma execução em MLX com esses pesos não serve de controle para um candidato GGUF. Para avaliar um construtor GGUF no Mac, use também um servidor de referência que leia o mesmo GGUF.
-
-Em zsh, prepare as variáveis uma vez.
+Choose a local MLX model that fits unified memory. The example uses mlx-lm 0.32.2, mlx 0.32.4 and two Qwen3.5 9B MLX 4-bit shards. Set the model folder and Python environment below and check labels and filenames. A GGUF candidate requires a baseline that reads the same GGUF. Set up zsh once.
 
 ```sh
-modelDir=${MLX_BENCH_MODEL:?defina a pasta do modelo local}
-pythonBin=${MLX_BENCH_PYTHON:?defina o Python com mlx-lm}
+modelDir=${MLX_BENCH_MODEL:?set the local model directory}
+pythonBin=${MLX_BENCH_PYTHON:?set Python with mlx-lm}
 "$pythonBin" -c 'import importlib.metadata as m; print(m.version("mlx-lm"), m.version("mlx"))'
 out=$(mktemp -d "$HOME/bench-m4.XXXXXXXX")
 common=(--machine 'Mac mini M4 24 GiB' --quant 'Qwen3.5-9B MLX 4bit affine group64'
@@ -123,7 +121,7 @@ common=(--machine 'Mac mini M4 24 GiB' --quant 'Qwen3.5-9B MLX 4bit affine group
         --weights "$modelDir/tokenizer_config.json" --weights "$modelDir/chat_template.jinja")
 ```
 
-Para A1, reserve a porta 18087. Repita com `arm=A2` no final. Encerre somente o processo criado neste bloco após a medição.
+Reserve port 18087 for A1. Repeat with `arm=A2` at the end. Stop only the process launched here.
 
 ```sh
 arm=A1
@@ -143,61 +141,61 @@ wait "$serverPid" || true
 node scripts/inference-bench.mjs summary --input "$out/$arm.json" --markdown
 ```
 
-Para B1 e B2, inicie cada compilação localmente com os mesmos pesos, sem cache e sem raciocínio oculto. Use `BENCH_ENGINE` e `BENCH_MODEL` para o rótulo e o ID do candidato. Repita com `arm=B2` após reiniciar o servidor. O exemplo considera um único processo escutando na porta 18088.
+Start each candidate with identical weights, cache and hidden reasoning off. Repeat with `arm=B2` after restarting the server. The example expects one listener on port 18088.
 
 ```sh
 arm=B1
 serverPid=$(lsof -nP -t -iTCP:18088 -sTCP:LISTEN)
 node scripts/inference-bench.mjs run "${common[@]}" --protocol openai --origin http://127.0.0.1:18088 \
-  --engine "${BENCH_ENGINE:?informe a compilação e as opções}" --model "${BENCH_MODEL:?informe o ID servido}" \
+  --engine "${BENCH_ENGINE:?set build and options}" --model "${BENCH_MODEL:?set served ID}" \
   --pid "$serverPid" --output "$out/$arm.json"
 ```
 
-O caminho alternativo `--protocol daemon --model 'mlx::ID'` aceita o catálogo do MLX Pilot. No daemon 0.1.7, MLX pode substituir contagens ausentes por palavras e alguns provedores omitem o cache. A suíte descarta contagens MLX sem confirmação pelas métricas nativas. Sem evidência de uso de tokens e cache, a medição fica apenas para diagnóstico.
+Alternatively, `--protocol daemon --model 'mlx::ID'` uses the Pilot catalog. Daemon 0.1.7 may substitute word counts for missing MLX usage and some providers omit cache data. The suite discards MLX counts without native confirmation. Missing usage or cache evidence limits a run to diagnostics.
 
-## Decidir nas duas plataformas
+## Compare on either platform
 
-Os comandos abaixo funcionam tanto em PowerShell quanto em zsh, mantendo a variável `out` da máquina. Só execute a segunda linha quando houver quatro arquivos.
+Keep the same `out` variable in PowerShell or zsh. The second command requires all four files.
 
 ```sh
 node scripts/inference-bench.mjs compare --baseline "$out/A1.json" --candidate "$out/B1.json" --markdown
 node scripts/inference-bench.mjs compare --baseline "$out/A1.json" --candidate "$out/B1.json" --confirm "$out/B2.json" --control "$out/A2.json" --output "$out/decision.json" --markdown
 ```
 
-`run` reserva um arquivo novo, registra amostras individuais e imprime o resumo em JSON. Se for interrompido, o arquivo reservado pode ficar vazio. Use outro nome. `summary --input ARQUIVO` recalcula o resumo. `compare` recalcula as métricas a partir de cada rodada. Sem `--markdown` a saída é JSON. Os códigos de saída de `compare` são 0 para `approved`, 2 para `rejected` e 3 para `needs-confirmation` ou `inconclusive`. O código 1 indica erro de comando, arquivo, transporte ou protocolo. Um `run` bem-sucedido pode registrar dados insuficientes para uma aprovação.
+Each run reserves a fresh file, stores samples and prints a JSON summary. Interruptions can leave an empty file. Use another name. Recompute with `summary --input FILE`. Comparison recalculates metrics from each run and defaults to JSON. Exit codes are 0 for approved, 2 for rejected, 3 for needs-confirmation or inconclusive and 1 for command, file, transport or protocol errors. Successful collection can still leave insufficient evidence.
 
-## Protocolo v1
+## Protocol v1
 
-O [corpus](../scripts/inference-workloads.mjs) segue uma ordem fixa de 37 chamadas sequenciais por rodada. A temperatura é zero. As tarefas de raciocínio avaliam as respostas finais. O mesmo histórico sintético é enviado integralmente em cada caso de conversa.
+The [corpus](../scripts/inference-workloads.mjs) fixes 37 sequential calls at zero temperature. Score final reasoning answers. Send the entire synthetic history in each conversation case.
 
-| Grupo | Chamadas × teto | Uso |
-|---|---:|---|
-| Aquecimento, repetição | 1 + 3 × 64 | Diagnóstico de aquecimento e reuso de prefixo |
-| Curta e longa | 5 + 3 × 128 | Prosa alternada da sonda, com 94 registros nas entradas longas |
-| Qualidade | 8 × 32 | Gabaritos da sonda com normalização original |
-| JSON | 3 × 3.072 | Geral, Papelaria e Ferramentas. 60 objetos completos por lista |
-| Código | 3 × 128 | Completamentos restritos em Python, JavaScript e SQL |
-| Raciocínio | 3 × 128 | Vazão, horários e orçamento com resposta exata |
-| Conversação | 3 × 64 | Manter e revisar instruções entre turnos |
-| Documentos | 3 × 64 | Localizar, corrigir e somar dados em 80 registros sintéticos |
-| Python e prosa livres | 2 × 1.024 | Diagnóstico com os prompts abertos do relatório |
+| Family | Calls × cap | Task |
+| --- | ---: | --- |
+| Warm-up and repeats | 1 + 3 × 64 | Diagnose preparation and prefix reuse |
+| Short and long | 5 + 3 × 128 | Alternating prose with 94 records in long inputs |
+| Quality | 8 × 32 | Original normalized answer keys |
+| JSON | 3 × 3,072 | General, stationery and tools, 60 complete objects each |
+| Code | 3 × 128 | Constrained Python, JavaScript and SQL completions |
+| Reasoning | 3 × 128 | Exact throughput, schedule and budget answers |
+| Conversation | 3 × 64 | Retain and revise instructions across turns |
+| Documents | 3 × 64 | Find, correct and sum data in 80 synthetic records |
+| Open Python and prose | 2 × 1,024 | Unscored diagnostic prompts |
 
-A correção do JSON permite uma cerca Markdown externa e exige somente os campos `id` inteiro, `nome` não vazio, `estoque` inteiro não negativo e `preco` numérico finito não negativo. IDs e nomes devem ser únicos. Os casos de código verificam padrões delimitados de sintaxe e operações. Uma solução equivalente em outro formato pode falhar. Os dois casos livres podem terminar no limite e não recebem nota. Os casos de documentos avaliam o conteúdo textual já extraído, sem OCR ou leitura de PDF.
+JSON accepts one outer Markdown fence. Only integer `id`, nonempty `nome`, nonnegative integer `estoque` and finite nonnegative numeric `preco` are allowed. IDs and names must be unique. Code checks match bounded syntax and operations and may reject equivalent formats. Open cases can hit the cap. Document cases use extracted text without OCR or PDF parsing.
 
-### Métricas e limites
+### Metrics and limits
 
-- O **TTFT** vai do envio ao primeiro delta de resposta com texto visível. `first_output_ms` inclui a primeira saída mesmo se for espaço ou raciocínio. `total_ms` vai até o evento terminal. A taxa de **ponta a ponta** divide tokens gerados por `total_ms / 1000`. `generation_tps` e `prompt_tps` vêm do servidor. A suíte não converte palavras nem eventos em tokens. A mediana é calculada sobre taxas individuais, o p95 pelo posto superior. Uma métrica ausente em parte do grupo deixa o respectivo resumo nulo.
-- `--pid` monitora o RSS ou conjunto de trabalho do processo informado e seus descendentes, com possível dupla contagem de páginas compartilhadas. `--gpu 0` amostra a VRAM da placa inteira via `nvidia-smi`. Há uma leitura antes, outra depois e meta de intervalo de 400 ms sem sobreposição. Consultas lentas podem perder picos e introduzir carga. A RAM livre vem de `os.freemem()` e difere da memória disponível. No M4, RSS não mede toda a memória unificada usada pelo Metal. Não some RSS e VRAM. `peak_memory_gb` nativo fica separado nos dados brutos.
-- A suíte guarda contagens, horários, hash das mensagens e respostas, notas, metadados e SHA-256 dos arquivos. Ela omite mensagens, texto gerado, origem e caminhos dos pesos. Guarde os resultados localmente. Os hashes permitem conferir mudanças, mas não autenticam as declarações do servidor nem provam que ele carregou os arquivos fornecidos.
+- TTFT ends at the first visible answer delta. `first_output_ms` includes whitespace and reasoning. Total ends at the terminal event. End-to-end throughput divides generated tokens by elapsed seconds. Native prompt and generation rates come from the server. The suite never estimates tokens from words or events. Use the median of individual rates and nearest-rank p95. Missing values leave the relevant group summary null.
+- PID monitoring sums RSS or working sets across descendants and can double-count shared pages. GPU monitoring samples the whole board via nvidia-smi before, after and at a target interval of 400 ms without overlap. Slow queries can add load or miss peaks. Free RAM comes from `os.freemem()`. M4 RSS excludes some Metal allocations. Never add RSS to VRAM. Native `peak_memory_gb` stays separate.
+- Keep local counts, timestamps, input and response hashes, scores, metadata and file SHA-256 private. The suite omits prompts, generated text, origin and weight paths. Hashes help detect changes but cannot authenticate server claims or confirm which files it loaded.
 
-### Aprovação do candidato
+### Candidate approval
 
-Os [critérios](../scripts/inference-score.mjs) seguem o desenho do calibrador. A mudança principal é usar a taxa de ponta a ponta nas saídas de tamanho fixo para comparar protocolos que não expõem o mesmo relógio de decodificação. As taxas nativas continuam disponíveis para diagnóstico e comparação com o relatório de dezembro.
+The [scorer](../scripts/inference-score.mjs) uses end-to-end rates for fixed outputs across protocols with different decode clocks. Native rates remain available for diagnosis.
 
-1. **Validade.** Exija a mesma versão do protocolo e corpus, ambiente, pesos, quantização, contexto, amostragem, escopo de memória e contagens de entrada por caso avaliado. Use pelo menos um sensor de pico válido. Rodadas distintas não podem se sobrepor. Cada braço deve repetir sua identificação e seu protocolo de transporte. Casos avaliados exigem contagens válidas, zero tokens em cache confirmado, ausência de raciocínio detectado e espaço para o teto de saída. As entradas curtas e longas precisam gerar exatamente 128 tokens. Um controle sem nenhum acerto em qualquer família com gabarito torna a comparação inconclusiva.
-2. **Velocidade.** Nas entradas curtas e longas, calcule a média geométrica das razões entre medianas de B e A. Exija redução de pelo menos 2% no tempo total ou aumento de pelo menos 2% na geração com acréscimo de até 3% no tempo total. Em cada grupo, a taxa de ponta a ponta e, quando disponível, a de geração devem atingir 97% da referência. Sem taxas nativas de geração nos dois grupos, use apenas a redução de tempo total para comprovar ganho. As repetições, o aquecimento e os dois casos abertos ficam fora da decisão.
-3. **Latência e memória.** Em cada grupo avaliado, as medianas de TTFT e duração total podem aumentar no máximo 10%. Cada pico monitorado pode aumentar no máximo 10%. O p95 é descritivo devido ao pequeno número de casos.
-4. **Qualidade.** Preserve cada acerto do controle no par. Exija do candidato pelo menos 6/8 na sonda, 3/3 no JSON e 2/3 em cada uma das outras quatro famílias. Qualquer resposta avaliada por gabarito que alcance o teto ou termine por limite perde o ponto e veta o candidato. Contar apenas os acertos totais esconderia trocas de erros.
-5. **Confirmação.** B1 tem de vencer A1 e B2 tem de vencer A2. Os dois pares são independentes na decisão. Inspecione `issues` para evidências incompletas, `control_issues` para restrições de uso como controle, `failed_cases` para os erros individuais e `pairs[].reasons` para reprovações. `changed_answers` mostra os IDs avaliados com hashes diferentes.
+1. Match protocol and corpus versions, environment, weights, quantization, context, sampling, memory scope and per-case input counts. Require at least one valid peak sensor, separate time windows and consistent identity and transport per arm. Scored cases need valid counts, confirmed zero cache, no detected reasoning and room for the reply. Short and long replies must reach exactly 128 tokens. A baseline scoring zero in any keyed family is inconclusive.
+2. Take the geometric mean of B/A median ratios across short and long groups. Require ≥2% lower total time or ≥2% higher generation with ≤3% added time. End-to-end and available generation rates must reach 97% of baseline per group. Without native generation in both groups require the time reduction. Exclude warm-up, repeats and open cases.
+3. Allow at most 10% increases in median TTFT and total time per scored group and in each monitored peak. Report p95 descriptively.
+4. Keep every correct baseline answer in each pair. Require at least 6/8 probe, 3/3 JSON and 2/3 in each other scored family. Reaching a keyed case's cap or finishing by length loses the point and vetoes approval.
+5. B1 must beat A1 and B2 must beat A2 independently. Inspect `issues`, `control_issues`, `failed_cases`, `pairs[].reasons` and changed answer hashes in `changed_answers`.
 
-Esses limites são escolhas de engenharia para triagem local. Uma aprovação não atesta precisão geral, significância estatística ou paridade numérica de kernels. Antes de distribuir um motor gerado, verifique também paridade com o modelo de origem, suporte ao hardware, reprodutibilidade da compilação, isolamento e reversão. Mantenha o motor atual como opção até a validação independente.
+These local thresholds cannot certify accuracy, statistical significance or numerical kernel parity. Before distribution verify model parity, hardware support, reproducible builds, isolation and rollback. Keep the existing engine available during independent validation.

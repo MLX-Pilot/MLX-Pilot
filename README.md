@@ -30,6 +30,8 @@ See the [development guide](README_DEV.md#on-demand-providers) for API examples 
 
 ## Run a model with Strata
 
+[Independent RTX 5070 benchmark](docs/integration/rtx5070-synthetic.md) · [Historical measurements](docs/integration/rtx5070-prefill.md) · [Changelog](changelog.md)
+
 1. Open **Settings → Strata** and install the runtime. MLX Pilot downloads and verifies [Strata v0.2.37](https://github.com/Niko1221/Strata/releases/tag/v0.2.37) on Windows x64 and [v0.2.32](https://github.com/Niko1221/Strata/releases/tag/v0.2.32) on macOS ARM64 and Linux x64. Future releases require a manual change to the pinned version.
 2. Open **Models → Installed** and expand the inference engine options on a local model. The Strata check inspects the installed GGUF or native pack and reports whether it recognizes the file set.
 3. Select **Strata** for that model and start it. Use the same model in Chat or Agent. Runtime controls and live telemetry are available in Settings.
@@ -122,21 +124,21 @@ Run from the repository root.
 
 ```bash
 npm ci --prefix packages/plugin-sdk
-node packages/plugin-sdk/src/cli.mjs init meu_plugin
-cd meu_plugin
+node packages/plugin-sdk/src/cli.mjs init my_plugin
+cd my_plugin
 npm install
 ```
 
 The scaffold includes a sum tool and a frontend for calling it.
 
 ```text
-meu_plugin/
-├── package.json       # scripts de build/pack e dependência do SDK local
+my_plugin/
+├── package.json       # build and pack scripts and local SDK dependency
 └── src/
-    ├── index.ts       # definição do plugin e ferramentas compiladas para WASM
-    ├── index.html     # estrutura da interface
-    ├── frontend.css   # aparência da interface
-    └── frontend.ts    # eventos da tela e chamadas ao backend
+    ├── index.ts       # plugin definition and tools compiled to WASM
+    ├── index.html     # interface structure
+    ├── frontend.css   # interface styles
+    └── frontend.ts    # UI events and backend calls
 ```
 
 The generated project uses a local `file:` dependency for `@mlx-pilot/plugin-sdk`. If you move it to another machine, update that dependency to point to the local checkout.
@@ -149,8 +151,8 @@ Edit `src/index.ts`. This example retains the scaffold's identifiers.
 import { definePlugin, defineTool } from '@mlx-pilot/plugin-sdk';
 
 export default definePlugin({
-  id: 'meu_plugin',
-  name: 'Meu plugin',
+  id: 'my_plugin',
+  name: 'My plugin',
   version: '1.0.0',
   permissions: ['compute'],
   frontend: {
@@ -160,7 +162,7 @@ export default definePlugin({
   },
   tools: [defineTool({
     name: 'summarize_numbers',
-    description: 'Calcule a quantidade e a soma dos números fornecidos pelo usuário.',
+    description: 'Count and sum the numbers provided by the user.',
     parameters: {
       type: 'object',
       properties: {
@@ -214,7 +216,7 @@ The frontend uses `host.invoke` for tool calls and also has access to `host.http
 
 #### 4. Test, build, and package
 
-In `meu_plugin`, create `fixtures.json` with inputs and expected results.
+In `my_plugin`, create `fixtures.json` with inputs and expected results.
 
 ```json
 [
@@ -234,27 +236,27 @@ npm run build
 npm run pack
 ```
 
-Fixture tests check the local JavaScript logic. Build produces `dist/plugin.json` and `dist/plugin.wasm` with the frontend recorded in the manifest. Pack creates **`meu_plugin-1.0.0.mlxplugin.json`** in the plugin root. Install it in the app to test WASM execution and the frontend integration.
+Fixture tests check the local JavaScript logic. Build produces `dist/plugin.json` and `dist/plugin.wasm` with the frontend recorded in the manifest. Pack creates **`my_plugin-1.0.0.mlxplugin.json`** in the plugin root. Install it in the app to test WASM execution and the frontend integration.
 
 #### 5. Install, connect to the agent, and update
 
-1. In MLX Pilot, open **Plugins → Add Plugin** and select `meu_plugin-1.0.0.mlxplugin.json`.
+1. In MLX Pilot, open **Plugins → Add Plugin** and select `my_plugin-1.0.0.mlxplugin.json`.
 2. Review and grant permissions, then click **Install Plugin** to validate and activate the package.
 3. Click **Open** on the plugin card and choose **Calculate**. For `10, 20, 30`, expect `{"count":3,"sum":60}`.
-4. Under **Agent**, select a model with tool support, the `general` or `full` toolset, and the `coding` or `full` tool profile. The runtime registers `meu_plugin__summarize_numbers` with its description and schema. Include that name when explicitly selecting tools. The agent continues to enforce its policies and execution mode.
-5. Ask the agent to use `meu_plugin__summarize_numbers` to count and sum 10, 20, and 30. The plugin must be installed, active, and authorized. The frontend can stay closed. Use the agent tool flow for these calls.
+4. Under **Agent**, select a model with tool support, the `general` or `full` toolset, and the `coding` or `full` tool profile. The runtime registers `my_plugin__summarize_numbers` with its description and schema. Include that name when explicitly selecting tools. The agent continues to enforce its policies and execution mode.
+5. Ask the agent to use `my_plugin__summarize_numbers` to count and sum 10, 20, and 30. The plugin must be installed, active, and authorized. The frontend can stay closed. Use the agent tool flow for these calls.
 
 To update, keep the same `id`, increase `version`, build and pack again, then install the new file through the permission review. Rebuild and reinstall to apply changes to `.ts`, `.html`, or `.css`. The ID `presentation` is reserved for the bundled Studio. Rebuild frontends packaged with an older SDK so the bridge can receive the document-scoped token.
 
 #### 6. Use services and documents
 
-To call an API with a bearer token, declare the service in `definePlugin`. Replace `api.exemplo.com` with your service.
+To call an API with a bearer token, declare the service in `definePlugin`. Replace `api.example.com` with your service.
 
 ```ts
 permissions: ['network:request', 'credentials:use'],
 services: [{
-  id: 'research_api', name: 'Minha API',
-  base_url: 'https://api.exemplo.com/', methods: ['GET', 'POST'],
+  id: 'research_api', name: 'My API',
+  base_url: 'https://api.example.com/', methods: ['GET', 'POST'],
   credential: { id: 'api_token', header: 'Authorization', prefix: 'Bearer ' },
 }],
 ```
@@ -264,15 +266,15 @@ Inside `execute`, the WASM client is synchronous.
 ```ts
 import { createHostClient } from '@mlx-pilot/plugin-sdk';
 const host = createHostClient();
-// Chame consultar() dentro de execute; não faça chamadas durante o build.
-function consultar() {
+// Call search() inside execute. Avoid requests during the build.
+function search() {
   if (!host.credentials.status('research_api').configured)
-    throw new Error('Cadastre a chave em Plugins → Configurar.');
+    throw new Error('Add the key under Plugins → Configure.');
   const response = host.http.request({
     service: 'research_api', path: '/v1/search?q=design', method: 'GET',
   });
-  if (response.status !== 200) throw new Error('A consulta não foi concluída.');
-  return response.body; // O host injeta Authorization.
+  if (response.status !== 200) throw new Error('The search failed.');
+  return response.body; // The host supplies Authorization.
 }
 ```
 
@@ -281,14 +283,14 @@ On the frontend, `createFrontendClient()` exposes the same capabilities with Pro
 ```ts
 import { createFrontendClient } from '@mlx-pilot/plugin-sdk';
 const host = createFrontendClient();
-// Chame a partir de um botão da interface.
-async function atualizarBriefing() {
+// Call from a UI button.
+async function updateBrief() {
   const projects = await host.documents.list();
-  if (!projects.length) throw new Error('Autorize um projeto em Configurar.');
+  if (!projects.length) throw new Error('Authorize a project under Configure.');
   const project = await host.documents.get(projects[0].id);
   return host.documents.edit({
     id: project.id, base_revision: project.revision,
-    operations: [{ type: 'set_brief', text: 'Briefing informado pelo usuário.' }],
+    operations: [{ type: 'set_brief', text: 'Brief supplied by the user.' }],
   });
 }
 ```
@@ -300,7 +302,7 @@ Manage credentials from the plugin settings. The SDK exposes only the configured
 Local clients can also call an installed tool over HTTP using the daemon address.
 
 ```bash
-curl --fail-with-body http://127.0.0.1:11435/agent/wasm-plugins/meu_plugin/tools/summarize_numbers \
+curl --fail-with-body http://127.0.0.1:11435/agent/wasm-plugins/my_plugin/tools/summarize_numbers \
   -H 'Content-Type: application/json' \
   -d '{"values":[10,20,30]}'
 ```
