@@ -30,7 +30,7 @@ See the [development guide](README_DEV.md#on-demand-providers) for API examples 
 
 ## Run a model with Strata
 
-[Independent RTX 5070 benchmark](docs/integration/rtx5070-synthetic.md) · [Historical measurements](docs/integration/rtx5070-prefill.md) · [Changelog](changelog.md)
+[Independent RTX 5070 benchmark](docs/integration/rtx5070-synthetic.md) · [Synthetic results](docs/integration/rtx5070-synthetic-20261231.md) · [Historical measurements](docs/integration/rtx5070-prefill.md) · [Changelog](changelog.md)
 
 1. Open **Settings → Strata** and install the runtime. MLX Pilot downloads and verifies [Strata v0.2.37](https://github.com/Niko1221/Strata/releases/tag/v0.2.37) on Windows x64 and [v0.2.32](https://github.com/Niko1221/Strata/releases/tag/v0.2.32) on macOS ARM64 and Linux x64. Future releases require a manual change to the pinned version.
 2. Open **Models → Installed** and expand the inference engine options on a local model. The Strata check inspects the installed GGUF or native pack and reports whether it recognizes the file set.

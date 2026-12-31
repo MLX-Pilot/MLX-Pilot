@@ -14,7 +14,7 @@ import subprocess
 import threading
 import time
 
-PROTOCOL = "strata-qwen4-synthetic-v1"
+PROTOCOL = "strata-qwen4-synthetic-v3"
 ORDER = ("short", "reference", "adaptive", "adaptive", "reference", "short")
 MODEL = Path("strata/data/models/qwen4-35b-a3b/prepared/GSQ-RCO-Q3_K")
 PACK = Path("strata/data/packs/qwen4-35b-a3b-gsq-rco-q3_k")
@@ -31,10 +31,12 @@ WORDS = {"Blue": 8432, "Box": 8003, "Green": 7592, "Return": 3301, "The": 561, "
          "code": 1970, "day": 1834, "for": 364, "green": 5983, "has": 682, "least": 3140,
          "log": 1433, "north": 9897, "number": 1324, "on": 383, "only": 1132, "parts": 5306,
          "red": 2438, "row": 2713, "sent": 3106, "single": 3074, "station": 7803, "team": 2015,
-         "the": 279, "this": 411, "to": 310, "with": 440, "words": 4105}
+         "the": 279, "this": 411, "to": 310, "with": 440, "words": 4105,
+         "three": 2250, "digits": 17955, "Use": 5272, "plain": 13983, "text": 1414, "Do": 3054,
+         "not": 524, "use": 958, "Markdown": 70703, "or": 466, "bold": 13539}
 QUALITY = {
     "purchase": ("Choose the cheapest single box with at least 12 parts. Box 101 has 14 for $30. "
-                 "Box 202 has 12 for $20. Box 303 has 11 for $10. Return only the box number.", "202"),
+                 "Box 202 has 12 for $20. Box 303 has 11 for $10. Return only the three digits.", "202"),
     "sum": ("Add 37 and 48. Return only the number.", "85"),
     "lookup": ("Red code 719. Blue code 852. Green code 416. Return only the blue code.", "852"),
 }
@@ -55,7 +57,7 @@ def job(name, family, limit, size=None, variant=0):
     start = [248045, 846, 198]
     end = [248046, 198, 248045, 74455, 198, 248068, 248069]
     if family == "quality":
-        ids = start + tokens(QUALITY[name][0]) + end
+        ids = start + tokens(QUALITY[name][0] + " Use plain text. Do not use Markdown or bold.") + end
     else:
         body = tokens(f"Log {variant}.\n")
         goal = tokens("\nWrite 500 words about this log.") + end
@@ -147,7 +149,7 @@ def request(proc, case):
     while True:
         fields = receive(proc)
         elapsed = 1000 * (time.perf_counter() - start)
-        if fields[0] == "PP" or fields == ["RESUME", "0"]:
+        if fields[0] == "PP" or fields in (["RESUME", "0"], ["REUSED", "0"]):
             continue
         if fields[0] == "T" and len(fields) == 2:
             if not output:

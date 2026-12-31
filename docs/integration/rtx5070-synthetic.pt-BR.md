@@ -2,7 +2,7 @@
 
 [English](rtx5070-synthetic.md) · [Histórico](rtx5070-prefill.pt-BR.md) · [Executor](../../scripts/muse-rtx5070/qwen/prefill_synthetic.py)
 
-**Este guia não publica resultados de GPU com a carga sintética.** Os 72 pedidos longos de [04b0ad8](https://github.com/MLX-Pilot/MLX-Pilot/blob/04b0ad8c8508ba996a6ae66baeee15a0da262eb0/docs/integration/rtx5070-prefill.pt-BR.md) usaram entradas diferentes. Preserve essas medições históricas. O plano em CPU e o motor simulado não estimam desempenho. Separe as séries do daemon HTTP, do GEN arquivado e do GEN sintético.
+[A campanha de 31 de dezembro](rtx5070-synthetic-20261231.pt-BR.md) concluiu 72 pedidos longos sintéticos e passou nos 18 controles. Os 72 pedidos longos de [04b0ad8](https://github.com/MLX-Pilot/MLX-Pilot/blob/04b0ad8c8508ba996a6ae66baeee15a0da262eb0/docs/integration/rtx5070-prefill.md) usaram entradas diferentes. Preserve essas medições históricas. O plano em CPU e o motor simulado não estimam desempenho. Separe as séries do daemon HTTP, do GEN arquivado e do GEN sintético.
 
 ## Validar com o Codex no Windows
 
@@ -14,7 +14,7 @@ $q = 'scripts/muse-rtx5070/qwen'
 $script = "$q/prefill_synthetic.py"
 & $py -X utf8 -B -m unittest discover -s $q
 if ($LASTEXITCODE) { throw 'Python tests failed' }
-node --test scripts/strata*.test.mjs
+node --test scripts/strata*.test.mjs scripts/inference*.test.mjs
 if ($LASTEXITCODE) { throw 'Node tests failed' }
 & $py -X utf8 -B $script --plan
 if ($LASTEXITCODE) { throw 'Invalid workload' }
@@ -66,9 +66,11 @@ foreach ($name in $pins.PSObject.Properties.Name) {
 if ($LASTEXITCODE) { throw 'Isolated copy is incomplete or incompatible' }
 ```
 
-## Protocolo v1
+## Protocolo v3
 
-SHA-256 do plano `f6dae4fc8d13cf7bbb200889db675019c4d642a25455a36b7c1b2298c8c29a21`. O gerador monta IDs do Qwen4 com fragmentos fixos em inglês, dígitos ASCII, quebras de linha e delimitadores de chat com raciocínio encerrado. Uma sequência determinística varia os registros. O contexto de 4.096 tokens inclui a resposta. O perfil C usa prefill 4.096, KV INT8, W8A8, MTP 4 a 0,65, PCIe 0,55, fetch 2, amostragem gulosa, seed 42, cache de conversa desligado e slots automáticos.
+A sondagem de compra inicialmente obteve `**Box 202**`. A versão 2 pediu três dígitos e ainda recebeu `**202**` em algumas partidas. A versão 3 acrescenta `Use plain text. Do not use Markdown or bold.` aos três controles de qualidade. As respostas esperadas, a correção exata e todas as entradas de aquecimento e medição continuam iguais. O SHA-256 das listas de aquecimento e medição em conjunto é `2a599d1081b0c250c2d3839a35eae3a379cb92404b56bf8958e97c1f13ffaca2`. O motor pode emitir `RESUME 0` e `REUSED 0`. Qualquer reutilização invalida a execução.
+
+SHA-256 do plano `f9f030b64e6250d9f7d9b47dafd2b53c2b4a0616137ff9ade3c07c8561dc661c`. O gerador monta IDs do Qwen4 com fragmentos fixos em inglês, dígitos ASCII, quebras de linha e delimitadores de chat com raciocínio encerrado. Uma sequência determinística varia os registros. O contexto de 4.096 tokens inclui a resposta. O perfil C usa prefill 4.096, KV INT8, W8A8, MTP 4 a 0,65, PCIe 0,55, fetch 2, amostragem gulosa, seed 42, cache de conversa desligado e slots automáticos.
 
 São seis processos novos em ordem **short → reference → adaptive → adaptive → reference → short**. Cada política tem duas partidas em posições simétricas. O sistema operacional pode manter caches.
 

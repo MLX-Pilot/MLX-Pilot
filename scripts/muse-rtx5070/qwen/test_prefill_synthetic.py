@@ -40,7 +40,7 @@ def fake_engine():
         stop = limit == "32"
         output = bench.tokens(next(answers)) if stop else [20] * int(limit)
         n = len(output) + stop
-        print(f"PP {count} {count} 700 4000")
+        print(f"RESUME 0\nPP {count} {count} 700 4000\nREUSED 0")
         for token in output:
             print("T", token)
         print(f"strata serve: prompt {count} tokens = 0 reused + {count} read in 700 ms, "
@@ -56,7 +56,9 @@ class SyntheticPrefill(unittest.TestCase):
         self.root = Path(tmp.name)
 
     def test_plan_and_uniform_ranking(self):
-        self.assertEqual(bench.digest(self.plan), "f6dae4fc8d13cf7bbb200889db675019c4d642a25455a36b7c1b2298c8c29a21")
+        self.assertEqual(bench.digest(self.plan), "f9f030b64e6250d9f7d9b47dafd2b53c2b4a0616137ff9ade3c07c8561dc661c")
+        # Warm-up and timed inputs must remain identical to v1.
+        self.assertEqual(bench.digest(self.plan[:2]), "2a599d1081b0c250c2d3839a35eae3a379cb92404b56bf8958e97c1f13ffaca2")
         self.assertEqual(hashlib.sha256(bench.uniform_ranking()).hexdigest(),
                          "2d2b771dcf90d3a9d56b0ebb4180717eade94adbf4392308dfe90782040a292c")
         warm, measured, checks = self.plan
@@ -85,6 +87,18 @@ class SyntheticPrefill(unittest.TestCase):
         line[1] = "5"
         self.assertTrue(bench.done(line, case, [271] + bench.tokens("202"))["passed"])
         self.assertFalse(bench.done(line, case, bench.tokens("2 02"))["passed"])
+        line[1] = "6"
+        self.assertFalse(bench.done(line, case, [332, 17, 15, 17, 332, 248046])["passed"])
+        line[1] = "8"
+        self.assertFalse(bench.done(line, case, [332, 1555, 220, 17, 15, 17, 332, 248046])["passed"])
+
+    def test_rejects_nonzero_reuse_markers(self):
+        for verb in ("REUSED", "RESUME"):
+            with patch("subprocess.Popen") as proc:
+                proc.stdout = io.StringIO(f"{verb} 1\n")
+                proc.stdin = io.StringIO()
+                with self.assertRaisesRegex(ValueError, "Unexpected engine response"):
+                    bench.request(proc, self.plan[0][0])
 
     def test_private_output(self):
         engine = self.root / "engine/strata.exe"

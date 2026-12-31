@@ -34,7 +34,7 @@ O [guia de desenvolvimento](README_DEV.pt-BR.md#provedores-sob-demanda) mostra e
 
 ## Executar um modelo com o Strata
 
-[Benchmark independente da RTX 5070](docs/integration/rtx5070-synthetic.pt-BR.md) · [Medições históricas](docs/integration/rtx5070-prefill.pt-BR.md) · [Histórico de alterações](changelog.pt-BR.md)
+[Benchmark independente da RTX 5070](docs/integration/rtx5070-synthetic.pt-BR.md) · [Resultados sintéticos](docs/integration/rtx5070-synthetic-20261231.pt-BR.md) · [Medições históricas](docs/integration/rtx5070-prefill.pt-BR.md) · [Histórico de alterações](changelog.pt-BR.md)
 
 1. Abra **Configurações → Strata** e instale o motor. O MLX Pilot baixa e verifica a versão fixada do Strata sob demanda.
 2. Em **Modelos → Instalados**, abra as opções de motor de um modelo local. A verificação do Strata inspeciona o conjunto de arquivos GGUF ou o pacote nativo instalado e informa se o reconhece.
