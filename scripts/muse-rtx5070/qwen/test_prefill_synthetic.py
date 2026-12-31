@@ -81,9 +81,26 @@ class SyntheticPrefill(unittest.TestCase):
         self.assertFalse(bench.done(line, case, bench.tokens("303"))["passed"])
         self.assertTrue(bench.done(line, case, bench.tokens("202"))["passed"])
         self.assertTrue(bench.done(line, case, bench.tokens("202") + [248046])["passed"])
+        self.assertTrue(bench.done(line, case, bench.tokens("202") + [248044])["passed"])
         line[1] = "5"
         self.assertTrue(bench.done(line, case, [271] + bench.tokens("202"))["passed"])
         self.assertFalse(bench.done(line, case, bench.tokens("2 02"))["passed"])
+
+    def test_private_output(self):
+        engine = self.root / "engine/strata.exe"
+        weights = self.root / "weights"
+        (self.root / ".git").mkdir()
+        with patch.object(bench.subprocess, "run") as git:
+            git.return_value.returncode = 0
+            bench.check_output(self.root / "target/run", weights, engine)
+            self.assertEqual(git.call_args.args[0][-1], "target/run/")
+            for folder in (weights, engine.parent):
+                with self.assertRaises(ValueError):
+                    bench.check_output(folder / "run", weights, engine)
+            for status in (1, 128):
+                git.return_value.returncode = status
+                with self.assertRaises(ValueError):
+                    bench.check_output(self.root / "run", weights, engine)
 
     def test_inventory_rejects_live_or_unverified_assets(self):
         engine = self.root / "strata.exe"

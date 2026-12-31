@@ -113,8 +113,8 @@ def done(fields, case, output):
             or not (0 < pp < math.inf and 0 < tg < math.inf)):
         raise ValueError("Invalid timings, reuse, file I/O or inconsistent counters")
     quality = case["family"] == "quality"
-    # Some builds include the terminal im_end in the T stream. DONE counts it either way.
-    if finish == "stop" and output[-1:] == [248046]:
+    # DONE counts the Qwen4 stop token even when it is absent from the T stream.
+    if finish == "stop" and output and output[-1] in (248044, 248046):
         output = output[:-1]
     if (not output or n != len(output) + (finish == "stop") or n > case["limit"]
             or not (finish == "length" and n == case["limit"] or quality and finish == "stop")):
@@ -423,6 +423,16 @@ def campaign(root, engine, weights, assets, manifest, plan, device):
     print(json.dumps(dict(evidence=evidence, groups=results), indent=2))
 
 
+def check_output(root, weights, engine):
+    if root.is_relative_to(weights) or root.is_relative_to(engine.parent):
+        raise ValueError("Keep results separate from model and engine files")
+    for parent in root.parents:
+        if (parent / ".git").exists():
+            if subprocess.run(["git", "check-ignore", "-q", "--", root.relative_to(parent).as_posix() + "/"],
+                              cwd=parent, timeout=5).returncode:
+                raise ValueError("Use a private directory outside Git or an ignored directory")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
@@ -452,9 +462,7 @@ def main():
         engine, weights = args.engine.absolute(), args.weights.absolute()
         if args.output:
             root = args.output.resolve()
-            if root.is_relative_to(weights) or root.is_relative_to(engine.parent) or any(
-                    (parent / ".git").exists() for parent in root.parents):
-                raise ValueError("Keep results outside Git, model and engine directories")
+            check_output(root, weights, engine)
         assets, manifest = inventory(engine, weights)
         if args.check:
             print(f"Verified {len(assets)} files. No inference was run.")
