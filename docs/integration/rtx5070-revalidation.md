@@ -2,7 +2,7 @@
 
 [Português (Brasil)](rtx5070-revalidation.pt-BR.md) · [First-prefill investigation](rtx5070-prefill.md) · [New synthetic benchmark](rtx5070-synthetic.md)
 
-[Application revision](https://github.com/MLX-Pilot/MLX-Pilot/commit/7cbea11594018bd18063a789ffaf28cb0879ff5a) · Windows x64 · NVIDIA RTX 5070 12 GB · driver 621.01 · 32 GB RAM. These local measurements supplement the [integration inventory in Portuguese](rtx5070-windows.md). No experimental profile became a default.
+[Application revision](https://github.com/MLX-Pilot/MLX-Pilot/commit/7cbea11594018bd18063a789ffaf28cb0879ff5a) · Windows x64 · NVIDIA RTX 5070 12 GB · driver 621.01 · 32 GB RAM. These local measurements supplement the [integration inventory](rtx5070-windows.md). No experimental profile became a default.
 
 ## Controls and identity
 

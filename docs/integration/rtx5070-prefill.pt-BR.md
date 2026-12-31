@@ -107,7 +107,7 @@ Compare `runs` por processo, `warmup_ms`, `first_long_in_process`, primeiro long
 
 ### Daemon Windows com o perfil manual atual
 
-Este ensaio HTTP usa a [carga do calibrador](../strata-calibracao-qwen4.md). Requer Node 22, daemon exclusivo, Strata v0.2.37 parado e perfil de texto 4K explícito já preparado com MTP ou DFlash2. Deixe as opções do perfil intactas. Cada comando abre e fecha sua própria sessão. A opção `--warmup` recusa `--apply`.
+Este ensaio HTTP usa a [carga do calibrador](../strata-calibracao-qwen4.pt-BR.md). Requer Node 22, daemon exclusivo, Strata v0.2.37 parado e perfil de texto 4K explícito já preparado com MTP ou DFlash2. Deixe as opções do perfil intactas. Cada comando abre e fecha sua própria sessão. A opção `--warmup` recusa `--apply`.
 
 ```powershell
 $data = $env:MLX_PILOT_DATA_DIR

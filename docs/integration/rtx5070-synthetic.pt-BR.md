@@ -2,7 +2,7 @@
 
 [English](rtx5070-synthetic.md) · [Histórico](rtx5070-prefill.pt-BR.md) · [Executor](../../scripts/muse-rtx5070/qwen/prefill_synthetic.py)
 
-**Este guia não publica resultados de GPU com a carga sintética.** Os 72 pedidos longos de [04b0ad8](https://github.com/MLX-Pilot/MLX-Pilot/blob/04b0ad8c8508ba996a6ae66baeee15a0da262eb0/docs/integration/rtx5070-prefill.md) usaram entradas diferentes. Preserve essas medições históricas. O plano em CPU e o motor simulado não estimam desempenho. Separe as séries do daemon HTTP, do GEN arquivado e do GEN sintético.
+**Este guia não publica resultados de GPU com a carga sintética.** Os 72 pedidos longos de [04b0ad8](https://github.com/MLX-Pilot/MLX-Pilot/blob/04b0ad8c8508ba996a6ae66baeee15a0da262eb0/docs/integration/rtx5070-prefill.pt-BR.md) usaram entradas diferentes. Preserve essas medições históricas. O plano em CPU e o motor simulado não estimam desempenho. Separe as séries do daemon HTTP, do GEN arquivado e do GEN sintético.
 
 ## Validar com o Codex no Windows
 
@@ -44,7 +44,27 @@ foreach ($p in 'short','reference','adaptive') {
 $r.groups | ConvertTo-Json -Depth 5
 ```
 
-A auditoria calcula todos os hashes. A sondagem lê sensores e verifica concorrência. Somente `--output` inicia a inferência. Guarde a pasta nova fora do Git. Os logs podem conter caminhos locais. O programa não baixa arquivos, não executa código gerado e não altera nem aplica perfis.
+A auditoria calcula todos os hashes. A sondagem lê sensores e verifica concorrência. Somente `--output` inicia a inferência. Guarde a pasta nova fora do Git ou em um diretório ignorado por todos os repositórios que o contêm. Os logs podem conter caminhos locais. O programa não baixa arquivos, não executa código gerado e não altera nem aplica perfis.
+
+### Completar uma cópia local
+
+Verifique primeiro a pasta de dados instalada. Ela pode conter todos os arquivos do manifesto. Para completar uma **cópia isolada existente** na máquina, aponte `MLX_PILOT_DATA_DIR` para a instalação e `STRATA_BENCH_WEIGHTS` para a cópia privada. Aguarde o fim de qualquer preparação. Só os quatro arquivos grandes ocupam 40.210.137.088 bytes. Este bloco preserva arquivos existentes. Se houver interrupção, examine a cópia parcial antes de tentar de novo e repita a verificação completa.
+
+```powershell
+$source = (Resolve-Path -LiteralPath $env:MLX_PILOT_DATA_DIR -ErrorAction Stop).Path
+$dest = (Resolve-Path -LiteralPath $env:STRATA_BENCH_WEIGHTS -ErrorAction Stop).Path
+if ($source -eq $dest) { throw 'Use a separate copy' }
+$pins = Get-Content -Raw -LiteralPath "$q/prefill_assets.json" | ConvertFrom-Json
+foreach ($name in $pins.PSObject.Properties.Name) {
+    if ($name -eq 'strata.exe') { continue }
+    $file = Join-Path $dest $name
+    if (Test-Path -LiteralPath $file) { continue }
+    $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+    [IO.File]::Copy((Join-Path $source $name), $file, $false)
+}
+& $py -X utf8 -B $script --check --engine $env:STRATA_CUDA_EXE --weights $dest
+if ($LASTEXITCODE) { throw 'Isolated copy is incomplete or incompatible' }
+```
 
 ## Protocolo v1
 

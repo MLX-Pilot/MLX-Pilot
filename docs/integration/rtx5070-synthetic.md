@@ -44,7 +44,27 @@ foreach ($p in 'short','reference','adaptive') {
 $r.groups | ConvertTo-Json -Depth 5
 ```
 
-The check hashes every asset. The probe reads sensors and checks for competing processes. Only `--output` starts inference. Keep the new directory outside Git. Logs can contain local paths. No downloads, generated code execution, profile writes or automatic tuning occur.
+The check hashes every asset. The probe reads sensors and checks for competing processes. Only `--output` starts inference. Keep the new directory outside Git or in a directory ignored by every enclosing checkout. Logs can contain local paths. No downloads, generated code execution, profile writes or automatic tuning occur.
+
+### Recover a missing copy
+
+Check the installed data folder first. A prepared installation can already contain every file in the manifest. To fill an **existing isolated copy** on the same workstation, set `MLX_PILOT_DATA_DIR` to the installed data root and `STRATA_BENCH_WEIGHTS` to the private copy. Stop active preparation first. The four large files alone occupy 40,210,137,088 bytes. This block never overwrites an existing file. If interrupted, inspect the partial copy before retrying and repeat the full verification.
+
+```powershell
+$source = (Resolve-Path -LiteralPath $env:MLX_PILOT_DATA_DIR -ErrorAction Stop).Path
+$dest = (Resolve-Path -LiteralPath $env:STRATA_BENCH_WEIGHTS -ErrorAction Stop).Path
+if ($source -eq $dest) { throw 'Use a separate copy' }
+$pins = Get-Content -Raw -LiteralPath "$q/prefill_assets.json" | ConvertFrom-Json
+foreach ($name in $pins.PSObject.Properties.Name) {
+    if ($name -eq 'strata.exe') { continue }
+    $file = Join-Path $dest $name
+    if (Test-Path -LiteralPath $file) { continue }
+    $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($file))
+    [IO.File]::Copy((Join-Path $source $name), $file, $false)
+}
+& $py -X utf8 -B $script --check --engine $env:STRATA_CUDA_EXE --weights $dest
+if ($LASTEXITCODE) { throw 'Isolated copy is incomplete or incompatible' }
+```
 
 ## Protocol v1
 

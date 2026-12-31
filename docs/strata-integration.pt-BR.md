@@ -76,7 +76,7 @@ O Strata também testou placas de 12 GB com parte dos especialistas na RAM. Uso 
 1. Preserve o nome da primeira parte, como `Qwen4-35B-A3B-GSQ-RCO-Q3_K_XXS-00001-of-00002.gguf`, e mantenha `Qwen4-35B-A3B-ngram-Q8_0.gguf` ao lado. Para BF16, use `Qwen4-35B-A3B-ngram-BF16.gguf` em uma pasta sem a tabela Q8, que tem preferência.
 2. Para imagens, inclua `mmproj-Qwen4-35B-A3B-BF16.gguf` ou `mmproj-BF16.gguf`. O pacote Vision nativo atende modelos .strata.
 3. Selecione a primeira parte e escolha Strata. A prévia usa `strata scan --verify size` e a partida exige `strata scan --verify sha`. A varredura pode ler outros modelos reconhecidos na pasta. Separe arquivos alheios ao modelo.
-4. Confira variante, contexto, PLE e [drafting](strata-drafting.md) em `GET /runtime/strata`.
+4. Confira variante, contexto, PLE e [drafting](strata-drafting.pt-BR.md) em `GET /runtime/strata`.
 
 ### Plataformas e calibração
 
@@ -108,7 +108,7 @@ Repita com `--context` 8192, 16384 ou 32768 e `--prompt-file` correspondente. Pa
 
 O Pilot usou 12 GB de VRAM, 32 GB de RAM, CUDA 13 Q4-lite 0.1.77, Compact v2 com PLE-Q4, um slot e 4.096 tokens. O Control 0.1.78 veio da v0.2.29. A instalação levou 32,6 s e a primeira partida com preparação e validação levou 174,2 s. Houve um aquecimento e três medições sob carga concorrente do desktop.
 
-O modelo e a tabela ocuparam 23.009.555.440 bytes antes do tokenizador e metadados. O [snapshot Apache-2.0](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/tree/7075570aadec5c33168c9295521d032bc2b83c48) tinha hashes `57bd0ebba1813cbbc0677803fe63ea35a09bb6131273da765a8a2dde979a4829` e `2d98fe1c307fa80497dfc5e10ac47afddee0154a210f420431fe51831cda2c60` para pesos e PLE. [Outras medições](strata-performance-rtx5070.md)
+O modelo e a tabela ocuparam 23.009.555.440 bytes antes do tokenizador e metadados. O [snapshot Apache-2.0](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata/tree/7075570aadec5c33168c9295521d032bc2b83c48) tinha hashes `57bd0ebba1813cbbc0677803fe63ea35a09bb6131273da765a8a2dde979a4829` e `2d98fe1c307fa80497dfc5e10ac47afddee0154a210f420431fe51831cda2c60` para pesos e PLE. [Outras medições](strata-performance-rtx5070.pt-BR.md)
 
 | Métrica do cliente | P50 | P95 | P99 |
 | --- | ---: | ---: | ---: |

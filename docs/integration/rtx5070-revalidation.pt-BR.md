@@ -4,7 +4,7 @@
 
 O [diagnóstico do primeiro prefill](rtx5070-prefill.pt-BR.md) separa os 973,50 tok/s das medianas e inclui os comandos de reprodução com aquecimento adaptativo.
 
-[Revisão do aplicativo](https://github.com/MLX-Pilot/MLX-Pilot/commit/7cbea11594018bd18063a789ffaf28cb0879ff5a) · Windows x64 · NVIDIA RTX 5070 de 12 GB · driver 621.01 · 32 GB de RAM. Este registro complementa o [inventário de integração](rtx5070-windows.md). As taxas são observações locais. Nenhum perfil experimental foi promovido.
+[Revisão do aplicativo](https://github.com/MLX-Pilot/MLX-Pilot/commit/7cbea11594018bd18063a789ffaf28cb0879ff5a) · Windows x64 · NVIDIA RTX 5070 de 12 GB · driver 621.01 · 32 GB de RAM. Este registro complementa o [inventário de integração](rtx5070-windows.pt-BR.md). As taxas são observações locais. Nenhum perfil experimental foi promovido.
 
 ## Controle e identificação
 

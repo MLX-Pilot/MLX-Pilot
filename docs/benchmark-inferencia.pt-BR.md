@@ -28,7 +28,7 @@ O plano mostra a ordem, o teto de saída e o SHA-256 das mensagens de cada caso.
 
 ## O que reproduzir
 
-No [commit de 18/12/2026](https://github.com/MLX-Pilot/MLX-Pilot/commit/d1152be68a97d8eb94aca499dd7ff610cc9004fb), o [relatório de calibração](https://github.com/MLX-Pilot/MLX-Pilot/blob/main/docs/strata-calibracao-qwen4.md#valida%C3%A7%C3%A3o-do-perfil-salvo) registrou a RTX 5070 de 12 GB, Windows, Core i5-11400F, 32 GiB de RAM e driver 621.01. Usou Qwen4 35B A3B GSQ-RCO Q3_K, Strata v0.2.32, CUDA 13, MTP 3, KV int8, contexto 4.096, bloco 1.024 e reserva de 1.024 MiB.
+No [commit de 18/12/2026](https://github.com/MLX-Pilot/MLX-Pilot/commit/d1152be68a97d8eb94aca499dd7ff610cc9004fb), o [relatório de calibração](strata-calibracao-qwen4.pt-BR.md#valida%C3%A7%C3%A3o-do-perfil-salvo) registrou a RTX 5070 de 12 GB, Windows, Core i5-11400F, 32 GiB de RAM e driver 621.01. Usou Qwen4 35B A3B GSQ-RCO Q3_K, Strata v0.2.32, CUDA 13, MTP 3, KV int8, contexto 4.096, bloco 1.024 e reserva de 1.024 MiB.
 
 | Medida histórica | Resultado |
 |---|---:|
