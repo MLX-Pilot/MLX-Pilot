@@ -46,6 +46,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Audit WhatsApp bridge production dependencies
+        working-directory: crates/daemon/whatsapp-bridge
+        run: npm audit --omit=dev --audit-level=high
+      - name: Test WhatsApp sessions offline and verify the embedded installation
+        run: |
+          node --test scripts/tests/whatsapp-bridge.test.mjs
+          node scripts/release-gate/whatsapp-helper-smoke.mjs
       - name: Smoke test native workflows against the real daemon
         run: node scripts/smoke-native-workflows.mjs target/debug/mlx-ollama-daemon
       - name: Test Strata, sessions, notes, reminders and Monitor without a model

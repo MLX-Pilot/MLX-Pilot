@@ -6,6 +6,6 @@
     "node": ">=22.0.0"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "7.3.1"
+    "@whiskeysockets/baileys": "7.4.0"
   }
 }
