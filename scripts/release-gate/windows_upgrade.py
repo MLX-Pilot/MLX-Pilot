@@ -6,9 +6,9 @@ from pathlib import Path
 import re
 import subprocess
 
-PREVIOUS = '0.2.0'
-OLD_SETUP = '5d22f0de6021bdbb85bbad7fcede9f0a598a8bb9429136530231904a13905498'
-OLD_DESKTOP = 'a2b57847577680622327b712bfeb2079238eec833c65d006b7a2e2e552ecca09'
+PREVIOUS = '0.2.1'
+OLD_SETUP = 'db3d1cafe5e7bf80dec19a821a43da1e163ae42523f91932a7a4679f379454aa'
+OLD_DESKTOP = '5685618768bb5ef7028a073699c8568295fb4c5c554c59fdfdd7bc7e6f3689e9'
 UNINSTALL = r'Software\Microsoft\Windows\CurrentVersion\Uninstall\MLX Pilot'
 PREFERENCES = {'llamacpp_context_size': 8192, 'catalog_search_limit': 13}
 SESSION = f'Windows upgrade {PREVIOUS}'

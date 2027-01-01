@@ -2,7 +2,9 @@
 
 [Português (Brasil)](changelog.pt-BR.md) · [Contributions by sprint](changelog_users.md)
 
-## Unreleased
+## 0.2.2
+
+Security fixes update the WhatsApp bridge to Baileys 7.4.0 and the Research HTML sanitizer to ammonia 4.2.9. [Release notes](docs/releases/v0.2.2.md)
 
 The [independent CUDA prefill protocol](docs/integration/rtx5070-synthetic.md) generates deterministic Qwen4 inputs and compares three warm-up policies. The [archived results](docs/integration/rtx5070-prefill.md) retain their original workload and provenance.
 

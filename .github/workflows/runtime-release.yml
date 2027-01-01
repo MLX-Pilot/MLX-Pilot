@@ -293,7 +293,7 @@ jobs:
           if-no-files-found: error
 
   windows-upgrade:
-    name: Windows x64 upgrade from v0.2.0 and reopen
+    name: Windows x64 upgrade from v0.2.1 and reopen
     needs: [version, windows]
     runs-on: windows-2025
     timeout-minutes: 50
@@ -309,7 +309,7 @@ jobs:
           path: ${{ runner.temp }}/candidate
       - name: Check the upgrade verifier
         run: python -m unittest discover -s scripts/release-gate -p test_windows_upgrade.py
-      - name: Install v0.2.0 and upgrade the same profile with the verified candidate
+      - name: Install v0.2.1 and upgrade the same profile with the verified candidate
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ needs.version.outputs.version }}
@@ -318,8 +318,8 @@ jobs:
           WEBVIEW2_USER_DATA_FOLDER: ${{ runner.temp }}/upgrade-webview
         run: |
           $ErrorActionPreference = 'Stop'
-          $previous = 'MLX-Pilot-0.2.0-windows-x64-setup.exe'
-          $url = "https://github.com/MLX-Pilot/MLX-Pilot/releases/download/v0.2.0/$previous"
+          $previous = 'MLX-Pilot-0.2.1-windows-x64-setup.exe'
+          $url = "https://github.com/MLX-Pilot/MLX-Pilot/releases/download/v0.2.1/$previous"
           curl.exe --fail --location --proto '=https' --retry 3 --max-time 180 --output "$env:RUNNER_TEMP/$previous" $url
           if ($LASTEXITCODE -ne 0) { throw 'Could not download the previous installer' }
           python scripts/release-gate/runtime-reopen.py "$env:RUNNER_TEMP/upgrade-app/mlx-ollama-desktop.exe" "$env:RUNNER_TEMP/upgrade-evidence" --windows-upgrade

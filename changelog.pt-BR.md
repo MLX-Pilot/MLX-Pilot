@@ -2,7 +2,9 @@
 
 [English](changelog.md) · [Contribuições por sprint](changelog_users.pt-BR.md)
 
-## Ainda sem versão
+## 0.2.2
+
+As correções de segurança atualizam o bridge do WhatsApp para Baileys 7.4.0 e o sanitizador de HTML da pesquisa para ammonia 4.2.9. [Notas da versão](docs/releases/v0.2.2.md)
 
 O [protocolo independente](docs/integration/rtx5070-synthetic.pt-BR.md) compara três políticas de aquecimento com entradas determinísticas. As medições históricas continuam separadas.
 
