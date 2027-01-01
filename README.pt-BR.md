@@ -34,11 +34,13 @@ O [guia de desenvolvimento](README_DEV.pt-BR.md#provedores-sob-demanda) mostra e
 
 ## Executar um modelo com o Strata
 
+[Benchmark independente da RTX 5070](docs/integration/rtx5070-synthetic.pt-BR.md) · [Resultados sintéticos](docs/benchmarks/strata-rtx5070-2026-12-31/README.pt-BR.md) · [Medições históricas](docs/integration/rtx5070-prefill.pt-BR.md) · [Histórico de alterações](changelog.pt-BR.md)
+
 1. Abra **Configurações → Strata** e instale o motor. O MLX Pilot baixa e verifica a versão fixada do Strata sob demanda.
 2. Em **Modelos → Instalados**, abra as opções de motor de um modelo local. A verificação do Strata inspeciona o conjunto de arquivos GGUF ou o pacote nativo instalado e informa se o reconhece.
 3. Selecione **Strata** para o modelo e inicie o motor. Use o mesmo modelo no Chat ou no Agente. Os controles e a telemetria ficam em Configurações.
 
-O Strata usa os artefatos compatíveis no local em que já estão armazenados. Mantenha as partes do modelo e os arquivos auxiliares obrigatórios juntos. Consulte o [guia de integração e testes de hardware](docs/strata-integration.md) para os requisitos e as plataformas validadas.
+O Strata usa os artefatos compatíveis no local em que já estão armazenados. Mantenha as partes do modelo e os arquivos auxiliares obrigatórios juntos. Consulte o [guia de integração e testes de hardware](docs/strata-integration.pt-BR.md) para os requisitos e as plataformas validadas.
 
 ## Raciocínio no chat
 

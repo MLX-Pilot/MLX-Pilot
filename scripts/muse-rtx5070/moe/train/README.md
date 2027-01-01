@@ -1,70 +1,72 @@
-# Especialização de 52 FFNs e destilação diagonal do Muse
+# Specializing 52 FFNs and applying diagonal distillation to Muse
 
-Experimento local em Rust 2024, sem crates externos e sem CUDA no ajuste. A origem das ativações é a captura do modelo Muse IQ2_XXS. O inventário está em `../capture/sources.csv`. O ajuste opera em FP32 com acumuladores FP64 nas estatísticas da destilação. Os pesos de projeção do FFN permanecem quantizados e congelados.
+English · [Português (Brasil)](README.pt-BR.md)
 
-## Amostras
+This local experiment uses Rust 2024 without external crates or CUDA during fitting. Activations come from a capture of the Muse IQ2_XXS model. The inventory is in `../capture/sources.csv`. Fitting uses FP32 with FP64 accumulators for distillation statistics. The FFN projection weights remain quantized and frozen.
 
-Os sete primeiros documentos de treino fornecem 3.584 posições para ajuste. As 512 posições do oitavo documento ficam reservadas para selecionar parâmetros. Dois documentos distintos fornecem 1.024 posições de teste. São trechos de documentação e código, com posições correlacionadas dentro de cada texto. Não há cobertura suficiente para extrapolar a todos os domínios.
+## Samples
 
-Cada diretório de captura contém `train` e `test`. Os arquivos binários têm um vetor por token, FP32 little-endian, sem cabeçalho. A ordem precisa ser idêntica entre capturas emparelhadas. O programa verifica comprimentos e finitude. A procedência dos trechos deve ser conferida antes de comparar capturas.
+The first seven training documents supply 3,584 positions for fitting. The eighth document’s 512 positions are reserved for parameter selection. Two separate documents supply 1,024 test positions. The samples contain documentation and code, with correlated positions within each text. Coverage is insufficient to extrapolate to all domains.
 
-| Entrada | Dimensão por posição | Significado |
+Each capture directory contains `train` and `test`. Binary files store one vector per token in little-endian FP32 without a header. Paired captures must have identical ordering. The program checks lengths and finite values. Verify the source of each excerpt before comparing captures.
+
+| Input | Dimension per position | Meaning |
 |---|---:|---|
-| `x-i.bin` | 6.656 | Entrada normalizada do FFN da camada i |
-| `y-i.bin` | 78 | Soma dos quadrados após SwiGLU em cada bloco contíguo de 256 canais |
-| `z-i.bin` | 6.656 | Saída após a normalização do FFN e antes da soma residual |
+| `x-i.bin` | 6,656 | Normalized input to the FFN in layer i |
+| `y-i.bin` | 78 | Sum of squares after SwiGLU in each contiguous block of 256 channels |
+| `z-i.bin` | 6,656 | Output after FFN normalization and before residual addition |
 
-## Especialização e roteador
+## Specialization and routing
 
-1. `fit.rs` divide a energia de cada bloco pela energia da posição. Compara os perfis de ativação usando a raiz das frações centralizada dentro de cada token. Maximiza a soma das afinidades internas por trocas entre grupos, com cinco inicializações determinísticas. Cada grupo recebe exatamente seis blocos. O agrupamento preserva os blocos de quantização de 256 canais.
-2. Os 13 grupos de 1.536 canais são os especialistas. O alvo de cada especialista é a soma das frações originais dos blocos que o compõem. Os coeficientes são treinados por regressão linear supervisionada com atualizações normalizadas pelo quadrado da norma da entrada mais 0,25. A taxa é 0,43 dividida pela raiz da época. O viés no espaço centrado corresponde ao alvo médio por grupo. O centramento e a escala são incorporados aos coeficientes exportados.
-3. A validação escolhe entre épocas 1, 3 e 5 e multiplica a parte aprendida por 0,25, 0,5, 1, 1,5 ou 2. Minimiza duas vezes a fração descartada em top-12 mais a fração descartada em top-11. A ordenação mantém os maiores escores. Os valores de sensibilidade usam apenas as posições da validação.
-4. O programa relê os coeficientes exportados antes de avaliar o teste. A métrica é a fração da energia SwiGLU perdida por token, com média aritmética entre posições e camadas. O oráculo conhece as ativações densas da mesma posição e fornece uma referência otimista, sem redução de cálculo. Para seleção uniforme, o valor é a esperança analítica.
+1. `fit.rs` divides each block’s energy by the energy of the position. It compares activation profiles using the square roots of the fractions, centered within each token. It maximizes the sum of within-group affinities by swapping blocks between groups, with five deterministic initializations. Each group receives exactly six blocks. Grouping preserves the 256-channel quantization blocks.
+2. The 13 groups of 1,536 channels form the experts. Each expert’s target is the sum of the original fractions of its constituent blocks. Supervised linear regression trains the coefficients with updates normalized by the squared input norm plus 0.25. The learning rate is 0.43 divided by the square root of the epoch. The bias in centered space corresponds to the mean target per group. The exported coefficients incorporate centering and scaling.
+3. Validation selects among epochs 1, 3 and 5 and multiplies the learned component by 0.25, 0.5, 1, 1.5 or 2. It minimizes twice the fraction discarded at top-12 plus the fraction discarded at top-11. Ranking keeps the highest scores. Sensitivity values use only validation positions.
+4. The program reloads the exported coefficients before evaluating the test set. The metric is the fraction of SwiGLU energy lost per token, averaged arithmetically across positions and layers. The oracle knows the dense activations at the same position and supplies an optimistic reference without reducing computation. The uniform selection value is the analytical expectation.
 
-| Estratégia no teste | Energia descartada com 12 ativos | Com 11 ativos |
+| Test strategy | Energy discarded with 12 active | With 11 active |
 |---|---:|---:|
-| Seleção uniforme em média | 7,6923% | 15,3846% |
-| Grupos contíguos, seleção fixa pela média de treino | 6,4760% | 13,0884% |
-| Grupos aprendidos, seleção fixa pela média de treino | 5,9516% | 12,2032% |
-| Grupos e roteadores aprendidos | 5,5597% | 11,3224% |
-| Oráculo com grupos aprendidos | 4,3864% | 9,1158% |
+| Uniform selection in expectation | 7.6923% | 15.3846% |
+| Contiguous groups, fixed selection by training mean | 6.4760% | 13.0884% |
+| Learned groups, fixed selection by training mean | 5.9516% | 12.2032% |
+| Learned groups and routers | 5.5597% | 11.3224% |
+| Oracle with learned groups | 4.3864% | 9.1158% |
 
-Em top-12 o roteador treinado melhorou sobre a referência fixa contígua em 52 das 52 camadas, e sobre a fixa reagrupada em 48. Em cada camada entre 5 e 13 índices diferentes foram omitidos no conjunto de teste. Os ganhos não medem erro da projeção de saída, qualidade das respostas nem tempo de geração.
+At top-12 the trained router improved on the fixed contiguous reference in 52 of 52 layers and on the fixed regrouped reference in 48. Each layer omitted between 5 and 13 distinct indices across the test set. These improvements cannot quantify output projection error, answer quality or generation time.
 
-### Contrato de exportação
+### Export contract
 
-Em `model`, os índices das camadas vão de 0 a 51. A permutação e os parâmetros de cada camada são binários little-endian.
+In `model`, layer indices range from 0 to 51. The permutation and parameters of each layer are little-endian binary files.
 
-- `perm-i.bin` contém 78 inteiros u32. A posição nova j usa o bloco original de índice `perm[j]`. A mesma ordem deve ser aplicada às linhas de subida e de gate e às colunas da projeção de descida.
-- `router-i.bin` contém 13 linhas de 6.656 coeficientes FP32. `bias-i.bin` contém 13 vieses FP32. O escore é o produto escalar da entrada normalizada original com a linha correspondente mais o viés. Não há softmax no ajuste. O escore serve à seleção, sem multiplicar a saída pela probabilidade.
-- `sensitivity.txt` lista as 52 frações médias de energia descartada em top-12 na validação, na ordem das camadas. Valores menores indicam menor perda nessa métrica.
-- `metrics.csv`, `skipped-top12.csv` e `summary.csv` registram resultados por camada, frequências de omissão e médias globais. As duas rodadas de 4 e 3 threads produziram os mesmos 160 arquivos byte a byte, conferidos contra `checksums.sha256`.
+- `perm-i.bin` contains 78 u32 integers. New position j uses the original block at index `perm[j]`. Apply the same order to the up and gate rows and the down projection columns.
+- `router-i.bin` contains 13 rows of 6,656 FP32 coefficients. `bias-i.bin` contains 13 FP32 biases. The score is the dot product of the original normalized input and the corresponding row, plus the bias. Fitting uses no softmax. The score selects experts without multiplying the output by a probability.
+- `sensitivity.txt` lists the 52 mean fractions of energy discarded at top-12 on the validation set, in layer order. Lower values indicate lower loss on this metric.
+- `metrics.csv`, `skipped-top12.csv` and `summary.csv` record per-layer results, omission frequencies and global means. The two runs with 4 and 3 threads produced the same 160 files byte for byte, verified against `checksums.sha256`.
 
-## Destilação da saída do FFN
+## FFN output distillation
 
-Em `distill.rs`, T é a ativação do modelo denso e S é a ativação do modelo roteado sobre os mesmos tokens. Para cada camada e canal, o programa minimiza o erro quadrático entre T e gS, com penalidade quadrática sobre g − 1. O ajuste regularizado é
+In `distill.rs`, T is the dense model’s activation and S is the routed model’s activation on the same tokens. For each layer and channel, the program minimizes squared error between T and gS with a quadratic penalty on g − 1. The regularized fit uses the following equations.
 
 ```text
-E = média entre canais de soma(S²)
-d = soma[S(T − S)] / [soma(S²) + λE]
-g = 1 + α × clamp(d, −0,20, 0,20)
+E = mean across channels of sum(S²)
+d = sum[S(T − S)] / [sum(S²) + λE]
+g = 1 + α × clamp(d, −0.20, 0.20)
 ```
 
-As somas são sobre os tokens de ajuste. λ assume 1, 0,2, 0,05 ou 0,01. O fator α assume 0, 0,25, 0,5, 0,75 ou 1. Cada camada escolhe um par comum aos seus canais pelo menor erro quadrático na validação. Se nenhuma solução superar a identidade, os ganhos ficam em 1. O teste só é lido depois de gravar e reler os ganhos.
+The sums run over the fitting tokens. The possible values of λ are 1, 0.2, 0.05 and 0.01. The factor α can be 0, 0.25, 0.5, 0.75 or 1. Each layer selects one pair for all its channels by minimizing squared error on the validation set. If no solution beats the identity, gains remain at 1. The test set is read only after writing and reloading the gains.
 
-Os 52 arquivos `gains12/gain-i.bin` contêm 6.656 multiplicadores FP32 little-endian cada. Aplique os multiplicadores uma única vez à escala pós-FFN original, antes da soma residual. Uma nova captura de um modelo já ajustado produz ganhos relativos àquele modelo.
+Each of the 52 `gains12/gain-i.bin` files contains 6,656 little-endian FP32 multipliers. Apply the multipliers exactly once to the original post-FFN scale before residual addition. A new capture from an already adjusted model produces gains relative to that model.
 
-| Split com entradas fixas | L2 relativo inicial | L2 relativo após ganho | Redução da soma de quadrados dos erros |
+| Split with fixed inputs | Initial relative L2 | Relative L2 after gain | Reduction in sum of squared errors |
 |---|---:|---:|---:|
-| Ajuste | 0,358360 | 0,346661 | 6,4225% |
-| Validação | 0,391713 | 0,378275 | 6,7434% |
-| Teste | 0,385251 | 0,373411 | 6,0523% |
+| Fitting | 0.358360 | 0.346661 | 6.4225% |
+| Validation | 0.391713 | 0.378275 | 6.7434% |
+| Test | 0.385251 | 0.373411 | 6.0523% |
 
-O L2 relativo global é a raiz de `soma[(T − gS)²] / soma[T²]` agregando todas as posições, canais e camadas. Todas as 52 camadas reduziram o erro local no teste. O controle do modelo denso contra ele próprio retornou ganhos exatamente 1 para todos os canais e erro zero. A comparação usa ativações gravadas. Alterar um ganho em uma camada muda a distribuição recebida pelas próximas. É indispensável validar a rede recomposta em nova passagem e comparar a fidelidade e a geração contra a referência densa.
+Global relative L2 is the square root of `sum[(T − gS)²] / sum[T²]` across all positions, channels and layers. All 52 layers reduced local error on the test set. The dense model compared against itself returned gains of exactly 1 for all channels and zero error. The comparison uses recorded activations. Changing a gain in one layer changes the distribution received by subsequent layers. Validate the reassembled network in a fresh pass and compare fidelity and generation against the dense reference.
 
-## Reprodução em PowerShell
+## Reproduction in PowerShell
 
-Execute a partir desta pasta. Os diretórios de saída precisam ser inéditos. O experimento usou rustc 1.100.1 em Windows x64. O compilador e a CPU podem alterar o arredondamento.
+Run from this folder. Use new output directories. The experiment used rustc 1.100.1 on Windows x64. The compiler and CPU can affect rounding.
 
 ```powershell
 rustfmt --edition 2024 --check fit.rs distill.rs
@@ -81,11 +83,11 @@ rustc --edition 2024 -D warnings -C codegen-units=1 -C target-cpu=native -O dist
 .\distill.exe ..\teacher ..\student gains12-repeat
 ```
 
-O treinamento e a exportação foram feitos em CPU. Os dados brutos de captura são necessários para repetir o ajuste. Conserve os fontes de captura e o manifesto dos documentos mesmo quando os vetores intermediários forem removidos.
+Training and export ran on the CPU. Repeating the fit requires the raw capture data. Keep the capture source code and document manifest even when removing intermediate vectors.
 
-## Destilação com preservação de energia
+## Energy-preserving distillation
 
-O ajuste anterior reduziu o erro nas ativações gravadas, mas prejudicou a rede recomposta. Para evitar uma atenuação cumulativa, `stable.rs` carrega os ganhos de `distill.rs` e, para cada camada, avalia α em {0, 0,25, 0,5, 1}. Primeiro interpola `h = 1 + α(g − 1)`. Depois calcula `g′ = h × √(Σ ss / Σ h²ss)`, onde `ss` é a soma dos quadrados do estudante em cada canal nos primeiros 3.584 tokens de treino. A energia agregada fica preservada em cada camada desse conjunto. A normalização pode ultrapassar os limites originais dos canais individuais. Entre as opções, incluindo identidade, vence o menor erro quadrático nos 512 tokens de validação. Os 1.024 tokens de teste ficam reservados para medir o resultado.
+The previous fit reduced error on the recorded activations but degraded the reassembled network. To avoid cumulative attenuation, `stable.rs` loads the gains from `distill.rs` and evaluates α in {0, 0.25, 0.5, 1} for each layer. It first interpolates `h = 1 + α(g − 1)`. It then computes `g′ = h × √(Σ ss / Σ h²ss)`, where `ss` is the student’s sum of squares in each channel over the first 3,584 training tokens. This preserves aggregate energy in each layer on that set. Normalization may exceed the original limits of individual channels. Among the options, including identity, the one with the lowest squared error on the 512 validation tokens wins. The 1,024 test tokens remain reserved for measuring the result.
 
 ```powershell
 rustfmt --edition 2024 --check stable.rs
@@ -96,6 +98,6 @@ rustc --edition 2024 -D warnings -C codegen-units=1 -C target-cpu=native -O stab
 .\stable.exe ..\teacher ..\student gains12 stable12-repeat
 ```
 
-A ordem dos argumentos é professor, estudante, ganhos desse estudante e novo diretório de saída. Para outra distribuição de especialistas, capture o novo estudante, treine seus próprios ganhos com `distill.exe` e use os dois diretórios correspondentes em `stable.exe`. Use exatamente os mesmos tokens e o mesmo professor.
+The argument order is teacher, student, gains for that student and new output directory. For a different expert distribution, capture the new student, train its own gains with `distill.exe` and use the two corresponding directories in `stable.exe`. Use exactly the same tokens and teacher.
 
-Em `stable12`, a execução em CPU levou 3,1 s. A validação selecionou α = 1 em 46 camadas e α = 0,5 nas outras seis. O desvio absoluto máximo em `energy_ratio` foi 2,44 × 10⁻⁸. O ganho médio nas camadas 28 a 34 variou de 0,954 a 0,977. No teste com ativações fixas, o L2 relativo passou de 0,385251 para 0,381800, redução de 1,7837% na soma dos erros quadráticos. A fidelidade na rede completa requer nova inferência. Os arquivos `metrics.csv` e `summary.csv` registram as medições por camada e globais.
+In `stable12`, the CPU run took 3.1 s. Validation selected α = 1 in 46 layers and α = 0.5 in the other six. The maximum absolute deviation in `energy_ratio` was 2.44 × 10⁻⁸. Mean gain in layers 28 to 34 ranged from 0.954 to 0.977. On the fixed-activation test, relative L2 went from 0.385251 to 0.381800, a 1.7837% reduction in the sum of squared errors. Assessing fidelity in the full network requires fresh inference. The files `metrics.csv` and `summary.csv` record per-layer and global measurements.

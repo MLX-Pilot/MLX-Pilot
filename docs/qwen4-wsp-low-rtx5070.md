@@ -1,72 +1,74 @@
-# Qwen4 com raciocínio low no MLX Pilot
+# Qwen4 with low reasoning effort in MLX Pilot
 
-**Rodada `run02` de 20/12/2026.** O Pilot ficou configurado para usar o Qwen4 Q3_K original com raciocínio `low` e MTP 3. A edição selecionada perdeu dois acertos na prova reservada e foi reprovada. Nenhuma variante experimental foi instalada.
+English · [Português (Brasil)](qwen4-wsp-low-rtx5070.pt-BR.md)
 
-[Reprodução do experimento](../scripts/qwen4-wsp/README.md) · [Primeira rodada com raciocínio desligado](qwen4-wsp-rtx5070.md)
+**Round `run02`, December 20, 2026.** Pilot was configured to use the original Qwen4 Q3_K with `low` reasoning and MTP 3. The selected weight edit lost two correct answers on the held-out test and failed approval. No experimental variant was installed.
 
-## Prova reservada
+[Reproduce the experiment](../scripts/qwen4-wsp/README.md) · [First round with reasoning off](qwen4-wsp-rtx5070.md)
 
-| Configuração | Saldos e desempates /80 | Revisões /80 | Compras /80 | Conteúdo /240 | Formato exato /240 | Pares completos /120 | Tempo mediano |
+## Held-out test
+
+| Configuration | Balances and tie-breaks /80 | Revisions /80 | Purchases /80 | Content /240 | Exact format /240 | Complete pairs /120 | Median time |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Original `low` | 62 | 77 | 72 | **211 (87,9%)** | 129 | 94 | 2,23 s |
-| Editado `low` | 63 | 74 | 72 | **209 (87,1%)** | 122 | 91 | 2,27 s |
-| Original `low` com dicas de procedimento | 59 | 75 | 78 | 212 (88,3%) | 144 | 98 | 2,23 s |
+| Original `low` | 62 | 77 | 72 | **211 (87.9%)** | 129 | 94 | 2.23 s |
+| Edited `low` | 63 | 74 | 72 | **209 (87.1%)** | 122 | 91 | 2.27 s |
+| Original `low` with procedural hints | 59 | 75 | 78 | 212 (88.3%) | 144 | 98 | 2.23 s |
 
-A edição corrigiu 16 respostas e perdeu 18. O saldo foi de **−0,83 ponto percentual**. O intervalo de confiança de 95% foi de −5,42 a +3,75 pontos. A meta de +8 pontos exigia pelo menos 231 acertos. Entre as 233 perguntas com resposta interpretável em ambas as versões, a diferença foi de −0,86 ponto. O original atingiu o limite de tokens em uma questão e a candidata em quatro.
+The edit corrected 16 answers and lost 18. The net change was **−0.83 percentage points**. The 95% confidence interval ranged from −5.42 to +3.75 points. The +8-point target required at least 231 correct answers. Among the 233 questions where both versions produced interpretable answers, the difference was −0.86 points. The original hit the token limit on one question and the candidate on four.
 
-O resultado não sustenta uma melhora no raciocínio. A pequena diferença também é compatível com variação entre execuções. As 240 questões formam 120 pares que usam os mesmos dados e mudam uma regra. A análise reamostrou 10.000 vezes os pares dentro de cada família. Isso estima a incerteza associada a estes casos sintéticos, sem medir toda a variação de novas execuções ou outros usos do aplicativo.
+The result provides no evidence of improved reasoning. Such a small difference is also consistent with run-to-run variation. The 240 questions form 120 pairs, each using the same data with one rule changed. The analysis resampled pairs within each family 10,000 times. This estimates uncertainty associated with these synthetic cases. It cannot measure the full variation across new runs or other uses of the application.
 
-O lembrete adicional recuperou 17 erros e perdeu 16 acertos. Seu melhor resultado ocorreu nas compras, com 78/80. A diferença agregada de +0,42 ponto ficou dentro de um intervalo de −4,17 a +5,00 pontos. As dicas não foram incorporadas ao Pilot.
+An additional reminder corrected 17 errors and lost 16 correct answers. It performed best on purchases at 78/80. The overall difference of +0.42 points lay within an interval from −4.17 to +5.00 points. Pilot did not adopt these hints.
 
-## Verificações complementares
+## Additional checks
 
-- **Histórico.** As duas versões acertaram o conteúdo de 9/9 questões antigas e as três listas de produtos. Ambas cumpriram o formato exato de 5/9 questões e 3/3 listas.
-- **Regressão.** O corretor registrou 22/30 nas duas versões. A revisão manual das oito contas confirmou os números finais corretos nas duas, mas os cálculos intermediários foram interpretados como respostas concorrentes. A pontuação automática foi mantida. A limitação afeta esse controle, separado das 240 questões.
-- **Velocidade.** Com duas sessões e dez gerações de 128 tokens por comprimento, as medianas de decodificação foram 141,50 e 166,55 tokens/s para o original, em entradas curtas e longas. A candidata obteve 146,65 e 164,45 tokens/s, respectivamente. Ambas as medidas da candidata superaram o limite de retenção de 75%.
-- **Perfil.** Os 480 resultados da comparação principal registraram raciocínio. O cliente enviou explicitamente `low` e conferiu que os textos de entrada, identificadores e limites correspondiam. Os gabaritos permaneceram fora das requisições.
+- **Historical test.** Both versions returned correct content for 9/9 earlier questions and all three product lists. Both matched the exact format on 5/9 questions and 3/3 lists.
+- **Regression.** The grader scored both versions at 22/30. Manual review of the eight calculations confirmed the correct final numbers in both versions. The grader interpreted intermediate values as competing answers. The automated scores stand. This limitation affects a separate control outside the 240 questions.
+- **Speed.** Across two sessions with ten 128-token generations per input length, median decode rates for the original were 141.50 and 166.55 tokens/s on short and long inputs. The candidate reached 146.65 and 164.45 tokens/s, respectively. Both candidate rates exceeded the 75% retention threshold.
+- **Profile.** All 480 results in the main comparison recorded reasoning. The client explicitly sent `low` and verified matching input texts, IDs and limits. Requests excluded the answer keys.
 
-## Como foi feita a segunda rodada
+## How the second round ran
 
-O ponto de partida foi o Qwen4-35B-A3B GSQ-RCO Q3_K do MLX Pilot com raciocínio `low`, MTP 3, contexto de 4.096 tokens, KV int8 e temperatura zero. Usei a RTX 5070 de 12 GB e o Strata 0.2.32 com engine 0.1.81. As respostas da prova nova ficaram limitadas a 512 tokens, incluindo o raciocínio.
+The baseline was MLX Pilot's Qwen4-35B-A3B GSQ-RCO Q3_K with `low` reasoning, MTP 3, 4,096-token context, INT8 KV and zero temperature. The test used a 12 GB RTX 5070 and Strata 0.2.32 with engine 0.1.81. The new test capped answers at 512 tokens including reasoning.
 
-Os 360 casos inéditos se dividem em 60 de diagnóstico, 60 de validação e 240 de prova reservada. Eles exigem calcular o saldo líquido e aplicar dois desempates, buscar a segunda ou terceira revisão válida sob um teto numérico e escolher uma oferta com frete e desconto condicional. A prova anterior usava regras diferentes. Os 227/240 do `low` naquela rodada não servem como referência direta para esta.
+The 360 new cases comprised 60 diagnostic questions, 60 validation questions and a 240-question held-out test. They required calculating the net balance and applying two tie-breaks, finding the second or third valid revision under a numeric ceiling, and choosing an offer with shipping and a conditional discount. The earlier test used different rules, so its `low` score of 227/240 cannot serve as a direct baseline for this round.
 
-### Diagnóstico sem edição
+### Diagnostic without edits
 
-| Sessão | Diagnóstico /60 | Validação /60 |
+| Session | Diagnostic /60 | Validation /60 |
 |---|---:|---:|
 | Original | 56 | 48 |
-| Cópia idêntica | 57 | 53 |
+| Identical copy | 57 | 53 |
 
-Mesmo com temperatura zero, o julgamento de acerto coincidiu em 57/60 questões no diagnóstico e 49/60 na validação. A cópia intacta já variou cinco acertos na validação. Por isso, usei essa etapa apenas para escolher a edição e reservei a decisão para perguntas inéditas.
+Even at zero temperature, the original and copy agreed on whether the answer was correct in 57/60 diagnostic cases and 49/60 validation cases. The unchanged copy's validation score already differed by five correct answers. For that reason, this stage served only to select the edit. The final decision used new questions.
 
-No diagnóstico, o lembrete especializado recuperou os quatro erros do original, perdeu seis acertos e preservou 50. Para estimar as direções da edição, capturei os estados internos no último token de entrada do perfil `low` (248068). Descontei a mudança média dos controles que continuaram corretos na mesma família, 16 em registros e 16 em decisões. Nenhuma questão de revisões foi recuperada nessa etapa. Com apenas quatro recuperações, a estimativa é incerta.
+In the diagnostic, the specialized reminder recovered all four errors made by the original, lost six correct answers and retained 50. To estimate edit directions, the experiment captured internal states at the last input token of the `low` profile (248068). It subtracted the mean change in controls that stayed correct within the same family, 16 in records and 16 in decisions. No revision question was recovered at this stage. With only four recoveries, the estimate is uncertain.
 
-Entre nove blocos, a semelhança de cosseno dos contrastes entre duas metades foi maior na camada 3 (0,830), seguida pela 15 (0,236). Em cada uma, o laboratório alterou a matriz de saída da atenção segundo `W' = W + α v (vᵀ W)`, mantendo as escalas Q8_0. A captura inclui o bloco completo e não isola a contribuição da atenção.
+Among nine blocks, cosine similarity between the contrasts from two sample halves was highest at layer 3 (0.830), followed by layer 15 (0.236). In each layer, the experiment changed the attention output matrix using `W' = W + α v (vᵀ W)`, retaining the Q8_0 scales. The capture covers the entire block and cannot isolate the contribution of attention.
 
-### Validação das variantes
+### Variant validation
 
-| Camada | α | Conteúdo /60 | Formato exato /60 |
+| Layer | α | Content /60 | Exact format /60 |
 |---|---:|---:|---:|
-| 3 | −0,10 | 52 | 27 |
-| 3 | +0,10 | 54 | 34 |
-| **3** | **−0,25** | **57** | **25** |
-| 3 | +0,25 | 50 | 27 |
-| 15 | −0,10 | 49 | 24 |
-| 15 | +0,10 | 53 | 27 |
-| 15 | −0,25 | 52 | 27 |
-| 15 | +0,25 | 52 | 29 |
-| 3 e 15 | −0,25 e +0,10 | 52 | 29 |
-| Controle aleatório na 3 | −0,26171875 | 53 | 25 |
+| 3 | −0.10 | 52 | 27 |
+| 3 | +0.10 | 54 | 34 |
+| **3** | **−0.25** | **57** | **25** |
+| 3 | +0.25 | 50 | 27 |
+| 15 | −0.10 | 49 | 24 |
+| 15 | +0.10 | 53 | 27 |
+| 15 | −0.25 | 52 | 27 |
+| 15 | +0.25 | 52 | 29 |
+| 3 and 15 | −0.25 and +0.10 | 52 | 29 |
+| Random control at layer 3 | −0.26171875 | 53 | 25 |
 
-A edição selecionada alterou 840.254 códigos quantizados. A norma da alteração foi 0,44457, contra 0,44440 do controle aleatório. O controle ficou fora da seleção. Congelei os hashes da edição vencedora, do cliente, do gerador e do corretor antes de abrir a prova reservada. Não houve treinamento ou download de outro modelo.
+The selected edit changed 840,254 quantized codes. Its change norm was 0.44457 versus 0.44440 for the random control. The control was excluded from selection. The winning edit, client, generator and grader hashes were frozen before opening the held-out test. No training or additional model download took place.
 
-## Preferência e armazenamento
+## Preference and storage
 
-Selecionei **Low** no aplicativo portátil para o Qwen4-35B-A3B GSQ-RCO Q3_K via Strata. Ao fechar e reabrir o aplicativo, o seletor mostrou **Low** para o mesmo arquivo. O chat e o agente compartilham essa preferência quando usam esse modelo. O painel da versão instalada pode continuar oferecendo a opção antiga `Default (High)` se o usuário limpar a preferência.
+The portable application was set to **Low** for Qwen4-35B-A3B GSQ-RCO Q3_K via Strata. After the app closed and reopened, the selector displayed **Low** for the same file. Chat and Agent share this preference when using the model. The installed version's panel may still offer the earlier `Default (High)` option if the user clears the preference.
 
-Também ajustei o código do serviço do Pilot para que uma nova compilação use `low` nesse modelo quando o pedido omitir tanto `reasoning_effort` quanto `thinking`. Uma escolha explícita continua valendo. A instalação atual usa a preferência salva. O executável portátil não foi substituído.
+The Pilot service code was also adjusted at the time so that a new build would use `low` for this model when a request omitted both `reasoning_effort` and `thinking`. An explicit choice still took precedence. The existing installation used the saved preference. The portable executable stayed in place.
 
-Os 12 arquivos do inventário instalado mantiveram os hashes SHA-256. O tronco preparado e as cópias restauradas coincidiram com `d99f55483b2c389f3b8be7426bfea8d41e79f9e037f162d143d1db525e496538`. As duas cópias de trabalho foram removidas, uma da rodada anterior e a outra criada temporariamente nesta. Também foram removidos os caches de compilação da GPU gerados nas pastas das duas rodadas. Não restou nenhum GGUF no laboratório.
+All 12 files in the installed inventory retained their SHA-256 hashes. The prepared trunk and restored copies matched `d99f55483b2c389f3b8be7426bfea8d41e79f9e037f162d143d1db525e496538`. Cleanup removed both working copies, one from the previous round and the other temporarily created for this run, along with GPU compilation caches generated in the two round directories. No GGUF files remained in the lab.
 
-As métricas e as diferenças reversíveis permanecem em `output/qwen4-wsp/run02/`. O relatório está em `report.json`. O SHA-256 de `l3-minus25.npz` é `44bac15ebeb971ea9b86f839ff605060b3e01f9143921076e94dcc2597eb9c89`. Uma próxima tentativa precisará de outra prova inédita.
+Metrics and reversible differences remain in `output/qwen4-wsp/run02/`. The report is in `report.json`. The SHA-256 of `l3-minus25.npz` is `44bac15ebeb971ea9b86f839ff605060b3e01f9143921076e94dcc2597eb9c89`. A future attempt will require another fresh test.

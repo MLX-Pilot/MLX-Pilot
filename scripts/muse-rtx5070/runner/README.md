@@ -1,37 +1,41 @@
-# Cliente Rust da comparação Muse e Qwen4 na RTX 5070 e no M4
+# Rust client for comparing Muse and Qwen4 on the RTX 5070 and M4
 
-O programa envia requisições em série a um servidor local já iniciado. Não baixa pesos, não inicia o servidor nem altera o perfil do Pilot. O workspace independente reutiliza os prompts e o SHA-256 de `mlx-engine-builder`. O cliente não requer CUDA nem Node.js. Mantenha `MLX_ENGINE_KIT` sem definir ao compilar fora do ambiente de distribuição do Pilot.
+English · [Português (Brasil)](README.pt-BR.md)
 
-Para avaliar o Qwen4 no Mac mini M4 de 24 GiB, veja a [proteção adaptativa do oMLX](../../../docs/omlx-adaptive-memory.md). O guia inclui simulação sem pesos, sondagem local e comparação com as séries HC3.
+The program sends requests sequentially to a local server that is already running. It leaves weight downloads, server startup and the Pilot profile untouched. The standalone workspace reuses the prompts and SHA-256 implementation from `mlx-engine-builder`. The client requires neither CUDA nor Node.js. Leave `MLX_ENGINE_KIT` unset when building outside Pilot’s distribution environment.
 
-## Reproduzir os casos
+To evaluate Qwen4 on the 24 GiB Mac mini M4, see [adaptive memory protection for oMLX](../../../docs/omlx-adaptive-memory.md). The guide covers simulation without weights, a local probe and comparison with the HC3 series.
 
-Execute na raiz do repositório com Rust estável. Os testes rodam sem servidor e comparam os IDs, a ordem, o texto e os limites de **todos** os pedidos de `main` e `probe` com [suite.json](../mac/suite.json). Também conferem os 91 pares de hash e limite dos sete JSONL do Windows.
+## Reproduce the cases
+
+Run these commands at the repository root with stable Rust. Tests run without a server and compare the IDs, order, text and limits of **every** request in `main` and `probe` against [suite.json](../mac/suite.json). They also check the 91 hash and limit pairs in the seven Windows JSONL files.
 
 ```sh
 cargo test --locked --manifest-path scripts/muse-rtx5070/runner/Cargo.toml
 cargo build --locked --manifest-path scripts/muse-rtx5070/runner/Cargo.toml
 ```
 
-Para testar o Muse, carregue o modelo com o alias `muse` em um servidor compatível com llama.cpp. Configure contexto 4096 e uma sequência. O exemplo usa a porta local 18087 e raciocínio `low`.
+To test Muse, load the model under the alias `muse` on a llama.cpp-compatible server. Configure a context of 4096 and one sequence. The example uses local port 18087 and `low` reasoning.
 
 ```sh
 cargo run --locked --manifest-path scripts/muse-rtx5070/runner/Cargo.toml -- 18087 low probe muse-probe.jsonl
 cargo run --locked --manifest-path scripts/muse-rtx5070/runner/Cargo.toml -- 18087 low main muse-main.jsonl
 ```
 
-O primeiro registro de cada série é `warmup-0`. Exclua-o das medianas. O plano `probe` tem três pedidos medidos. O `main` tem 24, incluindo três listas de **dez produtos** e nove questões com correção estrita. O plano separado `json60` solicita três listas de 60 produtos. O plano `visible` repete as cinco entradas longas com limite de 512 tokens. O suplemento `visible-short` repete as cinco curtas com o mesmo limite de 512 quando o raciocínio esgota alguma saída curta. As baterias têm limites diferentes. Confira sempre `prompt_hash`, `limit`, template, raciocínio e cache antes de comparar.
+The first record of each series is `warmup-0`. Exclude it from the medians. The `probe` plan has three measured requests. The `main` plan has 24, including three lists of **ten products** and nine strictly graded questions. The separate `json60` plan requests three lists of 60 products. The `visible` plan repeats the five long inputs with a 512-token limit. The `visible-short` supplement repeats the five short inputs with the same 512-token limit when reasoning consumes the full budget of any short output. The suites have different limits. Always check `prompt_hash`, `limit`, template, reasoning and cache settings before comparing results.
 
-## Seleção original de pesos do Qwen4
+<a id="seleção-original-de-pesos-do-qwen4"></a>
 
-O plano `q53` incorpora os [53 pedidos](../mac/q53/prompts.json) e o [gabarito separado](../mac/q53/gabarito.json) do [roteiro de dezembro](https://github.com/MLX-Pilot/MLX-Pilot/blob/562b5541abce1064e287e8ee189ae8c129bf4782/scripts/muse-rtx5070/mac/PROMPT-QWEN4-MAC-M4.md). Os testes verificam os dois hashes com finais de linha LF e sem espaços externos ao array, além da ordem, dos IDs, dos limites e dos acertos estritos. Use `category-key` como ID. O conteúdo enviado ao servidor é exclusivamente a string `prompt` como única mensagem de usuário.
+## Original Qwen4 weight selection
 
-1. Descarte o aquecimento de 64 tokens e contabilize à parte as três repetições com o mesmo teto.
-2. Compare as cinco curtas e cinco longas de 128 tokens por grupo.
-3. Some em `score` as 24 questões `quality` de 512 tokens e as 12 de `routine` de 128. As três respostas abertas de 256 tokens ficam fora da pontuação. O denominador é 36.
-4. Para revisar conteúdo, mantenha o arquivo bruto privado, examine o resultado final inequívoco de cada resposta e registre a revisão à parte. O cliente calcula somente o formato estrito. A opção `--redact` elimina o texto necessário à revisão.
+The `q53` plan embeds the [53 requests](../mac/q53/prompts.json) and the [separate answer key](../mac/q53/gabarito.json) from the [December procedure](https://github.com/MLX-Pilot/MLX-Pilot/blob/562b5541abce1064e287e8ee189ae8c129bf4782/scripts/muse-rtx5070/mac/PROMPT-QWEN4-MAC-M4.md). Tests verify both hashes using LF line endings and no whitespace outside the array. They also check order, IDs, limits and strict scores. Use `category-key` as the ID. The client sends only the `prompt` string as a single user message.
 
-A correção estrita requer término `stop`. Em rotina, aceita apenas a letra correta, com variação de caixa, ponto final opcional e negrito. Em qualidade, remove um invólucro Markdown, normaliza caixa e Unicode NFC, compacta espaços e tolera espaços junto de separadores. Preserva distinções como `por que` e `porque`. A comparação JSON normaliza caixa, Unicode e espaços dos textos, ignora a ordem dos campos, rejeita chaves repetidas inclusive após normalização e mantém a ordem das listas e os tipos inteiros. Explicações extras reprovam o formato.
+1. Discard the 64-token warmup and count the three repeats with the same limit separately.
+2. Compare the five short and five long requests with a 128-token limit by group.
+3. In `score`, count the 24 `quality` questions with a 512-token limit and the 12 `routine` questions with a 128-token limit. Exclude the three open-ended answers with a 256-token limit. The denominator is 36.
+4. For content review, keep the raw file private, examine the unambiguous final result of each response and record the review separately. The client scores only strict formatting. The `--redact` option removes the text required for review.
+
+Strict grading requires a `stop` finish. For routine questions, it accepts only the correct letter, allowing case variations, an optional final period and bold formatting. For quality questions, it removes one Markdown wrapper, normalizes case and Unicode NFC, collapses whitespace and tolerates spaces next to separators. It preserves distinctions such as `por que` and `porque`. The JSON comparison normalizes case, Unicode and whitespace in strings, ignores field order, rejects duplicate keys even after normalization and preserves both list order and integer types. Extra explanations fail the format check.
 
 ```sh
 runner=scripts/muse-rtx5070/runner/target/debug/compare-muse
@@ -40,37 +44,37 @@ runner=scripts/muse-rtx5070/runner/target/debug/compare-muse
 "$runner" 18089 qwen-local q53 qwen-strata-a.jsonl --model qwen4-35b-a3b-gsq-rco-q3_k_xxs
 ```
 
-### Ensaio separado com raciocínio alto no oMLX
+### Separate high-reasoning test on oMLX
 
-O modo `qwen-omlx-high` solicita `enable_thinking=true` e `reasoning_effort="high"` em `chat_template_kwargs`. Use `q53` para conservar os tetos originais. O plano experimental `q53-room` mantém a ordem, os textos, os IDs e o corretor e eleva a saída máxima para 1.024 tokens nos 53 pedidos, incluindo aquecimento, repetições e entradas longas. O plano adicional `q53-wide` usa 3.072, exceto nas cinco entradas longas, que recebem 1.200. O raciocínio e a resposta compartilham o limite. Confira se `prompt_tokens + limit` cabe no contexto de 4.096. Registre as séries em arquivos distintos e preserve o nome do plano ao validar o replay.
+The `qwen-omlx-high` mode requests `enable_thinking=true` and `reasoning_effort="high"` in `chat_template_kwargs`. Use `q53` to keep the original limits. The experimental `q53-room` plan keeps the order, texts, IDs and grader while raising the output limit to 1,024 tokens for all 53 requests, including the warmup, repeats and long inputs. The additional `q53-wide` plan uses 3,072 except for the five long inputs, which receive 1,200. Reasoning and the answer share the limit. Verify that `prompt_tokens + limit` fits within the 4,096-token context. Record the series in separate files and preserve the plan name when validating the replay.
 
 ```sh
 "$runner" 18088 qwen-omlx-high q53 qwen-high-original.jsonl
 "$runner" 18088 qwen-omlx-high q53-room qwen-high-ampliado.jsonl
 ```
 
-## Modos e cache
+## Modes and caching
 
-O comando padrão continua sendo `compare-muse PORTA MODO PLANO ARQUIVO.jsonl [--model ID] [--redact] [--tokenize-visible] [--until-stop]`. O cliente envia uma conversa nova por pedido a `/v1/chat/completions` em `127.0.0.1`, sem proxy nem redirecionamento, com temperatura zero. A saída precisa ter um nome inédito. Uma interrupção deixa a série parcial no disco.
+The default command remains `compare-muse PORTA MODO PLANO ARQUIVO.jsonl [--model ID] [--redact] [--tokenize-visible] [--until-stop]`. The positional arguments specify the port, mode, plan and JSONL output file. The client sends a fresh conversation for each request to `/v1/chat/completions` on `127.0.0.1` at zero temperature, without proxies or redirects. Use a new output filename. An interruption leaves the partial series on disk.
 
-| Modo | Modelo no servidor | Pedido enviado |
+| Mode | Server model | Request |
 | --- | --- | --- |
-| `low` | `muse` | `reasoning_effort=low`, seed 42, `cache_prompt=false`. Outros esforços do Muse podem ser passados diretamente como modo. |
-| `muse-omlx-low` | `Muse-Glimmer-1.5-30B` | oMLX, seed 42, cache desligado e esforço baixo solicitado no template |
-| `qwen-llama`, `qwen-llama-low` | `qwen` | llama.cpp, seed 42, `cache_prompt=false`, raciocínio desligado ou `low` |
-| `qwen-omlx`, `qwen-omlx-low`, `qwen-omlx-high` | `Qwen4-35B-A3B-3bit-text` | oMLX, seed 42, cabeçalho `X-oMLX-Cache: off`, raciocínio desligado, `low` ou `high` |
-| `qwen`, `qwen-low`, `qwen-high`, `qwen-xhigh` | `qwen4-35b-a3b-gsq-rco-q3_k` | Strata no Windows, raciocínio desligado, `low`, `high` ou `xhigh`, seed e cache do servidor |
-| `qwen-local`, `qwen-local-low` | `qwen4-35b-a3b-gsq-rco-q3_k` | Strata Control isolado em loopback, mesmo pedido sem autenticação |
+| `low` | `muse` | `reasoning_effort=low`, seed 42, `cache_prompt=false`. Other Muse reasoning efforts can be passed directly as the mode. |
+| `muse-omlx-low` | `Muse-Glimmer-1.5-30B` | oMLX, seed 42, cache off and low effort requested in the template |
+| `qwen-llama`, `qwen-llama-low` | `qwen` | llama.cpp, seed 42, `cache_prompt=false`, reasoning off or `low` |
+| `qwen-omlx`, `qwen-omlx-low`, `qwen-omlx-high` | `Qwen4-35B-A3B-3bit-text` | oMLX, seed 42, `X-oMLX-Cache: off` header, reasoning off, `low` or `high` |
+| `qwen`, `qwen-low`, `qwen-high`, `qwen-xhigh` | `qwen4-35b-a3b-gsq-rco-q3_k` | Strata on Windows, reasoning off, `low`, `high` or `xhigh`, server seed and cache settings |
+| `qwen-local`, `qwen-local-low` | `qwen4-35b-a3b-gsq-rco-q3_k` | Isolated Strata Control on loopback, same request without authentication |
 
-Para escolher outro ID já servido localmente no mesmo modo Qwen, acrescente `--model ID`. Exemplo com um alias local, `--model qwen4-35b-a3b-gsq-rco-q3_k_xxs`. Use o nome exato anunciado pelo servidor. O ID admite até 128 caracteres ASCII, começa por letra ou dígito e aceita também ponto, hífen e sublinhado. O cliente registra esse valor em `model` e o verificador rejeita trocas durante uma série. Alterar o ID não converte pesos nem inicia servidores.
+To select another ID already served locally in the same Qwen mode, append `--model ID`. A local alias might use `--model qwen4-35b-a3b-gsq-rco-q3_k_xxs`. Use the exact name advertised by the server. The ID accepts up to 128 ASCII characters, starts with a letter or digit and may also contain periods, hyphens and underscores. The client records the value in `model`, and the verifier rejects changes within a series. Changing the ID leaves the weights and running servers unchanged.
 
-Apenas `qwen`, `qwen-low`, `qwen-high` e `qwen-xhigh` consultam e enviam a chave de ambiente `STRATA_API_KEY`. Use-os exclusivamente em uma porta Strata de confiança. As variantes `qwen-local` e `qwen-local-low` não consultam a variável nem enviam credenciais. Os modos Strata solicitam o esforço no nível superior e, quando desligado, também enviam `enable_thinking=false` em `chat_template_kwargs`. Os modos Qwen para oMLX e llama.cpp passam `enable_thinking` e `reasoning_effort` em `chat_template_kwargs`. No llama.cpp também enviam o esforço no nível superior. Confira no servidor o template, o raciocínio e o cache efetivamente aplicados. Registre divergências, inclusive `cache_n` positivo.
+Only `qwen`, `qwen-low`, `qwen-high` and `qwen-xhigh` read and send the `STRATA_API_KEY` environment key. Use them exclusively on a trusted Strata port. The `qwen-local` and `qwen-local-low` variants neither read the variable nor send credentials. Strata modes request effort at the top level and also send `enable_thinking=false` in `chat_template_kwargs` when reasoning is off. Qwen modes for oMLX and llama.cpp pass `enable_thinking` and `reasoning_effort` in `chat_template_kwargs`. For llama.cpp they also send effort at the top level. Check the template, reasoning and cache settings actually applied on the server. Record any differences, including positive `cache_n`.
 
-O [laboratório WSP](../../qwen4-wsp/README.md) usa `@caminho.json` como plano na linha de comando. O arquivo contém uma lista não vazia de triplas `[id, prompt, limite]` com IDs únicos e limites de 1 a 4.096. O cliente não insere aquecimento nem recebe o gabarito. A correção externa confere o hash do prompt e o limite. O validador de replay só aceita planos internos.
+The [WSP lab](../../qwen4-wsp/README.md) uses `@caminho.json` as the command-line plan. The file contains a nonempty list of `[id, prompt, limite]` triples with unique IDs and limits from 1 to 4,096. The client adds no warmup and receives no answer key. External grading checks the prompt hash and limit. The replay validator accepts only built-in plans.
 
-Nos quatro modos autenticados do Strata, `--until-stop` envia `max_tokens=-1` e `reasoning_budget_tokens=0`, sem tempo máximo no cliente. Combine com `-UntilStop` em `qwen/session.ps1` para desativar a reserva de resposta no servidor. O JSONL registra `limit=-1`. Se a janela esgotar, o [comparador de níveis](../../qwen4-wsp/README.md#comparar-os-níveis-do-qwen4-original) repete só os pedidos afetados com contexto maior. As variantes de `q53` exigem os limites de cada plano e rejeitam essa opção.
+In the four authenticated Strata modes, `--until-stop` sends `max_tokens=-1` and `reasoning_budget_tokens=0` with no client timeout. Combine it with `-UntilStop` in `qwen/session.ps1` to disable the server’s answer reservation. The JSONL records `limit=-1`. If the context window fills, the [reasoning level comparison](../../qwen4-wsp/README.md#comparar-os-níveis-do-qwen4-original) repeats only the affected requests with a larger context. The `q53` variants require the limits of each plan and reject this option.
 
-Os exemplos abaixo pressupõem que o servidor correspondente já esteja na porta indicada. Execute uma variante de cada vez.
+The examples below assume the corresponding server is already listening on the indicated port. Run one variant at a time.
 
 ```sh
 runner=scripts/muse-rtx5070/runner/target/debug/compare-muse
@@ -79,34 +83,38 @@ runner=scripts/muse-rtx5070/runner/target/debug/compare-muse
 "$runner" 18088 qwen-omlx main m4-omlx.jsonl --redact
 ```
 
-## Métricas e privacidade
+## Metrics and privacy
 
-O servidor precisa enviar eventos SSE em linhas `data:`, `finish_reason` igual a `stop` ou `length`, `usage.completion_tokens` positivo e o delimitador `[DONE]`. Métricas opcionais ausentes ficam em `null`. O campo `effort` guarda o modo da linha de comando.
+The server must send SSE events on `data:` lines, a `finish_reason` of `stop` or `length`, a positive `usage.completion_tokens` and the `[DONE]` delimiter. Missing optional metrics remain `null`. The `effort` field stores the command-line mode.
 
-- `ttft` mede até o primeiro trecho, inclusive raciocínio. `visible_ms` mede até o primeiro texto de resposta com algum caractere além de espaços. Uma geração que só raciocina fica sem tempo visível. Os três tempos, incluindo `total_ms`, são em milissegundos.
-- `tokens` contabiliza a geração reportada pelo servidor e `e2e` divide esse valor pela duração total em segundos. `prefill` e `decode` são taxas nativas em tokens/s. `prompt_tokens`, `cache_n`, `draft_n` e `draft_n_accepted` são contadores do servidor.
-- `reasoning_tokens` e `visible_tokens` dependem de contadores explícitos em `completion_tokens_details`. No llama.cpp, `--tokenize-visible` envia o texto de resposta a `/tokenize`, sem adicionar nem interpretar tokens especiais, depois de fechar o cronômetro. `retokenized_visible_tokens` mede essa nova codificação, que pode diferir da sequência de IDs gerada.
-- `reason_chars` e `answer_chars` contam caracteres Unicode. `answer_hash` usa SHA-256 dos bytes UTF-8 da resposta visível sem retirar espaços. A correção `score` exige término `stop` para aprovar, e fica em `null` nos casos sem gabarito.
-- Por padrão, o arquivo contém a resposta visível em `answer` e os campos numéricos de `usage` e `timings`. Mantenha-o privado. O cliente descarta o texto de `reasoning` e `reasoning_content`. Verifique se o servidor separa esses campos de `content`. Para publicar, use `--redact` ou remova `answer`, `usage` e `timings` após a revisão local.
+- `ttft` measures time to the first chunk, including reasoning. `visible_ms` measures time to the first answer text containing a non-whitespace character. A generation containing only reasoning has no visible time. All three times, including `total_ms`, use milliseconds.
+- `tokens` counts the generation reported by the server, and `e2e` divides it by the total duration in seconds. `prefill` and `decode` are native rates in tokens/s. `prompt_tokens`, `cache_n`, `draft_n` and `draft_n_accepted` are server counters.
+- `reasoning_tokens` and `visible_tokens` depend on explicit counters in `completion_tokens_details`. On llama.cpp, `--tokenize-visible` sends the answer text to `/tokenize` after stopping the timer, without adding or interpreting special tokens. `retokenized_visible_tokens` measures this new encoding, which may differ from the generated ID sequence.
+- `reason_chars` and `answer_chars` count Unicode characters. `answer_hash` uses SHA-256 of the visible answer’s UTF-8 bytes without trimming spaces. A passing `score` requires a `stop` finish. It remains `null` for cases without an answer key.
+- By default, the file contains the visible response in `answer` and the numeric fields from `usage` and `timings`. Keep it private. The client discards the text of `reasoning` and `reasoning_content`. Verify that the server separates these fields from `content`. For publication, use `--redact` or remove `answer`, `usage` and `timings` after local review.
 
-## Validar o replay público
+<a id="validar-o-replay-público"></a>
 
-Adicione `run` e `plan` a cada linha de `--redact`, preservando a precisão dos números. Use um rótulo público diferente para cada execução, com 1 a 128 caracteres ASCII entre letras, dígitos, `_`, `-`, `.` e `+`. O valor de `plan` é o argumento do cliente, por exemplo `probe`, `main` ou `visible`. Mantenha o aquecimento e a ordem dentro de cada série. Guarde históricos, amostras do monitor e execuções parciais em arquivos separados.
+## Validate the public replay
+
+Add `run` and `plan` to each line from `--redact`, preserving numeric precision. Use a different public label for each run, with 1 to 128 ASCII characters drawn from letters, digits, `_`, `-`, `.` and `+`. The `plan` value is the client argument, such as `probe`, `main` or `visible`. Keep the warmup and the original order within each series. Store historical data, monitor samples and partial runs in separate files.
 
 ```sh
 cargo run --locked --manifest-path scripts/muse-rtx5070/runner/Cargo.toml -- --validate-replay resultados.jsonl
 ```
 
-A validação é local e exige as chaves previstas, inclusive as de valor nulo. Rejeita campos extras ou repetidos, séries incompletas, troca de modo durante a série, divergências de ID, hash do prompt, limite, contadores, tempos, taxa de ponta a ponta e inconsistências de correção. Sem a resposta original, só é possível conferir o formato do hash da resposta e a coerência do acerto com o tipo de caso e o término.
+Validation runs locally and requires the expected keys, including those with null values. It rejects extra or duplicate fields, incomplete series, mode changes within a series, mismatches in IDs, prompt hashes, limits, counters, times or end-to-end rates, and inconsistent grading. Without the original answer, validation can check only the answer hash format and whether the recorded score is consistent with the case type and finish reason.
 
-## Monitor do macOS
+<a id="monitor-do-macos"></a>
 
-Passe exclusivamente o PID do processo de teste que pode ser interrompido. Inicie o monitor logo após lançar o processo e acompanhe seu código de saída em paralelo ao cliente.
+## macOS monitor
+
+Pass only the PID of the test process that may be stopped. Start the monitor immediately after launching the process and track its exit code in parallel with the client.
 
 ```sh
 scripts/muse-rtx5070/runner/target/debug/watch-mac "$pid" memoria.jsonl
 ```
 
-O monitor registra uma linha imediatamente e outra a cada segundo, com `unix_ms`, PID, RSS em KiB e CPU em porcentagem do processo. As demais métricas são globais. Incluem nível de pressão, swap em MiB, páginas livres, inativas, fixadas e ocupadas pelo compressor, tamanho da página em bytes e contadores cumulativos de entrada e saída do swap. Pelo `AGXAccelerator` do `ioreg`, coleta `gpu_pct` e `gpu_used_bytes` quando disponíveis. Não some o RSS ao uso global de memória da GPU. O pico amostrado pode perder oscilações mais curtas que um segundo.
+The monitor records one line immediately and another every second, including `unix_ms`, PID, RSS in KiB and process CPU usage as a percentage. The remaining metrics are system-wide. They include pressure level, swap in MiB, free, inactive, wired and compressor pages, page size in bytes and cumulative swap-in and swap-out counters. Through `AGXAccelerator` in `ioreg`, it collects `gpu_pct` and `gpu_used_bytes` when available. Do not add RSS to global GPU memory usage. The sampled peak may miss fluctuations shorter than one second.
 
-Ao detectar pressão crítica (`pressure >= 4`), o monitor reconfere a hora de início do processo, tenta enviar `SIGTERM`, registra `critical` e `sigterm_sent` e sai com código **42**. Confira se a carga encerrou. O fim normal do PID retorna 0. Erros de leitura da pressão ou de gravação também exigem intervenção do processo que controla a rodada.
+When it detects critical pressure (`pressure >= 4`), the monitor rechecks the process start time, attempts to send `SIGTERM`, records `critical` and `sigterm_sent` and exits with code **42**. Verify that the workload stopped. Normal termination of the PID returns 0. Errors reading pressure or writing records also require intervention from the process controlling the run.

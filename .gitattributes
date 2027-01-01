@@ -3,3 +3,6 @@ scripts/muse-rtx5070/mac/q53/prompts.json text eol=lf
 scripts/muse-rtx5070/mac/q53/gabarito.json text eol=lf
 docs/benchmarks/muse-qwen-m4/2026-12-20-qwen4/prompts.json text eol=lf
 docs/benchmarks/muse-qwen-m4/2026-12-20-qwen4/gabarito.json text eol=lf
+
+# The synthetic campaign records the SHA-256 of the runner on disk.
+scripts/muse-rtx5070/qwen/prefill_synthetic.py text eol=lf

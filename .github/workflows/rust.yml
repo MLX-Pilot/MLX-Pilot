@@ -59,6 +59,8 @@ jobs:
         run: node --test scripts/tests/strata-daemon.test.mjs scripts/tests/local-organization.test.mjs
       - name: Test Strata profile calibration without a GPU
         run: node --test scripts/strata-drafting-score.test.mjs scripts/strata-profile-probe.test.mjs scripts/strata-profile-bench.test.mjs
+      - name: Test direct CUDA protocol and simulated Qwen4 processes without a GPU
+        run: python3 -B -m unittest discover -s scripts/muse-rtx5070/qwen
       - name: Test portable inference benchmarks with local fixtures
         run: node --test scripts/inference-*.test.mjs
       - name: Test MLX Thinking cases and report validation without a GPU
